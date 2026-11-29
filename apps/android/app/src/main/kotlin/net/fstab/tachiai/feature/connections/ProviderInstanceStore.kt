@@ -17,6 +17,11 @@ import net.fstab.tachiai.platform.storage.StoreReadStep
 import net.fstab.tachiai.platform.storage.processFileLocked
 import net.fstab.tachiai.presentation.*
 
+// Services Tachiai no longer offers. A saved instance of one is read and
+// dropped rather than failing the whole registry; the next mutation rewrites
+// the record without it. Its other per-instance files are left unread.
+private val RETIRED_PROVIDER_SERVICES = setOf("YOUTUBE")
+
 // Provenance describes this one locked read, never a cached existence check.
 // Legacy-derived views may span other files and are not single-file snapshots.
 internal class ProviderInstanceRegistrySnapshot internal constructor(instances: List<ProviderInstance>, val committed: Boolean) {
@@ -86,7 +91,8 @@ internal class ProviderInstanceStore(private val store: PrivateSecretStore, priv
                     else SourceRouteChoice(mode)
             }
             val entries = List(count) {
-                val id = input.readUTF(); val service = PrototypeService.valueOf(input.readUTF())
+                val id = input.readUTF(); val serviceName = input.readUTF()
+                val service = if (serviceName in RETIRED_PROVIDER_SERVICES) null else PrototypeService.valueOf(serviceName)
                 val defaultName = input.readUTF(); val customName = if (input.readBoolean()) input.readUTF() else null
                 val routes = if (version == 1) {
                     if (input.readBoolean()) listOf(choice()) else emptyList()
@@ -95,9 +101,10 @@ internal class ProviderInstanceStore(private val store: PrivateSecretStore, priv
                     List(routeCount) { choice() }
                 }
                 val previousCount = input.readInt(); check(previousCount in 0..32)
-                ProviderInstance(id, service, defaultName, customName,
-                    ProviderSetup(routes.firstOrNull(), List(previousCount) { choice() }, routes.drop(1)))
-            }
+                val previousRoutes = List(previousCount) { choice() }
+                service?.let { ProviderInstance(id, it, defaultName, customName,
+                    ProviderSetup(routes.firstOrNull(), previousRoutes, routes.drop(1))) }
+            }.filterNotNull()
             check(input.read() == -1)
             if (version < 3) listOf(PrototypeService.ABEMA, PrototypeService.TWITCH).forEach { service ->
                 check(entries.singleOrNull { it.id == defaultProviderInstanceId(service) }?.service == service)

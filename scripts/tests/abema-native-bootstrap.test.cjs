@@ -123,16 +123,16 @@ test('Chase availability uses the active free or Premium window and its current 
   }
 });
 
-test('continuing linear availability ignores old occurrence and unused rights expiry but retains account expiry', async () => {
+// The native account lease enforces account expiry and follows a same-account
+// renewal, so the selected playback window does not end at the grant's expiry.
+test('continuing linear availability ignores old occurrence, unused rights and account expiry', async () => {
   const options = continuousSlotOptions({ account: { ...slotPremiumAccount(fixtureNow + 500),
     slotChase: slotChaseAccount(fixtureNow + 500).slotChase } });
   const value = fixture(options); value.startSlot('sumo/fixture-slot'); await waitFor(value, 'READY');
   options.nowMs = fixtureNow + 2000;
   const bound = availability(value);
-  assert.equal(bound.expiresAtMs, savedAccount().expiresAtMs);
+  assert.equal(bound.expiresAtMs, null);
   assert.equal(bound.uri, JSON.parse(value.evaluate(`window['${name}'].slotBinding()`)).uri);
-  options.nowMs = savedAccount().expiresAtMs;
-  assert.equal(availability(value), null);
 });
 
 test('guest channels publish explicit null availability and takeover or stop cannot reuse the projection', async () => {
@@ -177,6 +177,26 @@ test('ongoing selected broadcast opens modern continuous channel without Chase m
   assert.equal(value.evaluate('observed.operation[0].user'), 'ACCOUNT_USER');
   assert.ok(value.take()); assert.equal(value.evaluate('localStorage.length + sessionStorage.length'), 0);
   assert.equal(value.persistentStorageTouches(), 0);
+});
+
+test('a future slot reports only its start, for waiting, and still refuses playback', async () => {
+  const start = fixtureNow / 1000 + 600;
+  for (const continuous of [true, false]) {
+    const options = continuousSlotOptions({ continuousSlotPlayback: continuous });
+    options.slot.startAt = start; options.slot.endAt = start + 3600;
+    const value = fixture(options); value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
+    const metadata = value.metadata();
+    assert.equal(metadata.phase, 'SLOT_NOT_STARTED'); assert.equal(metadata.startAt, start);
+    assert.equal(metadata.failure, 'UNKNOWN'); assert.equal(metadata.http, 200);
+    assert.deepEqual(Object.keys(metadata).sort(), ['failure', 'http', 'lastModule', 'modules', 'phase', 'startAt']);
+    assert.equal(value.requests.some(({ uri }) => ['/v1/channels', '/v1/media/deviceTypeId'].includes(uri.pathname)), false);
+    assert.equal(value.begin(challenge), 'REFUSED');
+  }
+  // A malformed (fractional) start is refused before the waiting check and carries no start.
+  const options = continuousSlotOptions(); options.slot.startAt = fixtureNow / 1000 + 0.5;
+  const value = fixture(options); value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
+  assert.notEqual(value.metadata().phase, 'SLOT_NOT_STARTED');
+  assert.equal('startAt' in value.metadata(), false);
 });
 
 test('genuine guest continuous slot keeps legacy channel preparation without modern device or account fallback', async () => {
@@ -308,6 +328,107 @@ test('configured playback uses one validated account identity through token sour
   assert.equal(license.uri.searchParams.get('t'), 'TEST_MEDIA');
   assert.equal(license.uri.searchParams.get('cid'), '89-70_s111_p4016');
   assert.ok(value.take()); assert.equal(value.status(), 'STOPPED');
+});
+
+const encodedAccount = account => Buffer.from(JSON.stringify(account)).toString('base64');
+
+test('deferred host loads modules, waits without requests and plays with the later account (#603)', async () => {
+  const value = fixture({ accountDeferred: true, forbidGuest: true });
+  value.start(true, '89-70_s111_p4016'); await waitFor(value, 'WAITING_ACCOUNT');
+  assert.equal(value.requests.length, 0); assert.equal(value.metadata().phase, 'ACCOUNT');
+  assert.equal(value.begin(challenge), 'REFUSED');
+  assert.equal(value.account(encodedAccount(savedAccount())), 'ACCEPTED');
+  await waitFor(value, 'READY');
+  assert.equal(value.requests.some(({ uri }) => uri.pathname === '/api/auth/login/guest'), false);
+  const token = value.requests.find(({ uri }) => uri.pathname === '/v1/media/token');
+  assert.equal(token.request.headers.Authorization, 'Bearer ACCOUNT_BEARER');
+  assert.equal(value.evaluate('observed.clients[0].device.id'), 'ACCOUNT_DEVICE');
+  assert.equal(value.account(encodedAccount(savedAccount())), 'REFUSED'); assert.equal(value.status(), 'READY');
+  assert.equal(value.begin(challenge), 'WORKING'); await waitFor(value, 'RESPONSE'); assert.ok(value.take());
+});
+
+test('a deferred account offered before the host waits is kept for it', async () => {
+  const value = fixture({ accountDeferred: true, forbidGuest: true });
+  value.start(true, '89-70_s111_p4016');
+  assert.equal(value.account(encodedAccount(savedAccount())), 'ACCEPTED');
+  await waitFor(value, 'READY');
+  assert.equal(value.requests.some(({ uri }) => uri.pathname === '/api/auth/login/guest'), false);
+});
+
+test('a deferred GUEST result uses the guest login once', async () => {
+  const value = fixture({ accountDeferred: true });
+  value.start(true, '89-70_s111_p4016'); await waitFor(value, 'WAITING_ACCOUNT');
+  assert.equal(value.account('GUEST'), 'ACCEPTED'); await waitFor(value, 'READY');
+  assert.equal(value.requests[0].uri.pathname, '/api/auth/login/guest');
+  assert.equal(value.account('GUEST'), 'REFUSED');
+});
+
+test('a deferred slot host receives its Premium slot account and continuous linear account', async () => {
+  const slot = { ...freeSlot(), timeshiftEndAt: fixtureNow / 1000 + 3, timeshiftFreeEndAt: fixtureNow / 1000 - 1 };
+  slot.flags.timeshiftFree = false;
+  const ended = fixture({ configuredSlot: true, slot, accountDeferred: true });
+  ended.startSlot('sumo/fixture-slot'); await waitFor(ended, 'WAITING_ACCOUNT');
+  assert.equal(ended.requests.length, 0);
+  assert.equal(ended.account(encodedAccount(slotPremiumAccount(fixtureNow + 2000))), 'ACCEPTED');
+  await waitFor(ended, 'READY');
+  const binding = JSON.parse(ended.evaluate(`window['${name}'].slotBinding()`));
+  assert.deepEqual(availability(ended), { uri: binding.uri, expiresAtMs: fixtureNow + 2000 });
+  const linear = fixture(continuousSlotOptions({ account: undefined, accountDeferred: true }));
+  linear.startSlot('sumo/fixture-slot'); await waitFor(linear, 'WAITING_ACCOUNT');
+  assert.equal(linear.account(encodedAccount(savedAccount())), 'ACCEPTED'); await waitFor(linear, 'READY');
+  assert.equal(linear.requests.some(({ uri }) => uri.pathname === '/api/auth/login/guest'), false);
+});
+
+test('a malformed deferred account fails without requests or guest fallback', async () => {
+  for (const encoded of ['!!!', '', 'R1VFU1Q', encodedAccount([]), encodedAccount(null), 'A'.repeat(16388)]) {
+    const value = fixture({ accountDeferred: true });
+    value.start(true, '89-70_s111_p4016'); await waitFor(value, 'WAITING_ACCOUNT');
+    assert.equal(value.account(encoded), 'REFUSED'); await waitFor(value, 'FAILED');
+    assert.equal(value.requests.length, 0); assert.equal(value.metadata().failure, 'RESPONSE_VALIDATION_REFUSED');
+  }
+  for (const account of [{ ...savedAccount(), extra: true }, { ...savedAccount(), expiresAtMs: fixtureNow }]) {
+    const value = fixture({ accountDeferred: true });
+    value.start(true, '89-70_s111_p4016'); await waitFor(value, 'WAITING_ACCOUNT');
+    assert.equal(value.account(encodedAccount(account)), 'ACCEPTED'); await waitFor(value, 'FAILED');
+    assert.equal(value.requests.length, 0); assert.equal(value.metadata().failure, 'RESPONSE_VALIDATION_REFUSED');
+  }
+});
+
+test('a stopped deferred host refuses a late account', async () => {
+  const value = fixture({ accountDeferred: true });
+  value.start(true, '89-70_s111_p4016'); await waitFor(value, 'WAITING_ACCOUNT');
+  value.stop(); assert.equal(value.status(), 'STOPPED');
+  assert.equal(value.account(encodedAccount(savedAccount())), 'REFUSED');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(value.requests.length, 0); assert.equal(value.status(), 'STOPPED');
+});
+
+test('deferral is strict and excludes an initial account or diagnostic channel modes', async () => {
+  for (const options of [{ accountDeferred: true, account: savedAccount() }, { accountDeferred: 'true' },
+    { accountDeferred: true, channelDiagnostic: true }, { accountDeferred: true, modernChannelContext: true }]) {
+    const value = fixture(options); value.start(true, '89-70_s111_p4016');
+    assert.equal(value.status(), undefined); assert.equal(value.requests.length, 0);
+  }
+  const plain = fixture({ accountDeferred: false }); plain.start(true, '89-70_s111_p4016'); await waitFor(plain, 'READY');
+});
+
+test('isolate mode passes the opaque license response and identity out without running the page helper (#598)', async () => {
+  for (const account of [savedAccount(), undefined]) {
+    const value = fixture({ account, isolateHelper: true, ...(account ? { forbidGuest: true } : {}) });
+    value.start(true, '89-70_s111_p4016'); await waitFor(value, 'READY');
+    assert.equal(value.begin(challenge), 'WORKING'); await waitFor(value, 'RESPONSE');
+    assert.equal(value.evaluate('observed.operation.length'), 0);
+    const payload = JSON.parse(Buffer.from(value.take(), 'base64').toString());
+    assert.deepEqual(Object.keys(payload).sort(), ['input', 'userId']);
+    assert.equal(payload.userId, account ? 'ACCOUNT_USER' : 'TEST_USER');
+    const license = value.requests.find(({ uri }) => uri.pathname === '/abematv-dash');
+    assert.ok(license); assert.ok(JSON.parse(Buffer.from(payload.input, 'base64').toString()));
+    assert.equal(value.status(), 'STOPPED'); assert.equal(value.take(), null);
+  }
+  for (const isolateHelper of ['true', 1, null]) {
+    const value = fixture({ isolateHelper }); value.start(true, '89-70_s111_p4016');
+    assert.equal(value.status(), undefined); assert.equal(value.requests.length, 0);
+  }
 });
 
 test('malformed or expired explicit account never falls back to guest', async () => {
@@ -491,7 +612,7 @@ function fixture(options = {}) {
           hlsFPS: raw.playback.yospace.hlsFPS ?? '', dash: raw.playback.yospace.dash ?? '' } } : {}) },
     }) } }; },
     44602() { throw new Error('UNRELATED_MANAGER_MUST_NOT_RUN'); },
-    91966(module, exports, require) { require.d(exports, { sD: () => () => ({
+    17453(module, exports, require) { require.d(exports, { sD: () => () => ({
       stringVariation(name, fallback) { observed.flags.push({ name, fallback }); return fallback; }
     }) }); },
     91060(module) { module.exports = { OW: { fromJSON: value => fake.convertedProgram || value } }; },
@@ -603,14 +724,15 @@ function fixture(options = {}) {
   return {
     requests, events, release, context, evaluate, persistentStorageTouches: () => persistentStorageTouches,
     expireTimers: () => { for (const callback of [...timers.values()]) callback(); },
-    start: (replay = false, id) => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)})`),
-    startChannel: id => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)})`),
-    startSlot: id => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)})`),
+    start: (replay = false, id) => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', ${replay}, ${id === undefined ? 'undefined' : JSON.stringify(id)}, undefined, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    startChannel: id => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', false, undefined, ${JSON.stringify(id)}, undefined, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
+    startSlot: id => evaluate(`window.__tachiaiStartNativeBootstrap('${nonce}', true, undefined, undefined, ${JSON.stringify(id)}, ${Object.hasOwn(options, 'account') ? JSON.stringify(options.account) : 'undefined'}, ${options.channelDiagnostic === undefined ? 'undefined' : JSON.stringify(options.channelDiagnostic)}, ${options.modernChannelContext === undefined ? 'undefined' : JSON.stringify(options.modernChannelContext)}, ${options.continuousSlotPlayback === undefined ? 'undefined' : JSON.stringify(options.continuousSlotPlayback)}, ${options.isolateHelper === undefined ? 'undefined' : JSON.stringify(options.isolateHelper)}, ${options.accountDeferred === undefined ? 'undefined' : JSON.stringify(options.accountDeferred)})`),
     status: () => evaluate(`window['${name}']?.status()`),
     metadata: () => JSON.parse(evaluate(`window['${name}'].metadata()`)),
     stop: () => evaluate(`window['${name}'].stop()`),
     begin: encoded => evaluate(`window['${name}'].begin(${JSON.stringify(encoded)})`),
     take: () => evaluate(`window['${name}'].take()`),
+    account: encoded => evaluate(`window['${name}'].account(${JSON.stringify(encoded)})`),
   };
 }
 
@@ -2427,4 +2549,33 @@ test('slot raw metadata duplicate encoding corruption and bounds refuse before s
   const value = fixture({ configuredSlot: true, responseBytes: { [endpoint]: new Uint8Array([0xc3, 0x28]) } });
   value.startSlot('sumo/fixture-slot'); await waitFor(value, 'FAILED');
   assert.equal(value.requests.length, 4); assert.equal(value.evaluate('observed.legacy.length'), 0);
+});
+
+test('replays publish only a timeline thumbnail prefix bound to the selected slot or program', async () => {
+  const thumbnails = value => value.evaluate(`window['${name}'].timelineThumbnails()`);
+  const slotPrefix = 'https://image.p-c2-x.abema-tv.com/media/slots/fixture-slot/FIXTURE_ID/timeline';
+  for (const [component, expected] of [
+    [{ urlPrefix: slotPrefix, extension: 'png' }, slotPrefix],
+    [{ urlPrefix: slotPrefix, extension: 'jpg' }, null],
+    [{ urlPrefix: 'https://image.p-c2-x.abema-tv.com/media/slots/other-slot/FIXTURE_ID/timeline', extension: 'png' }, null],
+    [{ urlPrefix: 'https://example.test/media/slots/fixture-slot/FIXTURE_ID/timeline', extension: 'png' }, null],
+    [{ urlPrefix: slotPrefix + '?x=1', extension: 'png' }, null],
+    [undefined, null],
+  ]) {
+    const slot = { ...freeSlot(), ...(component ? { timelineThumbComponent: component } : {}) };
+    const value = fixture({ configuredSlot: true, slot, account: savedAccount() });
+    value.startSlot('sumo/fixture-slot');
+    assert.equal(thumbnails(value), null);
+    await waitFor(value, 'READY');
+    assert.equal(thumbnails(value), expected);
+    value.stop();
+    assert.equal(thumbnails(value), null);
+  }
+  const id = 'fixture-episode';
+  const programPrefix = `https://image.p-c2-x.abema-tv.com/media/programs/${id}/1/timeline`;
+  const value = fixture({ program: { ...freeProgram(id), timelineThumbComponent: { urlPrefix: programPrefix, extension: 'png' } } });
+  value.start(true, id); await waitFor(value, 'READY');
+  assert.equal(thumbnails(value), programPrefix);
+  const live = fixture(); live.start(); await waitFor(live, 'READY');
+  assert.equal(thumbnails(live), null);
 });

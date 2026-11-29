@@ -38,6 +38,10 @@ state_path.write_text(json.dumps(state))
 plan = json.loads(os.environ["TEST_DOWNLOAD_PLAN"])
 sequence = plan.get(name, [0])
 code = sequence[min(attempt, len(sequence) - 1)]
+if code == "slow":
+    # A progressing transfer that needs two minutes must not restart its
+    # partial bytes every minute. Keep the fixture instantaneous.
+    code = 0 if int(args[args.index("--max-time") + 1]) >= 120 else 28
 if code == "signal":
     import signal
     output.write_bytes(b"partial before termination")
@@ -101,11 +105,12 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(state["delays"], [])
         for row, call in zip(self.rows, state["calls"], strict=True):
             name, url, _ = row
+            timeout = "300" if name == "openconnect-9.21.tar.gz" else "60"
             self.assertEqual(call["name"], name)
             self.assertEqual(call["args"][0], "--disable")
             self.assertIn(url, call["args"])
             for option, value in (("--proto", "=https"), ("--proto-redir", "=https"),
-                                  ("--connect-timeout", "10"), ("--max-time", "60")):
+                                  ("--connect-timeout", "10"), ("--max-time", timeout)):
                 self.assertEqual(call["args"][call["args"].index(option) + 1], value)
             for flag in ("--fail", "--location", "--tlsv1.2"):
                 self.assertIn(flag, call["args"])
@@ -116,6 +121,15 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual((self.cache / name).read_bytes(), PAYLOAD)
         self.assert_no_partial()
 
+    def test_slow_pinned_openconnect_transfer_finishes_without_restarting_partial_bytes(self):
+        name = "openconnect-9.21.tar.gz"
+        result, state = self.run_download({name: ["slow"]})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len([call for call in state["calls"] if call["name"] == name]), 1)
+        self.assertEqual(state["delays"], [])
+        self.assertEqual((self.cache / name).read_bytes(), PAYLOAD)
+        self.assert_no_partial()
+
     def test_dns_and_timeout_then_success_are_bounded_and_remove_partial_bytes(self):
         name = self.rows[0][0]
         (self.cache / (name + ".part")).write_bytes(b"stale previous run")
@@ -123,10 +137,62 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [call for call in state["calls"] if call["name"] == name]
         self.assertEqual(len(calls), 3)
+        self.assertTrue(all(self.rows[0][1] in call["args"] for call in calls))
         self.assertTrue(all(not call["partial_existed"] for call in calls))
         self.assertEqual(state["delays"], [["2"], ["2"]])
         self.assertEqual((self.cache / name).read_bytes(), PAYLOAD)
         self.assert_no_partial()
+
+    def test_gnutls_timeout_uses_verified_mirror_within_existing_budget(self):
+        name, url, _ = next(row for row in self.rows if row[0] == "gnutls-3.8.13.tar.xz")
+        mirror = "https://mirrors.dotsrc.org/gcrypt/gnutls/v3.8/gnutls-3.8.13.tar.xz"
+        result, state = self.run_download({name: [28, 0]})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [call for call in state["calls"] if call["name"] == name]
+        self.assertEqual(len(calls), 2)
+        self.assertIn(url, calls[0]["args"])
+        self.assertIn(mirror, calls[1]["args"])
+        for call in calls:
+            self.assertFalse(call["partial_existed"])
+            self.assertEqual(call["args"][0], "--disable")
+            for option in ("--proto", "--proto-redir"):
+                self.assertEqual(call["args"][call["args"].index(option) + 1], "=https")
+            for flag in ("--fail", "--location", "--tlsv1.2"):
+                self.assertIn(flag, call["args"])
+            self.assertNotIn("--insecure", call["args"])
+        self.assertEqual(state["delays"], [["2"]])
+        self.assertEqual((self.cache / name).read_bytes(), PAYLOAD)
+        self.assert_no_partial()
+
+    def test_gnutls_corrupt_mirror_is_terminal_and_never_cached(self):
+        name, url, _ = next(row for row in self.rows if row[0] == "gnutls-3.8.13.tar.xz")
+        mirror = "https://mirrors.dotsrc.org/gcrypt/gnutls/v3.8/gnutls-3.8.13.tar.xz"
+        result, state = self.run_download({name: [28, "bad", 0]})
+        self.assertEqual(result.returncode, 1)
+        calls = [call for call in state["calls"] if call["name"] == name]
+        self.assertEqual(len(calls), 2)
+        self.assertIn(url, calls[0]["args"])
+        self.assertIn(mirror, calls[1]["args"])
+        self.assertTrue(all(not call["partial_existed"] for call in calls))
+        self.assertEqual(state["delays"], [["2"]])
+        self.assertIn(f"Checksum mismatch for pinned archive: {name}", result.stderr)
+        self.assertEqual([call["name"] for call in state["calls"]], [self.rows[0][0], name, name])
+        self.assertFalse((self.cache / name).exists())
+        self.assert_no_partial()
+
+    def test_gnutls_http_and_certificate_failures_do_not_select_mirror(self):
+        name, url, _ = next(row for row in self.rows if row[0] == "gnutls-3.8.13.tar.xz")
+        for code in (22, 60):
+            with self.subTest(code=code):
+                self.state.write_text(json.dumps({"calls": [], "delays": []}))
+                result, state = self.run_download({name: [code]})
+                self.assertEqual(result.returncode, code)
+                calls = [call for call in state["calls"] if call["name"] == name]
+                self.assertEqual(len(calls), 3)
+                self.assertTrue(all(url in call["args"] for call in calls))
+                self.assertEqual(state["delays"], [["2"], ["2"]])
+                self.assertFalse((self.cache / name).exists())
+                self.assert_no_partial()
 
     def test_exhaustion_preserves_last_exit_names_archive_and_stops_queue(self):
         name = self.rows[1][0]

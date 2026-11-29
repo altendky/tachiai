@@ -99,9 +99,35 @@
   durability and other provider/device combinations remain open.
 - How should initial mute be enforced when a provider creates or replaces its
   media element after main-frame load? The current command is best effort only.
+- Provider text translation ([#643](https://github.com/altendky/tachiai/issues/643)):
+  how should the ML Kit attribution mark appear? The
+  [Cloud Translation attribution rules](https://docs.cloud.google.com/translate/attribution),
+  which ML Kit's guidelines reference, ask for a "powered by Google Translate"
+  mark next to translated results. For now the translation setting names Google
+  as the engine. The engine choice itself is recorded in
+  [decisions](decisions.md).
 
 ## ABEMA
 
+- Do the [reliability review fixes](failure-diagnostics.md#playback-reliability-review--2026-11-18)
+  reduce real playback interruptions and improve recovery under sustained
+  ABEMA/Twitch use? Regressions reproduce the code defects; they do not identify
+  every previous device outage or establish long-running playback acceptance.
+- Which [terminal admission or native refusal](failure-diagnostics.md#terminal-admission-attribution--2026-11-18)
+  stopped the SHIELD's ABEMA feed at 03:46:25 UTC despite a final READY/playing
+  snapshot without a player error? The old network observation masked this
+  stop too; the new closed refusal diagnostic still needs a device observation.
+- Does corrected [terminal live-window attribution](failure-diagnostics.md#terminal-live-window-recovery-attribution--2026-11-18)
+  let the existing bounded recovery restore the SHIELD feed after player error
+  1002? Its previous build resumed both feeds after timing but then hid that
+  terminal error behind an older generic network failure; post-fix device
+  recovery still needs verification.
+- Did a canceled loader's protected ownership read cause the SHIELD's
+  2026-11-18 selection/account-unavailable failure? The
+  [file-lock regression](failure-diagnostics.md#interrupted-abema-ownership-reads--2026-11-18)
+  proves a cancellation bug compatible with the symptoms. Reopening the same
+  pair restored playback without sign-in, but the original trigger and post-fix
+  device stability remain unverified.
 - What supported structured catalog/My List access and instance-owned account
   connection can Tachiai provide? The
   [2026-10-09 catalog research](abema-catalog-access.md) documents public resource
@@ -114,6 +140,24 @@
   retrieval are unverified. A series needs explicit child selection until a
   recurring resolver is established.
 
+- Where does the 10–13 s cached-bootstrap startup actually go, and how long do
+  the pinned public chunks remain retrievable? The 2026-11-19
+  [bundle analysis](abema-public-bundle-analysis.md) found that the live site
+  has rebuilt past every pin except youboralib (old URLs still resolve) and
+  that the region page alone had 1–2.3 s TTFB from a non-Japan desktop.
+  On 2026-11-21 [#573](abema-public-bundle-analysis.md#widevine-as-a-helper-free-path-2026-11-21)
+  answered three parts on the SHIELD:
+  - Replay startup phases took about 22.8 s to the first frame, with the
+    WebView about 2–3 s of that.
+  - On-demand items offered no Widevine stream: DASH/HLS with the custom DRM
+    only. The only Widevine path is the four DRM-protected live channels, which
+    were not open to this account at the time.
+  - The unchanged helper closure initializes in an `androidx.javascriptengine`
+    isolate.
+
+  Still open:
+  - one real license exchange through an isolate-hosted helper;
+  - a Widevine exchange on a DRM channel once one is open.
 - Can the cached no-page bootstrap cover replay and durable operation as well
   as News? Two independently initialized native News copies rendered and advanced
   for the five-minute foreground budget without an original web video. A cached
@@ -183,8 +227,12 @@
   then accepted the initial
   Widevine and Clear Key capability requests, followed by a later accepted
   Clear Key request. Initial Widevine capability rejection is therefore not
-  the explanation for those runs; content-specific negotiation/resource
-  selection remains unresolved. See the
+  the explanation for those runs. Resource selection explains it: on
+  2026-11-21 on-demand playback resources listed only custom-DRM streams, and
+  channels have no playback-resource offer at all (HTTP 400). Live DRM
+  channels select Widevine in the provider's web code when the browser
+  exposes it. See the
+  [#573 results](abema-public-bundle-analysis.md#widevine-as-a-helper-free-path-2026-11-21). See the
   [startup results](native-access-experiments.md#startup-capability-results--2026-10-06).
   No public
   native Clear Key acquisition contract was found in the reviewed official
@@ -436,6 +484,10 @@
   another intact-player approach provide useful retained delay and recovery?
 - What is the typical ABEMA-versus-`midnightsumo` latency difference?
 - Does that difference drift materially during one match day?
+- Do the [one-second adjustment fixes](failure-diagnostics.md#one-second-live-adjustment-expiry--2026-11-18)
+  retain playback reliably on the SHIELD when a held live target expires during
+  settlement? The old-build journal and local regression establish that refusal;
+  post-fix provider playback still needs verification.
 - Which feed normally needs delaying?
 - What adjustment granularity is useful and reliable?
   The same-VOD Pixel 6 test matched +250 ms, +1 s, and +5 s paused seeks on both

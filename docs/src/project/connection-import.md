@@ -155,10 +155,12 @@ account handoff retains the exact chosen candidate and captured pool proof;
 configuration changes reject that continuation. Accepted account actions wait
 for prior startup cleanup in the ordinary process before opening another route.
 
-After selection the startup deadline ends and the route remains sticky for the
-runtime session. A later playback failure stops; restarting creates a new scope.
-Automatic switching during playback and randomized startup remain separate
-follow-ups.
+After selection the startup deadline ends and the route remains sticky while
+it works. A later playback failure that exhausts its retry burst with route
+availability evidence starts
+[automatic route recovery](prototype-ux.md#automatic-route-recovery), a fresh
+scope that walks the configured order with the same classification.
+Randomized startup remains a separate follow-up.
 
 Worker snapshots use two bounded reads of the separately locked instance and
 profile stores. This detects observed configuration changes, but is not a
@@ -650,12 +652,15 @@ reachability or content availability.
 
 - Maximum input: 8 KiB, strict UTF-8 text, optionally with a leading BOM and CRLF.
 - WireGuard: exactly one Interface and Peer; private/public keys, interface
-  addresses, peer AllowedIPs and endpoint required. Optional DNS IPs, MTU,
-  keepalive and preshared key are supported. Numeric IPv4/IPv6 CIDRs and bracketed
-  IPv6 endpoints are validated without hostname resolution. Comments are removed
-  before canonical encrypted storage. Keys must be canonical Base64, 32 bytes and
-  nonzero. DNS search domains, IPv6 zones/mapped addresses, repeated fields,
-  additional peers and other options are outside this first subset.
+  addresses, peer AllowedIPs, DNS IPs and endpoint required. Each DNS IP must be
+  inside AllowedIPs and match an interface address family, and IPv6 interfaces
+  need MTU 1280 or more, because the native tunnel never falls back to host DNS.
+  Optional MTU, keepalive and preshared key are supported. Numeric IPv4/IPv6
+  CIDRs and bracketed IPv6 endpoints are validated without hostname resolution.
+  Comments are removed before canonical encrypted storage. Keys must be canonical
+  Base64, 32 bytes and nonzero. DNS search domains, IPv6 zones/mapped addresses,
+  repeated fields, additional peers and other options are outside this first
+  subset.
 - Shell hooks, Table, SaveConfig, FwMark and ListenPort are rejected rather than
   executed or silently omitted. This imports supported data, not `wg-quick`
   commands. [WireGuard format](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8),

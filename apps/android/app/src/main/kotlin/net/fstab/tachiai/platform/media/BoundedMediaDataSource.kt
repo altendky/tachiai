@@ -18,8 +18,17 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.network.ProgressingMediaResponse
 import net.fstab.tachiai.platform.network.RoutedHttpsConnection
+import net.fstab.tachiai.platform.network.ProviderTransportException
+import net.fstab.tachiai.platform.network.ProviderTransportFailure
 
 private class NativeMediaCleanupException : IOException("Native media cleanup unconfirmed")
+
+// Media3 adds this metadata hint to progressive loads, including video. It is
+// ignored by our transport; credentials and arbitrary request headers stay denied.
+internal fun allowedNativeMediaHeaders(headers: Map<String, String>, allowIcyMetadata: Boolean): Boolean =
+    headers.isEmpty() || allowIcyMetadata && headers.size == 1 && headers.entries.single().let {
+        it.key.equals("Icy-MetaData", ignoreCase = true) && it.value == "1"
+    }
 
 @UnstableApi
 internal class BoundedMediaRequests(
@@ -34,17 +43,27 @@ internal class BoundedMediaRequests(
     private val onConnectionOwned: (HttpsURLConnection) -> Unit = {},
     private val openInput: (HttpsURLConnection) -> InputStream = { it.inputStream },
     private val openErrorInput: (HttpsURLConnection) -> InputStream? = { it.errorStream },
+    // Called only after this source confirmed a normal disconnect.
+    private val onConnectionReleased: (HttpsURLConnection) -> Unit = {},
     private val readCosts: NativeMediaReadCosts? = null,
     private val coalesceMediaReads: Boolean = false,
     transportObserver: NativeMediaTransportObserver? = null,
+    // #568: a live feed's in-memory rewind buffer, or null.
+    private val cache: NativeLiveSegmentCache? = null,
 ) : AutoCloseable {
     private val active = Collections.newSetFromMap(ConcurrentHashMap<HttpsURLConnection, Boolean>())
-    private val reported = Collections.newSetFromMap(ConcurrentHashMap<NativeMediaEvent, Boolean>())
+    private data class ReportedEvent(val event: NativeMediaEvent, val status: Int = 0)
+    private val reported = Collections.newSetFromMap(ConcurrentHashMap<ReportedEvent, Boolean>())
     private val transportDiagnostics = transportObserver?.let(::NativeMediaTransportDiagnostics)
     fun report(event: NativeMediaEvent, http: Int = 0) {
-        if (reported.add(event)) onEvent(event, http)
+        // A later authentication refusal must not be hidden by an earlier
+        // availability response. Other notifications retain per-event dedup.
+        val status = if (event == NativeMediaEvent.HTTP_REJECTED) http.takeIf { it in 100..599 } ?: 0 else 0
+        if (reported.add(ReportedEvent(event, status))) onEvent(event, http)
     }
-    fun create(type: Int): Source = Source(type)
+    fun create(type: Int, mediaResponseLimitBytes: Long = 32 * 1024 * 1024L,
+        allowIcyMetadata: Boolean = false, recorder: Boolean = false): Source =
+        Source(type, mediaResponseLimitBytes, allowIcyMetadata, recorder)
     override fun close() {
         budget.stop()
         try {
@@ -54,7 +73,20 @@ internal class BoundedMediaRequests(
         } finally { active.clear() }
     }
 
-    internal inner class Source(private val type: Int) : BaseDataSource(true) {
+    internal inner class Source(private val type: Int, private val mediaResponseLimitBytes: Long,
+        private val allowIcyMetadata: Boolean, private val recorder: Boolean = false) : BaseDataSource(true) {
+        init { require(mediaResponseLimitBytes in 1..4L * 1024 * 1024 * 1024) }
+        // #618: the rewind buffer's recorder fetches in the background, and a
+        // missed recording only narrows the window. Its refusals and failures
+        // are not the feed's. A segment that left the manifest before its turn
+        // in the queue would otherwise latch MEDIA_BLOCKED on a healthy feed,
+        // which then labels any later failure and blocks automatic recovery.
+        // The policy check itself still applies; only the shared playback
+        // budget is reported.
+        private fun report(event: NativeMediaEvent, http: Int = 0) {
+            if (!recorder || event == NativeMediaEvent.LIMIT_REACHED) this@BoundedMediaRequests.report(event, http)
+        }
+        private val failureObserver: NativeFailureObserver = if (recorder) { _, _ -> } else onFailure
         private var connection: HttpsURLConnection? = null
         private var input: InputStream? = null
         private var source: URI? = null
@@ -66,14 +98,27 @@ internal class BoundedMediaRequests(
         private var mediaBodyAccepted = false
         private var inputEnded = false
         private var costs: NativeMediaReadCosts.Request? = null
+        // A cached body served instead of the network, or a complete network
+        // body being copied into the cache.
+        private var cached: java.nio.ByteBuffer? = null
+        private var lease: NativeLiveSegmentCache.Lease? = null
+        private var tee: ByteArrayOutputStream? = null
+        private var teeUri: URI? = null
+        private var teeExpected = -1L
         private val diagnosticOwner = transportDiagnostics?.let { AtomicReference<Any?>() }
-        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) 512 * 1024L else 32 * 1024 * 1024L
+        private val limit get() = if (type == C.DATA_TYPE_MANIFEST) 512 * 1024L else mediaResponseLimitBytes
+        private fun requestCancelled(error: Exception) = Thread.currentThread().isInterrupted ||
+            error is NativeMediaRequestException && error.failure in setOf(NativeMediaRequestFailure.CANCELLED,
+                NativeMediaRequestFailure.TRANSPORT_CANCELLED) ||
+            error is ProviderTransportException && error.evidence.failure == ProviderTransportFailure.CANCELLED
         private fun checkActive() {
+            if (Thread.currentThread().isInterrupted) throw NativeMediaRequestException(NativeMediaRequestFailure.CANCELLED)
             if (!budget.active) throw NativeMediaRequestException(NativeMediaRequestFailure.PLAYBACK_INACTIVE)
             // This boolean includes owner, acceptance deadline and provider
             // grant/admission checks. A refusal does not identify which failed.
             val admission = costs?.begin(NativeMediaReadCostPhase.ADMISSION)
             val admitted = try { canRequest() } finally { costs?.end(admission) }
+            if (Thread.currentThread().isInterrupted) throw NativeMediaRequestException(NativeMediaRequestFailure.CANCELLED)
             if (!admitted) throw NativeMediaRequestException(NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED)
             if (!mediaBodyAccepted && clockMs() - requestStarted >= 30_000)
                 throw NativeMediaRequestException(NativeMediaRequestFailure.REQUEST_DEADLINE)
@@ -84,11 +129,13 @@ internal class BoundedMediaRequests(
         override fun open(dataSpec: DataSpec): Long {
             val uri = try {
                 require(dataSpec.httpMethod == DataSpec.HTTP_METHOD_GET && dataSpec.httpBody == null &&
-                    dataSpec.httpRequestHeaders.isEmpty())
+                    allowedNativeMediaHeaders(dataSpec.httpRequestHeaders, allowIcyMetadata))
                 transferInitializing(dataSpec)
                 URI(dataSpec.uri.toString())
             } catch (error: Exception) {
-                reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_OPEN, onFailure, nativeMediaRequestException(error))
+                if (requestCancelled(error)) report(NativeMediaEvent.REQUEST_CANCELLED)
+                else reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_OPEN, failureObserver,
+                    nativeMediaRequestException(error, NativeMediaOpenPhase.REQUEST_SETUP))
                 throw IOException("Native media request failed")
             }
             return try { openUri(uri, dataSpec.position, dataSpec.length, dataSpec) }
@@ -100,10 +147,18 @@ internal class BoundedMediaRequests(
             transferSpec: DataSpec? = null): Long {
             var openingCosts: NativeMediaReadCosts.Request? = null
             var failureObserved = false
+            var openFailureEvent = NativeMediaEvent.REQUEST_SETUP_FAILED
             fun observeFailure(error: Exception) {
-                if (failureObserved || error is NativeMediaCleanupException) return
+                if (failureObserved || error is NativeMediaCleanupException || requestCancelled(error)) return
                 failureObserved = true
-                reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_OPEN, onFailure, nativeMediaRequestException(error))
+                val phase = when (openFailureEvent) {
+                    NativeMediaEvent.CONNECTION_OPEN_FAILED -> NativeMediaOpenPhase.CONNECTION_OPEN
+                    NativeMediaEvent.RESPONSE_OPEN_FAILED -> NativeMediaOpenPhase.RESPONSE_OPEN
+                    NativeMediaEvent.RESPONSE_POLICY_FAILED -> NativeMediaOpenPhase.RESPONSE_POLICY
+                    NativeMediaEvent.INPUT_OPEN_FAILED -> NativeMediaOpenPhase.INPUT_OPEN
+                    else -> NativeMediaOpenPhase.REQUEST_SETUP
+                }
+                reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_OPEN, failureObserver, nativeMediaRequestException(error, phase))
             }
             try {
                 check(connection == null && !transferOpen)
@@ -114,6 +169,7 @@ internal class BoundedMediaRequests(
                 })
                 costs = openingCosts
                 mediaBodyAccepted = false
+                responseHttp = 0
                 requestStarted = clockMs()
                 checkActive()
                 if (type == C.DATA_TYPE_DRM) {
@@ -121,8 +177,32 @@ internal class BoundedMediaRequests(
                 }
                 if (!allowedUri(uri)) { report(NativeMediaEvent.SOURCE_NOT_ALLOWLISTED); throw IOException() }
                 require(position >= 0 && (length == C.LENGTH_UNSET.toLong() || length > 0))
+                if (type == C.DATA_TYPE_MEDIA && cache != null) {
+                    val leased = cache.lease(uri, player = !recorder)
+                    if (leased != null) {
+                        lease = leased
+                        val hit = leased.body
+                        val size = hit.remaining().toLong()
+                        require(position <= size)
+                        val end = if (length == C.LENGTH_UNSET.toLong()) size else minOf(size, Math.addExact(position, length))
+                        hit.position(Math.toIntExact(position)); hit.limit(Math.toIntExact(end))
+                        cached = hit
+                        source = uri
+                        readBytes = 0
+                        inputEnded = false
+                        remaining = end - position
+                        // #618: a memory read is not a network transfer. Reported
+                        // to the bandwidth meter it would inflate the estimate,
+                        // and adaptive selection would switch to a rendition
+                        // the rewind buffer has not recorded.
+                        costs?.opened()
+                        if (remaining == 0L) costs?.bodyComplete()
+                        return remaining
+                    }
+                }
                 // Never inherit a process-wide cookie store. WebView uses its own profile.
                 require(CookieHandler.getDefault() == null)
+                openFailureEvent = NativeMediaEvent.CONNECTION_OPEN_FAILED
                 val request = openConnection(uri.toURL())
                 connection = request
                 onConnectionOwned(request)
@@ -151,9 +231,11 @@ internal class BoundedMediaRequests(
                         Math.addExact(position, length - 1).toString()
                     request.setRequestProperty("Range", "bytes=$position-$end")
                 }
+                openFailureEvent = NativeMediaEvent.RESPONSE_OPEN_FAILED
                 val headers = costs?.begin(NativeMediaReadCostPhase.HEADERS)
                 val status = try { request.responseCode } finally { costs?.end(headers) }
                 responseHttp = status
+                openFailureEvent = NativeMediaEvent.RESPONSE_POLICY_FAILED
                 checkActive()
                 if (status !in listOf(200, 206)) {
                     report(NativeMediaEvent.HTTP_REJECTED, status)
@@ -187,18 +269,30 @@ internal class BoundedMediaRequests(
                         checkActive()
                         onManifestRejection(status, body)
                     }
-                    throw IOException()
+                    throw NativeMediaRequestException(NativeMediaRequestFailure.HTTP_REJECTED,
+                        httpStatus = status.takeIf { it in 100..599 })
                 }
-                if (position != 0L && status != 206) throw IOException()
+                if (position != 0L && status != 206) {
+                    report(NativeMediaEvent.RANGE_NOT_HONORED, status)
+                    throw NativeMediaRequestException(NativeMediaRequestFailure.RANGE_NOT_HONORED)
+                }
                 if (request.contentLengthLong > limit || length > limit) {
-                    report(NativeMediaEvent.LIMIT_REACHED); throw IOException()
+                    report(NativeMediaEvent.LIMIT_REACHED)
+                    throw NativeMediaRequestException(NativeMediaRequestFailure.RESPONSE_LIMIT)
                 }
                 source = uri
+                openFailureEvent = NativeMediaEvent.INPUT_OPEN_FAILED
                 val acquireInput = costs?.begin(NativeMediaReadCostPhase.INPUT_OPEN)
                 input = try { openInput(request) } finally { costs?.end(acquireInput) }
                 readBytes = 0
                 inputEnded = false
                 remaining = if (length != C.LENGTH_UNSET.toLong()) length else request.contentLengthLong
+                if (type == C.DATA_TYPE_MEDIA && cache != null && position == 0L &&
+                    length == C.LENGTH_UNSET.toLong() && status == 200 && cache.accepts(uri)) {
+                    teeExpected = request.contentLengthLong
+                    tee = ByteArrayOutputStream(if (teeExpected in 1..limit) teeExpected.toInt() else 256 * 1024)
+                    teeUri = uri
+                }
                 checkActive() // Setup is still bounded, including input acquisition.
                 if (type == C.DATA_TYPE_MEDIA) {
                     (request as? ProgressingMediaResponse)?.acceptProgressingBody()
@@ -215,9 +309,11 @@ internal class BoundedMediaRequests(
                 if (remaining == 0L) costs?.bodyComplete()
                 return remaining
             } catch (error: Exception) {
+                val cancelled = requestCancelled(error)
                 openingCosts?.openFailed()
                 observeFailure(error)
-                close(); report(NativeMediaEvent.REQUEST_FAILED)
+                if (!cancelled) runCatching { report(openFailureEvent, responseHttp) }
+                close(); report(if (cancelled) NativeMediaEvent.REQUEST_CANCELLED else NativeMediaEvent.REQUEST_FAILED)
                 // Neither URI nor provider exception is attached as a cause.
                 throw IOException("Native media request failed")
             }
@@ -230,8 +326,24 @@ internal class BoundedMediaRequests(
                 val coalesce = coalesceMediaReads && type == C.DATA_TYPE_MEDIA
                 if (coalesce) checkReadActivity()
                 checkActive()
+                cached?.let { body ->
+                    if (!body.hasRemaining()) {
+                        costs?.bodyComplete(); costs?.readFinished(reading, eof = true)
+                        return C.RESULT_END_OF_INPUT
+                    }
+                    val count = minOf(length, body.remaining())
+                    body.get(buffer, offset, count)
+                    readBytes += count
+                    if (remaining >= 0) remaining -= count
+                    if (transferOpen) bytesTransferred(count)
+                    report(NativeMediaEvent.MEDIA_BYTES, 200)
+                    if (remaining == 0L) costs?.bodyComplete()
+                    costs?.readFinished(reading)
+                    return count
+                }
                 if (remaining == 0L || inputEnded) {
                     if (remaining <= 0L) costs?.bodyComplete()
+                    finishTee()
                     costs?.readFinished(reading, eof = true)
                     return C.RESULT_END_OF_INPUT
                 }
@@ -242,24 +354,39 @@ internal class BoundedMediaRequests(
                 if (coalesce) checkReadActivity()
                 if (count < 0) {
                     if (remaining < 0) costs?.bodyComplete()
+                    finishTee()
                     costs?.readFinished(reading, eof = true)
                     return C.RESULT_END_OF_INPUT
                 }
                 readBytes += count
-                if (readBytes > limit) { report(NativeMediaEvent.LIMIT_REACHED); throw IOException() }
+                if (readBytes > limit) {
+                    report(NativeMediaEvent.LIMIT_REACHED)
+                    throw NativeMediaRequestException(NativeMediaRequestFailure.RESPONSE_LIMIT)
+                }
                 if (remaining >= 0) remaining -= count
+                if (count > 0) tee?.write(buffer, offset, count)
+                if (remaining == 0L) finishTee()
                 if (transferOpen && count > 0) bytesTransferred(count)
                 report(if (type == C.DATA_TYPE_MANIFEST) NativeMediaEvent.MANIFEST_BYTES else NativeMediaEvent.MEDIA_BYTES, responseHttp)
                 if (remaining == 0L || (inputEnded && remaining < 0L)) costs?.bodyComplete()
                 costs?.readFinished(reading)
                 return count
             } catch (error: Exception) {
+                val cancelled = requestCancelled(error)
                 costs?.readFinished(reading, error = true)
-                reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_READ, onFailure, nativeMediaRequestException(error))
+                if (!cancelled) reportNativeFailure(NativeFailureStage.MEDIA_REQUEST_READ, failureObserver, nativeMediaRequestException(error))
                 close()
-                report(NativeMediaEvent.REQUEST_FAILED)
+                report(if (cancelled) NativeMediaEvent.REQUEST_CANCELLED else NativeMediaEvent.REQUEST_FAILED)
                 throw IOException("Native media read failed")
             }
+        }
+
+        // Only a complete, unranged body enters the cache.
+        private fun finishTee() {
+            val body = tee ?: return
+            val uri = teeUri
+            tee = null; teeUri = null
+            if (uri != null && (teeExpected < 0 || body.size().toLong() == teeExpected)) cache?.put(uri, body.toByteArray())
         }
 
         private fun readInput(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -302,6 +429,8 @@ internal class BoundedMediaRequests(
         }
         override fun close() {
             diagnosticOwner?.set(null)
+            cached = null; tee = null; teeUri = null
+            lease?.close(); lease = null
             val request = connection
             val stream = input
             var streamClosed = stream == null
@@ -316,7 +445,10 @@ internal class BoundedMediaRequests(
                 } },
                 {
                 if (streamClosed) input = null
-                if (disconnected) { connection = null; if (request != null) active.remove(request) }
+                if (disconnected) {
+                    connection = null
+                    if (request != null) { active.remove(request); onConnectionReleased(request) }
+                }
                 source = null
                 mediaBodyAccepted = false
                 if (transferOpen) {

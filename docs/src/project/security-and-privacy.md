@@ -26,6 +26,23 @@ display names, never copied keys/credentials. Conflicting earlier stream/feed
 route settings require explicit review; unsupported or failed routes stop before provider
 preparation instead of falling back to the system network.
 
+The playback, ABEMA guest and approval-browser processes lease WireGuard routes
+from the ordinary process over a non-exported, same-UID Binder service
+([#275](https://github.com/altendky/tachiai/issues/275)). Route configuration
+never crosses Binder: the request names the saved profile only by its route
+configuration digest, and the owner re-reads that profile from its own store.
+Allowed hosts are derived by the owner from a closed purpose name, never sent by
+the client. Only the lease's random loopback proxy credentials cross, once, in
+a strictly validated RAM-only message. A renewal job's request from the approval
+process (#275 stage 5) also carries the job's Android `Network` and its
+deadline, at most 90 seconds ahead. The owner uses them only to start a device
+bound to that `Network` when none is held for the key; otherwise the job joins
+the held device, whose outer traffic uses the default network. Destination
+traffic still goes only through the tunnel. An ordinary lease retires a
+job-bound device rather than adopting it. Owner death or unconfirmed cleanup
+fails the route with no System or direct fallback, and TLS and entitlement
+checks are unchanged.
+
 ## Android renewal scheduling metadata
 
 The [expiry-based job](source-network-routing.md#expiry-based-android-renewal-job)
@@ -61,6 +78,259 @@ Provider replay availability deadlines remain independently enforced after the
 initial helper exchange. This changes local session duration, not entitlement,
 DRM exchange/renewal, TLS policy or media-origin approvals.
 
+## Provider text translation — #643
+
+The user decided on 2026-11-22 to translate provider-supplied text for display
+([#643](https://github.com/altendky/tachiai/issues/643)). Android uses ML Kit
+on the device:
+
+- Provider titles, group names and schedule titles are translated on the device.
+  Text is not sent to a translation service.
+- Nothing runs while every provider's **Translate provider text** switch is
+  off; each is off by default
+  ([#765](https://github.com/altendky/tachiai/issues/765) replaced the former
+  global switch). Turning one on
+  allows a one-time model download from Google (`dl.google.com`), about 30 MB
+  per source language, through Android's DownloadManager on the system network.
+  Provider routes are not used for it.
+- ML Kit's [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure)
+  lists diagnostics it collects: device and app information, per-installation
+  identifiers, latency, input and output sizes, the configured language pair and
+  identified languages. It does not list the text. Its startup provider is
+  removed, so ML Kit is not initialized until translation is on. Reading the
+  linked libraries (ML Kit common 18.11.0, translate 17.0.3, language ID 17.0.6)
+  for [#751](https://github.com/altendky/tachiai/issues/751) found three ways
+  data leaves the app:
+  - **`FIREBASE_ML_SDK` events** go through Google's datatransport to its
+    Firelog backend. The manifest removes that backend's registration, so
+    datatransport refuses each event before storing it. None is saved or
+    uploaded.
+  - **Google Play services telemetry** (API `mlkit:natural_language`): after a
+    translation or language identification, a record with a method code,
+    status and timings is handed to Play services, if installed.
+  - **Firebase Installations and Remote Config requests** fetch translation
+    rule updates. They carry a Firebase installation ID, the app ID, package
+    and signing-certificate hash, app version, country, language, Android
+    version and time zone.
+
+  ML Kit has no supported switch for the last two; they are deferred to
+  [#755](https://github.com/altendky/tachiai/issues/755). No network capture
+  has confirmed what any of them sends.
+- Translations are cached in memory only, keyed by source text and language
+  pair, with no provider identity or account data. Tachiai never logs them.
+  ML Kit's native translator writes the source text and its translation to the
+  device's logcat at I and D levels, and has no supported switch to stop it. On
+  2026-11-26 the user accepted this
+  ([#751](https://github.com/altendky/tachiai/issues/751), see
+  [protected media](#protected-media-handling--clarified-2026-11-23)).
+  Replacing ML Kit is a later consideration in
+  [#754](https://github.com/altendky/tachiai/issues/754).
+- The stored preference holds only per-instance switches and Source language
+  choices, in its own encrypted no-backup record. Removing a provider instance
+  removes its values.
+- Search, matching, saved items and identities keep the original text.
+
+ML Kit's usage terms limit TV use and ask for attribution. See
+[open questions](open-questions.md#product).
+
+## Text in the video — #664
+
+Translating text in the video picture
+([#664](https://github.com/altendky/tachiai/issues/664)) is transient
+on-device processing during playback, allowed by the
+[protected-media rule](#protected-media-handling--clarified-2026-11-23)
+without a separate exception:
+
+- **Off by default.** It runs only for the main feed when the provider's
+  Translate text in video default or the viewer's temporary override is on.
+  ML Kit text recognition is created only then.
+- **Frames.** About every 2 s the main feed's displayed picture is copied from
+  its `TextureView` into one reused in-memory bitmap of at most 960 × 540. The
+  bitmap is read for a coarse luminance grid and by ML Kit's bundled Japanese
+  text recognizer (`com.google.mlkit:text-recognition-japanese`) on the device.
+  It is recycled when translation stops for that feed or the stream closes. No
+  frame is written to disk, encoded, shared or sent.
+- **Higher-resolution frames** of up to 1920 px wide are captured the same way,
+  only while a steady name's small printed reading is sought. Small enlarged
+  crops above the name are read and recycled at once. The larger frame is
+  released when no reading is sought, when translation stops or when the
+  stream closes.
+- **Recognized text, translations and romanized name readings** are held in
+  memory to show chips. Text is translated with the on-device translator, and
+  readings are romanized locally. They are cleared with the frame;
+  the translation cache for them is a separate 128-entry in-memory cache.
+- **Logs** under `TachiaiFrameText` hold only numbers and states: capture,
+  recognition and translation milliseconds, block counts, the sampling interval,
+  the running state, reset causes, name-pairing geometry (counts, overlap and
+  gap ratios, pixel heights) and, for each discontinuity or position jump, the
+  Media3 reason, period indexes and stream positions and deltas in
+  milliseconds. Failures are logged without exception text. ML Kit's native
+  translator writes recognized text and its translations to the device's
+  logcat ([Provider text translation](#provider-text-translation--643)). The
+  user accepted this on 2026-11-26 as the only exception to the protected-media
+  rule's "not logged" condition
+  ([#751](https://github.com/altendky/tachiai/issues/751)).
+- **Unreadable frames.** A feed decoded through a secure path (for example a
+  future Widevine feed) is reported as unavailable for this feed. Tachiai does
+  not change surfaces, decoders or DRM to read it.
+- **Settings.** The stored preference adds only the instance IDs whose default
+  is on, in the same encrypted no-backup record.
+- **ML Kit diagnostics.** Per ML Kit's
+  [data disclosure](https://developers.google.com/ml-kit/android-data-disclosure),
+  recognition, like translation, reports device and app information,
+  per-installation identifiers, latency, API configuration such as image
+  format and resolution, input and output sizes, event types and error codes.
+  It does not list images or text. The setting's help says so. Recognition
+  sends these as `FIREBASE_ML_SDK` events, which datatransport refuses without
+  storing them, as for translation. Translation's other channels are described
+  under [Provider text translation](#provider-text-translation--643). No network
+  capture has confirmed what ML Kit sends.
+
+## Twitch live low latency — 2026-11-22
+
+On 2026-11-22 the user approved Twitch low latency for native live playback:
+
+- **The request flag.** Live HLS requests ask for Twitch's low-latency playlists
+  with the undocumented `fast_bread=true` usher parameter, as Twitch's web player
+  does. Replay requests are unchanged.
+- **Prefetch hints.** The Twitch adapter turns the playlist's trailing
+  `#EXT-X-TWITCH-PREFETCH` hints into ordinary segments. Those are segments still
+  being produced, so the player fetches them early. The segments come from the
+  same allowlisted media hosts and go through the same bounded transport. A
+  playlist of any other shape is left unchanged.
+- **Live target.** The player targets 6 s behind the live edge, adjusting speed
+  by at most 3 %.
+
+There is still no ad suppression, integrity identity or proxy behavior, and ads
+play as delivered.
+
+## Live rewind buffer — 2026-11-21
+
+On 2026-11-20 the user approved an app-owned rewind buffer for live feeds, so a
+feed can be held further behind live than the provider's window
+([#568](https://github.com/altendky/tachiai/issues/568)). On 2026-11-21 the user
+confirmed it is an in-memory cache, does not need to stay encrypted, and keeps
+2 minutes beyond the provider's window.
+
+What is retained:
+
+- **Scope.** Each live ABEMA DASH feed and, since 2026-11-25, each live Twitch
+  HLS feed: the user decided the buffer is general across providers, with only
+  the recorder provider specific
+  ([#618](https://github.com/altendky/tachiai/issues/618)). Replays are not
+  included.
+- **Content.** The media bytes this feed's player fetched, plus segments of the
+  rendition the player is using that the cache fetches before they leave the
+  provider's window: 30 s before, or for a short window (Twitch's ~30 s) once
+  a segment is a quarter of the window old. At most two recordings run at a
+  time, and an HLS media sequence already recorded in any rendition is not
+  recorded again. Every request goes through the same bounded, allowlisted,
+  budgeted transport as the player.
+  - A background recording that is refused or fails only narrows the window. It
+    is not reported as the feed's failure; the playback budget is the exception.
+    A segment that has left the manifest while its recording waited is not
+    requested at all. Before this, such a refusal latched `MEDIA_BLOCKED` on a
+    healthy feed, which then labeled its next failure and blocked automatic
+    recovery.
+  - Bytes are kept exactly as fetched: encrypted where the provider encrypts.
+  - No decryption, key handling, license exchange or DRM-session change is
+    added. The one-exchange license gate is unchanged.
+- **Where.** Android shared memory outside the Java heap, mapped read-only for
+  playback. Nothing is written to disk or app storage, exported, shared, logged,
+  or included in diagnostics or crash reports.
+- **How much and how long.** On 2026-11-25 the user replaced the fixed size
+  with a floor plus growth, up to a cap
+  ([#618](https://github.com/altendky/tachiai/issues/618)):
+  - **Floor.** The provider's window plus 2 minutes, as before.
+  - **Growth.** While the feed is held or offset further behind live, the
+    buffer covers its current distance behind live plus 30 s. The size is
+    recomputed on every manifest refresh and shrinks, oldest first, as soon as
+    the delay drops.
+  - **Cap.** A 6:00 delay (the buffer reaching 6:30 behind the newest media) or
+    256 MB per feed, whichever comes first, evicting the oldest first. A delay
+    request past 6:00 is refused.
+  - **Start.** The provider's window already behind the starting point is
+    recorded too, so history begins at about the full window.
+  - It is discarded with the feed's player: on Stop, background, retry, failure
+    and session end.
+- **Manifest continuity.** The bounded manifest normalizer keeps timeline
+  entries and periods the provider dropped, but only while the rendition in use
+  has them cached. It widens the window to match, and the declared-media
+  allowlist admits only those retained segments. While the feed plays older
+  than the provider's window (or within 10 s of its start), adaptive selection
+  stays on the recorded rendition
+  ([#711](https://github.com/altendky/tachiai/issues/711)), so the player never
+  asks for an older segment of a rendition that was not recorded.
+- **Playlist continuity (Twitch).** The HLS recorder keeps segments Twitch
+  dropped from a live media playlist in the playlist the player reads, with
+  their original duration, date and discontinuity, only while their bodies are
+  cached and contiguous with the provider's window. Only segments a playlist
+  declared are kept or recorded, from the same allowlisted Twitch media hosts
+  through the same bounded transport. Twitch segments are unencrypted and kept
+  as fetched. The low-latency prefetch hints at the live edge are unchanged. A
+  segment recorded in another rendition of the same feed stands in when the
+  rendition in use has none, so an adaptive switch while held stays inside the
+  recorded history. Recording follows the rendition whose playlist the player
+  refreshes, and reads from the buffer are not counted as network bandwidth, so
+  adaptive selection is not pushed toward an unrecorded rendition. Playlists of
+  any other shape are left unchanged.
+
+## Failure journal writer — #757
+
+Failure reports now reach the failure journal through one writer per process
+([#757](https://github.com/altendky/tachiai/issues/757)). The reporting thread
+still reduces each error to its closed record before handing it off. The
+writer's memory-only queue (at most 256 records) therefore holds no exception,
+message, stack, URL or token, only the same fixed values the journal stores.
+The journal's contents, format, app-private no-backup storage (unencrypted, as
+before), capacity and seven-day retention are unchanged. Its added counters
+carry fixed names, counts and milliseconds only; see
+[failure diagnostics](failure-diagnostics.md#failure-journal-writer-757--2026-11-26).
+
+## Route refusal logging — 2026-11-24
+
+The user required that every route refusal be clearly visible to anyone
+debugging, even when not looking for it
+([#684](https://github.com/altendky/tachiai/issues/684)). Route bridges log
+each refused connection at warning level (an ordinary credential challenge at
+info level) with the route purpose, a closed reason, and the requested host and
+port. The host name or IP literal is the
+only request-derived value. The bridge and the app both validate it with a
+bounded hostname character set and otherwise omit it. Paths, queries, request
+headers, `Proxy-Authorization`, local route credentials and configurations are
+never logged. Repeats are counted into periodic summaries rather than dropped.
+Logcat is not persistent. The failure journal gains only the closed
+`TRANSPORT_ROUTE_REFUSED` category, never a host. See
+[source network routing](source-network-routing.md#subsequent-native-transport-implementation).
+
+## Route owner store verdicts — #745
+
+ABEMA's account binding and per-request playback ownership still check the
+captured route owner against the provider-instance and connection-profile
+stores on every check
+([#745](https://github.com/altendky/tachiai/issues/745)). The same rule covers
+the ABEMA catalog, route startup, the approval browser, the metadata runtime and
+the Twitch catalog connection
+([#752](https://github.com/altendky/tachiai/issues/752)). A check that matched
+keeps its verdict with a SHA-256 digest of each store's exact encrypted record.
+A later check re-reads those records under the same locks and compares digests,
+without the key or decryption. Each write uses a fresh random IV, so a committed
+change by any process changes the digest, and the next check decrypts and
+decodes again. A missing registry, a read failure, or 30 s since the last full
+read also forces a full read. The 30 s bound covers a key that became unusable
+while its record stayed unchanged.
+
+Any read of either store holds those locks only while it reads the encrypted
+record. It decrypts and decodes the record after releasing them
+([#771](https://github.com/altendky/tachiai/issues/771)). The plaintext stays
+with that read's caller, as before.
+
+The verdict holds only the captured owner or its proof, never store plaintext,
+keys or decrypted records. The account grant store, its revision and
+renewal-successor checks, route admission, poisoning and entitlement checks are
+unchanged. The added counters carry fixed names, counts and milliseconds only;
+see [failure diagnostics](failure-diagnostics.md#owner-store-reads-per-media-request-745--2026-11-26).
+
 ## General provider integration approval — 2026-10-10
 
 The user approved general ABEMA and Twitch discovery, account/session access and
@@ -80,12 +350,39 @@ responses and necessary network destinations; approval alone does not make a
 capability implemented. Record precise endpoint-policy changes under the
 [media-origin scope](media-origin-approvals.md#general-integration-scope--2026-10-10).
 
+### Protected media handling — clarified 2026-11-23
+
+The user clarified the protected-media rule. Protected (DRM) media stays on the
+device and within playback: Tachiai must not record, save, export, share,
+rebroadcast or re-encode protected video or audio for keeping or distribution,
+and must not extract keys or decrypted media for use outside playback.
+Transient on-device processing during playback is allowed, including in-memory
+buffering such as the live rewind buffer
+([#568](https://github.com/altendky/tachiai/issues/568)), seeking and
+time-shifting, audio mixing and overlays, and on-the-fly analysis such as
+on-screen text recognition and translation
+([#664](https://github.com/altendky/tachiai/issues/664)), provided frames,
+audio and text derived from them are not persisted, logged or sent off the
+device. User-controlled screenshots remain allowed as before. This replaces
+the earlier "must not capture, record or re-encode protected video" wording,
+which was broader than intended.
+
+On 2026-11-26 the user accepted one narrow exception
+([#751](https://github.com/altendky/tachiai/issues/751)): ML Kit's native
+translator writes recognized frame text and its translations to the device's
+logcat, and that may continue. No separate process, log floor or replacement
+translator will be built for it. The exception covers only ML Kit's own logcat
+output on the device. Tachiai's own code still must not log, persist or send
+frame-derived text. ML Kit's other off-device channels are deferred to
+[#755](https://github.com/altendky/tachiai/issues/755), and replacing ML Kit is
+a later consideration in [#754](https://github.com/altendky/tachiai/issues/754).
+
 Keep provider-controlled authentication, protected local grants, selected-route
 ownership and safe diagnostics. The local inspection exception below permits
 interactive debugging access, while the app must not collect passwords, inject
 scripts into login pages, transfer cookies between devices, bypass TLS, expose secrets,
-extract keys, copy helper algorithms, reuse licensing responses or capture/
-re-encode protected media. Verified provider entitlement and access restrictions
+extract keys, copy helper algorithms, reuse licensing responses, or record,
+save, export or re-encode protected media. Verified provider entitlement and access restrictions
 remain mandatory. Renewal/session behavior must be understood and verified
 rather than guessed from the initial experiments.
 
@@ -135,6 +432,21 @@ must never sign production.
 
 ## Local inspection build approval — 2026-10-15
 
+### User-controlled screen capture — 2026-11-10
+
+The user explicitly requested removal of Tachiai's screenshot blocking so bugs
+can be shared. All builds now allow user-controlled screenshots, including
+provider settings, account screens and browser popup windows. The shared window
+helper clears `FLAG_SECURE` unconditionally; the source guard rejects adding it
+elsewhere or making capture depend on the inspection build. This supersedes the
+app-imposed screenshot restrictions described in historical experiments below.
+Provider credential entry remains user-controlled and sensitive data must not
+be automatically collected or retained. WebView DevTools and UI-hierarchy
+inspection retain their separate policies. Android/DRM may still independently
+protect media surfaces; Tachiai does not bypass those protections.
+
+### Inspection scope
+
 For [issue #248](https://github.com/altendky/tachiai/issues/248), the user approved
 a full-application, local-only `inspect` build that permits screenshots, UI
 hierarchy access and WebView DevTools throughout the app, including provider
@@ -158,8 +470,9 @@ requires explicit local opt-in and is refused under `CI` or `GITHUB_ACTIONS`.
 CI checks the boundaries without building this variant. Ordinary debug,
 diagnostic and release policies remain distinct.
 
-Central screenshot and WebView-debugging policies remove app-imposed inspection
-barriers in this variant, including popup windows and teardown paths. TLS,
+The central WebView-debugging policy removes app-imposed inspection
+barriers in this variant. Screen capture is permitted in all builds, including
+popup windows and teardown paths. TLS,
 safe-browsing, selected-route ownership, destination policy, provider permissions,
 account validation and profile isolation remain unchanged. The inspect-only
 navigation dispatcher offers closed destinations; it does not bypass a login
@@ -172,7 +485,7 @@ issue #248; emulator checks alone do not establish phone behavior.
 
 ## Authentication boundary
 
-The debug [ABEMA guest-only preparation](abema-guest-bootstrap.md) runs in a
+The debug [ABEMA guest-only preparation](abema-metadata-runtime.md) runs in a
 separate cookie-disabled process/profile and stops after the fresh guest
 response. Its native boundary exposes fixed status categories only; guest
 credentials remain in the owned runtime and are discarded at teardown. It
@@ -897,7 +1210,7 @@ boundaries. Media-facing stream close exposes a fixed exception without a raw
 provider cause or message; private receipt failure still blocks confirmation.
 The existing explicit recovery actions remain, with no automatic process kill,
 route fallback or new provider/media/license permission. The ordinary noncached
-viewer and isolated guest runtime retain separate lifecycle contracts. See the
+viewer and isolated metadata runtime retain separate lifecycle contracts. See the
 [cleanup verification boundaries](prototype-ux.md#cached-viewer-cleanup-ownership).
 
 The user subsequently approved the single-label `*-abematv.akamaized.net`

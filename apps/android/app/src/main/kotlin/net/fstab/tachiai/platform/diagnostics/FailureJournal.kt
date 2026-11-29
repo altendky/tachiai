@@ -14,9 +14,11 @@ import java.util.UUID
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.platform.media.NativeMediaRequestException
 import net.fstab.tachiai.platform.media.NativeMediaRequestFailure
+import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlayerReleaseTimeoutException
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportException
+import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.provider.abema.AbemaChannelException
 import net.fstab.tachiai.provider.abema.AbemaChannelFailure
@@ -29,6 +31,8 @@ import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixNetworkException
+import net.fstab.tachiai.provider.abema.account.AbemaAccountException
+import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
 
 internal enum class FailureStage {
     VIEWER_OPEN, VIEWER_BLOCKED, VIEWER_END_SESSION, VIEWER_DISPOSE, FEED_CLOSE,
@@ -45,7 +49,7 @@ internal enum class FailureStage {
     PROVIDER_SETUP_READ, STREAM_SETTINGS_RESET, QUALITY_SETTINGS_SAVE, ORIGINAL_PLAYER_PAUSE,
     VIEWER_END, FEED_CLEANUP_UNCONFIRMED, ROUTE_CLEAR_TIMEOUT, ROUTE_INSTALL_TIMEOUT,
     ROUTE_CLOSE, ROUTE_CANCEL_UNCONFIRMED, DISPOSING_FEED_FAILED,
-    CACHED_ABEMA_BUNDLE_PREPARE, CACHED_ABEMA_SOURCE_PREPARE, ABEMA_SOURCE_PREPARE,
+    CACHED_ABEMA_BUNDLE_PREPARE, CACHED_ABEMA_SOURCE_PREPARE, CACHED_ABEMA_ACCOUNT_PREPARE, ABEMA_SOURCE_PREPARE,
     ABEMA_PLAYER_CREATE, TWITCH_PREPARE, TWITCH_PLAYER_CREATE, BUNDLE_TRANSPORT_CLOSE,
     SOURCE_REQUESTS_CLOSE, HELPER_STOP, NATIVE_HOST_CLOSE, SCRIPT_REGISTRATION_REMOVE,
     WEBVIEW_STOP, WEBVIEW_PAUSE, WEBVIEW_DETACH, WEBVIEW_DESTROY, RESOURCES_CLEAR,
@@ -53,6 +57,9 @@ internal enum class FailureStage {
     BEFORE_PLAYER_RELEASE, BUNDLE_DISCONNECT, DRM_ERROR, OPENVPN_PREPARE, OPENCONNECT_PREPARE,
     RECOVERY_RESTART, CONFIGURED_SOURCES_READ, CONFIGURED_SOURCES_WRITE, CATALOG_LOAD, CATALOG_CLOSE,
     CATALOG_AUTH_REQUEST, CATALOG_AUTH_STORAGE, CATALOG_AUTH_OWNER, CATALOG_AUTH_CLEANUP,
+    MEDIA_REQUEST_SETUP, MEDIA_CONNECTION_OPEN, MEDIA_RESPONSE_OPEN, MEDIA_RESPONSE_POLICY, MEDIA_INPUT_OPEN,
+    STARTUP_STATUS_IGNORED, CACHED_ABEMA_RESOURCE_REFUSED,
+    CACHED_ABEMA_CONNECTION_REFUSED, CACHED_ABEMA_RENDERER_GONE, CACHED_ABEMA_CLEANUP,
 }
 
 internal enum class FailureSlot { NONE, A, B }
@@ -60,6 +67,11 @@ internal enum class FailureThread { MAIN, WORKER }
 // SECONDARY is chronological association with a run, not inferred causality.
 internal enum class FailureRelation { FIRST, SECONDARY, BLOCKED }
 internal enum class FailureCategory {
+    ABEMA_RENDERER_CRASHED, ABEMA_RENDERER_KILLED,
+    ABEMA_BOOTSTRAP_POLICY, ABEMA_BOOTSTRAP_CLOSED, ABEMA_BOOTSTRAP_SUPERSEDED,
+    ABEMA_BOOTSTRAP_OWNER_INACTIVE, ABEMA_BOOTSTRAP_BUDGET_INACTIVE, ABEMA_BOOTSTRAP_DEADLINE,
+    ABEMA_BOOTSTRAP_SELECTION, ABEMA_BOOTSTRAP_ROUTE, ABEMA_BOOTSTRAP_ACCOUNT,
+    ABEMA_BOOTSTRAP_AVAILABILITY, ABEMA_BOOTSTRAP_PREMIUM, ABEMA_BOOTSTRAP_CHASE,
     NONE, NETWORK_ON_MAIN_THREAD, IO, ILLEGAL_STATE, ILLEGAL_ARGUMENT, SECURITY, CANCELLED, OTHER,
     ABEMA_CHANNEL_INVALID_RESPONSE, ABEMA_CHANNEL_RESPONSE_LIMIT, ABEMA_CHANNEL_POLICY_REFUSED, ABEMA_CHANNEL_COOKIE_HANDLER_REFUSED, ABEMA_CHANNEL_CANCELLED, ABEMA_CHANNEL_TIME_LIMIT_REACHED, ABEMA_CHANNEL_NETWORK_FAILED, ABEMA_CHANNEL_CLEANUP_FAILED,
     TWITCH_CATALOG_AUTH_INVALID_RESPONSE, TWITCH_CATALOG_AUTH_REJECTED, TWITCH_CATALOG_AUTH_CLIENT_MISMATCH, TWITCH_CATALOG_AUTH_USER_MISMATCH, TWITCH_CATALOG_AUTH_SCOPE_MISMATCH, TWITCH_CATALOG_AUTH_EXPIRED, TWITCH_CATALOG_AUTH_NETWORK,
@@ -68,9 +80,19 @@ internal enum class FailureCategory {
     TWITCH_CATALOG_STORE_STORAGE, TWITCH_CATALOG_STORE_INVALID_RECORD, TWITCH_CATALOG_STORE_CLIENT_MISMATCH,
     ABEMA_CACHED_TIMER_EXPIRED, ABEMA_CACHED_OWNED_CANCELLED, ABEMA_CACHED_FETCH_REJECTED_BEFORE_HTTP,
     ABEMA_CACHED_HTTP_REFUSED, ABEMA_CACHED_RESPONSE_VALIDATION_REFUSED, ABEMA_CACHED_UNKNOWN,
+    ABEMA_ACCOUNT_REFUSED, ABEMA_ACCOUNT_NOT_VERIFIED, ABEMA_ACCOUNT_TEMPORARY,
+    ABEMA_ACCOUNT_TIME_LIMIT_REACHED, ABEMA_ACCOUNT_EXPIRED, ABEMA_ACCOUNT_CANCELLED,
+    ABEMA_ACCOUNT_CLEANUP_FAILED, ABEMA_ACCOUNT_STORAGE_FAILED,
+    ABEMA_READINESS_FAILURE, ABEMA_READINESS_TEMPORARY_FAILURE, ABEMA_READINESS_CLEANUP_UNCONFIRMED,
+    ABEMA_READINESS_INTERACTION_REQUIRED, ABEMA_READINESS_STORAGE_FAILURE,
     TRANSPORT_DNS, TRANSPORT_CONNECT, TRANSPORT_TIMEOUT, TRANSPORT_TLS, TRANSPORT_CANCELLED, TRANSPORT_UNKNOWN,
+    TRANSPORT_ROUTE_REFUSED,
     MEDIA_REQUEST_DEADLINE, MEDIA_REQUEST_ADMISSION_REFUSED, MEDIA_PLAYBACK_INACTIVE,
+    MEDIA_HTTP_REJECTED, MEDIA_RANGE_NOT_HONORED, MEDIA_RESPONSE_LIMIT,
     PLAYER_RELEASE_TIMEOUT,
+    // #783: closed cleanup parts and first viewer cleanup causes.
+    CACHED_CLEANUP_TRANSPORT_RECEIPT, CACHED_CLEANUP_BUNDLE_DISCONNECT, CACHED_CLEANUP_BUNDLE_CLOSE, CACHED_CLEANUP_SLOT_PROFILE_READ, CACHED_CLEANUP_SLOT_PROFILE_FINAL, CACHED_CLEANUP_SLOT_PROFILE_CANCEL_REJECTED, CACHED_CLEANUP_SOURCE_DISCONNECT, CACHED_CLEANUP_SOURCE_CLOSE, CACHED_CLEANUP_NATIVE_RECEIPT, CACHED_CLEANUP_NATIVE_DISPATCH, CACHED_CLEANUP_TRANSPORT_CANCEL, CACHED_CLEANUP_TRANSPORT_CANCEL_REJECTED, CACHED_CLEANUP_TRANSPORT_CLOSE, CACHED_CLEANUP_TRANSPORT_CLOSE_REJECTED, CACHED_CLEANUP_HELPER_DISPATCH, CACHED_CLEANUP_HELPER_DESTROY, CACHED_CLEANUP_ACCOUNT_CLIENT, CACHED_CLEANUP_ACCOUNT_CLEANUP_REJECTED, CACHED_CLEANUP_FINISH_STAGE,
+    VIEWER_CLEANUP_CANCEL_PREPARATION, VIEWER_CLEANUP_PREPARATION_UNCONFIRMED, VIEWER_CLEANUP_FEED_CLOSE, VIEWER_CLEANUP_FEED_KNOWN_FAILED, VIEWER_CLEANUP_FEED_UNCONFIRMED, VIEWER_CLEANUP_HELPER_DESTROY, VIEWER_CLEANUP_HELPER_UNCONFIRMED, VIEWER_CLEANUP_ROUTE_RETIRE, VIEWER_CLEANUP_ROUTE_CLOSE, VIEWER_CLEANUP_PROXY_CLEAR, VIEWER_CLEANUP_TIMEOUT,
 }
 
 // An allowlist translates stack metadata into our own fixed vocabulary. There
@@ -126,7 +148,9 @@ internal data class SafeFailure(
     init { require(causes.size <= 4 && frames.size <= 8) }
     companion object {
         private fun transportCategory(value: ProviderTransportEvidence): FailureCategory =
-            if (value.localCancellationRequested) FailureCategory.TRANSPORT_CANCELLED else when (value.failure) {
+            if (value.localCancellationRequested) FailureCategory.TRANSPORT_CANCELLED
+            else if (value.exceptionKind == ProviderTransportExceptionKind.ROUTE_REFUSED) FailureCategory.TRANSPORT_ROUTE_REFUSED
+            else when (value.failure) {
                 ProviderTransportFailure.DNS -> FailureCategory.TRANSPORT_DNS
                 ProviderTransportFailure.CONNECT -> FailureCategory.TRANSPORT_CONNECT
                 ProviderTransportFailure.TIMEOUT -> FailureCategory.TRANSPORT_TIMEOUT
@@ -145,6 +169,9 @@ internal data class SafeFailure(
             NativeMediaRequestFailure.REQUEST_DEADLINE -> FailureCategory.MEDIA_REQUEST_DEADLINE
             NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED -> FailureCategory.MEDIA_REQUEST_ADMISSION_REFUSED
             NativeMediaRequestFailure.PLAYBACK_INACTIVE -> FailureCategory.MEDIA_PLAYBACK_INACTIVE
+            NativeMediaRequestFailure.HTTP_REJECTED -> FailureCategory.MEDIA_HTTP_REJECTED
+            NativeMediaRequestFailure.RANGE_NOT_HONORED -> FailureCategory.MEDIA_RANGE_NOT_HONORED
+            NativeMediaRequestFailure.RESPONSE_LIMIT -> FailureCategory.MEDIA_RESPONSE_LIMIT
             NativeMediaRequestFailure.IO -> FailureCategory.IO
             NativeMediaRequestFailure.ILLEGAL_STATE -> FailureCategory.ILLEGAL_STATE
             NativeMediaRequestFailure.ILLEGAL_ARGUMENT -> FailureCategory.ILLEGAL_ARGUMENT
@@ -156,6 +183,17 @@ internal data class SafeFailure(
 
         // Map typed, closed adapter values explicitly; provider strings and grant
         // fields never become diagnostic vocabulary.
+        private fun providerCategory(value: AbemaAccountFailure): FailureCategory = when (value) {
+            AbemaAccountFailure.REFUSED -> FailureCategory.ABEMA_ACCOUNT_REFUSED
+            AbemaAccountFailure.NOT_VERIFIED -> FailureCategory.ABEMA_ACCOUNT_NOT_VERIFIED
+            AbemaAccountFailure.TEMPORARY -> FailureCategory.ABEMA_ACCOUNT_TEMPORARY
+            AbemaAccountFailure.TIME_LIMIT_REACHED -> FailureCategory.ABEMA_ACCOUNT_TIME_LIMIT_REACHED
+            AbemaAccountFailure.EXPIRED -> FailureCategory.ABEMA_ACCOUNT_EXPIRED
+            AbemaAccountFailure.CANCELLED -> FailureCategory.ABEMA_ACCOUNT_CANCELLED
+            AbemaAccountFailure.CLEANUP_FAILED -> FailureCategory.ABEMA_ACCOUNT_CLEANUP_FAILED
+            AbemaAccountFailure.STORAGE_FAILED -> FailureCategory.ABEMA_ACCOUNT_STORAGE_FAILED
+        }
+
         private fun providerCategory(value: AbemaChannelFailure): FailureCategory = when (value) {
             AbemaChannelFailure.INVALID_RESPONSE -> FailureCategory.ABEMA_CHANNEL_INVALID_RESPONSE
             AbemaChannelFailure.RESPONSE_LIMIT -> FailureCategory.ABEMA_CHANNEL_RESPONSE_LIMIT
@@ -205,12 +243,15 @@ internal data class SafeFailure(
                 // Avoid an Android dependency in the pure JVM codec/tests.
                 value.javaClass.name == "android.os.NetworkOnMainThreadException" -> FailureCategory.NETWORK_ON_MAIN_THREAD
                 value is AbemaChannelException -> providerCategory(value.category)
+                value is AbemaAccountException -> providerCategory(value.category)
                 value is TwitchCatalogAuthException -> providerCategory(value.failure)
                 value is TwitchHelixException -> providerCategory(value.failure)
                 value is TwitchCatalogNetworkException -> providerCategory(value.category)
                 value is TwitchHelixNetworkException -> providerCategory(value.category)
                 value is TwitchCatalogStoreException -> providerCategory(value.failure)
-                value is NativeMediaRequestException -> mediaCategory(value.failure)
+                value is NativeMediaRequestException -> value.transportEvidence
+                    ?.takeIf { it.exceptionKind == ProviderTransportExceptionKind.ROUTE_REFUSED }
+                    ?.let(::transportCategory) ?: mediaCategory(value.failure)
                 value is NativePlayerReleaseTimeoutException -> FailureCategory.PLAYER_RELEASE_TIMEOUT
                 value is ProviderTransportException -> transportCategory(value.evidence)
                 value is java.util.concurrent.CancellationException -> FailureCategory.CANCELLED
@@ -259,13 +300,21 @@ internal class FailureReporter(
     private val fallback: () -> Unit = {},
     private val sessionId: String = newId(),
     private val slot: FailureSlot = FailureSlot.NONE,
+    private val nativeEvidence: ((FailureSlot, NativeFailureStage, ProviderTransportEvidence) -> Unit)? = null,
 ) {
     companion object {
         val NONE = FailureReporter({})
         internal fun newId(): String = UUID.randomUUID().toString().replace("-", "")
     }
-    fun newSession(): FailureReporter = FailureReporter(sink, clock, thread, fallback, slot = slot)
-    fun forSlot(value: FailureSlot): FailureReporter = FailureReporter(sink, clock, thread, fallback, sessionId, value)
+    fun newSession(): FailureReporter = FailureReporter(sink, clock, thread, fallback, slot = slot, nativeEvidence = nativeEvidence)
+    fun forSlot(value: FailureSlot): FailureReporter = FailureReporter(sink, clock, thread, fallback, sessionId, value, nativeEvidence)
+    fun withNativeEvidence(sink: (FailureSlot, NativeFailureStage, ProviderTransportEvidence) -> Unit) =
+        FailureReporter(this.sink, clock, thread, fallback, sessionId, slot, sink)
+    fun observeNativeEvidence(stage: NativeFailureStage, evidence: ProviderTransportEvidence) {
+        try { nativeEvidence?.invoke(slot, stage, evidence) } catch (_: Throwable) {
+            try { fallback() } catch (_: Throwable) { /* Diagnostics cannot replace playback failure. */ }
+        }
+    }
     internal val diagnosticSlot: FailureSlot get() = slot
     fun report(stage: FailureStage, error: Throwable? = null, reason: PrototypeFailureReason? = null) =
         record(stage, { SafeFailure.capture(error) }, false, reason)
@@ -381,12 +430,26 @@ internal object FailureJournalCodec {
 
 // The static lock serializes threads/instances; a stable sidecar file lock also
 // coordinates the debug prototype's separate processes across atomic renames.
-// Only fixed validated records reach disk. Small failure writes are synchronous
-// so teardown/process death cannot leave evidence waiting in an executor queue.
+// Only fixed validated records reach disk. Reporters reach it through
+// FailureJournalWriter (#757); recordAll applies a batch in order with one
+// read, replace and sync, exactly as the same sequence of single records would.
 internal class FailureJournal(private val file: File) {
     companion object { private val lock = Any() }
-    fun record(value: FailureObservation) = locked {
-        var records = readUnlocked()
+    fun record(value: FailureObservation) = recordAll(listOf(value))
+    fun recordAll(values: List<FailureObservation>) = locked {
+        val records = values.fold(readUnlocked(), ::apply)
+        val bytes = FailureJournalCodec.encode(records)
+        val parent = checkNotNull(file.parentFile)
+        val temporary = File.createTempFile(".failure-diagnostics-", ".tmp", parent)
+        try {
+            FileOutputStream(temporary).use { output -> output.write(bytes); output.fd.sync() }
+            checkSafe(file)
+            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { check(!temporary.exists() || temporary.delete()) }
+    }
+
+    private fun apply(existing: List<FailureRecord>, value: FailureObservation): List<FailureRecord> {
+        var records = existing
         val cutoff = (value.timestampMs - FailureJournalCodec.RETENTION_MS).coerceAtLeast(0)
         val expired = records.filter { it.relation == FailureRelation.FIRST && it.timestampMs < cutoff }
             .map { it.sessionId }.toSet()
@@ -414,14 +477,7 @@ internal class FailureJournal(private val file: File) {
                 records.filterIndexed { index, _ -> index != secondary }
             }
         }
-        val bytes = FailureJournalCodec.encode(records)
-        val parent = checkNotNull(file.parentFile)
-        val temporary = File.createTempFile(".failure-diagnostics-", ".tmp", parent)
-        try {
-            FileOutputStream(temporary).use { output -> output.write(bytes); output.fd.sync() }
-            checkSafe(file)
-            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } finally { check(!temporary.exists() || temporary.delete()) }
+        return records
     }
 
     fun read(): List<FailureRecord> = locked { readUnlocked() }

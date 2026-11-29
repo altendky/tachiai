@@ -41,9 +41,14 @@ internal data class StreamManagementState(
     val discoveryContextId: Long = 0,
     val retainedDiscoveryContextIds: List<Long> = emptyList(),
     val childHeading: String? = null,
+    // The browsed parent's provider title inside childHeading, for display translation only.
+    val childTitle: String? = null,
     val navigationBackLabel: String? = null,
     val selectedTabId: String? = null,
     val link: StreamLinkState? = null,
+    // A browsed parent's provider child groups (#622) and the one listed.
+    val childGroups: List<CatalogChildGroup> = emptyList(),
+    val childGroup: String? = null,
 )
 
 // Activity/controller recreation keeps accepted writes visible in this process.
@@ -78,6 +83,7 @@ internal class StreamManagementController(
     private val diagnostics: FailureReporter = FailureReporter.NONE,
     notice: String? = null,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    lengthCache: ReplayLengthCache = ReplayLengthCache.session,
 ) : AutoCloseable {
     private companion object { val privacyRevisions = AtomicLong(); val discoveryContexts = AtomicLong() }
     init {
@@ -99,12 +105,27 @@ internal class StreamManagementController(
     private var lastRefreshId: String? = null
     private var initialQueryChosen = false
     private data class DiscoveryFrame(val id: Long, val query: CatalogQuery, val entries: List<CatalogEntry>,
-        val nextCursor: String?, val resultsTruncated: Boolean, val heading: String?, val backLabel: String?,
-        val failure: CatalogResult.Failure?, val lookup: String?)
+        val nextCursor: String?, val resultsTruncated: Boolean, val heading: String?, val title: String?, val backLabel: String?,
+        val failure: CatalogResult.Failure?, val lookup: String?,
+        val childGroups: List<CatalogChildGroup>, val childGroup: String?)
     private val parents = ArrayDeque<DiscoveryFrame>()
     private val roots = linkedMapOf<String, DiscoveryFrame>()
     private val staleContinuations = mutableSetOf<Long>()
     @Volatile private var closed = false
+    // Replay lengths (#672), as on the picker's Episodes: a browsed parent's
+    // listed finished broadcasts show their real length when it arrives in the
+    // background. Navigation and every other catalog call come first; they end
+    // a running request, and its broadcasts are asked again after them.
+    private val lengths = ReplayLengthRequests(lengthCache) // stateLock
+    // Configured broadcasts without a saved real length (#713) are asked after
+    // the shown listing, once per screen visit, and the lengths are saved with
+    // their items. A listing reload does not ask them again.
+    private val configuredLengths = ReplayLengthRequests(lengthCache) // stateLock
+    private val lengthsRun = AtomicLong()
+    private var lengthsActive = 0L // stateLock; the current request's run, if any.
+    private var lengthsWrite: Job? = null // stateLock
+    private var lengthsWriteAgain = false // stateLock
+    private var foregroundCalls = 0 // stateLock
     @Volatile var pendingMutation: Job? = null
         private set
 
@@ -118,7 +139,8 @@ internal class StreamManagementController(
         (roots.values.map { it.id } + parents.map { it.id }).distinct().filterNot { it == currentId }
     private fun frame(snapshot: StreamManagementState) = DiscoveryFrame(snapshot.discoveryContextId,
         snapshot.query, snapshot.entries.toList(), snapshot.nextCursor, snapshot.resultsTruncated,
-        snapshot.childHeading, snapshot.navigationBackLabel, snapshot.failure, lastLookup)
+        snapshot.childHeading, snapshot.childTitle, snapshot.navigationBackLabel, snapshot.failure, lastLookup,
+        snapshot.childGroups, snapshot.childGroup)
     private fun retainRoot() = synchronized(stateLock) {
         val snapshot = state.value
         val tab = snapshot.selectedTabId ?: return@synchronized
@@ -136,10 +158,10 @@ internal class StreamManagementController(
         if (clearRoots) staleContinuations.clear()
         val id = discoveryContexts.incrementAndGet()
         publish { it.copy(discoveryContextId = id, retainedDiscoveryContextIds = retainedIds(id),
-            childHeading = null, navigationBackLabel = null) }
+            childHeading = null, childTitle = null, navigationBackLabel = null, childGroups = emptyList(), childGroup = null) }
     }
     private fun current(revision: Long) = !closed && browseRevision.get() == revision
-    private fun cancelBrowse() { browseRevision.incrementAndGet(); browseJob?.cancel(); browseJob = null }
+    private fun cancelBrowse() { browseRevision.incrementAndGet(); browseJob?.cancel(); browseJob = null; stopLengths() }
     private fun cancelLink() { linkRevision.incrementAndGet(); linkJob?.cancel(); linkJob = null }
     private fun valid(entries: List<CatalogEntry>): List<CatalogEntry> = entries.also {
         check(it.all { entry -> entry.resource.providerId == catalog.providerId })
@@ -147,7 +169,12 @@ internal class StreamManagementController(
     // Provider adapters may discard opaque continuations whenever another
     // query or lookup runs. Retained rows are safe to show, but their cursors
     // must be rebuilt before requesting another page.
-    private suspend fun <T> catalogCall(action: () -> T): T = withContext(io) {
+    private suspend fun <T> catalogCall(action: () -> T): T {
+        synchronized(stateLock) { foregroundCalls++ }
+        stopLengths()
+        try { return lockedCall(action) } finally { synchronized(stateLock) { foregroundCalls-- }; fetchLengths() }
+    }
+    private suspend fun <T> lockedCall(action: () -> T): T = withContext(io) {
         catalogCalls.withLock {
             synchronized(stateLock) {
                 staleContinuations.retainAll(retainedIds() + state.value.discoveryContextId)
@@ -156,6 +183,80 @@ internal class StreamManagementController(
             }
             action()
         }
+    }
+    // Ends a running length request early; the catalog call waiting behind it then proceeds.
+    private fun stopLengths() {
+        val running = synchronized(stateLock) { lengthsRun.incrementAndGet(); (lengthsActive != 0L).also { lengthsActive = 0 } }
+        if (running) runCatching { catalog.cancelReplayLengths() }
+    }
+    // Browse episodes: a browsed collection's listing, like the picker's Episodes.
+    private fun episodes(snapshot: StreamManagementState) = snapshot.query.parent?.intent == CatalogIntent.COLLECTION
+    // One page of the shown episode listing's broadcasts at a time, once it has
+    // loaded and no other catalog call is pending, then configured broadcasts
+    // without a saved length. Known lengths apply at once.
+    // Replay lengths leave continuations untouched, so this skips catalogCall.
+    private fun fetchLengths(): Unit = synchronized(stateLock) {
+        val snapshot = state.value
+        if (closed || foregroundCalls > 0 || snapshot.loading) return
+        val listing = episodes(snapshot)
+        val shown = if (listing) snapshot.entries.map(lengths.cache::withLength) else snapshot.entries
+        if (shown != snapshot.entries) publish { it.copy(entries = shown) }
+        storeLengths()
+        if (lengthsActive != 0L) return
+        val listed = if (listing) lengths.next(shown) else emptyList()
+        val owner = if (listed.isEmpty() && !snapshot.storageFailed) configuredLengths else lengths
+        val asked = if (owner === lengths) listed
+            else configuredLengths.next(snapshot.configured.orEmpty().filter { it.replayLengthSeconds == null }.map { it.entry })
+        if (asked.isEmpty()) return
+        val run = lengthsRun.incrementAndGet()
+        lengthsActive = run
+        val current = { !closed && lengthsRun.get() == run }
+        scope.launch {
+            var result: CatalogResult<Map<CatalogResource, Long>>? = null
+            try {
+                result = withContext(io) { catalogCalls.withLock { if (current()) catalog.replayLengths(asked, current) else null } }
+            } catch (_: CancellationException) {
+            } catch (_: Exception) { result = CatalogResult.Failure(CatalogFailure.TEMPORARY) }
+            val completed = current()
+            val next = synchronized(stateLock) {
+                if (lengthsActive == run) lengthsActive = 0
+                if (closed) return@launch
+                owner.finished(asked, result, completed).also {
+                    if (result is CatalogResult.Value) publish {
+                        if (episodes(it)) it.copy(entries = it.entries.map(lengths.cache::withLength)) else it
+                    }
+                }
+            }
+            if (next || !completed) fetchLengths() else if (result is CatalogResult.Value) storeLengths()
+        }
+    }
+    // Saves known real lengths of configured broadcasts that lack one, in the
+    // background and without the saving state; one write at a time. Shown
+    // items take the saved lengths without replacing a newer list.
+    private fun storeLengths(): Unit = synchronized(stateLock) {
+        val snapshot = state.value
+        if (closed || snapshot.storageFailed) return
+        val known = snapshot.configured.orEmpty().filter { it.replayLengthSeconds == null }
+            .mapNotNull { source -> lengths.cache[source.entry.resource]?.let { source.entry.resource to it } }.toMap()
+        if (known.isEmpty()) return
+        if (lengthsWrite != null) { lengthsWriteAgain = true; return }
+        val write = writes.launch(start = CoroutineStart.LAZY) {
+            try {
+                val saved = store.recordReplayLengths(known, legacy).associateBy { it.id }
+                publish { current -> current.copy(configured = current.configured?.map { source ->
+                    saved[source.id]?.takeIf { source.replayLengthSeconds == null && it.entry.resource == source.entry.resource }
+                        ?.replayLengthSeconds?.let { source.copy(replayLengthSeconds = it) } ?: source
+                }) }
+            } catch (error: Exception) {
+                diagnostics.report(FailureStage.CONFIGURED_SOURCES_WRITE, error)
+            } finally {
+                val again = synchronized(stateLock) { lengthsWrite = null; lengthsWriteAgain.also { lengthsWriteAgain = false } }
+                if (again) storeLengths()
+            }
+        }
+        lengthsWrite = write
+        StreamManagementWrites.track(instance.id, write)
+        write.start()
     }
     private fun clearDiscovery(failure: CatalogResult.Failure, keepCapabilities: Boolean = false, keepLink: Boolean = false) {
         lastLookup = null
@@ -218,7 +319,7 @@ internal class StreamManagementController(
                         CatalogResult.Failure(CatalogFailure.TEMPORARY),
                         message = if (storage) "Configured streams could not be read. Nothing was replaced. Retry to continue." else null) }
                 }
-            } finally { publishBrowse(revision) { it.copy(loading = false) } }
+            } finally { publishBrowse(revision) { it.copy(loading = false) }; fetchLengths() }
         }
     }
 
@@ -251,7 +352,9 @@ internal class StreamManagementController(
                     val truncated = unique.size > MAX_DISCOVERY_RESULTS ||
                         unique.size == MAX_DISCOVERY_RESULTS && result.value.nextCursor != null
                     it.copy(entries = unique.take(MAX_DISCOVERY_RESULTS), resultsTruncated = truncated,
-                        nextCursor = if (truncated) null else result.value.nextCursor, failure = null)
+                        nextCursor = if (truncated) null else result.value.nextCursor, failure = null,
+                        childGroups = if (query.parent != null) result.value.groups else emptyList(),
+                        childGroup = if (query.parent != null) result.value.group else null)
                 }
             }
             is CatalogResult.Failure -> synchronized(stateLock) {
@@ -269,6 +372,7 @@ internal class StreamManagementController(
         lastRefreshId = null
         initialQueryChosen = true
         cancelBrowse()
+        if (!append) synchronized(stateLock) { lengths.reset() }
         if (!append && !preserveContext) {
             retainRoot()
             resetNavigation(clearRoots = false)
@@ -277,14 +381,17 @@ internal class StreamManagementController(
         publish { it.copy(query = query.copy(cursor = null), loading = true, failure = null, message = null,
             entries = if (append) it.entries else emptyList(), nextCursor = if (append) it.nextCursor else null,
             resultsTruncated = if (append) it.resultsTruncated else false,
-            selectedTabId = if (!append && !preserveContext && query.search != null) null else it.selectedTabId) }
+            selectedTabId = if (!append && !preserveContext && query.search != null) null else it.selectedTabId,
+            // A group switch keeps the parent's tabs with the requested one selected.
+            childGroups = if (append || query.parent != null && query.group != null) it.childGroups else emptyList(),
+            childGroup = if (append) it.childGroup else query.group) }
         browseJob = scope.launch {
             try { browseCurrent(revision, query, append) }
             catch (_: CancellationException) { }
             catch (error: Exception) {
                 if (current(revision)) { diagnostics.report(FailureStage.CATALOG_LOAD, error)
                     publishBrowse(revision) { it.copy(failure = CatalogResult.Failure(CatalogFailure.TEMPORARY)) } }
-            } finally { publishBrowse(revision) { it.copy(loading = false) } }
+            } finally { publishBrowse(revision) { it.copy(loading = false) }; fetchLengths() }
         }
     }
     private fun selectTab(id: String, query: CatalogQuery) = synchronized(stateLock) {
@@ -305,7 +412,8 @@ internal class StreamManagementController(
             publish { it.copy(selectedTabId = id, query = cached.query, entries = cached.entries,
                 nextCursor = cached.nextCursor, resultsTruncated = cached.resultsTruncated,
                 discoveryContextId = cached.id, retainedDiscoveryContextIds = retainedIds(cached.id),
-                childHeading = null, navigationBackLabel = null, failure = cached.failure, loading = false, message = null) }
+                childHeading = null, childTitle = null, navigationBackLabel = null, failure = cached.failure, loading = false, message = null,
+                childGroups = emptyList(), childGroup = null) }
         } else {
             resetNavigation(clearRoots = false)
             publish { it.copy(selectedTabId = id) }
@@ -331,8 +439,9 @@ internal class StreamManagementController(
                 return
             }
             parents.addLast(frame(snapshot))
-            val title = (snapshot.entries.firstOrNull { it.resource == resource } ?:
-                snapshot.configured.firstOrNull { it.entry.resource == resource }?.entry)?.title ?: resource.identity
+            val known = (snapshot.entries.firstOrNull { it.resource == resource } ?:
+                snapshot.configured.firstOrNull { it.entry.resource == resource }?.entry)?.title
+            val title = known ?: resource.identity
             val label = when {
                 snapshot.query.parent != null -> "Back to ${snapshot.childHeading ?: "items"}"
                 lastLookup != null -> "Back to lookup results"
@@ -342,9 +451,19 @@ internal class StreamManagementController(
             }
             val id = discoveryContexts.incrementAndGet()
             publish { it.copy(discoveryContextId = id, retainedDiscoveryContextIds = retainedIds(id),
-                childHeading = "${snapshot.capabilities?.childrenFor(resource, catalog.providerId)?.headingPrefix ?: "Items under"} $title", navigationBackLabel = label) }
+                childHeading = "${snapshot.capabilities?.childrenFor(resource, catalog.providerId)?.headingPrefix ?: "Items under"} $title",
+                childTitle = known, navigationBackLabel = label,
+                childGroups = emptyList(), childGroup = null) }
         }
         browse(CatalogQuery(parent = resource), preserveContext = true)
+    }
+    // Lists another of the browsed parent's provider groups (#622). Like a
+    // Find streams tab it replaces this listing without adding a Back step.
+    fun childGroup(id: String) = synchronized(stateLock) {
+        val snapshot = state.value
+        val parent = snapshot.query.parent ?: return@synchronized
+        if (id == snapshot.childGroup || snapshot.childGroups.none { it.id == id }) return@synchronized
+        browse(CatalogQuery(parent = parent, newest = snapshot.query.newest, group = id), preserveContext = true)
     }
     fun back(): Boolean = synchronized(stateLock) {
         if (closed || state.value.link != null) return@synchronized false
@@ -353,8 +472,10 @@ internal class StreamManagementController(
         lastLookup = frame.lookup
         lastRefreshId = null
         publish { it.copy(query = frame.query, entries = frame.entries, nextCursor = frame.nextCursor,
-            resultsTruncated = frame.resultsTruncated, childHeading = frame.heading, navigationBackLabel = frame.backLabel,
-            discoveryContextId = frame.id, retainedDiscoveryContextIds = retainedIds(frame.id), failure = frame.failure, loading = false) }
+            resultsTruncated = frame.resultsTruncated, childHeading = frame.heading, childTitle = frame.title, navigationBackLabel = frame.backLabel,
+            discoveryContextId = frame.id, retainedDiscoveryContextIds = retainedIds(frame.id), failure = frame.failure, loading = false,
+            childGroups = frame.childGroups, childGroup = frame.childGroup) }
+        fetchLengths()
         true
     }
     fun more() = synchronized(stateLock) {
@@ -390,7 +511,9 @@ internal class StreamManagementController(
                                 publishBrowse(revision) {
                                     staleContinuations.remove(it.discoveryContextId)
                                     it.copy(entries = fresh.values.take(MAX_DISCOVERY_RESULTS), nextCursor = if (truncated) null else next,
-                                        resultsTruncated = truncated, failure = null)
+                                        resultsTruncated = truncated, failure = null,
+                                        childGroups = if (query.parent != null) result.value.groups else emptyList(),
+                                        childGroup = if (query.parent != null) result.value.group else null)
                                 }
                                 return@launch
                             }
@@ -404,7 +527,7 @@ internal class StreamManagementController(
                     diagnostics.report(FailureStage.CATALOG_LOAD, error)
                     failed(CatalogResult.Failure(CatalogFailure.TEMPORARY), revision = revision)
                 }
-            } finally { publishBrowse(revision) { it.copy(loading = false) } }
+            } finally { publishBrowse(revision) { it.copy(loading = false) }; fetchLengths() }
         }
     }
     fun retry() {
@@ -525,7 +648,7 @@ internal class StreamManagementController(
         }
         if (message != null) { publish { it.copy(link = dialog.copy(message = message)) }; return@synchronized }
         val revision = linkRevision.get()
-        mutate(expectedLinkRevision = revision) { store.add(entry, legacy) }
+        mutate(expectedLinkRevision = revision) { store.add(entry, knownReplayLength(entry.resource), legacy) }
         Unit
     }
 
@@ -584,7 +707,12 @@ internal class StreamManagementController(
                         // Close/supersession before this boundary discards retrieval.
                         // An accepted write then owns its independent lifecycle and
                         // the store rereads the latest UUID/order/quality atomically.
-                        mutate(refreshId = id, expectedBrowseRevision = revision) { store.refresh(id, result.value, legacy) }
+                        // A missing real length is asked again after the refresh.
+                        val resource = result.value.resource
+                        synchronized(stateLock) { configuredLengths.retry(resource) }
+                        mutate(refreshId = id, expectedBrowseRevision = revision) {
+                            store.refresh(id, result.value, knownReplayLength(resource), legacy)
+                        }
                     }
                     is CatalogResult.Failure -> failed(result, revision = revision)
                 }
@@ -594,9 +722,12 @@ internal class StreamManagementController(
                     diagnostics.report(FailureStage.CATALOG_LOAD, error)
                     publishBrowse(revision) { it.copy(failure = CatalogResult.Failure(CatalogFailure.TEMPORARY)) }
                 }
-            } finally { publishBrowse(revision) { it.copy(loading = false) } }
+            } finally { publishBrowse(revision) { it.copy(loading = false) }; fetchLengths() }
         }
     }
+    // A broadcast's real length already read this session, if any.
+    private fun knownReplayLength(resource: CatalogResource) =
+        lengths.cache[resource]?.takeIf { resource.intent == CatalogIntent.BROADCAST }
 
     private fun mutate(refreshId: String? = null, expectedBrowseRevision: Long? = null,
         expectedLinkRevision: Long? = null, action: () -> List<ConfiguredSource>): Job? {
@@ -619,6 +750,8 @@ internal class StreamManagementController(
                         if (refreshId != null) lastRefreshId = null
                         it.copy(configured = configured, failure = if (refreshId != null) null else it.failure,
                             message = null, link = if (expectedLinkRevision != null && currentLink(expectedLinkRevision)) null else it.link) }
+                    // An added or refreshed broadcast may still need its real length.
+                    fetchLengths()
                 } catch (error: Exception) {
                     diagnostics.report(FailureStage.CONFIGURED_SOURCES_WRITE, error)
                     if (!closed && mutationRevision.get() == revision)
@@ -639,7 +772,7 @@ internal class StreamManagementController(
     }
     fun add(entry: CatalogEntry) {
         if (entry.resource.providerId != catalog.providerId) { publish { it.copy(failure = CatalogResult.Failure(CatalogFailure.INVALID_INPUT)) }; return }
-        mutate { store.add(entry, legacy) }
+        mutate { store.add(entry, knownReplayLength(entry.resource), legacy) }
     }
     fun remove(id: String) { mutate { store.remove(id, legacy) } }
     fun move(id: String, delta: Int) { mutate { store.move(id, delta, legacy) } }
@@ -659,7 +792,8 @@ internal class StreamManagementController(
             mutableState.value = mutableState.value.let { it.copy(entries = emptyList(), nextCursor = null,
                 capabilities = null, query = CatalogQuery(), failure = null, loading = false,
                 resultsTruncated = false, privacyRevision = privacyRevisions.incrementAndGet(), retainedDiscoveryContextIds = emptyList(),
-                childHeading = null, navigationBackLabel = null, selectedTabId = null, link = null) }
+                childHeading = null, childTitle = null, navigationBackLabel = null, selectedTabId = null, link = null,
+                childGroups = emptyList(), childGroup = null) }
         }
         cancelBrowse(); cancelLink(); mutationRevision.incrementAndGet()
         // Adapter close can cancel blocking requests; keep it off the UI thread.

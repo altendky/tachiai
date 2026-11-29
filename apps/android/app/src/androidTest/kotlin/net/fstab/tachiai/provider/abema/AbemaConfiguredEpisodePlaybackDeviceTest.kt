@@ -120,7 +120,7 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
                   5304(m){m.exports={rM:{toJSON:v=>v},V8:{fromJSON:v=>({userId:v.user_id,accessToken:v.access_token})}}},
                   50052(m){m.exports={bq:{DEVICE_TYPE_WEB:'WEB'}}},24968(m){m.exports={T:{LOGIN_GUEST:'/api/auth/login/guest'}}},
                   60506(m){m.exports={N:{browser:{name:'Chrome',version:'1'},os:{name:'Android',version:'1'}}}},
-                  87328(m){m.exports={xl:()=>false}},91966(m){m.exports={sD:()=>({stringVariation:(n,v)=>v})}},
+                  87328(m){m.exports={xl:()=>false}},17453(m){m.exports={sD:()=>({stringVariation:(n,v)=>v})}},
                   91060(m){m.exports={OW:{fromJSON:v=>v}}},
                   18278(m){m.exports={WebStreamFilter:class{isAvailableStream(){return true}isAvailableManifest(){return true}}}},
                   29067(m){m.exports={WebManifestComparator:class{}}},
@@ -411,11 +411,11 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
             val resource = source.entry.resource
             val selected = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(source.choice, source.choice),
                 listOf(source), listOf(owner.instance)) as? ConfiguredPrototypeSelectionResult.Ready ?: error("Selection refused")
-            val feed = selected.selection.a
-            check(feed.resource == resource && selected.selection.b.choice == feed.choice)
+            val feed = checkNotNull(selected.selection.a)
+            check(feed.resource == resource && checkNotNull(selected.selection.b).choice == feed.choice)
             val replay = feed.kind == PrototypePlaybackKind.REPLAY
-            if (mode in setOf(ObservationMode.CONFIGURED_SLOT, ObservationMode.CONTINUOUS_SLOT)) check(replay && feed.historicalSource == null &&
-                selected.selection.b.resource == resource && AbemaSlotRequest.from(feed.resource)?.resource == resource)
+            if (mode in setOf(ObservationMode.CONFIGURED_SLOT, ObservationMode.CONTINUOUS_SLOT)) check(replay &&
+                checkNotNull(selected.selection.b).resource == resource && AbemaSlotRequest.from(feed.resource)?.resource == resource)
             scenario = ActivityScenario.launch(AbemaEpisodeObservationActivity::class.java)
             val surface = AtomicReference<AbemaEpisodeObservationActivity>()
             scenario.onActivity { surface.set(it) }
@@ -482,7 +482,7 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
                     onHelperCreated = { helper -> owned.helper(checkNotNull(run), helper, helper::destroy) { !helper.cleanupFailed } },
                     onCleanupChanged = { main.post { owned.feedCleanupChanged(checkNotNull(run)) } },
                     episodeResource = feed.resource.takeIf { replay && it.kind == "episode" },
-                    channelResource = feed.resource.takeIf { !replay && feed.historicalSource == null && it.kind == "channel" },
+                    channelResource = feed.resource.takeIf { !replay && it.kind == "channel" },
                     slotResource = feed.resource.takeIf { it.kind == "slot" && it.intent == CatalogIntent.BROADCAST },
                     onSlotSourceDiagnostic = if (observeSlotInitialization) ({ value ->
                         slotInitializationCount.updateAndGet { (it + 1).coerceAtMost(2) }
@@ -500,7 +500,7 @@ class AbemaConfiguredEpisodePlaybackDeviceTest {
                         if (session?.player != null || session?.member != null) nativeObserved.set(true)
                         prepared.countDown()
                     }) else null,
-                    ownership = if (!replay && feed.historicalSource != null) null else androidAbemaEpisodePlaybackOwnership(context, captured.instance, captured.profile,
+                    ownership = androidAbemaEpisodePlaybackOwnership(context, captured.instance, captured.profile,
                         { active.get() && surface.get().observationActive.get() && owned.current(checkNotNull(run)) &&
                             manifestClockCurrent() }, diagnostics))
                 val created = checkNotNull(session)

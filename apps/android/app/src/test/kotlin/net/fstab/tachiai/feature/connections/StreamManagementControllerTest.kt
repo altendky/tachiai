@@ -32,8 +32,12 @@ class StreamManagementControllerTest {
         val episode = entry("never-live-episode", CatalogIntent.VIDEO, "On-demand episode", CatalogAvailability.AVAILABLE)
         val future = entry("upcoming-broadcast", CatalogIntent.BROADCAST, "Upcoming broadcast", CatalogAvailability.UPCOMING)
         val series = CatalogEntry(parent, "Saved show")
-        val children = listOf(episode, entry("second-episode", CatalogIntent.VIDEO, "Second episode", CatalogAvailability.EXPIRED))
-        val items = listOf(offline, episode, future, series)
+        var children = listOf(episode, entry("second-episode", CatalogIntent.VIDEO, "Second episode", CatalogAvailability.EXPIRED))
+        var items = listOf(offline, episode, future, series)
+        // Provider child groups (#622); the second group lists its own children.
+        var childGroups: List<CatalogChildGroup> = emptyList()
+        val groupChildren = listOf(future, entry("third-episode", CatalogIntent.VIDEO, "Third episode", CatalogAvailability.AVAILABLE),
+            entry("fourth-episode", CatalogIntent.VIDEO, "Fourth episode", CatalogAvailability.AVAILABLE))
         var failure: CatalogFailure? = null
         var throwBrowse = false
         var throwCapabilities = false
@@ -42,6 +46,8 @@ class StreamManagementControllerTest {
         var browseTitle = "All"
         var initialCollectionId: String? = null
         var childrenAccess = CatalogAccess.AVAILABLE
+        var refreshAccess = CatalogAccess.UNSUPPORTED
+        var refreshReply: (CatalogResource) -> CatalogResult<CatalogEntry> = { CatalogResult.Failure(CatalogFailure.NOT_VERIFIED) }
         var seriesAccess = CatalogAccess.AVAILABLE
         var onBrowse: (CatalogQuery) -> Unit = {}
         var lastQuery: CatalogQuery? = null
@@ -62,7 +68,7 @@ class StreamManagementControllerTest {
         override fun capabilities(): CatalogCapabilities {
             if (throwCapabilities) throw IllegalStateException("sensitive-account-state")
             return CatalogCapabilities(browse = CatalogAccess.AVAILABLE, search = CatalogAccess.AVAILABLE,
-            lookup = lookupAccess, children = childrenAccess,
+            lookup = lookupAccess, children = childrenAccess, refresh = refreshAccess,
             childCapabilities = listOf(CatalogChildrenCapability("series", CatalogIntent.COLLECTION, seriesAccess,
                 "Browse episodes", "Episodes from")),
             collections = listOf(CatalogCollection(collectionId, collectionTitle, collectionAccess),
@@ -74,7 +80,9 @@ class StreamManagementControllerTest {
             if (throwBrowse) throw IllegalStateException("sensitive-provider-response")
             failure?.let { return CatalogResult.Failure(it, if (it == CatalogFailure.RATE_LIMITED) 30_000 else null) }
             if (query.parent != null && query.parent != parent) return CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
-            val matches = (if (query.parent != null) children else items).filter {
+            val group = if (query.parent != null) query.group ?: childGroups.firstOrNull()?.id else null
+            val matches = (if (query.parent == null) items else if (group != null && group != childGroups.first().id)
+                groupChildren else children).filter {
                 query.search == null || it.title.contains(query.search, true)
             }
             if (expireContinuations && query.cursor != null && query.cursor != continuation)
@@ -87,7 +95,8 @@ class StreamManagementControllerTest {
                 else -> CatalogResult.Failure(CatalogFailure.INVALID_INPUT)
             }
             if (expireContinuations) continuation = (result as? CatalogResult.Value)?.value?.nextCursor
-            return result
+            return if (result is CatalogResult.Value && group != null)
+                CatalogResult.Value(result.value.copy(groups = childGroups, group = group)) else result
         }
         override fun lookup(input: String): CatalogResult<CatalogEntry> {
             lookupCalls++; onLookup()
@@ -98,17 +107,26 @@ class StreamManagementControllerTest {
             return items.singleOrNull { it.resource.identity == input }
                 ?.let { CatalogResult.Value(it) } ?: CatalogResult.Failure(CatalogFailure.NOT_FOUND)
         }
-        override fun refresh(resource: CatalogResource): CatalogResult<CatalogEntry> = CatalogResult.Failure(CatalogFailure.NOT_VERIFIED)
+        override fun refresh(resource: CatalogResource): CatalogResult<CatalogEntry> = refreshReply(resource)
         override fun resolve(resource: CatalogResource): CatalogResult<CatalogPlaybackResource> = CatalogResult.Failure(CatalogFailure.NOT_VERIFIED)
+        val lengthRequests: MutableList<List<CatalogResource>> = java.util.Collections.synchronizedList(mutableListOf())
+        @Volatile var lengthCancels = 0
+        var onLengths: () -> Unit = {}
+        var lengthReply: (List<CatalogResource>) -> CatalogResult<Map<CatalogResource, Long>> = { CatalogResult.Failure(CatalogFailure.UNSUPPORTED) }
+        override fun replayLengths(resources: List<CatalogResource>, canContinue: () -> Boolean): CatalogResult<Map<CatalogResource, Long>> {
+            lengthRequests += resources; onLengths()
+            return if (!canContinue()) CatalogResult.Failure(CatalogFailure.TEMPORARY) else lengthReply(resources)
+        }
+        override fun cancelReplayLengths() { lengthCancels++ }
         override fun close() { closed = true; closedSignal.complete(Unit) }
     }
     private fun store(memory: Memory, instance: ProviderInstance) = ConfiguredSourceStore(memory, instance.id,
         ProviderId(instance.service.name.lowercase(java.util.Locale.ROOT)))
     private fun controller(scope: CoroutineScope, catalog: Catalog, memory: Memory,
         io: CoroutineDispatcher = Dispatchers.Unconfined, diagnostics: FailureReporter = FailureReporter.NONE,
-        clockMs: () -> Long = System::currentTimeMillis) =
+        clockMs: () -> Long = System::currentTimeMillis, lengthCache: ReplayLengthCache = ReplayLengthCache()) =
         StreamManagementController(catalog.instance, catalog, store(memory, catalog.instance), { emptyList() }, scope, io, diagnostics,
-            clockMs = clockMs)
+            clockMs = clockMs, lengthCache = lengthCache)
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
         controller.state.first { !it.loading && !it.saving }
     }
@@ -149,7 +167,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun backRestoresLoadedQueryCursorAndContextWhileKeepingChildAdds() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last())
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH })
         val memory = Memory()
         store(memory, catalog.instance).add(catalog.series) { emptyList() }
         val controller = controller(this, catalog, memory)
@@ -157,6 +175,7 @@ class StreamManagementControllerTest {
         controller.collection(catalog.collectionId); val parent = idle(controller)
         controller.children(catalog.parent); var child = idle(controller)
         assertEquals("Episodes from Saved show", child.childHeading)
+        assertEquals("Saved show", child.childTitle)
         assertEquals("Back to Following", child.navigationBackLabel)
         assertTrue(child.retainedDiscoveryContextIds.contains(parent.discoveryContextId))
         assertNotEquals(parent.discoveryContextId, child.discoveryContextId)
@@ -169,7 +188,7 @@ class StreamManagementControllerTest {
         assertEquals(parent.discoveryContextId, restored.discoveryContextId)
         assertEquals(child.configured, restored.configured)
         assertEquals(parent.privacyRevision, restored.privacyRevision)
-        assertNull(restored.childHeading); assertNull(restored.navigationBackLabel)
+        assertNull(restored.childHeading); assertNull(restored.childTitle); assertNull(restored.navigationBackLabel)
         assertFalse(restored.retainedDiscoveryContextIds.contains(restored.discoveryContextId))
         val calls = catalog.browses
         assertFalse(controller.back()); assertEquals(calls, catalog.browses)
@@ -178,9 +197,50 @@ class StreamManagementControllerTest {
         controller.close()
     }
 
+    @Test fun childGroupsSwitchInPlaceKeepTheirContinuationAndBackLeavesThem() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().first())
+        val live = CatalogChildGroup("saved-show_eg1", "生中継・見逃し"); val highlights = CatalogChildGroup("saved-show_eg5", "ハイライト")
+        catalog.childGroups = listOf(live, highlights)
+        val memory = Memory()
+        store(memory, catalog.instance).add(catalog.series) { emptyList() }
+        val controller = controller(this, catalog, memory)
+        controller.load(); val root = idle(controller)
+        assertTrue(root.childGroups.isEmpty()); assertNull(root.childGroup)
+        controller.children(catalog.parent); var child = idle(controller)
+        // The first page names the provider's groups and opens on its first one.
+        assertNull(catalog.lastQuery!!.group)
+        assertEquals(listOf(live, highlights), child.childGroups); assertEquals(live.id, child.childGroup)
+        assertEquals(catalog.children, child.entries)
+        controller.childGroup(highlights.id); child = idle(controller)
+        assertEquals(CatalogQuery(parent = catalog.parent, group = highlights.id), catalog.lastQuery)
+        assertEquals(highlights.id, child.childGroup); assertEquals(listOf(live, highlights), child.childGroups)
+        assertEquals(catalog.groupChildren.take(2), child.entries)
+        // A tab switch replaces the listing in place; it adds no Back step.
+        assertEquals("Episodes from Saved show", child.childHeading)
+        assertEquals(CatalogQuery(parent = catalog.parent, group = highlights.id), child.query)
+        controller.more(); child = idle(controller)
+        assertEquals(highlights.id, catalog.lastQuery!!.group); assertNotNull(catalog.lastQuery!!.cursor)
+        assertEquals(catalog.groupChildren, child.entries); assertEquals(highlights.id, child.childGroup)
+        // The selected group, an unknown group and a root listing do not browse.
+        val calls = catalog.browses
+        controller.childGroup(highlights.id); controller.childGroup("saved-show_eg9")
+        assertEquals(calls, catalog.browses)
+        // Retry repeats the selected group.
+        catalog.failure = CatalogFailure.TEMPORARY
+        controller.childGroup(live.id); assertEquals(CatalogFailure.TEMPORARY, idle(controller).failure!!.reason)
+        assertEquals(live.id, controller.state.value.childGroup)
+        catalog.failure = null; controller.retry(); child = idle(controller)
+        assertEquals(live.id, catalog.lastQuery!!.group); assertEquals(catalog.children, child.entries)
+        assertTrue(controller.back())
+        val restored = idle(controller)
+        assertEquals(root.entries, restored.entries); assertTrue(restored.childGroups.isEmpty()); assertNull(restored.childGroup)
+        controller.childGroup(live.id); assertEquals(calls + 2, catalog.browses)
+        controller.close()
+    }
+
     @Test fun backDuringChildLoadRejectsLateSuccessAndAccessFailure() = runBlocking {
         for (lateFailure in listOf(null, CatalogFailure.ACCESS_REQUIRED)) {
-            val catalog = Catalog(defaultProviderInstances().last())
+            val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH })
             val controller = controller(this, catalog, Memory(), io = Dispatchers.IO)
             controller.load(); val parent = idle(controller)
             val entered = CountDownLatch(1); val release = CountDownLatch(1)
@@ -203,7 +263,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun backDuringAcceptedChildWriteKeepsSavingAndPublishesCommittedItems() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory()
         val controller = controller(this, catalog, memory, io = Dispatchers.IO)
         controller.load(); val parent = idle(controller)
         controller.children(catalog.parent); idle(controller)
@@ -222,7 +282,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun observedAccessLossAndRootTransitionsDiscardRetainedPrivateDiscovery() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val controller = controller(this, catalog, Memory())
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val controller = controller(this, catalog, Memory())
         controller.load(); idle(controller)
         controller.children(catalog.parent); val child = idle(controller)
         catalog.failure = CatalogFailure.ACCESS_REQUIRED
@@ -249,7 +309,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun parentRetentionIsBoundedWithoutDroppingTheExistingReturnPath() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val controller = controller(this, catalog, Memory())
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val controller = controller(this, catalog, Memory())
         controller.load(); idle(controller)
         repeat(MAX_DISCOVERY_PARENTS) { controller.children(catalog.parent); idle(controller) }
         val before = controller.state.value
@@ -318,7 +378,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun inaccessibleInitialCollectionKeepsConfiguredItemsAndDoesNotMasqueradeAsEmptySuccess() = runBlocking {
-        val instance = defaultProviderInstances().last()
+        val instance = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }
         val catalog = Catalog(instance, CatalogAccess.AUTHORIZATION_REQUIRED).apply {
             browseTitle = "Live channels"; initialCollectionId = collectionId
         }
@@ -350,7 +410,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun lookupRetryKeepsExactInputRatherThanReopeningTheDefaultCollection() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()).apply { initialCollectionId = collectionId }
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { initialCollectionId = collectionId }
         val controller = controller(this, catalog, Memory())
         controller.load(); idle(controller)
         val calls = catalog.browses
@@ -392,7 +452,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun allAndCollectionAddsDeduplicateAndLocalChangesPersistWithoutChangingProviderItems() = runBlocking {
-        val instance = defaultProviderInstances().last(); val catalog = Catalog(instance); val memory = Memory()
+        val instance = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }; val catalog = Catalog(instance); val memory = Memory()
         val controller = controller(this, catalog, memory)
         controller.load(); idle(controller)
         controller.add(catalog.offline); var state = idle(controller)
@@ -429,7 +489,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun temporaryRateLimitAndThrownErrorsAreSafeAndRetryDoesNotEraseConfiguration() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val observations = mutableListOf<FailureObservation>()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val observations = mutableListOf<FailureObservation>()
         val controller = controller(this, catalog, Memory(), diagnostics = FailureReporter({ observations.add(it) }))
         controller.load(); idle(controller); controller.add(catalog.episode); val saved = idle(controller).configured
         catalog.failure = CatalogFailure.RATE_LIMITED
@@ -447,7 +507,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun failedStorageReadBlocksWritesAndExplicitRetryReadsWithoutDefaultReplacement() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory().apply { failRead = true }
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory().apply { failRead = true }
         val observations = mutableListOf<FailureObservation>()
         val controller = controller(this, catalog, memory, diagnostics = FailureReporter({ observations.add(it) }))
         controller.load(); var state = idle(controller)
@@ -461,7 +521,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun failedCapabilitiesRetryReloadsTheAdapterAndStorageFailuresAfterSuccessStillBlockWrites() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()).apply { throwCapabilities = true }
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { throwCapabilities = true }
         val memory = Memory(); val controller = controller(this, catalog, memory)
         controller.load(); var state = idle(controller)
         assertNull(state.capabilities); assertFalse(state.storageFailed)
@@ -478,7 +538,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun failedMutationsPreservePriorListAndReportBoundedDiagnostics() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory()
         val observations = mutableListOf<FailureObservation>()
         val controller = controller(this, catalog, memory, diagnostics = FailureReporter({ observations.add(it) }))
         controller.load(); idle(controller); controller.add(catalog.offline); val saved = idle(controller).configured
@@ -493,7 +553,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun twoInstancesKeepDistinctLocalListsAndWrongProviderResultsCannotBeAdded() = runBlocking {
-        val first = defaultProviderInstances().last()
+        val first = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }
         val second = ProviderInstance("12345678-1234-1234-1234-123456789abc", first.service, "Second account")
         val firstCatalog = Catalog(first); val secondCatalog = Catalog(second)
         val firstMemory = Memory(); val secondMemory = Memory()
@@ -512,7 +572,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun lateSearchResultsCannotReplaceAChangedQuery() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val controller = controller(this, catalog, Memory(), Dispatchers.Default)
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val controller = controller(this, catalog, Memory(), Dispatchers.Default)
         controller.load(); idle(controller)
         val entered = CompletableDeferred<Unit>(); val release = CountDownLatch(1)
         catalog.onBrowse = { query -> if (query.search == "Offline") {
@@ -530,7 +590,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun acceptedWriteFinishesAfterCloseWhileLatePublicationAndCatalogUseAreStopped() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory()
         val controller = controller(this, catalog, memory, Dispatchers.Default)
         controller.load(); idle(controller)
         val entered = CompletableDeferred<Unit>(); val release = CountDownLatch(1)
@@ -556,7 +616,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun recreatedControllerReadsAfterAPreviouslyAcceptedWriteEvenWithNoOldControllerReference() = runBlocking {
-        val instance = defaultProviderInstances().last(); val memory = Memory()
+        val instance = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }; val memory = Memory()
         val first = controller(this, Catalog(instance), memory, Dispatchers.Default)
         first.load(); idle(first)
         val entered = CompletableDeferred<Unit>(); val release = CountDownLatch(1)
@@ -574,7 +634,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun staleMutationCallbacksDuringReloadCannotRaceAnOlderReadSnapshot() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory()
         val controller = controller(this, catalog, memory, Dispatchers.Default)
         controller.load(); idle(controller)
         controller.add(catalog.offline); val saved = idle(controller).configured!!
@@ -593,7 +653,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun retryWaitsForTheProviderDeadlineThenAllowsANewRequest() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); var now = 10_000L
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); var now = 10_000L
         val controller = controller(this, catalog, Memory(), clockMs = { now })
         controller.load(); idle(controller)
         catalog.failure = CatalogFailure.RATE_LIMITED
@@ -641,7 +701,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun tabsRestoreTheirRootRowsPaginationAndScrollIdentityWithoutWriting() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()).apply { historyAccess = CatalogAccess.AVAILABLE }
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { historyAccess = CatalogAccess.AVAILABLE }
         val memory = Memory(); val controller = controller(this, catalog, memory)
         controller.load(); val all = idle(controller)
         assertEquals(DISCOVERY_ALL_TAB, all.selectedTabId)
@@ -670,7 +730,7 @@ class StreamManagementControllerTest {
 
     @Test fun restoredTabsBackAndDismissedLookupRebuildProviderExpiredContinuations() = runBlocking {
         for (operation in listOf("tab", "child", "lookup")) {
-            val catalog = Catalog(defaultProviderInstances().last()).apply { expireContinuations = true }
+            val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { expireContinuations = true }
             val controller = controller(this, catalog, Memory())
             controller.load(); val initial = idle(controller)
             when (operation) {
@@ -689,7 +749,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun tabSwitchCancelsLatePrivateResultAndObservedAccessLossInvalidatesEveryRoot() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()).apply { historyAccess = CatalogAccess.AVAILABLE }
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { historyAccess = CatalogAccess.AVAILABLE }
         val controller = controller(this, catalog, Memory(), Dispatchers.Default)
         controller.load(); val all = idle(controller)
         val entered = CompletableDeferred<Unit>(); val release = CountDownLatch(1)
@@ -722,7 +782,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun failedContinuationRebuildRetainsTheCachedRowsAndCanBeRetriedSafely() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()).apply { expireContinuations = true }
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { expireContinuations = true }
         val controller = controller(this, catalog, Memory())
         controller.load(); val root = idle(controller)
         controller.collection(catalog.collectionId); idle(controller); controller.all(); idle(controller)
@@ -739,7 +799,7 @@ class StreamManagementControllerTest {
 
     @Test fun reloadFromChildrenReloadsTheSelectedTabOrGlobalSearchRoot() = runBlocking {
         for (searchRoot in listOf(false, true)) {
-            val catalog = Catalog(defaultProviderInstances().last()).apply { initialCollectionId = collectionId }
+            val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }).apply { initialCollectionId = collectionId }
             val controller = controller(this, catalog, Memory())
             controller.load(); idle(controller)
             if (searchRoot) { controller.search("Offline"); idle(controller) }
@@ -758,7 +818,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun unavailableTabRetentionIsBoundedAndReloadDiscardsEverySnapshot() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last())
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH })
         val controller = controller(this, catalog, Memory())
         controller.load(); idle(controller)
         repeat(MAX_DISCOVERY_TABS + 5) { controller.collection("unavailable-$it"); idle(controller) }
@@ -769,7 +829,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun linkResolutionIsAnExplicitPreviewAndWriteFailuresStayInTheDialog() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory()
         val controller = controller(this, catalog, memory)
         controller.load(); val discovery = idle(controller)
         controller.openLink()
@@ -796,7 +856,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun linkValidationLookupFailuresDuplicatesAndLimitNeverCommit() = runBlocking {
-        val catalog = Catalog(defaultProviderInstances().last()); val memory = Memory()
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val memory = Memory()
         val controller = controller(this, catalog, memory)
         controller.load(); idle(controller); controller.openLink()
         for (input in listOf(" ", "x".repeat(2049), "\n${catalog.offline.resource.identity}", "invisible\u200b")) {
@@ -833,7 +893,7 @@ class StreamManagementControllerTest {
 
     @Test fun dismissAndReopenRejectsLateLookupAndAccessLossClearsPrivateTabSnapshots() = runBlocking {
         for (failure in listOf(null, CatalogFailure.ACCESS_REQUIRED)) {
-            val catalog = Catalog(defaultProviderInstances().last()); val controller = controller(this, catalog, Memory(), Dispatchers.Default)
+            val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.TWITCH }); val controller = controller(this, catalog, Memory(), Dispatchers.Default)
             controller.load(); val root = idle(controller)
             controller.collection(catalog.collectionId); idle(controller)
             val entered = CompletableDeferred<Unit>(); val release = CountDownLatch(1)
@@ -858,7 +918,7 @@ class StreamManagementControllerTest {
     }
 
     @Test fun acceptedLinkWriteClosesOnlyAfterCommitAndSurvivesControllerReplacement() = runBlocking {
-        val instance = defaultProviderInstances().last(); val memory = Memory(); val catalog = Catalog(instance)
+        val instance = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }; val memory = Memory(); val catalog = Catalog(instance)
         val first = controller(this, catalog, memory, Dispatchers.Default)
         first.load(); idle(first); first.openLink(); first.resolveLink(catalog.episode.resource.identity); linkIdle(first)
         val entered = CompletableDeferred<Unit>(); val release = CountDownLatch(1)
@@ -907,5 +967,184 @@ class StreamManagementControllerTest {
             assertFalse(controller.preview(catalog.future))
             assertEquals(0, memory.writes)
         } finally { release.countDown(); controller.close() }
+    }
+    // #672: Browse episodes shows real replay lengths like the picker's Episodes.
+    private fun slot(catalog: Catalog, id: String) = CatalogEntry(CatalogResource(catalog.providerId, "slot", "sumo/$id", CatalogIntent.BROADCAST),
+        "Broadcast $id", CatalogAvailability.AVAILABLE, durationSeconds = 17_100)
+    private suspend fun settle() {
+        while (true) {
+            val active = currentCoroutineContext()[Job]!!.children.filter { it.isActive }.toList()
+            if (active.isEmpty()) return
+            active.forEach { it.join() }
+        }
+    }
+
+    @Test fun browseEpisodesReplaceSpansWithReplayLengthsInTheBackgroundAndShareThem() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.ABEMA })
+        val (day15, live, day14) = listOf("day15", "live", "day14").map { slot(catalog, it) }
+        catalog.children = listOf(day15, live, day14, catalog.episode)
+        catalog.lengthReply = { resources -> CatalogResult.Value(resources.filter { it != live.resource }
+            .associateWith { if (it == day14.resource) 8_853L else 12_240L }) }
+        val cache = ReplayLengthCache()
+        val memory = Memory()
+        val controller = controller(this, catalog, memory, lengthCache = cache)
+        controller.load(); idle(controller); settle()
+        // Other listings keep their broadcasts' spans and ask nothing.
+        assertTrue(catalog.lengthRequests.isEmpty())
+        controller.children(catalog.parent); idle(controller); settle()
+        assertEquals(listOf(listOf(day15.resource, live.resource)), catalog.lengthRequests)
+        assertEquals(listOf(12_240L, 17_100L), controller.state.value.entries.map { it.durationSeconds })
+        assertNull(controller.state.value.failure)
+        // The next page asks only its own broadcast and keeps the listing's continuation.
+        controller.more(); idle(controller); settle()
+        assertNotNull(catalog.lastQuery!!.cursor)
+        assertEquals(listOf(day14.resource), catalog.lengthRequests.last())
+        assertEquals(listOf(12_240L, 17_100L, 8_853L, null), controller.state.value.entries.map { it.durationSeconds })
+        // Reopening the listing retries only the broadcast without a length.
+        assertTrue(controller.back()); idle(controller)
+        controller.children(catalog.parent); idle(controller); settle()
+        assertEquals(listOf(live.resource), catalog.lengthRequests.last())
+        assertEquals(listOf(12_240L, 17_100L), controller.state.value.entries.map { it.durationSeconds })
+        controller.close()
+        // Known lengths stay for the session and apply at once in another listing;
+        // a failed request keeps the span without an error.
+        val asked = catalog.lengthRequests.size
+        catalog.lengthReply = { CatalogResult.Failure(CatalogFailure.TEMPORARY) }
+        val next = controller(this, catalog, memory, lengthCache = cache)
+        next.load(); idle(next); next.children(catalog.parent); idle(next); settle()
+        assertEquals(listOf(12_240L, 17_100L), next.state.value.entries.map { it.durationSeconds })
+        assertEquals(listOf(live.resource), catalog.lengthRequests.last()); assertEquals(asked + 1, catalog.lengthRequests.size)
+        assertNull(next.state.value.failure)
+        next.close()
+    }
+
+    @Test fun otherCatalogCallsCancelARunningLengthRequestAndItResumesAfterThem() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.ABEMA })
+        val (day15, live) = listOf("day15", "live").map { slot(catalog, it) }
+        catalog.children = listOf(day15, live)
+        catalog.lengthReply = { resources -> CatalogResult.Value(resources.associateWith { 12_240L }) }
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var entered = CountDownLatch(1); var release = CountDownLatch(1)
+        catalog.onLengths = { order += "lengths"; entered.countDown(); check(release.await(5, TimeUnit.SECONDS)) }
+        catalog.onLookup = { order += "lookup" }
+        val controller = controller(this, catalog, Memory(), io = Dispatchers.IO)
+        controller.load(); idle(controller)
+        controller.children(catalog.parent); idle(controller)
+        assertTrue(withContext(Dispatchers.IO) { entered.await(5, TimeUnit.SECONDS) })
+        // A lookup ends the running request and waits for it before asking the provider.
+        controller.openLink(); controller.resolveLink(catalog.episode.resource.identity)
+        withTimeout(5_000) { while (catalog.lengthCancels == 0) delay(10) }
+        assertEquals(listOf("lengths"), order.toList())
+        release.countDown(); linkIdle(controller); settle()
+        assertEquals(catalog.episode, controller.state.value.link!!.entry)
+        // The cancelled request's broadcasts are asked again after the lookup.
+        assertEquals(listOf("lengths", "lookup", "lengths"), order.toList())
+        assertEquals(listOf(12_240L, 12_240L), controller.state.value.entries.map { it.durationSeconds })
+        // Leaving the listing ends a running request without resuming it elsewhere.
+        val day13 = slot(catalog, "day13")
+        catalog.children = listOf(day13)
+        entered = CountDownLatch(1); release = CountDownLatch(1)
+        controller.dismissLink(); controller.children(catalog.parent); idle(controller)
+        assertTrue(withContext(Dispatchers.IO) { entered.await(5, TimeUnit.SECONDS) })
+        val cancels = catalog.lengthCancels; val asked = catalog.lengthRequests.size
+        assertTrue(controller.back())
+        assertEquals(cancels + 1, catalog.lengthCancels)
+        release.countDown(); settle()
+        assertEquals(asked, catalog.lengthRequests.size)
+        controller.children(catalog.parent); idle(controller); settle()
+        assertEquals(listOf(day13.resource), catalog.lengthRequests.last())
+        controller.close()
+    }
+
+    // #713: configured broadcasts keep the real length of the result they were added from.
+    private fun saved(memory: Memory, catalog: Catalog) = store(memory, catalog.instance).read { error("No legacy read") }
+
+    @Test fun addedBroadcastsSaveTheirKnownRealLengthAndShowItAfterRestart() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.ABEMA })
+        val (day15, day14) = listOf("day15", "day14").map { slot(catalog, it) }
+        catalog.children = listOf(day15, day14)
+        catalog.items = catalog.items + day14
+        catalog.lengthReply = { resources -> CatalogResult.Value(resources.associateWith { if (it == day14.resource) 8_853L else 12_240L }) }
+        val cache = ReplayLengthCache(); val memory = Memory()
+        val controller = controller(this, catalog, memory, lengthCache = cache)
+        controller.load(); idle(controller); controller.children(catalog.parent); idle(controller); settle()
+        val asked = catalog.lengthRequests.size
+        // Added from Browse episodes after its real length arrived.
+        controller.add(controller.state.value.entries.first()); idle(controller); settle()
+        // Added from search, whose row lists the slot span; the session already knows its length.
+        controller.back(); idle(controller); controller.search("day14"); idle(controller); settle()
+        assertEquals(listOf(17_100L), controller.state.value.entries.map { it.durationSeconds })
+        controller.add(controller.state.value.entries.single()); idle(controller); settle()
+        assertEquals(listOf(12_240L, 8_853L), controller.state.value.configured!!.map { it.shownEntry.durationSeconds })
+        assertEquals(listOf(12_240L, 8_853L), saved(memory, catalog).map { it.replayLengthSeconds })
+        // Nothing is asked again for them, and a new session shows them at once.
+        assertEquals(asked, catalog.lengthRequests.size)
+        controller.close()
+        val restarted = controller(this, catalog, memory, lengthCache = ReplayLengthCache())
+        restarted.load(); idle(restarted); settle()
+        assertEquals(listOf(12_240L, 8_853L), restarted.state.value.configured!!.map { it.shownEntry.durationSeconds })
+        assertEquals(asked, catalog.lengthRequests.size)
+        restarted.close()
+    }
+
+    @Test fun configuredBroadcastsWithoutASavedLengthAreFilledInTheBackground() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.ABEMA })
+        val (day15, day13, live) = listOf("day15", "day13", "live").map { slot(catalog, it) }
+        val memory = Memory()
+        listOf(day15, day13, live, catalog.episode).forEach { store(memory, catalog.instance).add(it, { emptyList() }) }
+        // The session already read day13 elsewhere; live has no length yet.
+        val cache = ReplayLengthCache().apply { record(listOf(day13.resource), mapOf(day13.resource to 9_000L)) }
+        catalog.lengthReply = { resources -> CatalogResult.Value(resources.filter { it == day15.resource }.associateWith { 12_240L }) }
+        val entered = CountDownLatch(1); val release = CountDownLatch(1)
+        catalog.onLengths = { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)) }
+        val controller = controller(this, catalog, memory, io = Dispatchers.IO, lengthCache = cache)
+        controller.load(); idle(controller)
+        // The list and its controls are ready while the request runs after the listing.
+        assertTrue(withContext(Dispatchers.IO) { entered.await(5, TimeUnit.SECONDS) })
+        val ready = controller.state.value
+        assertFalse(ready.loading || ready.saving); assertEquals(catalog.items.take(2), ready.entries)
+        assertEquals(listOf(listOf(day15.resource, live.resource)), catalog.lengthRequests.toList())
+        release.countDown(); settle()
+        // Saved in the background; the shown list takes the saved lengths.
+        val filled = listOf(12_240L, 9_000L, 17_100L, null)
+        withTimeout(5_000) { while (controller.state.value.configured!!.map { it.shownEntry.durationSeconds } != filled) delay(10) }
+        assertEquals(listOf(12_240L, 9_000L, null, null), saved(memory, catalog).map { it.replayLengthSeconds })
+        assertNull(controller.state.value.failure)
+        // A broadcast without a length is asked once per visit, not on every listing.
+        controller.collection(catalog.collectionId); idle(controller); controller.all(); idle(controller); settle()
+        assertEquals(1, catalog.lengthRequests.size)
+        controller.close()
+        val next = controller(this, catalog, memory, lengthCache = cache)
+        next.load(); idle(next); settle()
+        assertEquals(listOf(live.resource), catalog.lengthRequests.last()); assertEquals(2, catalog.lengthRequests.size)
+        next.close()
+    }
+
+    @Test fun refreshKeepsASavedRealLengthAndAsksAMissingOneAgain() = runBlocking {
+        val catalog = Catalog(defaultProviderInstances().single { it.service == PrototypeService.ABEMA })
+        val (day15, day16) = listOf("day15", "day16").map { slot(catalog, it) }
+        val memory = Memory()
+        val first = store(memory, catalog.instance).add(day15, 12_240, { emptyList() }).single()
+        val second = store(memory, catalog.instance).add(day16, { emptyList() }).last()
+        catalog.refreshAccess = CatalogAccess.AVAILABLE
+        catalog.refreshReply = { resource -> CatalogResult.Value(slot(catalog, resource.identity.substringAfter('/'))
+            .copy(title = "Refreshed")) }
+        // day16 is still live when first asked.
+        catalog.lengthReply = { CatalogResult.Value(emptyMap()) }
+        val controller = controller(this, catalog, memory)
+        controller.load(); idle(controller); settle()
+        assertEquals(listOf(listOf(day16.resource)), catalog.lengthRequests.toList())
+        controller.refresh(first.id); idle(controller); settle()
+        assertEquals("Refreshed", saved(memory, catalog).first().entry.title)
+        assertEquals(listOf(12_240L, 17_100L), controller.state.value.configured!!.map { it.shownEntry.durationSeconds })
+        assertEquals(listOf(12_240L, null), saved(memory, catalog).map { it.replayLengthSeconds })
+        assertEquals(1, catalog.lengthRequests.size)
+        // Refreshing the broadcast without a length reads it again.
+        catalog.lengthReply = { resources -> CatalogResult.Value(resources.associateWith { 10_800L }) }
+        controller.refresh(second.id); idle(controller); settle()
+        assertEquals(listOf(day16.resource), catalog.lengthRequests.last())
+        assertEquals(listOf(12_240L, 10_800L), saved(memory, catalog).map { it.replayLengthSeconds })
+        assertEquals(listOf(12_240L, 10_800L), controller.state.value.configured!!.map { it.shownEntry.durationSeconds })
+        controller.close()
     }
 }

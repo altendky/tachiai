@@ -8,15 +8,25 @@ import net.fstab.tachiai.feature.connections.providerInstanceStore
 // Construction is memory-only; isCurrent is invoked only by startup workers.
 // Foreground cancellation is separate from configuration reconciliation.
 internal fun androidProviderRouteStartup(context: Context, pool: ProviderRoutePoolSnapshot,
-    onProgress: (ProviderStartupProgress) -> Unit = {}): ProviderRouteStartup {
+    onProgress: (ProviderStartupProgress) -> Unit = {}): ProviderRouteStartup =
+    androidProviderRouteSwitchStartup(context, pool, emptySet(), onProgress)
+
+// #271: a playback route switch's scope skips routes that failed in its pass.
+internal fun androidProviderRouteSwitchStartup(context: Context, pool: ProviderRoutePoolSnapshot,
+    skipRouteIdentities: Set<String>, onProgress: (ProviderStartupProgress) -> Unit = {}): ProviderRouteStartup {
     val application = context.applicationContext
     val captured = pool.configuredInstance
     val deadline = Math.addExact(SystemClock.elapsedRealtime(), 45_000L)
+    // Each startup gate re-checks the pool (#752); unchanged store revisions
+    // keep its last matching verdict. Built on the first worker check.
+    val reads by lazy {
+        ProviderRouteOwnerReads(providerInstanceStore(application), connectionProfileStore(application),
+            { legacyProviderSettings(application) })
+    }
     return ProviderRouteStartup(pool, deadline, SystemClock::elapsedRealtime, isCurrent = {
-        captureProviderRoutePool(captured.id, captured.service,
-            { providerInstanceStore(application).read { legacyProviderSettings(application) } },
-            connectionProfileStore(application)::snapshot).proof == pool.proof
-    }, onProgress = onProgress, canPublishLocally = { !ProviderStartupScopeCleanup.isPoisoned(captured.id) })
+        providerRoutePoolCurrent(reads, pool)
+    }, onProgress = onProgress, canPublishLocally = { !ProviderStartupScopeCleanup.isPoisoned(captured.id) },
+        skipRouteIdentities = skipRouteIdentities)
 }
 
 internal fun providerStartupStatus(progress: ProviderStartupProgress): String = when (progress.phase) {

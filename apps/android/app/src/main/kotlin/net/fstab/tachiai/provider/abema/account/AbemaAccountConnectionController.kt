@@ -14,6 +14,8 @@ internal interface AbemaAccountConnectionBinding {
     val store: AbemaAccountGrantStore
     // Memory-only configuration admission, independent of foreground/cleanup.
     val routeCurrent: Boolean get() = true
+    // Closed first cause of a lost route admission (#729), for diagnostics only.
+    val routeRefusal: net.fstab.tachiai.platform.network.ProviderRouteRefusal? get() = null
     fun owner(): AbemaCatalogRouteOwner
     fun sameOwner(owner: AbemaCatalogRouteOwner): Boolean
     fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap
@@ -191,7 +193,8 @@ internal class AbemaAccountConnectionController(
             emailLink.also { emailLink = prepared }
         }
         prior?.let { inbox.unregister(it.nonce); it.candidate = null; it.renewal?.let { value -> completeRenewal(value, AbemaAutomaticRenewalResult.CANCELLED) } }
-        inbox.register(prepared.nonce, owner.instance.id, owner.proof(), prepared.deadline) { candidate ->
+        val register = if (renewal == null) inbox::registerManual else inbox::register
+        register(prepared.nonce, owner.instance.id, owner.proof(), prepared.deadline) { candidate ->
             synchronized(lock) {
                 if (closed || emailLink !== prepared || !prepared.handedOff || elapsedMs() >= prepared.deadline) return@register
                 prepared.candidate = candidate

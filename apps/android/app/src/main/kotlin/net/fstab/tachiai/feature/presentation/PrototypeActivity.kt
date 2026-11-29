@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.FrameLayout
@@ -40,7 +41,73 @@ import net.fstab.tachiai.feature.connections.ConnectionProfilesActivity
 import net.fstab.tachiai.feature.connections.ObsoleteSourceSetupException
 import net.fstab.tachiai.feature.connections.ProvidersActivity
 import net.fstab.tachiai.feature.connections.sourceSetupStore
-import net.fstab.tachiai.feature.connections.streamQualityStore
+import net.fstab.tachiai.feature.connections.pairOffsetStore
+import net.fstab.tachiai.feature.connections.replayPositionStore
+import net.fstab.tachiai.presentation.ReplayPositionSaver
+import net.fstab.tachiai.presentation.ReplayResumeLoad
+import net.fstab.tachiai.presentation.ReplayResumeStatus
+import net.fstab.tachiai.presentation.ReplayResumed
+import net.fstab.tachiai.presentation.START_OVER_MS
+import net.fstab.tachiai.presentation.formatPlaybackTime
+import net.fstab.tachiai.presentation.pairOffsetResumeBaselineMs
+import net.fstab.tachiai.presentation.rememberedReplayPositionMs
+import net.fstab.tachiai.presentation.replayPositionKeys
+import net.fstab.tachiai.presentation.replayResumeNotice
+import net.fstab.tachiai.presentation.replayResumeTargetMs
+import net.fstab.tachiai.platform.media.NativeMixedPair
+import net.fstab.tachiai.platform.media.NativeDelayBuildAdjustment
+import net.fstab.tachiai.platform.media.NativeDelayBuildEnd
+import net.fstab.tachiai.platform.media.NativeDelayBuildOutcome
+import net.fstab.tachiai.presentation.PairOffsetCommandOrigin
+import net.fstab.tachiai.platform.media.NativePendingSeekDiagnostic
+import net.fstab.tachiai.platform.diagnostics.TimingFailureKind
+import net.fstab.tachiai.platform.diagnostics.TimingFailureSide
+import net.fstab.tachiai.platform.diagnostics.TimingFailureTarget
+import net.fstab.tachiai.platform.diagnostics.TimingFailureEvidence
+import net.fstab.tachiai.platform.diagnostics.TimingFailureJournal
+import net.fstab.tachiai.presentation.PairOffsetIdentity
+import net.fstab.tachiai.presentation.ProviderTextSource
+import net.fstab.tachiai.presentation.FrameTextFeed
+import net.fstab.tachiai.presentation.configuredSourceTextSource
+import net.fstab.tachiai.presentation.tachiaiCatalogTitle
+import net.fstab.tachiai.presentation.PairOffsetPreference
+import net.fstab.tachiai.presentation.PairOffsetSession
+import net.fstab.tachiai.presentation.PairOffsetRetryEstimate
+import net.fstab.tachiai.presentation.PairOffsetDeviationGuard
+import net.fstab.tachiai.presentation.PairOffsetDriftObserver
+import net.fstab.tachiai.presentation.PairOffsetCommand
+import net.fstab.tachiai.presentation.ViewerPairOffsetReadback
+import net.fstab.tachiai.presentation.FeedRetryPlaybackIntent
+import net.fstab.tachiai.presentation.FeedRetryPlaybackReceipt
+import net.fstab.tachiai.presentation.FeedAutoRecoveryState
+import net.fstab.tachiai.presentation.FeedAutoRecoveryRequest
+import net.fstab.tachiai.presentation.FeedAutoRecoveryDecision
+import net.fstab.tachiai.presentation.ViewerStartupStatus
+import net.fstab.tachiai.presentation.ViewerBackAction
+import net.fstab.tachiai.presentation.viewerBackAction
+import net.fstab.tachiai.platform.diagnostics.FailureCategory
+import net.fstab.tachiai.platform.media.NativePlaybackDiagnosticSnapshot
+import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
+import net.fstab.tachiai.platform.media.latestNativePlaybackTransport
+import net.fstab.tachiai.presentation.PairOffsetCorrespondence
+import net.fstab.tachiai.presentation.PairOffsetTimelineCheck
+import net.fstab.tachiai.presentation.checkPairOffsetTimeline
+import net.fstab.tachiai.platform.media.NativeTimelineConsistency
+import net.fstab.tachiai.feature.connections.viewerSelectionStore
+import net.fstab.tachiai.presentation.ViewerSelectionRestore
+import net.fstab.tachiai.platform.media.NativePairMember
+import net.fstab.tachiai.platform.media.NativePairSkipPlan
+import net.fstab.tachiai.platform.media.NativeFailureStage
+import net.fstab.tachiai.platform.media.NativePlaybackLivenessTracker
+import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthIntent
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthReason
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthSlot
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthPlayer
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthTransport
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthRecord
+import net.fstab.tachiai.platform.diagnostics.PlaybackHealthJournal
+import java.util.concurrent.atomic.AtomicReferenceArray
 import net.fstab.tachiai.feature.connections.configuredSourceStore
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
@@ -48,18 +115,15 @@ import net.fstab.tachiai.platform.media.NativeQualityRequest
 import net.fstab.tachiai.presentation.ViewerQualityState
 import net.fstab.tachiai.feature.connections.providerInstanceStore
 import net.fstab.tachiai.feature.connections.legacyProviderSettings
-import net.fstab.tachiai.presentation.SourceSetup
 import net.fstab.tachiai.presentation.SourceRouteChoice
-import net.fstab.tachiai.presentation.PrototypeSource
-import net.fstab.tachiai.presentation.defaultSourceSetups
 import net.fstab.tachiai.presentation.defaultProviderInstances
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ConfiguredSource
+import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.ConfiguredFeedChoice
 import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.ConfiguredPrototypeSelectionResult
 import net.fstab.tachiai.presentation.resolveConfiguredPrototypeSelection
-import net.fstab.tachiai.presentation.legacyConfiguredSources
 import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
 import net.fstab.tachiai.presentation.restoreConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.encodeConfiguredFeedChoice
@@ -80,6 +144,18 @@ import net.fstab.tachiai.platform.network.androidProviderRouteStartup
 import net.fstab.tachiai.platform.network.captureProviderInstanceRoutePools
 import net.fstab.tachiai.platform.network.effectiveRoutePlan
 import net.fstab.tachiai.platform.network.providerStartupStatus
+import net.fstab.tachiai.platform.network.ProviderStartupFailure
+import net.fstab.tachiai.platform.network.ProviderStartupPhase
+import net.fstab.tachiai.platform.network.captureProviderRoutePool
+import net.fstab.tachiai.platform.network.routeConfigurationKey
+import net.fstab.tachiai.platform.network.androidProviderRouteSwitchStartup
+import net.fstab.tachiai.presentation.FeedRouteSlot
+import net.fstab.tachiai.presentation.FeedRouteWalk
+import net.fstab.tachiai.presentation.routeSwitchGroup
+import net.fstab.tachiai.presentation.routeSwitchMessage
+import net.fstab.tachiai.presentation.routeSwitchNotice
+import net.fstab.tachiai.presentation.routeSwitchWanted
+import net.fstab.tachiai.presentation.feedRouteLabel
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativePlaybackAudioGroup
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
@@ -91,6 +167,7 @@ import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.presentation.PrototypePlayBarrier
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.FeedRetryState
+import net.fstab.tachiai.presentation.ViewerRetryIntentPolicy
 import net.fstab.tachiai.presentation.recoveryAction
 import net.fstab.tachiai.presentation.viewerMessage
 import net.fstab.tachiai.presentation.PrototypeFailureReason
@@ -99,11 +176,27 @@ import net.fstab.tachiai.presentation.ConfiguredPlaybackSelection
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.provider.abema.androidAbemaEpisodePlaybackOwnership
 import net.fstab.tachiai.provider.abema.CachedPrototypeAbemaSession
+import net.fstab.tachiai.provider.abema.abemaScrubPreviewSource
+import net.fstab.tachiai.provider.twitch.twitchScrubPreviewSource
+import net.fstab.tachiai.presentation.ScrubPreviewSource
 import net.fstab.tachiai.provider.abema.configureAbemaCachedPlaybackProfile
 import net.fstab.tachiai.provider.abema.prepareAndroidAbemaViewerStartup
 import net.fstab.tachiai.provider.abema.account.AbemaAccountReadiness
 import net.fstab.tachiai.provider.abema.account.AbemaAccountReadinessResult
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_CHECKING_MESSAGE
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_RENEWING_MESSAGE
 import net.fstab.tachiai.provider.abema.account.abemaAccountReadinessMessage
+import net.fstab.tachiai.provider.catalog.CatalogResource
+import net.fstab.tachiai.provider.catalog.CatalogFailure
+import net.fstab.tachiai.provider.catalog.CatalogResult
+import net.fstab.tachiai.presentation.endedFeedFailure
+import net.fstab.tachiai.presentation.channelNotAiringMessage
+import net.fstab.tachiai.presentation.FeedWaitingState
+import net.fstab.tachiai.presentation.FeedAiringLookup
+import net.fstab.tachiai.presentation.FeedWaitingKind
+import net.fstab.tachiai.presentation.FeedRecoveryAction
+import net.fstab.tachiai.presentation.feedWaitingMessage
+import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.twitch.PrototypeTwitchSession
 import net.fstab.tachiai.provider.twitch.configuredTwitchBroadcasterSession
 import net.fstab.tachiai.provider.twitch.supportedConfiguredTwitchBroadcaster
@@ -117,6 +210,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureDiagnostics
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.FailureSlot
+import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
 // so updates retain configured sources, routes and provider authorization.
@@ -133,12 +227,15 @@ open class PrototypeActivity : ComponentActivity() {
         private var routeDiagnostics = FailureReporter.NONE
         private val recoveryState = PrototypeRecoveryState()
         private val routeCloser = Executors.newSingleThreadExecutor()
+        // Writes accepted before recreation must finish before a new Activity
+        // reads or saves its choices. This lane outlives individual Activities.
+        private val selectionPersistence = Executors.newSingleThreadExecutor()
         private val cleanupHandler = Handler(Looper.getMainLooper())
         private val cachedCleanup: CachedViewerCleanupCoordinator by lazy { CachedViewerCleanupCoordinator(
             post = { cleanupHandler.post(it) },
             delay = { millis, action -> cleanupHandler.postDelayed(action, millis) },
             closeWorker = routeCloser,
-            clearProxy = { reporter, complete -> webRoute.clear(reporter, complete) },
+            clearProxy = { reporter, complete -> ViewerMainSteps.time("stopProxyClear") { webRoute.clear(reporter, complete) } },
             changed = {
                 if (cachedCleanup.failed) {
                     if (!cachedCleanup.playbackFailed) routeCleanupFailed = true
@@ -147,52 +244,170 @@ open class PrototypeActivity : ComponentActivity() {
                 }
                 recoveryState.notifyChanged()
             },
+            // A closed first cause only (#783); the record goes to the journal too.
+            unconfirmed = { cause -> Log.d("TachiaiPrototype", "viewerCleanup=UNCONFIRMED cause=${cause.name}") },
         ) }
     }
     protected open val useCachedAbema: Boolean = true
-    // Only the debug comparison subclass supplies a page-backed session.
-    internal open fun historicalAbemaSession(replay: Boolean, active: () -> Boolean,
+    // Only the debug page comparison supplies fixed ABEMA samples and their
+    // page-backed sessions; product builds list and play configured items alone.
+    internal open fun comparisonAbemaSources(instance: ProviderInstance): List<ConfiguredSource>? = null
+    internal open fun comparisonAbemaSession(resource: CatalogResource, replay: Boolean, active: () -> Boolean,
         events: (PrototypeFeedEvent) -> Unit, diagnostics: FailureReporter): PrototypeFeedSession =
-        error("Historical playback is unavailable in this build")
+        error("Page-backed comparison playback is unavailable in this build")
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    // Episode pages take tens of seconds; they never queue behind or block Watch.
+    private val episodeWorker = Executors.newSingleThreadExecutor()
+    // A waiting channel's schedule lookups (#560) likewise never block feed checks.
+    private val airingWorker = Executors.newSingleThreadExecutor()
+    // A playback route switch (#271) never blocks Watch or authorization polls.
+    private val routeSwitchWorker = Executors.newSingleThreadExecutor()
+    // Separate from Watch's readiness: ensure() retires any check pending on the
+    // same instance, and an episode page must not cancel Watch's account check.
+    private val episodeAccountReadiness by lazy { AbemaAccountReadiness(this) }
+    private var episodeAccountPending: ((String?) -> Unit)? = null // Main-owned.
+    private var episodeAccountRevision = 0L // Main-owned.
+    private val pickerEpisodes by lazy {
+        PickerCollectionEpisodes(episodeWorker, { action -> handler.post(action) }, ::episodeAccountReady) { source ->
+            net.fstab.tachiai.provider.abema.androidAbemaChannelCatalog(this, source.instanceId, emptyMap(),
+                canUse = { resumed.get() && !isFinishing && !isDestroyed })
+        }
+    }
     private val resumed = AtomicBoolean()
     private val epoch = AtomicLong()
     private var routePreparation: RoutePreparation? = null
     private var cachedRun: CachedViewerCleanupCoordinator.Run? = null
     private var selection: ConfiguredPlaybackSelection? = null
     private val accountReadiness by lazy { AbemaAccountReadiness(this) }
-    private var checkingAccount = false
+    private var checkingAccount by mutableStateOf(false)
     @Volatile private var accountCheckRevision = 0L
     private val startupLock = Any()
     private var startupScopes = emptyMap<String, ProviderRouteStartup>()
     private var startupTwitchValidation = emptyMap<String, TwitchCatalogReadOnlyValidation>()
-    private var pendingAccountSelection: ConfiguredFeedAssignments? = null
+    private var pendingAccountSelection by mutableStateOf<ConfiguredFeedAssignments?>(null)
     private var pendingAccountPlan: ProviderInstanceRoutePlan? = null
+    // Watch is checking provider connections or waiting to resume that check;
+    // no viewer exists yet (#772).
+    private val startingPlayback get() = checkingAccount || pendingAccountSelection != null
     private var pickerAssignments = restoreConfiguredFeedAssignments(false, null, null)
-    private var sourceSetups by mutableStateOf(defaultSourceSetups())
+    private var pickerSelectionRestore = ViewerSelectionRestore(false)
+    private var persistRestoredSelection = false
+    private var pickerRestoreGeneration by mutableStateOf(0L)
+    private var pickerSelectionRevision = 0L
+    private var pickerSelectionMessage by mutableStateOf<String?>(null)
+    // The viewer is in front of the kept picker (#790).
+    private var pickerCovered by mutableStateOf(false)
+    private var pickerCovers by mutableStateOf(0L)
     private var providerInstances by mutableStateOf(defaultProviderInstances())
     private var configuredSources by mutableStateOf(emptyList<ConfiguredSource>())
-    private var activeConfiguredSources = emptyList<ConfiguredSource>()
+    private var activeConfiguredSources = emptyList<ConfiguredSource?>()
     private var activeInstances: List<ProviderInstance> = defaultProviderInstances()
     private var setupReady by mutableStateOf(false)
+    // Saved setup has been read (or failed to read) at least once (#784).
+    private var setupLoaded by mutableStateOf(false)
     private var setupMessage by mutableStateOf<String?>(null)
     private var obsoleteSetup by mutableStateOf(false)
     private var setupRevision = 0L
-    private var activeSetups: Map<PrototypeSource, SourceSetup> = defaultSourceSetups()
-    private var legacyQualityDefaults = emptyMap<PrototypeSource, NativeQualityPreferences>()
     private var qualityDefaults = emptyMap<ConfiguredFeedChoice, NativeQualityPreferences>()
     private var qualitySession: ViewerQualityState<ConfiguredFeedChoice>? = null
     private var savingQuality = false
     private var qualityMessage: String? = null
+    private var pairOffsetIdentity: PairOffsetIdentity? = null
+    private var pairOffsetSession: PairOffsetSession? = null
+    private var pairOffsetOwner: NativeMixedPair? = null
+    private var pairOffsetLoading = false
+    private var pairOffsetReadFailed = false
+    private var pairOffsetSkipStartup = false
+    private var pairOffsetBaselineLost = false
+    private var pairOffsetRetryEstimate = PairOffsetRetryEstimate()
+    private var pairOffsetDeviation = PairOffsetDeviationGuard()
+    private val pairOffsetDrift = PairOffsetDriftObserver()
+    private var pairOffsetSaveId: Long? = null
+    private data class TimingEvidenceRequest(val pair: NativeMixedPair, val kind: TimingFailureKind,
+        val deltaMs: Long, val beforeRevision: Long, var targets: List<NativePendingSeekDiagnostic>)
+    private var timingEvidenceRequest: TimingEvidenceRequest? = null
+    // The last building-delay end the pair offset session has seen (#618).
+    private var handledDelayBuildEnd: NativeDelayBuildEnd? = null
+    // A saved-offset restore deferred until both feeds play (#618).
+    private var pairOffsetRestoreAwaitsPlay = false
+    private var playbackIntentReason = PlaybackHealthIntent.STARTUP
+    private var playbackIntentRevision = 0L
+    private var lastHealthSampleMs = 0L
+    private val healthTrackers = Array(2) { NativePlaybackLivenessTracker() }
+    private val healthOwners = arrayOfNulls<NativePairMember>(2)
+    private val healthSignatures = arrayOfNulls<List<Any?>>(2)
+    private data class EarlyTransportFailure(val run: Long, val retry: FeedRetryState, val attempt: Long,
+        val at: Long, val stage: NativeFailureStage, val evidence: ProviderTransportEvidence)
+    private val earlyTransportFailures = AtomicReferenceArray<EarlyTransportFailure?>(2)
     private var sessions = listOf<PrototypeFeedSession?>(null, null)
     private val failures = arrayOfNulls<PrototypeFeedFailure>(2)
+    // When each CHANNEL_NOT_AIRING failure was observed, so a repeated Retry shows it checked again (#557).
+    private val notAiringChecks = arrayOfNulls<Pair<PrototypeFeedFailure, Long>>(2)
     private val prepared = BooleanArray(2)
     private val initialCatchUp = BooleanArray(2)
     private val catchUpDeadline = LongArray(2)
     private var feedRetries = List(2) { FeedRetryState() }
+    private var automaticRecovery = List(2) { FeedAutoRecoveryState() }
+    // Automatic playback route recovery (#271). Main-thread state; the worker
+    // reads only the immutable switch record and its cancellation flag.
+    private class RouteSwitch(val key: String, val service: PrototypeService, val slots: List<Int>,
+        val instances: List<String>, val previous: Map<String, ProviderEffectiveRoute>, val from: String?,
+        val fromOrdinal: Int?, val skip: Set<String>, val reason: String, val run: Long,
+        val owned: CachedViewerCleanupCoordinator.Run, val manual: Boolean, val deadline: Long) {
+        val cancelled = AtomicBoolean()
+        var connecting = false
+        var trying: String? = null
+    }
+    private class ExhaustedRoutes(val key: String, val service: PrototypeService, val slots: List<Int>,
+        val instances: List<String>, val previous: Map<String, ProviderEffectiveRoute>)
+    private class RouteTry(val from: String?, val to: String)
+    private sealed interface RouteSwitchOutcome {
+        class Ready(val owners: Map<String, ProviderEffectiveRoute>, val routes: Map<String, RouteSession>) : RouteSwitchOutcome
+        data object Exhausted : RouteSwitchOutcome
+        class Stopped(val reason: ProviderStartupFailure) : RouteSwitchOutcome
+    }
+    private class RouteSwitchResult(val closed: List<Pair<RouteSession, Boolean>>, val outcome: RouteSwitchOutcome)
+    private var routeSwitch: RouteSwitch? = null
+    private val pendingRouteSwitches = mutableListOf<Int>()
+    private val routeTries = arrayOfNulls<RouteTry>(2)
+    private val exhaustedRoutes = arrayOfNulls<ExhaustedRoutes>(2)
+    private val routeWalk = FeedRouteWalk()
+    // A feed whose show isn't live yet, or whose live show ended, waits and
+    // rechecks (#587). Its checks are ordinary feed retries.
+    private var waiting = List(2) { FeedWaitingState() }
+    // Whether the current attempt already asked for a published schedule.
+    private val waitingLookup = BooleanArray(2)
+    // A waiting channel's scheduled program from the provider's schedule (#560).
+    private var airing = List(2) { FeedAiringLookup() }
+    private var automaticPairRestoreWanted: Boolean? = null
+    private val retryAccountReady = BooleanArray(2)
+    private data class RetryAccountCheck(val index: Int, val retry: FeedRetryState,
+        val run: Long, val budget: NativePlaybackBudget) { var renewing = false }
+    // The shared account message for a feed failed by its account check, so the
+    // pane says what Watch, Episodes and Providers say for that state (#635).
+    private val accountCheckMessages = arrayOfNulls<Pair<PrototypeFeedFailure, String>>(2)
+    private var retryAccountCheck: RetryAccountCheck? = null
+    private val retryPlaybackIntent = FeedRetryPlaybackIntent()
+    private var retryIntentPolicy = ViewerRetryIntentPolicy()
+    private data class RetryPlaybackJoin(val receipt: FeedRetryPlaybackReceipt, val token: Any,
+        val retry: FeedRetryState, val run: Long, val budget: NativePlaybackBudget, val preserveSibling: Boolean)
+    private val retryPlaybackJoins = arrayOfNulls<RetryPlaybackJoin>(2)
+    private data class RetryPlaybackStart(val side: NativeMixedSide, val replacement: NativePairMember,
+        val sibling: NativePairMember)
+    private var retryPlaybackStart: RetryPlaybackStart? = null
     private val retryDeadline = LongArray(2)
-    private val replayRestoreTarget = arrayOfNulls<Long>(2)
+    // A replay's seek to its resume position, until the slot prepares (#747).
+    private val replayResumeLoads = arrayOfNulls<ReplayResumeLoad>(2)
+    // Remembered replay positions (#655 part 2). Keys are null outside a replay
+    // view. A saved position is resumed until the slot first prepares.
+    private var replayPositionKeys: List<String?> = listOf(null, null)
+    private var replayPositionsLoading = false
+    private val savedReplayResume = arrayOfNulls<Long>(2)
+    private val replayResumeFromSaved = BooleanArray(2)
+    private val replayResumed = arrayOfNulls<ReplayResumed>(2)
+    private var replayResumeNoticePending = false
+    private var replayPositionSaver = ReplayPositionSaver(0)
     private var surfaces = emptyList<PlayerView>()
     private var budget: NativePlaybackBudget? = null
     private var pairMediaSession: ForegroundPairMediaSession? = null
@@ -210,6 +425,8 @@ open class PrototypeActivity : ComponentActivity() {
     private var desiredPlaying = false
     private var lastAuthorizationPoll = 0L
     private var lastSample = 0L
+    private var lastTimingSample = 0L
+    private var lastTimingStatus: String? = null
     private val authorizationPolling = AtomicBoolean()
     private var routes = emptyMap<String, RouteSession>()
     private var routeProfiles = emptyMap<String, Result<ConnectionProfile?>>()
@@ -223,27 +440,54 @@ open class PrototypeActivity : ComponentActivity() {
     private var recoveryMessage by mutableStateOf<String?>(null)
     private var hasRecovery by mutableStateOf(false)
     private var recoveryDialog: AlertDialog? = null
+    private var exitConfirmation: AlertDialog? = null
     private var restartMessage: String? = null
     private val recoveryObserver: () -> Unit = { handler.post { updateRecoveryState() } }
     private var restartOperation: () -> Unit = { restartPrototypeProcess(this, useCachedAbema, pickerAssignments) }
 
-    private fun feedDiagnostics(index: Int) = diagnostics.forSlot(if (index == 0) FailureSlot.A else FailureSlot.B)
+    private fun feedDiagnostics(index: Int, attempt: Long? = null): FailureReporter {
+        val reporter = diagnostics.forSlot(if (index == 0) FailureSlot.A else FailureSlot.B)
+        if (attempt == null) return reporter
+        val run = epoch.get()
+        val retry = feedRetries[index]
+        return reporter.withNativeEvidence { _, stage, evidence ->
+            val observation = EarlyTransportFailure(run, retry, attempt, SystemClock.elapsedRealtime(), stage, evidence)
+            handler.post {
+                if (epoch.get() == run && feedRetries[index] === retry && retry.current(attempt))
+                    earlyTransportFailures.set(index, observation)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appliedConfiguration = Configuration(resources.configuration)
         pickerAssignments = restoreConfiguredFeedAssignments(savedInstanceState != null,
-            savedInstanceState?.getString("prototype.feed.a"), savedInstanceState?.getString("prototype.feed.b"))
+            savedInstanceState?.getString("prototype.feed.a"), savedInstanceState?.getString("prototype.feed.b"),
+            savedInstanceState?.getString("prototype.episode.a"), savedInstanceState?.getString("prototype.episode.b"))
+        var preferCurrentSelection = savedInstanceState != null
+        var persistCurrentSelection = savedInstanceState != null &&
+            (savedInstanceState.getString("prototype.feed.a") == null || pickerAssignments.a != null) &&
+            (savedInstanceState.getString("prototype.feed.b") == null || pickerAssignments.b != null)
         if (android.os.Build.VERSION.SDK_INT < 28) { finish(); return }
         if (savedInstanceState == null) {
             when (val checkpoint = ConfiguredRecoveryCheckpoint(noBackupFilesDir, useCachedAbema).consume()) {
                 ConfiguredRecoveryCheckpoint.Result.Absent -> Unit
-                is ConfiguredRecoveryCheckpoint.Result.Restored -> pickerAssignments = checkpoint.assignments
+                is ConfiguredRecoveryCheckpoint.Result.Restored -> {
+                    pickerAssignments = checkpoint.assignments
+                    preferCurrentSelection = true
+                    persistCurrentSelection = true
+                }
                 ConfiguredRecoveryCheckpoint.Result.Invalid -> {
+                    preferCurrentSelection = true
+                    persistCurrentSelection = false
                     pickerAssignments = ConfiguredFeedAssignments(null, null)
                     recoveryState.fail(PrototypeRecoveryKind.PICKER_RESTORE_FAILED)
                 }
             }
         }
+        pickerSelectionRestore = ViewerSelectionRestore(preferCurrentSelection)
+        persistRestoredSelection = persistCurrentSelection
         initializeDiagnostics()
         if (!profileConfigured) {
             if (useCachedAbema) configureAbemaCachedPlaybackProfile(this)
@@ -252,8 +496,13 @@ open class PrototypeActivity : ComponentActivity() {
         }
         net.fstab.tachiai.platform.web.DeveloperAccess.configureWebInspection()
         onBackPressedDispatcher.addCallback(this) {
-            if (viewer?.handleBack() == true) return@addCallback
-            if (budget != null) stopToPicker("Playback stopped.") else finish()
+            when (viewerBackAction(viewer?.handleBack() == true, budget != null,
+                viewer?.visibility == View.VISIBLE, startingPlayback)) {
+                ViewerBackAction.HANDLED -> Unit
+                ViewerBackAction.CONFIRM_STOP -> confirmStopToPicker()
+                ViewerBackAction.STOP -> stopToPicker("Playback stopped.")
+                ViewerBackAction.FINISH -> finish()
+            }
         }
         showPicker(null)
     }
@@ -261,6 +510,8 @@ open class PrototypeActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("prototype.feed.a", encodeConfiguredFeedChoice(pickerAssignments.a))
         outState.putString("prototype.feed.b", encodeConfiguredFeedChoice(pickerAssignments.b))
+        outState.putString("prototype.episode.a", pickerAssignments.aEpisode?.encode())
+        outState.putString("prototype.episode.b", pickerAssignments.bEpisode?.encode())
         super.onSaveInstanceState(outState)
     }
 
@@ -270,13 +521,27 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun showPicker(message: String?) {
+        // An asynchronous startup status cannot replace a viewer that still
+        // owns players. Intentional navigation disposes that viewer first.
+        if (budget != null) return
+        // A startup that ended without a viewer leaves nothing to stop.
+        if (!startingPlayback) exitConfirmation?.let { exitConfirmation = null; it.dismiss() }
+        val previous = root
         root = null; progress = null; returnButton = null
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        styleSystemBars(false)
-        setContent { TachiaiPrototypeTheme { PrototypeSourcePicker(setupMessage ?: message,
+        ViewerMainSteps.time("pickerOrientation") { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        ViewerMainSteps.time("pickerSystemBars") { styleSystemBars(false) }
+        // Timed apart from composing (#769): detaching the viewer's views.
+        ViewerMainSteps.time("pickerDetachViewer") { (previous?.parent as? ViewGroup)?.removeView(previous) }
+        // The picker kept behind the viewer is shown again and updated in place
+        // (#790); its recomposition runs in the next frame. Only the first
+        // picker, or one after recreation, is composed new here.
+        ViewerMainSteps.time<Unit>("pickerCompose") {
+            revealKeptPicker(findViewById(android.R.id.content)); pickerCovered = false
+            setContent { TachiaiPrototypeTheme { PrototypeSourcePicker(listOfNotNull(setupMessage ?: message, pickerSelectionMessage).joinToString("\n").ifBlank { null },
             onConnections = { startActivity(Intent(this, ConnectionProfilesActivity::class.java)) },
             setupReady = setupReady, providerInstances = providerInstances, configuredSources = configuredSources,
-            initialAssignments = pickerAssignments, onAssignmentsChanged = { pickerAssignments = it },
+            initialAssignments = pickerAssignments, onAssignmentsChanged = ::rememberPickerAssignments,
+            assignmentRestoreGeneration = pickerRestoreGeneration, episodes = pickerEpisodes,
             onProviders = { startActivity(Intent(this, ProvidersActivity::class.java)) },
             onScreenSharing = { target -> openScreenSharingTarget(target,
                 { packageManager.getLaunchIntentForPackage(GOOGLE_HOME_PACKAGE) }, ::startActivity) },
@@ -285,7 +550,7 @@ open class PrototypeActivity : ComponentActivity() {
             obsoleteSetup = obsoleteSetup, onResetStreamSettings = ::resetStreamSettings,
             playbackAvailable = playbackAvailable, recoveryMessage = recoveryMessage,
             onRecovery = if (hasRecovery) ({ showRecoveryDialog(true) }) else null,
-            onWatch = ::watch) } }
+            startingPlayback = startingPlayback, setupLoaded = setupLoaded, covered = pickerCovered, covers = pickerCovers, onWatch = ::watch) } } }
     }
 
     private fun updateRecoveryState() {
@@ -336,8 +601,11 @@ open class PrototypeActivity : ComponentActivity() {
         }
     }
 
+    private var systemBarsVideo = false
+    private var appliedConfiguration: Configuration? = null
     @Suppress("DEPRECATION") // Pre-enforced-edge-to-edge Android still uses explicit bar colours.
     private fun styleSystemBars(video: Boolean) {
+        systemBarsVideo = video
         val light = !video && resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
         val color = if (video) android.graphics.Color.BLACK else getColor(R.color.prototype_background)
         window.statusBarColor = color
@@ -348,14 +616,32 @@ open class PrototypeActivity : ComponentActivity() {
         }
     }
 
-    private fun watch(assignments: ConfiguredFeedAssignments) = watchScoped(assignments, null)
+    private fun rememberPickerAssignments(assignments: ConfiguredFeedAssignments) {
+        pickerAssignments = assignments
+        pickerSelectionRestore.userChanged()
+        val revision = ++pickerSelectionRevision
+        val app = applicationContext
+        selectionPersistence.execute {
+            val saved = runCatching { viewerSelectionStore(app).save(assignments) }.isSuccess
+            handler.post {
+                if (!isDestroyed && pickerSelectionRevision == revision)
+                    pickerSelectionMessage = if (saved) null else "A/B choices could not be saved. Your current choices remain selected."
+            }
+        }
+    }
+
+    private fun watch(assignments: ConfiguredFeedAssignments) {
+        rememberPickerAssignments(assignments)
+        watchScoped(assignments, null)
+    }
 
     private fun watchScoped(assignments: ConfiguredFeedAssignments, capturedPlan: ProviderInstanceRoutePlan?) {
-        if (checkingAccount || !resumed.get() || isFinishing || isDestroyed) return
+        if (checkingAccount || budget != null || !resumed.get() || isFinishing || isDestroyed) return
         if (!setupReady) { showPicker("Provider setup is unavailable; playback was not started."); return }
+        // The page comparison's ABEMA list holds only its fixed channel/episode samples.
         val resolved = resolveConfiguredPrototypeSelection(assignments, configuredSources, providerInstances,
-            allowConfiguredAbemaEpisodes = useCachedAbema, allowConfiguredAbemaChannels = useCachedAbema,
-            allowConfiguredAbemaSlots = useCachedAbema)
+            allowConfiguredAbemaSlots = useCachedAbema,
+            allowCollectionEpisodes = net.fstab.tachiai.presentation.collectionEpisodesAvailable)
         if (resolved is ConfiguredPrototypeSelectionResult.Failure) {
             showPicker(configuredSelectionMessage(resolved.reason)); return
         }
@@ -373,9 +659,15 @@ open class PrototypeActivity : ComponentActivity() {
                 val pool = captured.getOrThrow()
                 check(ProviderStartupScopeCleanup.awaitReady(id, SystemClock.elapsedRealtime() + 45_000L, ::active) ==
                     ProviderStartupCleanupAdmission.READY)
-                val startup = androidProviderRouteStartup(this, pool) { status -> handler.post {
-                    if (active()) showPicker(providerStartupStatus(status))
-                } }
+                val startupStatus = ViewerStartupStatus(
+                    post = { action -> handler.post(action) }, current = ::active,
+                    checking = { checkingAccount }, viewerOpen = { budget != null },
+                    show = { status -> showPicker(providerStartupStatus(status)) })
+                startupStatus.onDiscard = { status ->
+                    if (active() && budget != null && status.phase == net.fstab.tachiai.platform.network.ProviderStartupPhase.CANCELLED)
+                        diagnostics.reportCategory(FailureStage.STARTUP_STATUS_IGNORED, FailureCategory.CANCELLED)
+                }
+                val startup = androidProviderRouteStartup(this, pool, startupStatus::publish)
                 val registered = synchronized(startupLock) {
                     if (!active()) false else { startupScopes = startupScopes + (id to startup); true }
                 }
@@ -421,7 +713,10 @@ open class PrototypeActivity : ComponentActivity() {
                     watchReady(assignments, plan)
                     return@post
                 }
-                accountReadiness.ensure(targets) { result ->
+                accountReadiness.ensure(targets, renewing = {
+                    if (check == accountCheckRevision && resumed.get() && !isFinishing && !isDestroyed)
+                        showPicker(ABEMA_ACCOUNT_RENEWING_MESSAGE)
+                }) { result ->
                     if (check != accountCheckRevision || !resumed.get() || isFinishing || isDestroyed) return@ensure
                     checkingAccount = false
                     when (result) {
@@ -432,7 +727,7 @@ open class PrototypeActivity : ComponentActivity() {
                         AbemaAccountReadinessResult.HANDOFF -> {
                             pendingAccountSelection = assignments
                             pendingAccountPlan = plan
-                            showPicker("Renewing the remembered ABEMA account…")
+                            showPicker(ABEMA_ACCOUNT_RENEWING_MESSAGE)
                         }
                         else -> {
                             pendingAccountSelection = null
@@ -467,16 +762,15 @@ open class PrototypeActivity : ComponentActivity() {
             return
         }
         val resolved = resolveConfiguredPrototypeSelection(assignments, configuredSources, providerInstances,
-            allowConfiguredAbemaEpisodes = useCachedAbema, allowConfiguredAbemaChannels = useCachedAbema,
-            allowConfiguredAbemaSlots = useCachedAbema)
+            allowConfiguredAbemaSlots = useCachedAbema,
+            allowCollectionEpisodes = net.fstab.tachiai.presentation.collectionEpisodesAvailable)
         if (resolved is ConfiguredPrototypeSelectionResult.Failure) {
             showPicker(configuredSelectionMessage(resolved.reason)); return
         }
         resolved as ConfiguredPrototypeSelectionResult.Ready
         val selected = resolved.selection
         selection = selected
-        activeConfiguredSources = resolved.sources
-        activeSetups = sourceSetups.toMap()
+        activeConfiguredSources = resolved.sourceSlots
         activeInstances = providerInstances.toList()
         dispose(retainStartups = true)
         if (cleanupFailed) {
@@ -490,13 +784,25 @@ open class PrototypeActivity : ComponentActivity() {
             if (cachedRun == null) { showPicker("The previous route is still stopping. Please retry shortly."); return }
         }
         val run = epoch.incrementAndGet()
-        qualitySession = ViewerQualityState(activeConfiguredSources.map { it.choice }, qualityDefaults)
+        qualitySession = ViewerQualityState(activeConfiguredSources.map { it?.choice }, qualityDefaults)
         fun active() = resumed.get() && epoch.get() == run && !isFinishing
         val sharedBudget = NativePlaybackBudget.continuous(::active)
         budget = sharedBudget
+        loadPairOffset(selected, run)
+        loadReplayPositions(selected, run)
         failures.fill(null); prepared.fill(false); initialCatchUp.fill(false); catchUpDeadline.fill(0)
-        feedRetries = List(2) { FeedRetryState() }; retryDeadline.fill(0); replayRestoreTarget.fill(null)
-        desiredPlaying = true; lastAuthorizationPoll = 0; lastSample = 0
+        feedRetries = List(2) { FeedRetryState() }; retryDeadline.fill(0); replayResumeLoads.fill(null)
+        automaticRecovery = List(2) { FeedAutoRecoveryState() }; retryAccountReady.fill(false)
+        waiting = List(2) { FeedWaitingState() }; waitingLookup.fill(false); airing = List(2) { FeedAiringLookup() }
+        retryIntentPolicy = ViewerRetryIntentPolicy()
+        automaticPairRestoreWanted = null
+        retryAccountCheck = null
+        setPlaybackIntent(true, PlaybackHealthIntent.STARTUP); lastAuthorizationPoll = 0; lastSample = 0
+        lastHealthSampleMs = 0
+        healthOwners.fill(null); healthSignatures.fill(null)
+        healthTrackers.forEach { it.reset() }
+        repeat(2) { earlyTransportFailures.set(it, null) }
+        lastTimingSample = 0; lastTimingStatus = null
         styleSystemBars(false)
         val frame = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.prototype_background)) }
         val setup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -508,7 +814,8 @@ open class PrototypeActivity : ComponentActivity() {
         setup.addView(nativePageHeading(this, "Preparing feeds", "Back to sources") { stopToPicker("Playback stopped.") })
         progress = TextView(this).apply { textSize = 18f; setTextColor(getColor(R.color.prototype_text)) }.also { setup.addView(it) }
         setup.addView(TextView(this).apply {
-            text = if (useCachedAbema) "Preparing your feeds… ABEMA uses cached provider modules, without opening its player page. No account entry is needed."
+            text = if (!selected.isPair) "Preparing your feed…"
+                else if (useCachedAbema) "Preparing your feeds… ABEMA uses cached provider modules, without opening its player page. No account entry is needed."
                 else "Preparing your feeds… ABEMA may ask you to keep using the web player. No account entry is needed for these fixed sources."
         })
         setup.addView(nativePageHeading(this, "Viewer", "Return to viewer") { styleSystemBars(true); viewer?.open() }.also { heading ->
@@ -516,8 +823,13 @@ open class PrototypeActivity : ComponentActivity() {
         })
         frame.addView(setup, FrameLayout.LayoutParams(-1, -1))
         root = frame
-        setContentView(frame)
-        createViewer()
+        ViewerMainSteps.time("startSetupView") {
+            // The picker stays composed behind the viewer (#790).
+            pickerCovered = hideKeptPicker(findViewById(android.R.id.content))
+            if (pickerCovered) pickerCovers++
+            addContentView(frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        ViewerMainSteps.time("startCreateViewer") { createViewer() }
         prepareRoutes(selected, sharedBudget, run, setup, routePlan)
         updateProgress()
         handler.post(ticker)
@@ -602,7 +914,7 @@ open class PrototypeActivity : ComponentActivity() {
                 routeOwners = plan.effective.mapNotNull { (id, result) -> result.getOrNull()?.takeIf { id in routes }?.let { id to it } }.toMap()
                 routeChoices = routeOwners.mapValues { (_, owner) -> owner.choice }
                 results.filterValues { it.isFailure }.keys.forEach { instanceId ->
-                    selected.feeds.forEachIndexed { index, feed -> if (feed.instanceId == instanceId)
+                    selected.slots.forEachIndexed { index, feed -> if (feed?.instanceId == instanceId)
                         failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED)) }
                 }
                 createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.TWITCH))
@@ -614,13 +926,13 @@ open class PrototypeActivity : ComponentActivity() {
                         if (completed) return
                         completed = true
                         if (sharedBudget.active && epoch.get() == run) {
-                            if (!accepted) selected.feeds.forEachIndexed { index, source ->
-                                if (source.service == PrototypeService.ABEMA) failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED))
+                            if (!accepted) selected.slots.forEachIndexed { index, source ->
+                                if (source?.service == PrototypeService.ABEMA) failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED))
                             }
                             else createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.ABEMA))
                         }
                     }
-                    try { webRoute.install(abema, ::complete, diagnostics) }
+                    try { ViewerMainSteps.time("startRouteInstall") { webRoute.install(abema, ::complete, diagnostics) } }
                     catch (error: Throwable) {
                         diagnostics.report(FailureStage.WEB_ROUTE_INSTALL, error)
                         complete(false)
@@ -652,10 +964,15 @@ open class PrototypeActivity : ComponentActivity() {
             (ownedRun == null || cachedCleanup.current(ownedRun))
         if (!active()) return
         val created = mutableListOf<Pair<Int, PrototypeFeedSession>>()
-        selected.feeds.forEachIndexed { index, source ->
+        selected.slots.forEachIndexed { index, selectedSource ->
+            val source = selectedSource ?: return@forEachIndexed
             if (index !in slots || source.service !in providers || failures[index] != null || sessions[index] != null) return@forEachIndexed
             val attemptState = feedRetries[index]
             val attempt = attemptState.newAttempt()
+            earlyTransportFailures.set(index, null)
+            // A fresh waiting period's first check may ask for a schedule once.
+            val startLookup = !waiting[index].active || waiting[index].startLookupNeeded
+            waitingLookup[index] = startLookup || source.service != PrototypeService.TWITCH
             fun currentAttempt() = active() && feedRetries[index] === attemptState && attemptState.current(attempt)
             try {
                 val replay = source.kind == PrototypePlaybackKind.REPLAY
@@ -677,19 +994,23 @@ open class PrototypeActivity : ComponentActivity() {
                         androidAbemaEpisodePlaybackOwnership(this, owner.effectiveInstance, owner.profile,
                             feedActive, feedDiagnostics(index), expectedProof = owner.proof)
                     } else null
-                val session = when (source.service) {
+                val session = ViewerMainSteps.time("startFeedSession") { when (source.service) {
                     PrototypeService.ABEMA -> if (useCachedAbema) CachedPrototypeAbemaSession(this, replay, feedActive, events,
-                        route = checkNotNull(routes[selected.feeds[index].instanceId]), diagnostics = feedDiagnostics(index),
+                        route = checkNotNull(routes[source.instanceId]), diagnostics = feedDiagnostics(index, attempt),
                         onHelperCreated = { helper -> cachedCleanup.helper(checkNotNull(ownedRun), helper,
-                            helper::destroy) { !helper.cleanupFailed } },
+                            { ViewerMainSteps.time("helperDestroy") { helper.destroy() } }) { !helper.cleanupFailed } },
                         onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } },
                         episodeResource = source.resource.takeIf { replay && it.kind == "episode" },
-                        channelResource = source.resource.takeIf { !replay && source.historicalSource == null },
-                        slotResource = source.resource.takeIf { it.kind == "slot" && source.historicalSource == null },
-                        continuousSlotPlayback = source.resource.kind == "slot" && source.historicalSource == null,
-                        ownership = if (!replay && source.historicalSource != null) null else abemaOwnership,
-                        routeOwnership = abemaOwnership)
-                        else historicalAbemaSession(replay, feedActive, events, feedDiagnostics(index))
+                        channelResource = source.resource.takeIf { !replay },
+                        slotResource = source.resource.takeIf { it.kind == "slot" },
+                        continuousSlotPlayback = source.resource.kind == "slot",
+                        ownership = abemaOwnership,
+                        routeOwnership = abemaOwnership,
+                        // #598 stage 1: opt-in development switch, a marker file
+                        // created with `run-as`. Ordinary builds keep the WebView helper.
+                        useIsolateHelper = BuildConfig.DEBUG &&
+                            java.io.File(noBackupFilesDir, "abema-isolate-helper").exists())
+                        else comparisonAbemaSession(source.resource, replay, feedActive, events, feedDiagnostics(index))
                     PrototypeService.TWITCH -> {
                         val instanceId = source.instanceId
                         val route = checkNotNull(routes[instanceId])
@@ -708,15 +1029,15 @@ open class PrototypeActivity : ComponentActivity() {
                                         twitchBroadcasterRetryGate, expectedRoute = routeChoice,
                                         expectedOwnerProof = ownerProof)
                                 }, openConnection = route::open,
-                                diagnostics = feedDiagnostics(index), preparationFactory = preparation,
-                                onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } })
+                                diagnostics = feedDiagnostics(index, attempt), preparationFactory = preparation,
+                                onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } },
+                                waitingStartLookup = startLookup)
                         } else PrototypeTwitchSession(this, replay, source.resource.identity, feedActive, events,
                             openConnection = route::open, preparationFactory = preparation,
-                            diagnostics = feedDiagnostics(index),
-                            initialPositionMs = if (source.historicalSource == PrototypeSource.TWITCH_REPLAY) 70 * 60 * 1000L else 0L,
+                            diagnostics = feedDiagnostics(index, attempt),
                             onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } })
                     }
-                }
+                } }
                 sessions = sessions.toMutableList().also { it[index] = session }
                 ownedRun?.let { cachedCleanup.feed(it, index, session,
                     pending = { when (session) {
@@ -748,7 +1069,7 @@ open class PrototypeActivity : ComponentActivity() {
             }
         }
         created.forEach { (index, host) ->
-            try { host.prepare(sharedBudget.child()) }
+            try { ViewerMainSteps.time("startFeedPrepare") { host.prepare(sharedBudget.child()) } }
             catch (error: Exception) {
                 feedDiagnostics(index).report(FailureStage.FEED_PREPARE, error)
                 failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED))
@@ -758,7 +1079,8 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun updateProgress() {
-        progress?.text = (selection ?: return).feeds.mapIndexed { index, _ ->
+        progress?.text = (selection ?: return).slots.mapIndexedNotNull { index, source ->
+            if (source == null) return@mapIndexedNotNull null
             val state = failures[index]?.message ?: if (prepared[index]) "Ready" else "Preparing"
             "${sourceLabel(index)}: $state"
         }.joinToString("\n")
@@ -768,48 +1090,92 @@ open class PrototypeActivity : ComponentActivity() {
         override fun run() {
             val currentBudget = budget ?: return
             if (!currentBudget.active) {
-                failures.indices.forEach { failFeed(it, PrototypeFeedFailure(PrototypeFailureReason.PLAYBACK_LIMIT)) }
+                // Nothing checks after the budget ends; stop showing waiting.
+                waiting.forEach { it.cancel() }
+                selectedSlotIndices().forEach { failFeed(it, PrototypeFeedFailure(PrototypeFailureReason.PLAYBACK_LIMIT)) }
                 releaseRoutes()
                 focus?.release()
                 viewer?.refresh()
                 return
             }
+            applyDebugRouteFaults()
+            processAutomaticRecovery()
+            processWaitingChecks()
+            processRouteSwitch()
             processFeedRetries(currentBudget)
             if (budget !== currentBudget) return
             sessions.forEachIndexed { index, host ->
                 try {
-                    if (prepared[index] && selection?.feeds?.get(index)?.kind == PrototypePlaybackKind.REPLAY) {
-                        host?.member?.timingSnapshot()?.takeIf {
-                            it.state == Player.STATE_READY && !it.live && !it.dynamic && !it.playingAd
-                        }?.positionMs?.let(feedRetries[index]::rememberReplay)
+                    if (prepared[index] && selection?.slots?.get(index)?.kind == PrototypePlaybackKind.REPLAY) {
+                        rememberedReplayPositionMs(host?.member?.timingSnapshot())?.let(feedRetries[index]::rememberReplay)
                     }
-                    if (host?.member != null && !host.canContinue()) failFeed(index, authorizationFailure(index, host))
+                    // A prepared feed whose player reached the end of its media (#553).
+                    val ended = if (!prepared[index] || failures[index] != null) null
+                        else endedFeedFailure(host?.member?.timingSnapshot(), selection?.slots?.getOrNull(index)?.kind)
+                    if (ended != null) failFeed(index, ended)
+                    else if (host?.member != null && !host.canContinue()) failFeed(index, authorizationFailure(index, host))
                     else if (host != null && failures[index] == null && !prepared[index]) prepareViewerSlot(index, host)
                 } catch (error: Exception) {
                     feedDiagnostics(index).report(FailureStage.FEED_POLL, error)
                     failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED))
                 }
             }
+            processRouteNotices()
             updateProgress()
+            timingEvidenceRequest?.let { evidence ->
+                if (playback?.pair === evidence.pair && evidence.pair.busy) {
+                    val currentTargets = evidence.pair.pendingSeekDiagnostics
+                    if (currentTargets.isNotEmpty()) evidence.targets = currentTargets
+                }
+            }
             playback?.poll()
+            finishTimingEvidence()
+            processPairOffset()
             val available = NativeMixedSide.entries.mapNotNull { playback?.member(it) }
-            if (desiredPlaying && playBarrier == null && playback?.busy != true && available.isNotEmpty() &&
+            if (desiredPlaying && playBarrier == null && playback?.busy != true && !pairOffsetBlocksPlay() && available.isNotEmpty() &&
                 available.all { it.timingSnapshot()?.let { value -> value.state == Player.STATE_READY && !value.playingAd } == true } &&
                 available.any { it.timingSnapshot()?.playWhenReady != true }) {
-                playReadyFeeds()
+                ViewerMainSteps.time("startPlay") { playReadyFeeds() }
             }
             viewer?.refresh()
+            saveReplayPositions(force = false)
+            announceReplayResume()
             val now = SystemClock.elapsedRealtime()
+            val timingStatus = playback?.status
+            if (timingStatus != lastTimingStatus) {
+                lastTimingStatus = timingStatus
+                Log.d("TachiaiPrototype", "timingStatus=$timingStatus")
+            }
+            if (playback?.busy == true && playback?.pair?.delayBuild == null && now - lastTimingSample >= 1_000) {
+                lastTimingSample = now
+                logTimingSnapshots("CHECK")
+                playback?.pair?.pendingSeekDiagnostics?.forEach { target ->
+                    val error = target.actualClockMs?.let { runCatching { Math.subtractExact(it, target.targetClockMs) }.getOrNull() }
+                    Log.d("TachiaiPrototype", "timingTarget side=${target.side} errorMs=$error liveClock=${target.liveClock} state=${target.state}")
+                }
+            }
+            // A building delay (#618) can last minutes: one line every 10 s.
+            playback?.pair?.delayBuild?.let { build ->
+                if (now - lastTimingSample >= 10_000) {
+                    lastTimingSample = now
+                    Log.d("TachiaiPrototype", "timing=DELAY_BUILD_WAIT side=${build.side} remainingMs=${build.remainingMs}")
+                }
+            }
             if (now - lastSample >= 5_000) {
                 lastSample = now
+                logPairOffsetDrift(now)
                 NativeMixedSide.entries.forEach { side ->
                     playback?.member(side)?.timingSnapshot()?.let { value ->
-                        Log.d("TachiaiPrototype", "slot=${side.name} state=${value.state} playing=${value.playing} positionMs=${value.positionMs} contentTimeMs=${value.contentTimeMs}")
+                        Log.d("TachiaiPrototype", "slot=${side.name} state=${value.state} playing=${value.playing} positionMs=${value.positionMs} durationMs=${value.durationMs}")
                         playback?.member(side)?.qualitySnapshot()?.let { quality ->
                             Log.d("TachiaiPrototype", "slot=${side.name} quality=${quality.summary().replace('\n', ' ')}")
                         }
                     }
                 }
+            }
+            if (now - lastHealthSampleMs >= 1_000) {
+                lastHealthSampleMs = now
+                repeat(2) { recordPlaybackHealth(it, PlaybackHealthReason.SAMPLE_STATE_CHANGED) }
             }
             if (now - lastAuthorizationPoll >= 5_000 && sessions.any { it?.member != null } &&
                 authorizationPolling.compareAndSet(false, true)) {
@@ -834,7 +1200,8 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun createViewer() {
         val group = NativePlaybackAudioGroup(this) {
-            desiredPlaying = false; invalidatePlay(); playback?.focusLost()
+            cancelPairOffsetPending()
+            setPlaybackIntent(false, PlaybackHealthIntent.FOCUS_LOSS); invalidatePlay(); playback?.focusLost()
             sessions.forEachIndexed { index, host ->
                 if (host?.member?.timingSnapshot()?.playWhenReady == true)
                     failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED))
@@ -844,36 +1211,71 @@ open class PrototypeActivity : ComponentActivity() {
         focus = group
         playback = PrototypePlaybackController(group::acquire, admission = { member ->
             sessions.any { host -> host != null && host.member === member && host.canContinue() }
-        }, playAllowed = { resumed.get() && desiredPlaying && budget?.active == true })
+        }, playAllowed = { resumed.get() && desiredPlaying && budget?.active == true }, singleFeed = selection?.isPair == false)
         fun surface() = (layoutInflater.inflate(R.layout.native_viewer_player, root, false) as PlayerView).apply {
             useController = false; keepScreenOn = true
         }
         surfaces = listOf(surface(), surface())
+        // The viewer stays awake while open, also while every feed waits (#587).
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val pane = NativePairViewer(this, surfaces[0], surfaces[1], sourceLabel(0), sourceLabel(1),
             { playback?.pair }, ::playPair, ::pausePair,
-            onRelative = { delta -> desiredPlaying = false; invalidatePlay(); playback?.shiftRelative(delta) },
-            onCatchUp = { side -> desiredPlaying = false; invalidatePlay(); playback?.catchUp(side) },
+            onRelative = { delta -> requestRelativeAdjustment(delta) },
+            onCatchUp = ::requestBackToLive,
             onDiagnostics = { pausePair(); viewer?.visibility = View.GONE; styleSystemBars(false) },
-            onStop = { stopToPicker("Playback stopped.") },
+            onStop = ::confirmStopToPicker,
             onLandscape = { landscape -> requestedOrientation = if (landscape)
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT },
             setupLabel = "Preparation / provider pages", statusOverride = { playMessage ?: playback?.status },
             members = { NativeMixedSide.entries.map { playback?.member(it) } },
             catchUpPlan = { side -> playback?.catchUpPlan(side) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) },
-            playbackBusy = { playback?.busy == true },
+            playbackBusy = { playback?.busy == true || pairOffsetLoading || pairOffsetSession?.state?.busy == true },
+            onMarkedAlignment = ::requestMarkedAlignment,
             volumeRequest = { side, volume -> playback?.setVolume(side, volume) == true },
             feedMessage = { side ->
                 val index = side.ordinal
-                if (feedRetries[index].retrying) "Retrying this feed…"
-                else failures[index]?.let { it.viewerMessage }
-                    ?: if (!prepared[index]) "Preparing this feed…" else null
+                val routeMessage = routeSwitchPaneMessage(index)
+                if (routeMessage != null) routeMessage
+                else if (retryAccountCheck?.index == index)
+                    (if (retryAccountCheck?.renewing == true) ABEMA_ACCOUNT_RENEWING_MESSAGE else ABEMA_ACCOUNT_CHECKING_MESSAGE)
+                // A waiting feed keeps its waiting text through its own checks.
+                else if (waiting[index].active && canRetryFeed(index)) waiting[index].let {
+                    val now = System.currentTimeMillis()
+                    feedWaitingMessage(it.kind, it.startEpochMs, it.lastCheckedEpochMs, now,
+                        program = airing[index].program(now)?.let { program -> program.copy(title = viewerProviderText(index, program.title)) },
+                        notOpen = it.notOpen)
+                }
+                else if (feedRetries[index].retrying) {
+                    if (automaticRecovery[index].automaticAttemptActive)
+                        "Retrying automatically (attempt ${automaticRecovery[index].attemptCount} of 3)…"
+                    else "Retrying this feed…"
+                } else failures[index]?.let { failure ->
+                    val message = accountCheckMessages[index]?.takeIf { it.first === failure }?.second
+                        ?: notAiringChecks[index]?.takeIf { it.first === failure }
+                        ?.let { channelNotAiringMessage(failure, it.second) } ?: failure.viewerMessage
+                    when {
+                        automaticRecovery[index].pending != null -> "$message\nRetrying automatically shortly…"
+                        automaticRecovery[index].exhausted -> "$message\nAutomatic recovery stopped after repeated failures. Retry when ready."
+                        else -> message
+                    }
+                }
+                    ?: if (!prepared[index]) replayResumeLoads[index]?.targetMs?.takeIf { replayResumeFromSaved[index] }
+                        ?.let { "Resuming at ${formatPlaybackTime(it)}…" } ?: "Preparing this feed…" else null
             }, feedRecovery = { side ->
                 val index = side.ordinal
-                failures[index]?.recoveryAction()?.takeIf { canRetryFeed(index) }?.let {
+                if (routeSwitch?.slots?.contains(index) == true || index in pendingRouteSwitches)
+                    ViewerFeedRecovery("Retrying…", false)
+                else if (waiting[index].active && canRetryFeed(index))
+                    ViewerFeedRecovery(FeedRecoveryAction.CHECK_NOW.label, !feedRetries[index].retrying)
+                else failures[index]?.recoveryAction()?.takeIf { canRetryFeed(index) }?.let {
                     ViewerFeedRecovery(it.label, !feedRetries[index].retrying)
                 } ?: if (feedRetries[index].retrying) ViewerFeedRecovery("Retrying…", false) else null
-            }, onRecoverFeed = { side -> requestFeedRetry(side.ordinal) },
-            onSources = { stopToPicker("Playback stopped.") },
+            }, onRecoverFeed = { side ->
+                val index = side.ordinal
+                if (waiting[index].active) { waiting[index].checkNow(SystemClock.elapsedRealtime()); viewer?.refresh() }
+                else requestFeedRetry(index)
+            },
+            onSources = ::confirmStopToPicker,
             qualityState = { side, kind -> qualitySession?.read(side, kind)?.copy(saving = savingQuality, message = qualityMessage) },
             onQualityOverride = { side, kind, request ->
                 if (!savingQuality && playback?.busy != true) {
@@ -882,7 +1284,26 @@ open class PrototypeActivity : ComponentActivity() {
                 }
             },
             onSaveQuality = { side, kind -> saveQuality(side, kind, false) },
-            onResetQuality = { side, kind -> saveQuality(side, kind, true) })
+            onResetQuality = { side, kind -> saveQuality(side, kind, true) },
+            pairOffsetState = { if (selection?.isPair == true) pairOffsetReadback() else null },
+            onPairOffsetEnabled = ::togglePairOffset,
+            onMarkedCorrespondence = { delta, correspondence -> requestTimingAdjustment(delta, true, correspondence) },
+            onSkip = ::requestSkip,
+            onLive = ::requestLive,
+            onStartOver = ::requestStartOver,
+            scrubPreviews = ScrubPreviewLoader(sources = { side -> scrubPreviewSource(side.ordinal) }),
+            frameText = { side -> selection?.slots?.getOrNull(side.ordinal)?.let { feed ->
+                // Native feeds decode into the PlayerView's TextureView: Twitch is
+                // clear, and ABEMA uses ClearKey with a software CDM and
+                // no secure decoder. A future secure-decoder (Widevine) feed must
+                // report false here; its frames are never worked around (#664).
+                FrameTextFeed(ProviderTextSource(feed.service, feed.instanceId),
+                    ProviderTextTranslation.settings.value.frameText(feed.instanceId), framesReadable = true)
+            } },
+            selectedSlots = selectedSlotIndices().map { NativeMixedSide.entries[it] }.toSet(),
+            routeStatus = { side -> feedRouteStatus(side.ordinal) })
+        // The Translate text in video default may have changed in Providers.
+        ProviderTextTranslation.refresh(this) { if (viewer === pane) pane.refresh() }
         viewer = pane
         root?.addView(pane, FrameLayout.LayoutParams(-1, -1))
         if (isTelevision(resources.configuration)) {
@@ -894,7 +1315,7 @@ open class PrototypeActivity : ComponentActivity() {
                     current != null && budget === ownedBudget && ownedBudget?.active == true &&
                     viewer === pane && pane.visibility == View.VISIBLE && !isFinishing && !isDestroyed },
                 playingRequested = { desiredPlaying || current?.playingRequested == true },
-                play = ::playPair, pause = ::pausePair)
+                play = ::playPair, pause = ::pausePair, skip = { delta -> pane.remoteSkip(delta) })
             // Route this foreground window's media keys to its own pair rather
             // than relying on another application's global media priority.
             mediaController = MediaController(this, checkNotNull(pairMediaSession).token)
@@ -905,9 +1326,603 @@ open class PrototypeActivity : ComponentActivity() {
         pane.open()
     }
 
+    private fun requestRelativeAdjustment(delta: Long) = requestTimingAdjustment(delta, marked = false)
+
+    // Scrub previews (#673) for a replay feed, fetched through its own route.
+    private fun scrubPreviewSource(index: Int): ScrubPreviewSource? {
+        val source = selection?.slots?.getOrNull(index)?.takeIf { it.kind == PrototypePlaybackKind.REPLAY } ?: return null
+        val route = routes[source.instanceId] ?: return null
+        return when (source.service) {
+            PrototypeService.ABEMA -> (sessions[index] as? CachedPrototypeAbemaSession)?.timelineThumbnailPrefix
+                ?.let { abemaScrubPreviewSource(it, route::open) }
+            PrototypeService.TWITCH -> twitchScrubPreviewSource(source.resource.identity, route::open)
+            else -> null
+        }
+    }
+
+    // Skip/scrub, replay or live (#655, #660). Both feeds of a pair move by
+    // one amount, so the pair offset, its saved preference and Timing history are left alone, and
+    // the requested play state is kept: the pair resumes itself after a held
+    // skip, and a single feed keeps playing through its seek.
+    private fun requestSkip(delta: Long): NativePairSkipPlan {
+        val current = playback ?: return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        if (pairOffsetLoading || pairOffsetSession?.state?.busy == true && current.pair?.delayBuild == null)
+            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        // A skip cancels a building delay (#618).
+        val result = current.seekTogether(delta)
+        syncDelayBuild()
+        if (result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED) invalidatePlay()
+        Log.d("TachiaiPrototype", "transport=SKIP deltaMs=$delta movementMs=${result.movementMs} outcome=${result.outcome}" +
+            (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
+        publishPairTransport()
+        return result
+    }
+
+    // Live (user, 2026-11-25): a held move to the nearer live point keeping
+    // the offset. When a feed outside its window can't come back that way,
+    // each live feed returns to its own live point instead; like Back to live,
+    // that drops the applied offset until the pair is reopened (#660).
+    private fun requestLive(): NativePairSkipPlan {
+        val current = playback ?: return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        if (pairOffsetLoading || pairOffsetSession?.state?.busy == true && current.pair?.delayBuild == null)
+            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        val pair = current.pair
+        // Live cancels a building delay (#618).
+        val result = current.goLive()
+        syncDelayBuild()
+        val moved = result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED
+        if (moved) invalidatePlay()
+        if (moved && !result.keepsOffset && pair != null && current.pair === pair) {
+            cancelRetryPlaybackIntent()
+            pairOffsetSkipStartup = true
+            pairOffsetSession?.skipStartup()
+            pairOffsetRetryEstimate.clear()
+            pairOffsetBaselineLost = true
+            retryIntentPolicy.backToLiveDispatched()
+            pairOffsetSession?.invalidate(pair, "Returned to live; reopen this pair to reapply its saved offset.")
+        }
+        Log.d("TachiaiPrototype", "transport=LIVE movementMs=${result.movementMs} keepsOffset=${result.keepsOffset} " +
+            "outcome=${result.outcome}" + (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
+        publishPairTransport()
+        return result
+    }
+
+    // Start over (#655 part 2) is a skip back to the earliest feed's start, so a
+    // pair keeps its offset. It also forgets the remembered positions.
+    private fun requestStartOver(): NativePairSkipPlan {
+        val result = requestSkip(START_OVER_MS)
+        if (result.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.CLAMPED, NativeSeekOutcome.NO_CHANGE))
+            forgetReplayPositions(selectedSlotIndices())
+        return result
+    }
+
+    private fun loadReplayPositions(selected: ConfiguredPlaybackSelection, run: Long) {
+        val keys = replayPositionKeys(selected)
+        replayPositionKeys = keys
+        savedReplayResume.fill(null); replayResumeFromSaved.fill(false); replayResumed.fill(null)
+        replayResumeNoticePending = false
+        replayPositionSaver = ReplayPositionSaver(SystemClock.elapsedRealtime())
+        replayPositionsLoading = keys.any { it != null }
+        if (!replayPositionsLoading) return
+        val saver = replayPositionSaver
+        worker.execute {
+            val result = runCatching { replayPositionStore(this).read() }
+            handler.post {
+                if (epoch.get() != run || replayPositionKeys !== keys || replayPositionSaver !== saver || isDestroyed) return@post
+                replayPositionsLoading = false
+                val saved = result.getOrElse { Log.d("TachiaiPrototype", "replayPositions=UNAVAILABLE"); emptyMap() }
+                keys.forEachIndexed { index, key -> savedReplayResume[index] = key?.let(saved::get) }
+                saver.seed(saved.filterKeys { it in keys })
+            }
+        }
+    }
+
+    // Periodically while playing, and at once on pause or leaving. Only this
+    // session's remembered positions outside advertisements are written.
+    private fun saveReplayPositions(force: Boolean) {
+        val current = linkedMapOf<String, Long>()
+        replayPositionKeys.forEachIndexed { index, key ->
+            if (key != null) feedRetries.getOrNull(index)?.replayPositionMs?.let { current[key] = it }
+        }
+        if (current.isEmpty()) return
+        val due = replayPositionSaver.due(SystemClock.elapsedRealtime(), current, force)
+        if (due.isEmpty()) return
+        worker.execute {
+            runCatching { replayPositionStore(this).record(due) }
+                .onFailure { Log.d("TachiaiPrototype", "replayPositions=SAVE_FAILED") }
+        }
+    }
+
+    private fun forgetReplayPositions(indices: Collection<Int>) {
+        indices.forEach { savedReplayResume[it] = null }
+        val keys = indices.mapNotNull { replayPositionKeys.getOrNull(it) }.toSet()
+        if (keys.isEmpty()) return
+        replayPositionSaver.forget(keys)
+        worker.execute {
+            runCatching { replayPositionStore(this).forget(keys) }
+                .onFailure { Log.d("TachiaiPrototype", "replayPositions=FORGET_FAILED") }
+        }
+    }
+
+    // Once the resumed feeds play, a brief notice names where they resumed.
+    private fun announceReplayResume() {
+        if (!replayResumeNoticePending) return
+        val slots = selectedSlotIndices()
+        if (slots.any { !prepared[it] && failures[it] == null }) return
+        if (playback?.busy == true || pairOffsetLoading || pairOffsetSession?.state?.busy == true) return
+        if (slots.none { runCatching { sessions[it]?.member?.timingSnapshot()?.playing == true }.getOrDefault(false) }) return
+        replayResumeNoticePending = false
+        val resumed = slots.mapNotNull { index -> replayResumed[index]?.let { NativeMixedSide.entries[index] to it } }.toMap()
+        replayResumeNotice(resumed, selection?.isPair == true)?.let { viewer?.announce(it) }
+    }
+
+    private fun requestMarkedAlignment(delta: Long) = requestTimingAdjustment(delta, marked = true)
+
+    private fun requestBackToLive(side: NativeMixedSide) {
+        cancelRetryPlaybackIntent()
+        pairOffsetSkipStartup = true
+        pairOffsetSession?.skipStartup()
+        val pair = playback?.pair
+        val beforeAttempt = pair?.lastTimingAttempt
+        setPlaybackIntent(false, PlaybackHealthIntent.BACK_TO_LIVE); invalidatePlay()
+        logTimingSnapshots("BEFORE")
+        // Back to live cancels a building delay (#618).
+        val result = playback?.catchUp(side) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        syncDelayBuild()
+        if (result.outcome == NativeSeekOutcome.REQUESTED || pair?.lastTimingAttempt !== beforeAttempt)
+            pairOffsetRetryEstimate.clear()
+        if (pair != null && playback?.pair === pair && pair.lastTimingAttempt !== beforeAttempt) {
+            pairOffsetBaselineLost = true
+            retryIntentPolicy.backToLiveDispatched()
+            pairOffsetSession?.invalidate(pair, "Returned to live; reopen this pair to reapply its saved offset.")
+        }
+        Log.d("TachiaiPrototype", "timing=BACK_TO_LIVE side=$side outcome=${result.outcome}")
+    }
+
+    private fun requestTimingAdjustment(delta: Long, marked: Boolean,
+        correspondence: PairOffsetCorrespondence? = null): NativeSeekPlan {
+        if (!marked && playback?.pair?.delayBuild != null) return adjustDelayBuild(delta)
+        if (pairOffsetLoading || pairOffsetSession?.state?.busy == true)
+            return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        processPairOffset(allowStartup = false)
+        cancelRetryPlaybackIntent()
+        pairOffsetSkipStartup = true
+        val pair = playback?.pair
+        val command = pair?.let { pairOffsetSession?.planManual(it, delta, it.lastTimingSettlement?.revision ?: 0L, correspondence) }
+        if (pair != null && pairOffsetSession != null && command == null) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        val beforeAttempt = pair?.lastTimingAttempt
+        val beforeRevision = pair?.lastTimingSettlement?.revision ?: 0L
+        if (delta != 0L) { setPlaybackIntent(false, PlaybackHealthIntent.TIMING); invalidatePlay() }
+        logTimingSnapshots("BEFORE")
+        val result = (if (marked) playback?.alignRelative(delta) else playback?.shiftRelative(delta))
+            ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        if (result.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
+            pair?.lastTimingAttempt !== beforeAttempt) pairOffsetRetryEstimate.clear()
+        if (pair != null && pair.lastTimingAttempt !== beforeAttempt) {
+            trackTimingEvidence(pair, if (marked) TimingFailureKind.MARK_ALIGNMENT else TimingFailureKind.RELATIVE,
+                delta, beforeRevision, result)
+        }
+        if (command != null && pair != null) {
+            pairOffsetSession?.dispatched(command, result.outcome,
+                pair.lastTimingAttempt !== beforeAttempt && result.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE))
+            savePairOffsetIfNeeded()
+        }
+        if (marked) {
+            val movements = playback?.pair?.lastAlignmentPlan?.targets?.map { "${it.side}:${it.movementMs}" }
+            Log.d("TachiaiPrototype", "timing=MARK_ALIGNMENT deltaMs=$delta movements=$movements outcome=${result.outcome}")
+        } else {
+            val relative = playback?.pair?.lastRelativePlan
+            Log.d("TachiaiPrototype", "timing=RELATIVE deltaMs=$delta side=${relative?.side} movementMs=${relative?.movementMs} outcome=${result.outcome}")
+        }
+        logDelayBuildStart()
+        return result
+    }
+
+    private fun logDelayBuildStart() {
+        playback?.pair?.delayBuild?.let {
+            Log.d("TachiaiPrototype", "timing=DELAY_BUILD side=${it.side} totalMs=${it.totalMs} remainingMs=${it.remainingMs}")
+        }
+    }
+
+    // A building delay that ended before it was applied (#618) ends the pair
+    // offset command it carried: a canceled build restored the held feed, so
+    // the applied offset is unchanged; otherwise it is unknown. A completed
+    // build settles through the ordinary settlement observation.
+    private fun syncDelayBuild() {
+        val pair = playback?.pair ?: return
+        val end = pair.lastDelayBuildEnd ?: return
+        if (end === handledDelayBuildEnd) return
+        handledDelayBuildEnd = end
+        Log.d("TachiaiPrototype", "timing=DELAY_BUILD_END side=${end.side} completed=${end.completed} " +
+            "canceled=${end.canceled} restored=${end.restored}")
+        if (end.completed) return
+        // A user cancel is not a timing failure to record.
+        if (end.canceled && timingEvidenceRequest?.pair === pair) timingEvidenceRequest = null
+        pairOffsetSession?.delayBuildEnded(pair, end.restored, end.message)
+    }
+
+    // A Timing step while a delay builds adjusts the build (#618; user,
+    // 2026-11-25): one that holds the feed further behind adds to it, an
+    // opposite one reduces it. The pending offset command follows, so the
+    // net change is what is applied and saved on resume.
+    private fun adjustDelayBuild(delta: Long): NativeSeekPlan {
+        val pair = playback?.pair ?: return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        val session = pairOffsetSession
+        if (session != null && !session.adjustPending(pair, delta)) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        val result = pair.adjustDelayBuild(delta)
+        val adjusted = result == NativeDelayBuildAdjustment.ADDED || result == NativeDelayBuildAdjustment.REDUCED
+        // A refused step leaves the build and its command as they were.
+        if (!adjusted) session?.adjustPending(pair, -delta)
+        Log.d("TachiaiPrototype", "timing=DELAY_BUILD_ADJUST deltaMs=$delta outcome=$result " +
+            "totalMs=${pair.delayBuild?.totalMs} remainingMs=${pair.delayBuild?.remainingMs}")
+        syncDelayBuild()
+        viewer?.refresh()
+        return NativeSeekPlan(if (adjusted) NativeSeekOutcome.REQUESTED else NativeSeekOutcome.UNAVAILABLE)
+    }
+
+    private fun loadPairOffset(selected: ConfiguredPlaybackSelection, run: Long) {
+        if (!selected.isPair) {
+            pairOffsetIdentity = null; pairOffsetSession = null; pairOffsetOwner = null
+            pairOffsetLoading = false; pairOffsetReadFailed = false; pairOffsetSaveId = null
+            return
+        }
+        val identity = PairOffsetIdentity.forSelection(selected)
+        pairOffsetIdentity = identity; pairOffsetSession = null; pairOffsetOwner = null
+        pairOffsetLoading = true; pairOffsetReadFailed = false; pairOffsetSaveId = null
+        pairOffsetSkipStartup = false; pairOffsetBaselineLost = false; pairOffsetRestoreAwaitsPlay = false
+        pairOffsetRetryEstimate = PairOffsetRetryEstimate()
+        pairOffsetDeviation = PairOffsetDeviationGuard()
+        worker.execute {
+            val result = runCatching {
+                pairOffsetStore(this).read()[identity.key]?.let { preference ->
+                    checkNotNull(identity.toDisplay(preference))
+                }
+            }
+            handler.post {
+                if (epoch.get() != run || pairOffsetIdentity !== identity || budget == null || isDestroyed) return@post
+                pairOffsetLoading = false
+                result.fold(onSuccess = { pairOffsetSession = PairOffsetSession(it) },
+                    onFailure = { pairOffsetReadFailed = true })
+                processPairOffset(allowStartup = false)
+                viewer?.refresh()
+            }
+        }
+    }
+
+    private fun pairOffsetReadback(): ViewerPairOffsetReadback {
+        if (pairOffsetLoading) return ViewerPairOffsetReadback(null, false, null, busy = true,
+            available = false, message = "Loading pair offset…")
+        val state = pairOffsetSession?.state
+            ?: return ViewerPairOffsetReadback(null, false, null, available = false,
+                message = if (pairOffsetReadFailed) "Pair offset could not be read; saved data was not replaced." else "Waiting for both feeds.")
+        val correspondence = state.preference?.correspondence
+        val timeline = currentPairTimelineCheck()
+        return ViewerPairOffsetReadback(state.preference?.offsetMs, state.preference?.enabled == true,
+            state.appliedOffsetMs, busy = state.busy,
+            available = state.available && playback?.pair === pairOffsetOwner && playback?.pair != null,
+            message = state.message ?: if (pairOffsetOwner == null) "Waiting for both feeds." else null,
+            offsetActive = state.enabledApplied, hasCorrespondence = correspondence != null,
+            timelineStatus = if (correspondence == null) null else when (timeline.consistency) {
+                NativeTimelineConsistency.CONSISTENT -> "Marked timestamps saved. Timelines appear consistent; alignment remains an estimate."
+                NativeTimelineConsistency.CHANGED -> "Marked timestamps saved. A timeline changed; timestamp restore is unavailable. The seconds offset remains an estimate."
+                NativeTimelineConsistency.UNKNOWN -> "Marked timestamps saved. Timeline continuity is unverified. The seconds offset remains a fallback estimate."
+            })
+    }
+
+    private fun currentPairTimelineCheck(): PairOffsetTimelineCheck = runCatching {
+        val pair = playback?.pair
+        val ta = runCatching { playback?.member(NativeMixedSide.A)?.timelineEvidence() }.getOrNull()
+        val tb = runCatching { playback?.member(NativeMixedSide.B)?.timelineEvidence() }.getOrNull()
+        val correspondence = if (pair == null) pairOffsetSession?.observeUnboundTimelines(ta, tb)
+            else pairOffsetSession?.observeTimelines(pair, ta, tb)
+        checkPairOffsetTimeline(correspondence, pair?.a?.timingSnapshot(), pair?.b?.timingSnapshot(), ta, tb)
+    }.getOrElse { PairOffsetTimelineCheck(NativeTimelineConsistency.UNKNOWN) }
+
+    private fun pairOffsetBlocksPlay() = playback?.pair != null &&
+        (pairOffsetLoading || pairOffsetSession?.state?.busy == true)
+
+    private fun cancelPairOffsetPending() {
+        cancelRetryPlaybackIntent()
+        timingEvidenceRequest = null
+        pairOffsetSkipStartup = true
+        pairOffsetSession?.skipStartup()
+        // A building delay's command ends with the build itself (#618).
+        playback?.pair?.takeIf { it.delayBuild == null }?.let { pairOffsetSession?.cancelPending(it) }
+    }
+
+    private fun processPairOffset(allowStartup: Boolean = true) {
+        val state = pairOffsetSession ?: return
+        val pair = playback?.pair
+        if (pair == null) {
+            if (pairOffsetOwner != null) { state.unbind(); pairOffsetOwner = null; pairOffsetBaselineLost = true }
+            currentPairTimelineCheck()
+            savePairOffsetIfNeeded()
+            return
+        }
+        if (pairOffsetOwner !== pair) {
+            // A resumed replay pair starts from its resumed displacement (#655 part 2).
+            state.bind(pair, pairOffsetResumeBaselineMs(replayResumeFromSaved.any { it },
+                runCatching { pair.a.timingSnapshot() }.getOrNull(), runCatching { pair.b.timingSnapshot() }.getOrNull()))
+            pairOffsetOwner = pair
+            if (pairOffsetBaselineLost) state.invalidate(pair, "Waiting to restore the previous offset after feed recovery.")
+            if (pairOffsetSkipStartup) state.skipStartup()
+        }
+        syncDelayBuild()
+        val previouslyKnown = state.state.appliedOffsetMs != null
+        val previouslyBusy = state.state.busy
+        val settlement = pair.lastTimingSettlement
+        state.observe(pair, settlement?.revision ?: 0L, settlement?.deltaMs ?: 0L, pair.busy)
+        if ((previouslyKnown || previouslyBusy && !state.state.busy && !state.state.enabledApplied) &&
+            state.state.appliedOffsetMs == null) {
+            setPlaybackIntent(false, PlaybackHealthIntent.OFFSET_UNCONFIRMED); invalidatePlay()
+        }
+        savePairOffsetIfNeeded()
+        // Advance either surviving continuity witness even while the other
+        // member is missing, buffering, or waiting for a transport decision.
+        val timeline = currentPairTimelineCheck()
+        val values = listOf(pair.a, pair.b).map { runCatching { it.timingSnapshot() }.getOrNull() }
+        val now = SystemClock.elapsedRealtime()
+        if (!pair.busy && !state.state.busy && state.state.enabledApplied)
+            pairOffsetRetryEstimate.remember(values[0], values[1], now)
+        // A settled offset whose feeds later moved on their own is restored.
+        val running = allowStartup && desiredPlaying && resumed.get() && budget?.active == true && !pair.busy &&
+            !state.state.busy && state.state.enabledApplied && !pairOffsetBaselineLost && !explicitPlaybackHeld() &&
+            prepared.all { it } && failures.none { it != null }
+        pairOffsetDeviation.observe(pair, playbackIntentRevision, settlement?.revision ?: 0L, running,
+            values[0], values[1], now)?.let { delta ->
+            state.planRecovery(pair, settlement?.revision ?: 0L, delta)?.let {
+                pairOffsetDeviation.attempted(now)
+                Log.d("TachiaiPrototype", "timing=OFFSET_RECOVERY deltaMs=${it.deltaMs}")
+                dispatchPairOffset(it); return
+            }
+        }
+        if (!allowStartup || !desiredPlaying || !resumed.get() || budget?.active != true ||
+            pair.busy || state.state.busy || !prepared.all { it } || failures.any { it != null }) return
+        if (values.any { it == null || it.state != Player.STATE_READY || it.playingAd }) return
+        // A restore deferred because it has to build delay waits for both to play (#618).
+        if (pairOffsetRestoreAwaitsPlay && !values.all { it?.playing == true && it.playWhenReady }) return
+        val correction = timeline.correctionMs
+        if (pairOffsetBaselineLost && !pairOffsetSkipStartup &&
+            values.all { it?.playing == true && it.playWhenReady }) {
+            val estimate = pairOffsetRetryEstimate.correctionMs(values[0], values[1], now)
+            state.planRestart(pair, settlement?.revision ?: 0L, correction, estimate)?.let {
+                Log.d("TachiaiPrototype", "timing=RETRY_OFFSET timeline=${timeline.consistency} source=${if (it.timelineRestore) "MARKED" else if (estimate != null) "PREVIOUS_PLAYBACK" else "SAVED_SECONDS"} deltaMs=${it.deltaMs}")
+                dispatchPairOffset(it)
+            }
+        } else state.planStartup(pair, settlement?.revision ?: 0L, correction)?.let(::dispatchPairOffset)
+    }
+
+    private fun togglePairOffset(enabled: Boolean) {
+        if (pairOffsetLoading || playback?.busy == true || pairOffsetSession?.state?.busy == true) return
+        processPairOffset(allowStartup = false)
+        val pair = playback?.pair ?: return
+        val state = pairOffsetSession ?: return
+        cancelRetryPlaybackIntent()
+        pairOffsetSkipStartup = true
+        state.planToggle(pair, enabled, pair.lastTimingSettlement?.revision ?: 0L,
+            if (enabled) currentPairTimelineCheck().correctionMs else null)?.let {
+            retryIntentPolicy.offsetToggleRequested(enabled)
+            setPlaybackIntent(false, PlaybackHealthIntent.OFFSET)
+            dispatchPairOffset(it)
+        }
+        viewer?.refresh()
+    }
+
+    private fun dispatchPairOffset(command: PairOffsetCommand) {
+        val state = pairOffsetSession ?: return
+        val pair = playback?.pair ?: return
+        if (pair !== command.pairToken || !state.isCurrent(command)) return
+        invalidatePlay()
+        val beforeAttempt = pair.lastTimingAttempt
+        val beforeRevision = pair.lastTimingSettlement?.revision ?: 0L
+        val result = playback?.alignRelative(command.deltaMs) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        pairOffsetRestoreAwaitsPlay = false
+        // #618: a saved-offset restore that needs more history than is recorded
+        // builds it, which can't start until both feeds play. Nothing moved:
+        // it is planned again then, instead of being dropped.
+        if (command.origin == PairOffsetCommandOrigin.STARTUP && result.outcome == NativeSeekOutcome.UNAVAILABLE &&
+            pair.lastTimingAttempt === beforeAttempt &&
+            pair.lastDelayBuildPlan?.outcome == NativeDelayBuildOutcome.NOT_PLAYING) {
+            state.deferRestore(command)
+            pairOffsetRestoreAwaitsPlay = true
+            Log.d("TachiaiPrototype", "timing=PAIR_OFFSET origin=${command.origin} deltaMs=${command.deltaMs} outcome=DEFERRED_UNTIL_PLAYING")
+            return
+        }
+        if (result.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) ||
+            pair.lastTimingAttempt !== beforeAttempt) pairOffsetRetryEstimate.clear()
+        if (pair.lastTimingAttempt !== beforeAttempt)
+            trackTimingEvidence(pair, TimingFailureKind.SAVED_OFFSET, command.deltaMs, beforeRevision, result)
+        val movementUncertain = pair.lastTimingAttempt !== beforeAttempt &&
+            result.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE)
+        state.dispatched(command, result.outcome, movementUncertain)
+        if (state.state.appliedOffsetMs == null &&
+            result.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE)) {
+            setPlaybackIntent(false, PlaybackHealthIntent.OFFSET_UNCONFIRMED); invalidatePlay()
+        }
+        savePairOffsetIfNeeded()
+        Log.d("TachiaiPrototype", "timing=PAIR_OFFSET origin=${command.origin} deltaMs=${command.deltaMs} outcome=${result.outcome}")
+        logDelayBuildStart()
+    }
+
+    private fun savePairOffsetIfNeeded() {
+        val state = pairOffsetSession ?: return
+        val identity = pairOffsetIdentity ?: return
+        val request = state.pendingSave ?: return
+        if (pairOffsetSaveId == request.id) return
+        // Only settled manual/toggle changes publish a save request. This new
+        // user alignment supersedes an earlier session restoration opt-out,
+        // independently of whether the encrypted preference write succeeds.
+        retryIntentPolicy.settledOffsetPreference(request.preference.enabled)
+        val preference = identity.toCanonical(request.preference)
+        if (preference == null) { state.saveCompleted(request.id, false); return }
+        val run = epoch.get()
+        pairOffsetSaveId = request.id
+        worker.execute {
+            if (epoch.get() != run) return@execute
+            val success = runCatching { pairOffsetStore(this).save(identity.key, preference) }.isSuccess
+            handler.post {
+                if (epoch.get() != run || pairOffsetSession !== state || pairOffsetIdentity !== identity || isDestroyed) return@post
+                state.saveCompleted(request.id, success)
+                if (pairOffsetSaveId == request.id) pairOffsetSaveId = null
+                viewer?.refresh()
+            }
+        }
+    }
+
+    private fun trackTimingEvidence(pair: NativeMixedPair, kind: TimingFailureKind, deltaMs: Long,
+        beforeRevision: Long, result: NativeSeekPlan) {
+        val evidence = TimingEvidenceRequest(pair, kind, deltaMs, beforeRevision, pair.pendingSeekDiagnostics)
+        if (result.outcome == NativeSeekOutcome.REQUESTED && pair.busy) timingEvidenceRequest = evidence
+        else if (result.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE)) writeTimingEvidence(evidence)
+    }
+
+    private fun finishTimingEvidence() {
+        val evidence = timingEvidenceRequest ?: return
+        if (playback?.pair !== evidence.pair) { timingEvidenceRequest = null; return }
+        if (evidence.pair.busy) return
+        timingEvidenceRequest = null
+        val settled = evidence.pair.lastTimingSettlement
+        if (settled?.revision != evidence.beforeRevision + 1 || settled.deltaMs != evidence.deltaMs)
+            writeTimingEvidence(evidence)
+    }
+
+    private fun writeTimingEvidence(evidence: TimingEvidenceRequest) {
+        val targets = NativeMixedSide.entries.map { side ->
+            val value = runCatching { (if (side == NativeMixedSide.A) evidence.pair.a else evidence.pair.b).timingSnapshot() }.getOrNull()
+            val target = evidence.targets.singleOrNull { it.side == side }
+            val planned = evidence.pair.lastAlignmentPlan?.targets?.singleOrNull { it.side == side }
+                ?.takeIf { evidence.kind != TimingFailureKind.RELATIVE }
+            val expectedClock = target?.targetClockMs ?: planned?.targetClockMs
+            val liveClock = target?.liveClock ?: planned?.liveClock
+            val actualClock = value?.takeIf { (it.live || it.dynamic) == liveClock }
+                ?.let { if (liveClock == true) it.contentTimeMs else it.positionMs }
+            val error = if (expectedClock != null && actualClock != null) runCatching {
+                Math.subtractExact(actualClock, expectedClock)
+            }.getOrNull() else null
+            TimingFailureTarget(TimingFailureSide.valueOf(side.name), error,
+                (target?.elapsedMs ?: 0L).coerceIn(0L, 60_000L), value?.state?.takeIf { it in 0..4 },
+                value?.positionMs, value?.durationMs?.takeIf { it >= 0 }, value?.bufferedMs,
+                value?.playing, value?.playWhenReady, value?.playingAd)
+        }
+        val record = TimingFailureEvidence(evidence.kind, evidence.deltaMs, targets)
+        worker.execute {
+            runCatching { TimingFailureJournal(java.io.File(noBackupFilesDir, "timing-failures.tsv")).append(record) }
+                .onFailure { Log.d("TachiaiPrototype", "timingEvidence=UNAVAILABLE") }
+        }
+    }
+
+    private fun setPlaybackIntent(playing: Boolean, reason: PlaybackHealthIntent) {
+        desiredPlaying = playing
+        playbackIntentReason = reason
+        if (playbackIntentRevision < Long.MAX_VALUE) playbackIntentRevision++
+    }
+
+    private fun recordPlaybackHealth(index: Int, reason: PlaybackHealthReason) {
+        if (selection?.slots?.getOrNull(index) == null) return
+        try {
+            val member = sessions.getOrNull(index)?.member ?: playback?.member(NativeMixedSide.entries[index])
+            if (healthOwners[index] !== member) {
+                healthOwners[index] = member
+                healthTrackers[index].reset()
+                healthSignatures[index] = null
+            }
+            val snapshot = member?.diagnosticSnapshot()
+            if (reason == PlaybackHealthReason.SAMPLE_STATE_CHANGED) automaticRecovery[index].observe(
+                member, snapshot, SystemClock.elapsedRealtime(),
+                blocked = playback?.busy == true || pairOffsetSession?.state?.busy == true,
+                playingAd = member?.timingSnapshot()?.playingAd == true)
+            val observation = healthTrackers[index].observe(snapshot)
+            val player = snapshot?.let {
+                PlaybackHealthPlayer(it.sampleAgeMs.coerceAtLeast(0), it.released, it.playWhenReady, it.playing,
+                    it.state.takeIf { value -> value in 0..4 } ?: 0,
+                    it.suppressionReason.takeIf { value -> value in -1..4 } ?: -1,
+                    it.errorCode?.takeIf { value -> value >= 0 }, it.positionMs,
+                    it.durationMs?.takeIf { value -> value >= 0 }, it.bufferedMs,
+                    observation.clockProgressAgeMs?.coerceAtLeast(0),
+                    observation.renderProgressAgeMs?.coerceAtLeast(0),
+                    it.renderedFrames?.takeIf { value -> value >= 0 },
+                    it.droppedFrames?.takeIf { value -> value >= 0 },
+                    it.decoderGeneration?.takeIf { value -> value >= 0 })
+            }
+            val now = SystemClock.elapsedRealtime()
+            val transport = latestFeedTransport(index, snapshot, now)?.let {
+                PlaybackHealthTransport(it.ageMs.coerceAtLeast(0), it.evidence, it.stage)
+            }
+            val retry = feedRetries[index]
+            val record = PlaybackHealthRecord(System.currentTimeMillis().coerceAtLeast(0),
+                PlaybackHealthSlot.valueOf(NativeMixedSide.entries[index].name), reason, observation.state,
+                playbackIntentReason, playbackIntentRevision, desiredPlaying, prepared[index], retry.requested,
+                retry.retrying, playback?.busy == true, pairOffsetSession?.state?.busy == true || pairOffsetLoading,
+                playBarrier != null, player, transport)
+            // Advancing counters and ages are sampled evidence, not a reason
+            // to evict an earlier failure every second while playback is fine.
+            val signature = listOf(observation.state, playbackIntentReason, playbackIntentRevision,
+                desiredPlaying, prepared[index], retry.requested, retry.retrying, record.timingBusy,
+                record.offsetBusy, record.barrierPending, player?.released, player?.playWhenReady,
+                player?.playing, player?.state, player?.suppressionReason, player?.errorCode,
+                transport?.evidence, transport?.stage)
+            if (reason == PlaybackHealthReason.SAMPLE_STATE_CHANGED && healthSignatures[index] == signature) return
+            healthSignatures[index] = signature
+            Log.d("TachiaiPrototype", "playbackHealth slot=${record.slot} health=${record.health} intent=${record.intent}" +
+                " intentRevision=${record.intentRevision} desired=${record.appDesiredPlaying} prepared=${record.prepared}" +
+                " retrying=${record.retrying} timingBusy=${record.timingBusy} pwr=${player?.playWhenReady}" +
+                " playing=${player?.playing} state=${player?.state} suppression=${player?.suppressionReason}" +
+                " errorCode=${player?.errorCode} clockAgeMs=${player?.clockProgressAgeMs}" +
+                " renderAgeMs=${player?.renderProgressAgeMs} rendered=${player?.renderedFrames}" +
+                " transport=${transport?.evidence?.failure} operation=${transport?.evidence?.operation}" +
+                " exception=${transport?.evidence?.exceptionKind}")
+            worker.execute {
+                runCatching { PlaybackHealthJournal(java.io.File(noBackupFilesDir, "playback-health.tsv")).append(record) }
+                    .onFailure { Log.d("TachiaiPrototype", "playbackHealthJournal=UNAVAILABLE") }
+            }
+        } catch (_: Throwable) {
+            Log.d("TachiaiPrototype", "playbackHealth=UNAVAILABLE")
+        }
+    }
+
+    private fun logTimingSnapshots(phase: String) {
+        NativeMixedSide.entries.forEach { side ->
+            runCatching { playback?.member(side)?.timingSnapshot() }.getOrNull()?.let { value ->
+                Log.d("TachiaiPrototype", "timingSnapshot=$phase slot=${side.name} state=${value.state} playing=${value.playing} playWhenReady=${value.playWhenReady} positionMs=${value.positionMs} durationMs=${value.durationMs} bufferedMs=${value.bufferedMs} seekable=${value.seekable} playingAd=${value.playingAd}")
+            }
+        }
+    }
+
+    private fun logPairOffsetDrift(nowMs: Long) {
+        if (!BuildConfig.DEBUG) return
+        runCatching {
+            val pair = playback?.pair
+            val a = pair?.a?.timingSnapshot()
+            val b = pair?.b?.timingSnapshot()
+            val ta = pair?.a?.timelineEvidence()
+            val tb = pair?.b?.timelineEvidence()
+            val state = pairOffsetSession?.state
+            val anchor = currentPairTimelineCheck()
+            val sample = pairOffsetDrift.observe(pair, playbackIntentRevision, pair?.lastTimingAttempt,
+                a, b, ta, tb, nowMs, blocked = pair?.busy == true || state?.busy == true || pairOffsetLoading)
+            val error = anchor.correctionMs?.let { Math.negateExact(it) }
+            fun speed(value: Float?) = value?.takeIf { it.isFinite() && it > 0f && it <= 8f }
+                ?.let { (it * 1_000_000).toLong() }
+            Log.d("TachiaiPairOffset", "run=${epoch.get()} segment=${sample.segment} state=${sample.status}" +
+                " ageMs=${sample.baselineAgeMs} driftMs=${sample.driftMs}" +
+                " targetMs=${state?.preference?.offsetMs} appliedMs=${state?.appliedOffsetMs}" +
+                " enabled=${state?.preference?.enabled == true} active=${state?.enabledApplied == true}" +
+                " consistency=${anchor.consistency} anchorErrorMs=$error" +
+                " aSpeedPpm=${speed(a?.speed)} bSpeedPpm=${speed(b?.speed)}")
+        }.onFailure { Log.d("TachiaiPairOffset", "state=UNAVAILABLE") }
+    }
+
     private fun prepareViewerSlot(index: Int, host: PrototypeFeedSession) {
-        if (replayRestoreTarget[index] != null && SystemClock.elapsedRealtime() >= catchUpDeadline[index]) {
-            failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED)); return
+        // A resume is bounded by its loading progress, checked before the
+        // player is ready because its seek returns the player to buffering.
+        val resumeStatus = replayResumeLoads[index]?.let { load ->
+            val now = SystemClock.elapsedRealtime()
+            val status = load.observe(now, host.member?.timingSnapshot())
+            if (status == ReplayResumeStatus.STALLED || status == ReplayResumeStatus.TIMED_OUT) {
+                Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} replayResume=${status.name} ${load.summary(now)}")
+                failFeed(index, load.failure()); return
+            }
+            status
         }
         if (initialCatchUp[index] && SystemClock.elapsedRealtime() >= catchUpDeadline[index]) {
             failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.LIVE_POSITION_FAILED)); return
@@ -916,25 +1931,30 @@ open class PrototypeActivity : ComponentActivity() {
         val snapshot = member.timingSnapshot() ?: return
         if (snapshot.state != Player.STATE_READY || snapshot.playWhenReady || snapshot.playingAd) return
         val retry = feedRetries[index]
-        if (retry.retrying && selection?.feeds?.get(index)?.kind == PrototypePlaybackKind.REPLAY &&
-            !snapshot.live && !snapshot.dynamic && retry.replayPositionMs != null) {
-            val target = replayRestoreTarget[index]
-            if (target == null) {
+        val replay = selection?.slots?.get(index)?.kind == PrototypePlaybackKind.REPLAY && !snapshot.live && !snapshot.dynamic
+        // A replay waits for its remembered position before it prepares (#655 part 2).
+        if (replay && replayPositionsLoading && replayPositionKeys.getOrNull(index) != null) return
+        val resume = if (replay) replayResumeTargetMs(retry.retrying, retry.replayPositionMs, savedReplayResume[index]) else null
+        if (resume != null) {
+            if (resumeStatus == null) {
                 val duration = snapshot.durationMs ?: return
                 if (duration <= 0) return
-                val requested = checkNotNull(retry.replayPositionMs).coerceIn(0, duration - 1)
+                val requested = resume.coerceIn(0, duration - 1)
                 val plan = member.seekToMs(requested)
                 if (plan.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE) || plan.targetMs != requested) {
                     failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED)); return
                 }
-                replayRestoreTarget[index] = requested
-                catchUpDeadline[index] = SystemClock.elapsedRealtime() + 8_000
+                replayResumeLoads[index] = ReplayResumeLoad(requested, SystemClock.elapsedRealtime())
+                replayResumeFromSaved[index] = !(retry.retrying && retry.replayPositionMs != null)
+                Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} replayResume=SEEKING" +
+                    " saved=${replayResumeFromSaved[index]}")
                 return
             }
-            if (SystemClock.elapsedRealtime() >= catchUpDeadline[index]) {
-                failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED)); return
+            if (resumeStatus != ReplayResumeStatus.AT_TARGET) return
+            replayResumeLoads[index]?.let { load ->
+                Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} replayResume=AT_TARGET" +
+                    " ${load.summary(SystemClock.elapsedRealtime())}")
             }
-            if (snapshot.positionMs == null || kotlin.math.abs(snapshot.positionMs - target) > 1_000) return
         }
         if (!initialCatchUp[index] && (snapshot.live || snapshot.dynamic)) {
             initialCatchUp[index] = true
@@ -949,10 +1969,44 @@ open class PrototypeActivity : ComponentActivity() {
                 snapshot.durationMs <= 0 || snapshot.positionMs !in 0..snapshot.durationMs)) return
         prepared[index] = true
         retry.ready()
+        if (replayResumeFromSaved[index] && savedReplayResume[index] != null) replayResumeLoads[index]?.targetMs?.let { target ->
+            replayResumed[index] = ReplayResumed(target, snapshot.durationMs ?: target)
+            replayResumeNoticePending = true
+        }
+        // A saved position is resumed once; later retries use this session's position.
+        savedReplayResume[index] = null
+        if (waiting[index].active) {
+            waiting[index].started()
+            // Approved for #587: a show that goes live plays, even after a user pause.
+            if (!desiredPlaying && playbackIntentReason == PlaybackHealthIntent.USER_PAUSE)
+                setPlaybackIntent(true, PlaybackHealthIntent.RETRY_REJOIN)
+        }
         invalidatePlay()
-        playback?.setMember(NativeMixedSide.entries[index], member)
-        applyQuality(NativeMixedSide.entries[index])
-        surfaces[index].player = host.player
+        ViewerMainSteps.time("startSlotBind") {
+            playback?.setMember(NativeMixedSide.entries[index], member)
+            applyQuality(NativeMixedSide.entries[index])
+            surfaces[index].player = host.player
+        }
+        recordPlaybackHealth(index, PlaybackHealthReason.FEED_PREPARED)
+        val join = retryPlaybackJoins[index]
+        retryPlaybackJoins[index] = null
+        val rejoin = join?.let { retryPlaybackIntent.consume(it.receipt, it.token,
+            playback?.member(NativeMixedSide.entries[1 - index])) } == true
+        if (join != null && join.retry === retry && epoch.get() == join.run && budget === join.budget &&
+            join.budget.active && resumed.get() && !isFinishing && !isDestroyed && sessions[index] === host &&
+            playback?.member(NativeMixedSide.entries[index]) === member &&
+            rejoin) {
+            // Native timing restoration owns its play intent separately from
+            // desiredPlaying. Retry may rejoin an exact still-playing sibling,
+            // using the ordinary original-player/admission barrier on the tick.
+            retryPlaybackStart = null
+            playback?.member(NativeMixedSide.entries[1 - index])?.let { sibling ->
+                if (join.preserveSibling || runCatching { sibling.timingSnapshot()?.playWhenReady == true }.getOrDefault(false))
+                    retryPlaybackStart = RetryPlaybackStart(NativeMixedSide.entries[index], member, sibling)
+            }
+            setPlaybackIntent(true, PlaybackHealthIntent.RETRY_REJOIN)
+            recordPlaybackHealth(index, PlaybackHealthReason.RETRY_REJOIN)
+        }
     }
 
     private fun applyQuality(side: NativeMixedSide): Boolean {
@@ -966,15 +2020,14 @@ open class PrototypeActivity : ComponentActivity() {
     private fun saveQuality(side: NativeMixedSide, kind: NativeQualityKind, reset: Boolean) {
         val state = qualitySession ?: return
         if (savingQuality || playback?.busy == true) return
-        val source = activeConfiguredSources[side.ordinal]
+        val source = activeConfiguredSources.getOrNull(side.ordinal) ?: return
         val instance = checkNotNull(activeInstances.singleOrNull { it.id == source.instanceId })
-        val legacy = legacyConfiguredSources(instance, activeSetups, legacyQualityDefaults)
         val request = if (reset) NativeQualityRequest.auto else state.read(side, kind).effective
         val run = epoch.get()
         val reporter = diagnostics
         savingQuality = true; qualityMessage = "Saving stream quality…"; viewer?.refresh()
         worker.execute {
-            val result = runCatching { configuredSourceStore(this, instance).saveQuality(source.id, kind, request) { legacy } }
+            val result = runCatching { configuredSourceStore(this, instance).saveQuality(source.id, kind, request) }
                 .onFailure { reporter.report(FailureStage.QUALITY_SETTINGS_SAVE, it) }
             handler.post {
                 if (epoch.get() != run || qualitySession !== state || isDestroyed) return@post
@@ -997,11 +2050,15 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun invalidatePlay() { playBarrier?.cancel(); playBarrier = null; playMessage = null }
     private fun pausePair() {
-        desiredPlaying = false; invalidatePlay(); playback?.pause(); viewer?.refresh(); publishPairTransport()
+        cancelPairOffsetPending()
+        setPlaybackIntent(false, PlaybackHealthIntent.USER_PAUSE); invalidatePlay(); playback?.pause(); syncDelayBuild()
+        viewer?.refresh(); publishPairTransport()
+        saveReplayPositions(force = true)
     }
 
     private fun playPair() {
-        desiredPlaying = true
+        cancelPairOffsetPending()
+        setPlaybackIntent(true, PlaybackHealthIntent.USER_PLAY)
         playReadyFeeds()
         publishPairTransport()
     }
@@ -1023,6 +2080,20 @@ open class PrototypeActivity : ComponentActivity() {
     private fun playReadyFeeds() {
         invalidatePlay()
         val current = playback ?: return
+        if (pairOffsetBlocksPlay()) return
+        retryPlaybackStart?.let { retry ->
+            val siblingSide = NativeMixedSide.entries[1 - retry.side.ordinal]
+            if (current.member(retry.side) !== retry.replacement || current.member(siblingSide) !== retry.sibling) {
+                retryPlaybackStart = null
+                setPlaybackIntent(false, PlaybackHealthIntent.PLAY_REFUSED)
+                return
+            }
+            val peer = runCatching { retry.sibling.timingSnapshot() }.getOrNull()
+            if (peer != null && peer.playWhenReady && !peer.playing && peer.state in setOf(2, 3) && !peer.playingAd) {
+                playMessage = "Waiting for the existing feed to resume before rejoining."
+                return
+            }
+        }
         // The comparison's original ABEMA page may autoplay while preparing.
         // Its adapter can only confirm isolation once its native host is ready.
         // The default cached flow has no original page and remains independent.
@@ -1043,17 +2114,33 @@ open class PrototypeActivity : ComponentActivity() {
             if (accepted) {
                 fun active() = resumed.get() && epoch.get() == run && playback === current &&
                     desiredPlaying && budget?.active == true
-                val played = active() && current.play { side, member ->
+                val retryStart = retryPlaybackStart
+                retryPlaybackStart = null
+                val pair = current.pair
+                val resumedBefore = pair?.lastOldestResume
+                val played = active() && if (retryStart != null) {
+                    current.rejoin(retryStart.side, retryStart.replacement, retryStart.sibling)
+                } else current.play { side, member ->
                     val index = side.ordinal
                     if (!active() || sessions[index]?.member !== member) false else {
                         failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.LIVE_WINDOW_EXPIRED))
                         active()
                     }
                 }
-                if (!played && playback === current) desiredPlaying = false
+                // #618: a feed that resumed from its oldest recorded point alone
+                // no longer holds the applied offset, as after Back to live.
+                pair?.lastOldestResume?.takeIf { it !== resumedBefore }?.let { resume ->
+                    Log.d("TachiaiPrototype", "timing=OLDEST_RESUME sides=${resume.stale} keptOffset=${resume.keepsOffset}")
+                    if (!resume.keepsOffset && current.pair === pair) {
+                        pairOffsetBaselineLost = true
+                        pairOffsetSession?.invalidate(pair, "A feed resumed from its oldest recorded point; reopen this pair to reapply its saved offset.")
+                    }
+                }
+                if (!played && playback === current) setPlaybackIntent(false, PlaybackHealthIntent.PLAY_REFUSED)
             } else {
+                retryPlaybackStart = null
                 current.pause()
-                desiredPlaying = false
+                setPlaybackIntent(false, PlaybackHealthIntent.PLAY_REFUSED)
             }
             viewer?.refresh()
         }
@@ -1075,17 +2162,67 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun authorizationFailure(index: Int, host: PrototypeFeedSession) = host.failure ?: PrototypeFeedFailure(
-        if (checkNotNull(selection).feeds[index].service == PrototypeService.TWITCH) PrototypeFailureReason.LOGIN_EXPIRED
+        if (selection?.slots?.getOrNull(index)?.service == PrototypeService.TWITCH) PrototypeFailureReason.LOGIN_EXPIRED
         else PrototypeFailureReason.PREPARATION_FAILED)
 
-    private fun failFeed(index: Int, failure: PrototypeFeedFailure) {
+    private fun failFeed(index: Int, failure: PrototypeFeedFailure, transientAccountReadiness: Boolean = false) {
+        if (selection?.slots?.getOrNull(index) == null) return
         if (failures[index] != null) return
-        // Deadline/normal stop is an expected lifecycle outcome, not a new error.
-        if (failure.reason !in setOf(PrototypeFailureReason.STOPPED, PrototypeFailureReason.PLAYBACK_LIMIT))
+        val member = sessions.getOrNull(index)?.member ?: playback?.member(NativeMixedSide.entries[index])
+        val snapshot = runCatching { member?.diagnosticSnapshot() }.getOrNull()
+        val now = SystemClock.elapsedRealtime()
+        val offset = pairOffsetSession?.state
+        // Capture once before either failed member invalidates the shared pair.
+        // The second failure must not turn the first receipt's active offset off.
+        // A saved offset still waiting to be restored, or still building its
+        // delay (#618), counts as wanted too.
+        if (automaticPairRestoreWanted == null)
+            automaticPairRestoreWanted = offset?.preference?.enabled == true && (offset.enabledApplied ||
+                pairOffsetRestoreAwaitsPlay || offset.busy && playback?.pair?.delayBuild != null)
+        val waitingNow = updateWaiting(index, failure, now, transientAccountReadiness)
+        if (waitingNow) refreshAiring(index)
+        // Waiting is not a recovery incident: its checks spend no automatic retries.
+        if (waitingNow) automaticRecovery[index].cancel()
+        val transport = latestFeedTransport(index, snapshot, now)
+        val autoDecision = if (waitingNow) FeedAutoRecoveryDecision.SKIPPED else automaticRecovery[index].failed(member, failure,
+            transport,
+            live = snapshot?.liveClock ?: (selection?.slots?.getOrNull(index)?.kind == PrototypePlaybackKind.LIVE),
+            allowRecovery = canRetryFeed(index) && resumed.get() && !disposing && !explicitPlaybackHeld(),
+            restoreOffset = automaticPairRestoreWanted == true,
+            nowMs = now,
+            authorizationRefreshSupported = selection?.slots?.getOrNull(index)?.service == PrototypeService.ABEMA && member != null,
+            httpFailure = snapshot?.httpFailure, transientAccountReadiness = transientAccountReadiness,
+            playerFailure = snapshot?.playerFailure, periodBoundaryAgeMs = snapshot?.periodBoundaryAgeMs)
+        // A normal stop or a feed's end is expected; a limit needs retained failure evidence.
+        val ended = failure.reason in setOf(PrototypeFailureReason.REPLAY_ENDED, PrototypeFailureReason.BROADCAST_ENDED)
+        // Waiting checks repeat for as long as a show is off air; they aren't failures.
+        if (failure.reason != PrototypeFailureReason.STOPPED && !ended && !waitingNow)
             feedDiagnostics(index).report(FailureStage.FEED_FAILURE, reason = failure.reason)
+        recordPlaybackHealth(index, PlaybackHealthReason.FEED_FAILURE)
+        when (autoDecision) {
+            FeedAutoRecoveryDecision.SCHEDULED -> recordPlaybackHealth(index, PlaybackHealthReason.AUTO_RETRY_SCHEDULED)
+            FeedAutoRecoveryDecision.EXHAUSTED -> recordPlaybackHealth(index, PlaybackHealthReason.AUTO_RETRY_EXHAUSTED)
+            FeedAutoRecoveryDecision.SKIPPED -> Unit
+        }
+        // #271: only an exhausted burst of route transport failures moves the
+        // feed's route group to another configured route.
+        val switchRoute = !waitingNow && canRetryFeed(index) && !disposing &&
+            routeSwitchWanted(autoDecision, failure, transport, configuredRouteCount(index))
+        routeTries[index] = null
         failures[index] = failure
+        // Play again starts an ended replay from its beginning, not its last position.
+        if (failure.reason == PrototypeFailureReason.REPLAY_ENDED) feedRetries[index].forgetReplay()
+        if (failure.reason == PrototypeFailureReason.CHANNEL_NOT_AIRING || failure.reason == PrototypeFailureReason.CHANNEL_NOT_OPEN) notAiringChecks[index] = failure to System.currentTimeMillis()
+        retryPlaybackIntent.cancel(index); retryPlaybackJoins[index] = null
+        retryPlaybackStart = null
+        timingEvidenceRequest?.let { writeTimingEvidence(it); timingEvidenceRequest = null }
+        pairOffsetBaselineLost = true
+        playback?.pair?.let { pairOffsetSession?.invalidate(it) }
         feedRetries[index].invalidate()
-        Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} failure=${failure.reason.name} http=${failure.httpStatus ?: 0}")
+        // #722: the player's text-free failure record, when it failed.
+        Log.d("TachiaiPrototype", "slot=${NativeMixedSide.entries[index].name} failure=${failure.reason.name} http=${failure.httpStatus ?: 0}" +
+            (snapshot?.playerFailure?.let { " ${it.closedSummary()} periodBoundaryAgeMs=${snapshot.periodBoundaryAgeMs ?: "NONE"}" } ?: "") +
+            " autoRecovery=${autoDecision.name}")
         invalidatePlay()
         playback?.setMember(NativeMixedSide.entries[index], null)
         prepared[index] = false
@@ -1098,26 +2235,502 @@ open class PrototypeActivity : ComponentActivity() {
             feedDiagnostics(index).report(FailureStage.FEED_CLEANUP_UNCONFIRMED)
             cleanupFailed = true
             budget?.stop()
-            failures.indices.filter { failures[it] == null }.forEach {
+            selectedSlotIndices().filter { failures[it] == null }.forEach {
                 failFeed(it, PrototypeFeedFailure(PrototypeFailureReason.CLEANUP_FAILED))
             }
         }
         if (NativeMixedSide.entries.all { playback?.member(it) == null }) focus?.release()
-        if (failures.all { it != null } && failures.none { it?.recoveryAction() != null }) releaseRoutes()
+        if (switchRoute && !cleanupFailed && budget?.active == true) beginRouteSwitch(index)
+        // A waiting feed still needs its routes for its next check, and a
+        // route switch its run.
+        if (selectedSlotIndices().all { failures[it] != null } && failures.none { it?.recoveryAction() != null } &&
+            selectedSlotIndices().none { waiting[it].active } && routeSwitch == null && pendingRouteSwitches.isEmpty()) releaseRoutes()
         updateProgress()
         viewer?.refresh()
         updateRecoveryState()
         if (cleanupFailed && !disposing) stopToPicker("Playback stopped because cleanup could not be confirmed.")
     }
 
+    // Whether this failure keeps (or puts) the feed in waiting (#587). The
+    // policy is FeedWaitingState.failed; leaving the viewer stops waiting.
+    private fun updateWaiting(index: Int, failure: PrototypeFeedFailure, now: Long, transientAccount: Boolean): Boolean {
+        val state = waiting[index]
+        if (disposing || !resumed.get() || !canRetryFeed(index)) { state.cancel(); return false }
+        val channel = selection?.slots?.getOrNull(index)?.resource?.intent == CatalogIntent.CHANNEL
+        return state.failed(failure, channel, waitingLookup[index], now, System.currentTimeMillis(), transientAccount)
+    }
+
+    // A waiting ABEMA channel's scheduled program (#560), on each refresh of its
+    // waiting state. The pane shows at once and gains the schedule line when an
+    // answer arrives; the lookup runs on its own worker, never delays a check,
+    // Check now or Retry, and a superseded or late result is dropped.
+    private fun refreshAiring(index: Int) {
+        val state = waiting[index]
+        val lookup = airing[index]
+        val source = selection?.slots?.getOrNull(index) ?: return
+        if (!useCachedAbema || !state.active || state.kind != FeedWaitingKind.CHANNEL || state.accountRecheck ||
+            source.service != PrototypeService.ABEMA || source.resource.intent != CatalogIntent.CHANNEL) return
+        state.programStart(lookup.start(System.currentTimeMillis()))
+        // The lookup's metadata runtime leases the route this feed holds (#275).
+        val ownerProof = routeOwners[source.instanceId]?.proof ?: return
+        val token = lookup.begin(SystemClock.elapsedRealtime(), System.currentTimeMillis()) ?: return
+        val run = epoch.get()
+        val canUse = { resumed.get() && epoch.get() == run && !isFinishing }
+        val result = { catalogResult: CatalogResult<net.fstab.tachiai.provider.catalog.CatalogAiring> ->
+            handler.post {
+                if (airing[index] !== lookup ||
+                    !lookup.complete(token, catalogResult, SystemClock.elapsedRealtime(), System.currentTimeMillis())) return@post
+                if (waiting[index] === state && state.active) state.programStart(lookup.start(System.currentTimeMillis()))
+                viewer?.refresh()
+            }
+        }
+        try {
+            airingWorker.execute {
+                result(try {
+                    net.fstab.tachiai.provider.abema.androidAbemaChannelCatalog(this, source.instanceId, emptyMap(),
+                        canUse = canUse, expectedOwnerProof = ownerProof).use { it.airing(source.resource, System.currentTimeMillis()) }
+                } catch (_: Throwable) { CatalogResult.Failure(CatalogFailure.TEMPORARY) })
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { lookup.complete(token,
+            CatalogResult.Failure(CatalogFailure.TEMPORARY), SystemClock.elapsedRealtime(), System.currentTimeMillis()) }
+    }
+
+    private fun processWaitingChecks() {
+        val now = SystemClock.elapsedRealtime()
+        waiting.forEachIndexed { index, state ->
+            if (!state.active || !resumed.get() || failures[index] == null || feedRetries[index].retrying) return@forEachIndexed
+            val check = state.takeDue(now) ?: return@forEachIndexed
+            if (!requestFeedRetry(index, waitingCheck = true)) state.deferred(check, now)
+        }
+    }
+
     private fun canRetryFeed(index: Int): Boolean = useCachedAbema && !cleanupFailed &&
         budget?.active == true && cachedRun?.let(cachedCleanup::current) == true &&
-        selection?.feeds?.get(index)?.instanceId?.let(routes::containsKey) == true
+        (selection?.slots?.getOrNull(index)?.instanceId?.let(routes::containsKey) == true ||
+            // A feed whose configured routes all failed (#271) retries them from the top.
+            exhaustedRoutes[index] != null && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED)
 
-    private fun requestFeedRetry(index: Int) {
-        if (!canRetryFeed(index) || failures[index]?.recoveryAction() == null || !feedRetries[index].request()) return
+    private fun requestFeedRetry(index: Int, automatic: FeedAutoRecoveryRequest? = null, waitingCheck: Boolean = false): Boolean {
+        if (automatic != null && !automaticRecovery[index].current(automatic)) return false
+        if (routeSwitch?.slots?.contains(index) == true || index in pendingRouteSwitches) return false
+        if (automatic == null && !waitingCheck && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED)
+            return retryRoutesFromTop(index)
+        // A waiting check may follow a passing failure that has no user action of its own.
+        if (!canRetryFeed(index) || !waitingCheck && failures[index]?.recoveryAction() == null ||
+            !feedRetries[index].request()) return false
+        // Play again starts the replay from its beginning and forgets its saved position.
+        if (failures[index]?.reason == PrototypeFailureReason.REPLAY_ENDED) forgetReplayPositions(listOf(index))
+        val sibling = playback?.member(NativeMixedSide.entries[1 - index])
+        val siblingRequested = runCatching { sibling?.timingSnapshot()?.playWhenReady == true }.getOrDefault(false)
+        val intent = retryIntentPolicy.plan(
+            savedOffsetEnabled = pairOffsetSession?.state?.preference?.enabled == true,
+            automaticRestoreOffset = automatic?.restoreOffset, incidentRestoreWanted = automaticPairRestoreWanted,
+            desiredPlaying = desiredPlaying, siblingRequested = siblingRequested,
+            explicitPlaybackHeld = explicitPlaybackHeld())
+        if (automatic == null) {
+            automaticRecovery[index].cancel()
+            automaticPairRestoreWanted = intent.restoreOffset
+        }
+        // This fresh explicit retry supersedes older timing actions. A later
+        // Pause/focus loss/new adjustment will suppress restoration again.
+        pairOffsetSkipStartup = intent.skipOffsetStartup
+        retryAccountReady[index] = false
+        val currentBudget = budget ?: return false
+        val token = Any()
+        val receipt = retryPlaybackIntent.arm(index, token, sibling, intent.resumePlayback,
+            allowSiblingReplacement = automatic != null)
+        retryPlaybackJoins[index] = RetryPlaybackJoin(receipt, token, feedRetries[index], epoch.get(), currentBudget, siblingRequested)
         retryDeadline[index] = SystemClock.elapsedRealtime() + 20_000
+        recordPlaybackHealth(index, PlaybackHealthReason.RETRY_REQUESTED)
+        if (automatic != null) recordPlaybackHealth(index, PlaybackHealthReason.AUTO_RETRY_STARTED)
         viewer?.refresh()
+        return true
+    }
+
+    // Automatic playback route recovery (#271; user decisions 2026-11-26).
+    // Feeds of one provider type on the failed route move together: each is
+    // retired with confirmed cleanup, the switched-away route closes, a fresh
+    // startup walk validates the next configured route through the provider,
+    // and the feeds retry through the existing feed recovery path.
+    private fun configuredRouteCount(index: Int): Int {
+        val source = selection?.slots?.getOrNull(index) ?: return 0
+        return routeOwners[source.instanceId]?.candidateProofs?.size ?: 0
+    }
+
+    private fun routeOrdinal(owner: ProviderEffectiveRoute) = owner.candidateProofs.indexOf(owner.proof) + 1
+
+    private fun routeSlotNames(slots: List<Int>) = slots.joinToString(",") { NativeMixedSide.entries[it].name }
+
+    private fun beginRouteSwitch(index: Int) {
+        val selected = selection ?: return
+        val source = selected.slots.getOrNull(index) ?: return
+        val owner = routeOwners[source.instanceId] ?: return
+        val owned = cachedRun ?: return
+        if (routeSwitch != null) {
+            if (index !in pendingRouteSwitches) pendingRouteSwitches += index
+            viewer?.refresh(); return
+        }
+        pendingRouteSwitches.remove(index)
+        // Only playing, preparing or automatically recovering feeds move. A feed
+        // stopped for another reason (ended, sign-in, policy, waiting) keeps its
+        // own failure and user action; its later Retry uses the current route.
+        val slots = routeSwitchGroup(selected.slots.map { feed ->
+            feed?.let { routeOwners[it.instanceId]?.let { route -> FeedRouteSlot(it.service, it.instanceId, route.routeIdentity) } }
+        }, index).filter { slot -> slot == index || slot in pendingRouteSwitches ||
+            !waiting[slot].active && (failures[slot] == null || automaticRecovery[slot].pending != null ||
+                automaticRecovery[slot].automaticAttemptActive) }
+        val instances = (listOf(source.instanceId) + slots.mapNotNull { selected.slots[it]?.instanceId }).distinct()
+        val previous = instances.associateWith { checkNotNull(routeOwners[it]) }
+        startRouteSwitch(RouteSwitch(source.instanceId, source.service, slots, instances, previous, owner.choice.title,
+            routeOrdinal(owner), routeWalk.automatic(source.service.name, owner.routeIdentity),
+            failures[index]?.reason?.name ?: "UNKNOWN", epoch.get(), owned, manual = false,
+            deadline = SystemClock.elapsedRealtime() + 20_000))
+    }
+
+    // Retry after exhaustion walks the configured order from the top again.
+    private fun retryRoutesFromTop(index: Int): Boolean {
+        val record = exhaustedRoutes[index] ?: return false
+        val owned = cachedRun ?: return false
+        if (routeSwitch != null || !canRetryFeed(index)) return false
+        val slots = record.slots.filter { exhaustedRoutes[it] === record &&
+            failures[it]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED }
+        routeWalk.manual(record.service.name)
+        startRouteSwitch(RouteSwitch(record.key, record.service, slots, record.instances, record.previous, null, null,
+            emptySet(), "RETRY", epoch.get(), owned, manual = true, deadline = SystemClock.elapsedRealtime() + 20_000))
+        return true
+    }
+
+    private fun startRouteSwitch(switch: RouteSwitch) {
+        routeSwitch = switch
+        pendingRouteSwitches.removeAll(switch.slots)
+        switch.slots.forEach { if (routeSwitch === switch) retireForRouteSwitch(it) }
+        if (routeSwitch !== switch) return
+        viewer?.refresh(); updateProgress()
+        processRouteSwitch()
+    }
+
+    private fun retireForRouteSwitch(index: Int) {
+        automaticRecovery[index].cancel()
+        routeTries[index] = null; exhaustedRoutes[index] = null
+        if (retryAccountCheck?.index == index) { retryAccountCheck = null; accountReadiness.cancelCheck() }
+        // A playing sibling, or a retry already preparing, stops through the
+        // ordinary failed-slot cleanup; a queued retry is withdrawn.
+        if (failures[index] == null) failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_SWITCHING))
+        else { feedRetries[index].invalidate(); retryPlaybackIntent.cancel(index); retryPlaybackJoins[index] = null }
+        if (selection?.slots?.getOrNull(index) != null && failures[index] != null)
+            failures[index] = PrototypeFeedFailure(PrototypeFailureReason.ROUTE_SWITCHING)
+    }
+
+    private fun processRouteSwitch() {
+        val switch = routeSwitch
+        if (switch == null) {
+            val index = pendingRouteSwitches.firstOrNull() ?: return
+            pendingRouteSwitches.removeAt(0)
+            if (failures[index] != null && canRetryFeed(index)) beginRouteSwitch(index)
+            else viewer?.refresh()
+            return
+        }
+        if (switch.connecting) return
+        if (epoch.get() != switch.run || cachedRun !== switch.owned || !cachedCleanup.current(switch.owned)) {
+            if (epoch.get() == switch.run) finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
+            else routeSwitch = null
+            return
+        }
+        if (!switch.slots.all { cachedCleanup.feedClosed(switch.owned, it) }) {
+            if (SystemClock.elapsedRealtime() >= switch.deadline)
+                stopToPicker("Playback cleanup could not be confirmed. Use Recovery options to restart.")
+            return
+        }
+        switch.slots.forEach { cachedCleanup.retireClosedFeed(switch.owned, it) }
+        connectRouteSwitch(switch)
+    }
+
+    private fun connectRouteSwitch(switch: RouteSwitch) {
+        val selected = selection ?: return
+        val preparation = routePreparation
+        if (preparation == null || !cachedCleanup.producing(switch.owned)) {
+            finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED)); return
+        }
+        switch.connecting = true
+        // The switched-away route closes once nothing outside the group uses it,
+        // so a new route with the same tunnel identity can start.
+        val outside = selectedSlotIndices().filter { it !in switch.slots }
+            .mapNotNull { selected.slots[it]?.instanceId?.let(routes::get) }
+        val closing = switch.instances.mapNotNull { routes[it] }.distinct().filter { route -> outside.none { it === route } }
+        val ids = switch.instances.toSet()
+        val shared = selectedSlotIndices().mapNotNull { selected.slots[it]?.instanceId }.filter { it !in ids }.distinct()
+            .mapNotNull { id -> routes[id]?.let { route ->
+                (routeProfiles[id]?.getOrNull()?.let(::routeConfigurationKey) ?: "SYSTEM") to route } }.toMap()
+        routes = routes - ids; routeOwners = routeOwners - ids; routeProfiles = routeProfiles - ids; routeChoices = routeChoices - ids
+        val oldScopes = synchronized(startupLock) {
+            startupScopes.filterKeys { it in ids }.also { startupScopes = startupScopes - ids }
+        }
+        oldScopes.forEach { (id, scope) -> ProviderStartupScopeCleanup.retire(id, scope) }
+        val reporter = diagnostics
+        fun active() = !switch.cancelled.get() && epoch.get() == switch.run && resumed.get() && !isFinishing && !isDestroyed
+        try {
+            routeSwitchWorker.execute {
+                val closed = closing.map { route -> route to reporter.cleanupAll(FailureStage.ROUTE_CLOSE) { route.close() } }
+                val outcome = if (closed.any { !it.second }) RouteSwitchOutcome.Stopped(ProviderStartupFailure.CLEANUP_UNCONFIRMED)
+                    else runCatching { connectRouteSwitchOnWorker(switch, preparation, shared, ::active) }
+                        .getOrElse { RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN) }
+                handler.post { completeRouteSwitch(switch, preparation, RouteSwitchResult(closed, outcome)) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            completeRouteSwitch(switch, preparation, RouteSwitchResult(emptyList(),
+                RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED)))
+        }
+    }
+
+    // Worker only. Fresh pools, a startup walk per instance with real provider
+    // validation, then this run's route sessions. No System fallback is added.
+    private fun connectRouteSwitchOnWorker(switch: RouteSwitch, preparation: RoutePreparation,
+        shared: Map<String, RouteSession>, active: () -> Boolean): RouteSwitchOutcome {
+        fun instances() = providerInstanceStore(this).read { legacyProviderSettings(this) }
+        val pools = switch.instances.associateWith { id ->
+            runCatching { captureProviderRoutePool(id, switch.service, ::instances, connectionProfileStore(this)::snapshot) }
+                .getOrNull()?.takeIf { it.proof == switch.previous[id]?.poolProof }
+                ?: return RouteSwitchOutcome.Stopped(ProviderStartupFailure.REVOKED)
+        }
+        val primary = switch.instances.first()
+        val others = switch.instances.drop(1).map { id -> pools.getValue(id).candidates.map { it.routeIdentity }.toSet() }
+        // Every feed in the group moves to one route that each instance configures.
+        val skip = switch.skip + pools.getValue(primary).candidates.map { it.routeIdentity }
+            .filter { identity -> others.any { identity !in it } }
+        val owners = linkedMapOf<String, ProviderEffectiveRoute>()
+        val registeredScopes = mutableListOf<Pair<String, ProviderRouteStartup>>()
+        fun abandon(outcome: RouteSwitchOutcome): RouteSwitchOutcome {
+            registeredScopes.forEach { (id, scope) ->
+                synchronized(startupLock) { if (startupScopes[id] === scope) startupScopes = startupScopes - id }
+                ProviderStartupScopeCleanup.retire(id, scope)
+            }
+            return outcome
+        }
+        for (id in switch.instances) {
+            val pool = pools.getValue(id)
+            val chosen = owners[primary]?.routeIdentity
+            val instanceSkip = if (chosen == null) skip else pool.candidates.map { it.routeIdentity }.filter { it != chosen }.toSet()
+            when (ProviderStartupScopeCleanup.awaitReady(id, SystemClock.elapsedRealtime() + 45_000L, active)) {
+                ProviderStartupCleanupAdmission.READY -> Unit
+                ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED ->
+                    return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CLEANUP_UNCONFIRMED))
+                else -> return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
+            }
+            val startup = androidProviderRouteSwitchStartup(this, pool, instanceSkip) { progress ->
+                if (id == primary && progress.phase == ProviderStartupPhase.TRYING) handler.post {
+                    if (routeSwitch === switch) { switch.trying = progress.label; viewer?.refresh() }
+                }
+            }
+            val registered = synchronized(startupLock) {
+                if (!active()) false else { startupScopes = startupScopes + (id to startup); true }
+            }
+            if (!registered) {
+                ProviderStartupScopeCleanup.retire(id, startup)
+                return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
+            }
+            registeredScopes += id to startup
+            val result = when (switch.service) {
+                PrototypeService.ABEMA -> prepareAndroidAbemaViewerStartup(this, startup, active)
+                PrototypeService.TWITCH -> prepareAndroidTwitchCatalogStartup(this, id, startup, active)
+                else -> startup.holdFirstForMutation()
+            }
+            when (result) {
+                is ProviderStartupResult.Ready -> owners[id] = result.owner
+                is ProviderStartupResult.HeldForMutation -> owners[id] = result.owner
+                is ProviderStartupResult.Failed -> return abandon(
+                    if (id == primary && startup.progress.exhausted) RouteSwitchOutcome.Exhausted
+                    else RouteSwitchOutcome.Stopped(result.failure.reason))
+            }
+        }
+        if (!active()) return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
+        val registry = RouteSessionRegistry { profile ->
+            var partial: CachedViewerRouteBackend? = null
+            shared[profile?.let(::routeConfigurationKey) ?: "SYSTEM"] ?: RouteSession.createRetained(profile, preparation, ownBackend = { backend ->
+                CachedViewerRouteBackend(backend).also {
+                    partial = it
+                    cachedCleanup.route(switch.owned, it)
+                }
+            }).also { route -> cachedCleanup.route(switch.owned, route, partial) }
+        }
+        val created = runCatching { owners.mapValues { (_, owner) -> registry.acquire(owner.profile) } }
+            .getOrElse { return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN)) }
+        return RouteSwitchOutcome.Ready(owners, created)
+    }
+
+    private fun completeRouteSwitch(switch: RouteSwitch, preparation: RoutePreparation, result: RouteSwitchResult) {
+        result.closed.forEach { (route, confirmed) -> cachedCleanup.retireRoute(switch.owned, route, confirmed) }
+        cachedCleanup.prepared(switch.owned, preparation.cleanupConfirmed)
+        if (routeSwitch !== switch) return
+        if (epoch.get() != switch.run || cachedRun !== switch.owned || !cachedCleanup.current(switch.owned)) {
+            if (epoch.get() == switch.run) finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
+            else routeSwitch = null
+            return
+        }
+        val outcome = result.outcome
+        if (result.closed.any { !it.second } || !preparation.cleanupConfirmed ||
+            outcome is RouteSwitchOutcome.Stopped && outcome.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED) {
+            routeSwitch = null; cleanupFailed = true
+            stopToPicker("Route cleanup could not be confirmed. Use Recovery options to restart.")
+            return
+        }
+        if (outcome !is RouteSwitchOutcome.Ready) { finishRouteSwitch(switch, outcome); return }
+        routes = routes + outcome.routes; routeOwners = routeOwners + outcome.owners
+        routeProfiles = routeProfiles + outcome.owners.mapValues { (_, owner) -> Result.success(owner.profile) }
+        routeChoices = routeChoices + outcome.owners.mapValues { (_, owner) -> owner.choice }
+        if (BuildConfig.DEBUG) outcome.owners.forEach { (id, owner) ->
+            if (DebugRouteFaults.faulted(owner.routeIdentity)) outcome.routes[id]?.debugFault = true
+        }
+        val owner = outcome.owners.getValue(switch.key)
+        val label = owner.choice.title
+        switch.trying = label
+        Log.d("TachiaiPrototype", "routeSwitch from=${switch.fromOrdinal ?: "NONE"} to=${routeOrdinal(owner)} " +
+            "slots=${routeSlotNames(switch.slots)} reason=${switch.reason}")
+        if (switch.service != PrototypeService.ABEMA) { retryRouteSwitch(switch, label); return }
+        // ABEMA's helper WebViews share one process-wide proxy override.
+        val route = outcome.routes.getValue(switch.key)
+        cachedCleanup.proxyWillChange(switch.owned)
+        var completed = false
+        fun complete(accepted: Boolean) {
+            if (completed) return
+            completed = true
+            if (routeSwitch !== switch || epoch.get() != switch.run) return
+            if (accepted) retryRouteSwitch(switch, label)
+            else finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN))
+        }
+        try { webRoute.install(route, ::complete, diagnostics) }
+        catch (error: Throwable) {
+            diagnostics.report(FailureStage.WEB_ROUTE_INSTALL, error)
+            complete(false)
+        }
+        handler.postDelayed({
+            if (!completed && routeSwitch === switch) diagnostics.report(FailureStage.ROUTE_INSTALL_TIMEOUT)
+            complete(false)
+        }, 3_000)
+    }
+
+    // Each feed's first attempt on the new route uses the existing retry path:
+    // fresh route-bound account readiness, preparation and playback intent.
+    private fun retryRouteSwitch(switch: RouteSwitch, label: String) {
+        routeSwitch = null
+        val now = SystemClock.elapsedRealtime()
+        switch.slots.forEach { index ->
+            if (selection?.slots?.getOrNull(index) == null || failures[index] == null) return@forEach
+            routeTries[index] = RouteTry(switch.from, label)
+            val started = if (switch.manual) requestFeedRetry(index)
+                else automaticRecovery[index].routeSwitched(automaticPairRestoreWanted == true, now)
+                    ?.let { requestFeedRetry(index, it) } == true
+            if (!started) {
+                routeTries[index] = null; failures[index] = null
+                failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED))
+            }
+        }
+        viewer?.refresh(); updateProgress()
+    }
+
+    private fun finishRouteSwitch(switch: RouteSwitch, outcome: RouteSwitchOutcome) {
+        if (routeSwitch === switch) routeSwitch = null
+        val exhausted = outcome == RouteSwitchOutcome.Exhausted
+        Log.d("TachiaiPrototype", "routeSwitch ${if (exhausted) "exhausted" else "stopped"} " +
+            "from=${switch.fromOrdinal ?: "NONE"} slots=${routeSlotNames(switch.slots)} reason=${switch.reason}" +
+            if (outcome is RouteSwitchOutcome.Stopped) " startup=${outcome.reason.name}" else "")
+        val record = ExhaustedRoutes(switch.key, switch.service, switch.slots, switch.instances, switch.previous)
+        switch.slots.forEach { index ->
+            if (selection?.slots?.getOrNull(index) == null || failures[index] == null) return@forEach
+            failures[index] = null
+            if (exhausted) exhaustedRoutes[index] = record
+            failFeed(index, PrototypeFeedFailure(if (exhausted) PrototypeFailureReason.ROUTES_EXHAUSTED
+                else PrototypeFailureReason.ROUTE_FAILED))
+        }
+        viewer?.refresh(); updateProgress()
+    }
+
+    // Status's route line for a feed (user decision 2026-11-26, PR #732).
+    private fun feedRouteStatus(index: Int): String? {
+        val instanceId = selection?.slots?.getOrNull(index)?.instanceId ?: return null
+        val switch = routeSwitch?.takeIf { index in it.slots }
+        return feedRouteLabel(routeChoices[instanceId]?.title,
+            switching = switch != null || index in pendingRouteSwitches,
+            exhausted = exhaustedRoutes[index] != null && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED,
+            trying = switch?.trying ?: routeTries[index]?.takeIf { failures[index] == null || feedRetries[index].retrying }?.to)
+    }
+
+    private fun routeSwitchPaneMessage(index: Int): String? {
+        routeSwitch?.takeIf { index in it.slots }?.let { return routeSwitchMessage(it.from, it.trying) }
+        if (index in pendingRouteSwitches)
+            return routeSwitchMessage(selection?.slots?.getOrNull(index)?.instanceId?.let(routeOwners::get)?.choice?.title, null)
+        return routeTries[index]?.takeIf { failures[index] == null || feedRetries[index].retrying }
+            ?.let { routeSwitchMessage(it.from, it.to) }
+    }
+
+    // Once a switched feed is ready again, a brief notice names its route. A
+    // minute of sustained playback ends the group's recovery pass.
+    private fun processRouteNotices() {
+        val shown = mutableSetOf<String>()
+        routeTries.forEachIndexed { index, attempt ->
+            if (attempt == null || !prepared[index] || failures[index] != null) return@forEachIndexed
+            routeTries[index] = null
+            if (shown.add(attempt.to)) viewer?.announce(routeSwitchNotice(attempt.to))
+        }
+        val now = SystemClock.elapsedRealtime()
+        selectedSlotIndices().forEach { index ->
+            if (automaticRecovery[index].sustained(now)) selection?.slots?.getOrNull(index)?.service?.name?.let(routeWalk::sustained)
+        }
+    }
+
+    // Debug builds only: apply shell-requested route faults (#271).
+    private fun applyDebugRouteFaults() {
+        if (!BuildConfig.DEBUG) return
+        val (cleared, slots) = DebugRouteFaults.take()
+        if (cleared) {
+            routes.values.forEach { it.debugFault = false }
+            Log.d("TachiaiPrototype", "routeFault cleared")
+        }
+        slots.forEach { index ->
+            val id = selection?.slots?.getOrNull(index)?.instanceId
+            val owner = id?.let(routeOwners::get)
+            val route = id?.let(routes::get)
+            val slot = NativeMixedSide.entries[index].name
+            if (owner == null || route == null) Log.d("TachiaiPrototype", "routeFault slot=$slot result=NO_ROUTE")
+            else {
+                DebugRouteFaults.fault(owner.routeIdentity)
+                route.debugFault = true
+                Log.d("TachiaiPrototype", "routeFault slot=$slot route=${routeOrdinal(owner)} result=APPLIED")
+            }
+        }
+    }
+
+    private fun cancelRetryPlaybackIntent() {
+        automaticPairRestoreWanted = null
+        automaticRecovery.forEachIndexed { index, recovery ->
+            if (recovery.automaticAttemptActive && feedRetries[index].requested) feedRetries[index].invalidate()
+            recovery.cancel()
+        }
+        retryAccountCheck?.let {
+            if (!it.retry.requested) { retryAccountCheck = null; accountReadiness.cancelCheck() }
+        }
+        retryPlaybackIntent.cancelAll()
+        retryPlaybackJoins.fill(null)
+        retryPlaybackStart = null
+    }
+
+    private fun explicitPlaybackHeld() = playbackIntentReason in setOf(PlaybackHealthIntent.USER_PAUSE,
+        PlaybackHealthIntent.FOCUS_LOSS, PlaybackHealthIntent.BACKGROUND, PlaybackHealthIntent.STOP)
+
+    private fun latestFeedTransport(index: Int, snapshot: NativePlaybackDiagnosticSnapshot?, now: Long): NativePlaybackTransportFailure? {
+        val early = earlyTransportFailures.get(index)?.takeIf {
+            it.run == epoch.get() && it.retry === feedRetries[index] && it.retry.current(it.attempt)
+        }?.let { NativePlaybackTransportFailure(it.stage, (now - it.at).coerceAtLeast(0), it.evidence) }
+        return latestNativePlaybackTransport(snapshot, early)
+    }
+
+    private fun processAutomaticRecovery() {
+        automaticRecovery.forEachIndexed { index, state ->
+            if (state.pending == null) return@forEachIndexed
+            if (!resumed.get() || explicitPlaybackHeld() || !canRetryFeed(index)) { state.cancel(); return@forEachIndexed }
+            state.takeDue(SystemClock.elapsedRealtime())?.let { request ->
+                if (!requestFeedRetry(index, request)) state.cancel()
+            }
+        }
     }
 
     private fun processFeedRetries(currentBudget: NativePlaybackBudget) {
@@ -1133,42 +2746,139 @@ open class PrototypeActivity : ComponentActivity() {
             if (!cachedCleanup.retireClosedFeed(owned, index)) return@forEachIndexed
             val selected = selection ?: return@forEachIndexed
             val setup = root?.getChildAt(0) as? LinearLayout ?: return@forEachIndexed
+            val source = selected.slots[index] ?: return@forEachIndexed
+            // A waiting check tries the start directly; only an account failure
+            // during waiting sends the next check through readiness (#587).
+            if (waiting[index].active && !waiting[index].accountRecheck) retryAccountReady[index] = true
+            if (source.service == PrototypeService.ABEMA && !retryAccountReady[index]) {
+                if (retryAccountCheck == null) {
+                    val check = RetryAccountCheck(index, retry, epoch.get(), currentBudget)
+                    val proof = routeOwners[source.instanceId]?.proof
+                    if (proof == null) {
+                        failures[index] = null
+                        failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE))
+                        return@forEachIndexed
+                    }
+                    retryAccountCheck = check
+                    viewer?.refresh()
+                    accountReadiness.ensure(listOf(net.fstab.tachiai.provider.abema.account.AbemaReadinessTarget(source.instanceId, proof)),
+                        renewing = { if (retryAccountCheck === check) { check.renewing = true; viewer?.refresh() } }) { result ->
+                        if (retryAccountCheck !== check) return@ensure
+                        retryAccountCheck = null
+                        if (epoch.get() != check.run || budget !== currentBudget || !resumed.get() ||
+                            feedRetries[index] !== retry || !retry.requested || !canRetryFeed(index)) return@ensure
+                        if (result == AbemaAccountReadinessResult.READY) retryAccountReady[index] = true
+                        else {
+                            val category = when (result) {
+                                AbemaAccountReadinessResult.TEMPORARY_FAILURE -> FailureCategory.ABEMA_READINESS_TEMPORARY_FAILURE
+                                AbemaAccountReadinessResult.STORAGE_FAILURE -> FailureCategory.ABEMA_READINESS_STORAGE_FAILURE
+                                AbemaAccountReadinessResult.INTERACTION_REQUIRED -> FailureCategory.ABEMA_READINESS_INTERACTION_REQUIRED
+                                AbemaAccountReadinessResult.CLEANUP_UNCONFIRMED -> FailureCategory.ABEMA_READINESS_CLEANUP_UNCONFIRMED
+                                else -> FailureCategory.ABEMA_READINESS_FAILURE
+                            }
+                            feedDiagnostics(index).reportCategory(FailureStage.CACHED_ABEMA_ACCOUNT_PREPARE, category)
+                            failures[index] = null
+                            val failure = PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)
+                            accountCheckMessages[index] = abemaAccountReadinessMessage(result)?.let { failure to it }
+                            failFeed(index, failure,
+                                transientAccountReadiness = result == AbemaAccountReadinessResult.TEMPORARY_FAILURE)
+                        }
+                        viewer?.refresh()
+                    }
+                }
+                return@forEachIndexed
+            }
             failures[index] = null
             prepared[index] = false; initialCatchUp[index] = false; catchUpDeadline[index] = 0
-            replayRestoreTarget[index] = null
-            createFeeds(selected, currentBudget, epoch.get(), setup, setOf(selected.feeds[index].service), setOf(index))
+            replayResumeLoads[index] = null
+            createFeeds(selected, currentBudget, epoch.get(), setup, setOf(source.service), setOf(index))
         }
     }
 
-    private fun stopToPicker(message: String) {
+    // Leaving the feeds viewer stops playback, so the user confirms it first
+    // (#617). Keep watching is focused, and Back on the dialog dismisses it.
+    // App-initiated stops (failures, cleanup, deadlines) call stopToPicker
+    // directly. While Watch still checks provider connections, before any
+    // viewer exists, Back asks the same (#772). The preparation page opened
+    // from Status leaves without asking.
+    private fun confirmStopToPicker() {
+        if (budget != null && viewer?.visibility != View.VISIBLE) { stopToPicker("Playback stopped."); return }
+        if (exitConfirmation != null || isFinishing || isDestroyed) return
+        exitConfirmation = AlertDialog.Builder(this)
+            .setTitle("Stop playback?")
+            .setMessage("Playback stops and you return to streams.")
+            .setNegativeButton("Keep watching", null)
+            .setPositiveButton("Stop") { _, _ -> stopToPicker("Playback stopped.") }
+            .create().also { dialog ->
+                dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus() }
+                dialog.setOnDismissListener { if (exitConfirmation === dialog) exitConfirmation = null }
+                dialog.show()
+            }
+    }
+
+    // Main-thread steps are timed as closed counters (#769).
+    private fun stopToPicker(message: String) { ViewerMainSteps.time<Unit>("stop") {
+        exitConfirmation?.let { exitConfirmation = null; it.dismiss() }
+        cancelStartingPlayback()
+        setPlaybackIntent(false, PlaybackHealthIntent.STOP)
         dispose()
         val result = message + if (cleanupFailed) " Playback cleanup reported a failure." else ""
         if (resumed.get() && !isFinishing) {
-            showPicker(result)
+            ViewerMainSteps.time("stopPicker") { showPicker(result) }
             // The worker serializes accepted quality writes before this read.
             // A disposed session cannot publish its callback into a new viewer.
-            refreshSetup()
+            ViewerMainSteps.time("stopRefreshSetup") { refreshSetup() }
         } else resumeMessage = result
+    } }
+
+    // Stopping while Watch still checks provider connections abandons that
+    // check, as leaving the app does; dispose retires its startup scopes.
+    private fun cancelStartingPlayback() {
+        if (!startingPlayback) return
+        accountCheckRevision++; checkingAccount = false
+        pendingAccountSelection = null; pendingAccountPlan = null
+        accountReadiness.cancelCheck()
     }
 
-    private fun dispose(retainStartups: Boolean = false) {
+    private fun dispose(retainStartups: Boolean = false) { ViewerMainSteps.time<Unit>("dispose") {
+        // A route switch's worker registers no startup scope after this (#271).
+        routeSwitch?.cancelled?.set(true); routeSwitch = null
+        pendingRouteSwitches.clear(); routeTries.fill(null); exhaustedRoutes.fill(null); routeWalk.clear()
+        // Leaving, the background and a new viewer all save the last positions first.
+        ViewerMainSteps.time("disposeSavePositions") { saveReplayPositions(force = true) }
+        replayPositionKeys = listOf(null, null); replayPositionsLoading = false; replayResumeNoticePending = false
+        cancelRetryPlaybackIntent()
+        // Leaving the viewer (including the background) stops monitoring.
+        waiting.forEach { it.cancel() }
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (pairMediaSession != null) mediaController = null
-        pairMediaSession?.close(); pairMediaSession = null
-        if (!retainStartups) retireStartupScopes()
+        ViewerMainSteps.time("disposeMediaSession") { pairMediaSession?.close() }; pairMediaSession = null
+        if (!retainStartups) ViewerMainSteps.time("disposeStartupScopes") { retireStartupScopes() }
         disposing = true
         feedRetries.forEach { it.invalidate() }
         cancelRoutePreparation()
         epoch.incrementAndGet(); invalidatePlay(); handler.removeCallbacks(ticker)
         budget?.stop()
-        cachedRun?.let(cachedCleanup::end)
-        if (!diagnostics.cleanupAll(FailureStage.VIEWER_END) { viewer?.endSession() }) cleanupFailed = true
+        // Detaching a surface blocks main until the playback thread applies it
+        // (#769), so detach before closing feeds stops their players: behind a
+        // stop, the detach would wait for the whole renderer reset.
+        ViewerMainSteps.time("disposeSurfaces") { surfaces.forEach { it.player = null } }
+        // Closes each feed: its session, the player's stop and helper teardown.
+        ViewerMainSteps.time("disposeFeeds") { cachedRun?.let(cachedCleanup::end) }
+        if (!diagnostics.cleanupAll(FailureStage.VIEWER_END) { ViewerMainSteps.time("disposeViewer") { viewer?.endSession() } }) cleanupFailed = true
         viewer = null
         qualitySession?.clearOverrides(); qualitySession = null; savingQuality = false; qualityMessage = null
+        pairOffsetSession = null; pairOffsetIdentity = null; pairOffsetOwner = null
+        pairOffsetRetryEstimate = PairOffsetRetryEstimate()
+        pairOffsetDeviation = PairOffsetDeviationGuard()
+        pairOffsetDrift.clear()
+        timingEvidenceRequest = null
+        pairOffsetLoading = false; pairOffsetReadFailed = false; pairOffsetSaveId = null
         if (useCachedAbema) {
-            if (!diagnostics.cleanupAll(FailureStage.PLAYBACK_CLOSE) { playback?.close() }) cleanupFailed = true
+            if (!diagnostics.cleanupAll(FailureStage.PLAYBACK_CLOSE) { ViewerMainSteps.time("disposePlayback") { playback?.close() } }) cleanupFailed = true
         } else playback?.close()
         playback = null
-        surfaces.forEach { it.player = null }; surfaces = emptyList()
+        surfaces = emptyList()
         if (cachedRun == null) sessions.forEachIndexed { index, session ->
             if (!feedDiagnostics(index).cleanupAll(FailureStage.FEED_CLOSE) { session?.close() } || session?.cleanupFailed == true) {
                 feedDiagnostics(index).report(FailureStage.FEED_CLEANUP_UNCONFIRMED)
@@ -1176,16 +2886,20 @@ open class PrototypeActivity : ComponentActivity() {
             }
         }
         sessions = listOf(null, null)
-        releaseRoutes()
+        ViewerMainSteps.time("disposeRoutes") { releaseRoutes() }
         if (!diagnostics.cleanupAll(FailureStage.AUDIO_FOCUS_CLOSE) { focus?.close() }) cleanupFailed = true
         focus = null
+        // Debug builds only (#784): a shell-armed fault reports this viewer's cleanup as unconfirmed.
+        if (budget != null && DebugViewerCleanupFaults.take()) cleanupFailed = true
         budget = null
         disposing = false
         updateRecoveryState()
         if (cleanupFailed) Log.d("TachiaiPrototype", "cleanup=FAILED")
-    }
+    } }
 
     private fun releaseRoutes() {
+        // Without routes no waiting check can run (#587).
+        waiting.forEach { it.cancel() }
         cachedRun?.let { owned ->
             cachedCleanup.end(owned)
             if (cachedCleanup.failed) cleanupFailed = true
@@ -1243,11 +2957,48 @@ open class PrototypeActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val changes = appliedConfiguration?.diff(newConfig) ?: 0
+        appliedConfiguration = Configuration(newConfig)
+        // These changes are handled only to keep an active run playing. Without
+        // one, recreate as before so View colours and sizes are resolved again.
+        if (budget == null && changes and (ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_FONT_SCALE) != 0) { recreate(); return }
+        styleSystemBars(systemBarsVideo)
         viewer?.requestLayout()
     }
+    // Checks the saved ABEMA account before a collection's first episode page,
+    // as Watch and Manage streams do before discovery. An expired grant starts
+    // or joins renewal here instead of failing inside the catalog (#581).
+    private fun episodeAccountReady(source: ConfiguredSource, progress: (String) -> Unit, done: (String?) -> Unit) {
+        if (source.entry.resource.providerId != ProviderId("abema")) { done(null); return }
+        episodeAccountPending?.let { episodeAccountPending = null; it(collectionEpisodesFailureMessage(CatalogFailure.ACCESS_REQUIRED)) }
+        val revision = ++episodeAccountRevision
+        episodeAccountPending = done
+        fun answer(message: String?) {
+            if (revision != episodeAccountRevision || episodeAccountPending !== done) return
+            episodeAccountPending = null; done(message)
+        }
+        net.fstab.tachiai.provider.abema.account.AbemaAccountWorkers.worker.execute {
+            val target = runCatching {
+                fun instances() = providerInstanceStore(applicationContext).read { legacyProviderSettings(applicationContext) }
+                val owner = net.fstab.tachiai.provider.abema.captureAbemaCatalogRouteOwner(source.instanceId, ::instances,
+                    { ids -> connectionProfileStore(applicationContext).snapshot(ids) })
+                net.fstab.tachiai.provider.abema.account.AbemaReadinessTarget(source.instanceId, owner.proof())
+            }.getOrNull()
+            handler.post {
+                if (revision != episodeAccountRevision) return@post
+                // An unreadable owner is left to the catalog, which reports it as before.
+                if (target == null || !resumed.get() || isFinishing || isDestroyed) { answer(null); return@post }
+                episodeAccountReadiness.ensure(listOf(target), renewing = {
+                    if (revision == episodeAccountRevision && episodeAccountPending === done) progress(ABEMA_ACCOUNT_RENEWING_MESSAGE)
+                }) { result -> answer(abemaAccountReadinessMessage(result)) }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume(); resumed.set(true)
         accountReadiness.onResume()
+        episodeAccountReadiness.onResume()
         recoveryState.addObserver(recoveryObserver)
         handler.post { updateRecoveryState() }
         resumeMessage?.let { resumeMessage = null; showPicker(it) }
@@ -1257,23 +3008,50 @@ open class PrototypeActivity : ComponentActivity() {
     private fun refreshSetup() {
         if (budget != null || !resumed.get() || isDestroyed || isFinishing) return
         val current = ++setupRevision
+        val restoreSelection = pickerSelectionRestore.pending
+        val selectionRevisionAtLoad = pickerSelectionRevision
         setupReady = false; setupMessage = null; obsoleteSetup = false
         worker.execute {
+            val remembered = if (restoreSelection) runCatching {
+                selectionPersistence.submit<ConfiguredFeedAssignments?> { viewerSelectionStore(applicationContext).read() }.get()
+            } else null
             val result = runCatching {
-                val streams = sourceSetupStore(this).read()
+                // Still validates the legacy stream-settings record for its reset flow.
+                sourceSetupStore(this).read()
                 val instances = providerInstanceStore(this).read { legacyProviderSettings(this) }
-                val qualities = streamQualityStore(this).read()
                 val sources = instances.flatMap { instance ->
-                    configuredSourceStore(this, instance).read { legacyConfiguredSources(instance, streams, qualities) }
+                    (if (instance.service == PrototypeService.ABEMA) comparisonAbemaSources(instance) else null)
+                        ?: configuredSourceStore(this, instance).read()
                 }
-                PickerSetup(streams, instances, qualities, sources)
+                PickerSetup(instances, sources)
             }
             handler.post {
                 if (isDestroyed || isFinishing || !resumed.get() || setupRevision != current || budget != null) return@post
+                if (restoreSelection && pickerSelectionRestore.pending) {
+                    pickerSelectionRestore.loaded(remembered?.getOrNull(), remembered?.isSuccess == true)?.let { assignments ->
+                        pickerAssignments = assignments
+                        pickerRestoreGeneration++
+                    }
+                    if (remembered?.isFailure == true && pickerSelectionRevision == selectionRevisionAtLoad)
+                        pickerSelectionMessage = "Saved A/B choices could not be read. Choose sources again; the saved record was not replaced."
+                    if (persistRestoredSelection && remembered?.isSuccess == true &&
+                        pickerSelectionRevision == selectionRevisionAtLoad && remembered.getOrNull() != pickerAssignments)
+                        rememberPickerAssignments(pickerAssignments)
+                    persistRestoredSelection = false
+                }
+                setupLoaded = true
                 result.fold(onSuccess = {
-                    sourceSetups = it.streams; providerInstances = it.instances; legacyQualityDefaults = it.qualities
+                    providerInstances = it.instances
                     configuredSources = it.sources; qualityDefaults = it.sources.associate { source -> source.choice to source.quality }
                     setupReady = true
+                    // An unresolved restored choice becomes an empty slot so Watch never stays
+                    // blocked. The debug comparison lists other ABEMA items, so it never persists this.
+                    val resolved = pickerAssignments.resolvedIn(it.sources)
+                    if (resolved != pickerAssignments) {
+                        if (useCachedAbema && remembered?.isFailure != true) rememberPickerAssignments(resolved)
+                        else pickerAssignments = resolved
+                        pickerRestoreGeneration++
+                    }
                     pendingAccountSelection?.let { assignments ->
                         val captured = pendingAccountPlan
                         pendingAccountSelection = null
@@ -1311,8 +3089,13 @@ open class PrototypeActivity : ComponentActivity() {
         }
     }
     override fun onPause() {
+        setPlaybackIntent(false, PlaybackHealthIntent.BACKGROUND)
         accountReadiness.onPause()
         accountCheckRevision++; checkingAccount = false
+        // A paused readiness check never answers; end the episode page's wait
+        // the same way an interrupted catalog load ends.
+        episodeAccountReadiness.onPause(); episodeAccountRevision++
+        episodeAccountPending?.let { episodeAccountPending = null; it(collectionEpisodesFailureMessage(CatalogFailure.ACCESS_REQUIRED)) }
         recoveryState.removeObserver(recoveryObserver)
         dismissRecoveryDialog()
         setupRevision++
@@ -1323,6 +3106,7 @@ open class PrototypeActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         accountReadiness.close()
+        episodeAccountReadiness.close(); episodeAccountPending = null
         pendingAccountSelection = null
         pendingAccountPlan = null
         recoveryState.removeObserver(recoveryObserver)
@@ -1330,15 +3114,37 @@ open class PrototypeActivity : ComponentActivity() {
         resumed.set(false); dispose()
         // Let queued route preparation reach its cancellation/result cleanup;
         // dropping the task would strand process-wide routesPending forever.
+        pickerEpisodes.close(); episodeWorker.shutdown(); airingWorker.shutdown(); routeSwitchWorker.shutdown()
         worker.shutdown()
         super.onDestroy()
     }
 
     private fun sourceLabel(index: Int): String {
-        val instance = checkNotNull(checkNotNull(selection).feeds[index].resolve(activeInstances))
-        val title = configuredSourceDisplayTitle(activeConfiguredSources[index])
+        val feed = selection?.slots?.getOrNull(index) ?: return "${NativeMixedSide.entries[index].name} · No source selected"
+        val instance = checkNotNull(feed.resolve(activeInstances))
+        val episodeTitle = feed.episodeTitle
+        // Display only (#643): the label shows a translation once ready; the
+        // selection, matching and saved state keep the original title.
+        val title = if (episodeTitle != null) {
+            if (tachiaiCatalogTitle(feed.resource, episodeTitle)) episodeTitle else viewerProviderText(index, episodeTitle)
+        }
+            else checkNotNull(activeConfiguredSources[index]).let { configured -> configuredSourceDisplayTitle(configured).let { original ->
+                if (configuredSourceTextSource(configured) == null) original else viewerProviderText(index, original)
+            } }
         return "${if (index == 0) "A" else "B"} · ${net.fstab.tachiai.presentation.providerDisplayNames(instance).inline} · $title"
     }
+
+    private fun viewerProviderText(index: Int, text: String): String {
+        val feed = selection?.slots?.getOrNull(index) ?: return text
+        return ProviderTextTranslation.displayNow(this, text, ProviderTextSource(feed.service, feed.instanceId)) {
+            val shown = viewer ?: return@displayNow
+            // The selection may have changed since the request; keep the old labels then.
+            if (!isDestroyed) runCatching { sourceLabel(0) to sourceLabel(1) }
+                .onSuccess { (a, b) -> if (viewer === shown) shown.updateLabels(a, b) }
+        }
+    }
+
+    private fun selectedSlotIndices(): List<Int> = selection?.slots?.indices?.filter { selection?.slots?.get(it) != null }.orEmpty()
 
     private fun retireStartupScopes() {
         val previous = synchronized(startupLock) { startupScopes.also { startupScopes = emptyMap() } }
@@ -1346,6 +3152,5 @@ open class PrototypeActivity : ComponentActivity() {
         startupTwitchValidation = emptyMap()
     }
 
-    private data class PickerSetup(val streams: Map<PrototypeSource, SourceSetup>, val instances: List<ProviderInstance>,
-        val qualities: Map<PrototypeSource, NativeQualityPreferences>, val sources: List<ConfiguredSource>)
+    private data class PickerSetup(val instances: List<ProviderInstance>, val sources: List<ConfiguredSource>)
 }

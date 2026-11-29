@@ -18,7 +18,9 @@ internal interface RouteBackend : AutoCloseable {
     val proxyPort: Int
 }
 
-internal class RouteProxySecurity(val username: String, val password: String, val realm: String, val allowedHosts: String) {
+// Purpose is absent only for direct fixtures; a Binder lease requires it.
+internal class RouteProxySecurity(val username: String, val password: String, val realm: String, val allowedHosts: String,
+    val purpose: RoutePurpose? = null) {
     override fun toString() = "RouteProxySecurity(secrets hidden)"
 }
 
@@ -30,6 +32,12 @@ internal interface RouteProtocol {
     fun parse(text: String): ConnectionProfile
     fun configurationIdentity(profile: ConnectionProfile): String
     fun conflictIdentity(profile: ConnectionProfile): String? = null
+    // A non-secret key the user can match against the provider's list, such
+    // as a WireGuard public key derived from the stored private key.
+    fun publicKey(profile: ConnectionProfile): String? = null
+    // New imports only. Stored profiles are re-read with parse alone, so an
+    // older record stays readable and removable after admission tightens.
+    fun admitImport(profile: ConnectionProfile) {}
     fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation): RouteBackend
 }
 

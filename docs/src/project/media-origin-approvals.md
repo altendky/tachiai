@@ -94,7 +94,7 @@ route purpose leaves catalog and playback purposes unchanged. No token-polling,
 renewal, verification-navigation, collection or media destination is added.
 The returned verification URIs remain in JavaScript, are locally restricted and
 discarded, and confer no navigation approval. See
-[the challenge boundary](abema-guest-bootstrap.md#optional-device-authorization-challenge-verification).
+[the challenge boundary](abema-metadata-runtime.md#optional-device-authorization-challenge-verification).
 
 ### Memory-only ABEMA pre-approval device-token observation
 
@@ -108,7 +108,7 @@ No new host, browser navigation, cookie use, polling/retry, renewal or media
 destination is admitted. Only bounded refusal-schema and reviewed recovery
 vocabulary categories can leave the runtime, after confirmed cleanup. An
 unexpected success body is never opened or adopted. See
-[the observation boundary](abema-guest-bootstrap.md#optional-pre-approval-device-token-observation).
+[the observation boundary](abema-metadata-runtime.md#optional-pre-approval-device-token-observation).
 Actual response acceptance is recorded separately and cannot qualify unobserved
 terminal states or establish a connected account.
 
@@ -236,11 +236,88 @@ host is admitted. These are implemented request boundaries, with actual eligible
 slot manifest/license/rendered playback still unverified. See
 [the catch-up adapter](abema-catalog-access.md#exact-broadcast-catch-up-adapter).
 
+### ABEMA series content list — 2026-11-22
+
+Under the general integration approval, the metadata runtime's series operation replaces
+its series-program GET with three cookie-free bearer GETs on the existing
+`api.p-c3-e.abema-tv.com` host: `/v1/contentlist/series/{seriesId}`,
+`/v1/contentlist/episodeGroups/{groupId}/sections` and
+`/v1/contentlist/episodeGroups/{groupId}/contents`. These are undocumented
+endpoints used by ABEMA's own series page
+([#622](https://github.com/altendky/tachiai/issues/622)). Admission binds the
+group and season IDs to the requested series, rebuilds each query exactly and
+admits each URI once, in order. No new host, redirect, media or license
+destination is added; broadcast rows reuse the existing exact slot path. See
+[the series operation](abema-metadata-runtime.md#exact-series-page-catalog-operation).
+
+### ABEMA replay lengths — 2026-11-24
+
+The user approved, on 2026-11-24, fetching the replay manifest (MPD only) of
+each finished broadcast listed in Episodes, to show its real length
+([#672](https://github.com/altendky/tachiai/issues/672)). The same day the
+user asked for the provider screen's Browse episodes list to show them too; it
+uses the same operation and destinations. At the user's request in
+[#713](https://github.com/altendky/tachiai/issues/713), configured
+broadcasts on the provider screen show and keep the same real length through
+the same operation and destinations; only the whole seconds are saved with
+the configured item. The metadata
+runtime's replay-length operation adds three cookie-free GETs, all on
+destinations playback already uses: the media token
+(`/v1/media/token` on `api.p-c3-e.abema-tv.com`, bearer), each requested
+slot's existing `/v1/media/slots/{slotId}?include=payperview` (bearer), and
+that slot's catch-up manifest from the provider playlist selector, on the
+approved `https://*-abematv.akamaized.net` family with no credentials or
+headers. The manifest must pass playback's selected-slot source policy: the
+slot's own path, `.mpd` and the closed legacy query. No segment, license,
+image, region or other destination is admitted, and no new origin is added.
+Its route purpose adds the approved CDN family to the series hosts. Manifest
+URLs and tokens are never logged or persisted; only whole seconds leave the
+runtime. See
+[the replay-length operation](abema-metadata-runtime.md#replay-length-operation).
+
+### Scrub-preview image hosts — 2026-11-24
+
+The user approved scrub thumbnails for ABEMA and Twitch replays, including the
+image hosts they need ([#673](https://github.com/altendky/tachiai/issues/673)).
+These are public images, not media or license traffic, and only the viewer's
+scrub preview fetches them, through the feed's own route:
+
+- **ABEMA:** `https://image.p-c2-x.abema-tv.com`, only resized timeline sprites
+  under the selected slot's or program's `timelineThumbComponent` prefix
+  ([details](abema-catalog-access.md#timeline-thumbnails--673)). The host needs no
+  cookie, token or Japanese exit; it was added to the playback route's CONNECT
+  host list so imported routes can reach it.
+- **Twitch:** the storyboard JSON and sheets that GQL `seekPreviewsURL` names on
+  the VOD's CloudFront storage distribution (`d….cloudfront.net`), only this
+  video's files in that storyboard directory
+  ([details](twitch-catalog-access.md#vod-seek-previews--673)). The playback
+  route's CONNECT host list first had no CloudFront entry, so imported Twitch
+  routes showed no previews; see the next section.
+
+No redirects, cookies or disk caching; addresses are never logged.
+
+### Twitch storyboard hosts on imported routes — 2026-11-24
+
+On 2026-11-24 the user asked for the missing route host to be fixed so Twitch
+previews also work on imported routes
+([#683](https://github.com/altendky/tachiai/issues/683)). The playback route's
+CONNECT host list now carries the route bridge token `d*.cloudfront.net`, which
+admits exactly one DNS label of `d` followed by 8–32 lowercase ASCII letters or
+digits under `cloudfront.net`: the storyboard host shape the app already
+accepts. Other CloudFront names, nested subdomains, lookalike suffixes and
+uppercase or invalid hostnames are refused; only port 443 is eligible, as for
+every route host. This is not a general CloudFront approval: the app's own
+check still admits only that video's storyboard JSON and sheets, and Twitch
+media keeps its existing origin policy. The user kept the CONNECT allow-list
+for now, although they are not sure it is needed long term.
+
 ## Decisions
 
 | Date | Origin or pattern | Decision | Evidence and scope |
 | --- | --- | --- | --- |
 | 2026-10-07 | `https://*-abematv.akamaized.net` | Approved by user | One DNS label ending in `-abematv`, including the observed `linear-abematv`, `ds-vod-abematv` and gateway-selected `vod-abematv` hosts. Cached native News/replay only. |
+| 2026-11-24 | `https://image.p-c2-x.abema-tv.com` | Approved by user | Scrub-preview timeline sprites of the selected slot or program only ([#673](https://github.com/altendky/tachiai/issues/673)). |
+| 2026-11-24 | Twitch storyboard host from `seekPreviewsURL` (`https://d….cloudfront.net`) | Approved by user | That video's storyboard JSON and sheets only ([#673](https://github.com/altendky/tachiai/issues/673)); not a general CloudFront approval. Playback route admits `d*.cloudfront.net` (`d` + 8–32 lowercase alphanumerics, one label) at the user's request ([#683](https://github.com/altendky/tachiai/issues/683)). |
 
 The observed domain is **akamaized.net**, not **akamized.net**. The wildcard
 means a nonempty ASCII DNS prefix in that single label, not nested subdomains,
@@ -250,7 +327,8 @@ fixed content eligibility and manifest-declared segment membership remain
 independent restrictions. Approving an origin does not approve every URL on it.
 API, license, public-bundle and browser navigation boundaries are unchanged.
 
-No additional exact origin has been approved or rejected yet.
+No additional exact media origin has been approved or rejected for the cached
+CDN policy yet; the 2026-11-24 rows are scrub-preview image hosts outside it.
 
 ## Review workflow
 

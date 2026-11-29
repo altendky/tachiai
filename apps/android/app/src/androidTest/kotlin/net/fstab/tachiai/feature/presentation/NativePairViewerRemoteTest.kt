@@ -13,14 +13,18 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.Espresso.onData
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import org.hamcrest.Matchers.hasToString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.platform.media.NativeMixedPair
+import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativePairMember
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeSeekPlan
@@ -47,7 +51,7 @@ class NativePairViewerRemoteTest {
         override fun close() {}
     }
 
-    private class Fixture(activity: ComponentActivity, playing: Boolean) {
+    private class Fixture(private val activity: ComponentActivity, playing: Boolean, failedA: Boolean = false) {
         val a = Member(playing)
         val b = Member(playing)
         val pair = NativeMixedPair(a, b, { true }, {})
@@ -61,11 +65,15 @@ class NativePairViewerRemoteTest {
         var pauses = 0
         var orientations = 0
         var exits = 0
+        val recoveries = mutableListOf<NativeMixedSide>()
         val viewer = NativePairViewer(context, playerA, playerB, "A", "B", { pair },
-            { plays++; pair.play() }, { pauses++; pair.pause() }, {}, {}, {}, {}, { orientations++ })
+            { plays++; pair.play() }, { pauses++; pair.pause() }, {}, {}, {}, {}, { orientations++ },
+            feedMessage = { side -> "Feed A is not airing.".takeIf { failedA && side == NativeMixedSide.A } },
+            feedRecovery = { side -> ViewerFeedRecovery("Retry", recoveries.isEmpty()).takeIf { failedA && side == NativeMixedSide.A } },
+            onRecoverFeed = { recoveries += it })
         val stage get() = viewer.getChildAt(0) as ViewGroup
-        val dock get() = viewer.getChildAt(1) as ViewGroup
-        val scroller get() = dock.getChildAt(0)
+        val overlay get() = viewer.getChildAt(1) as ViewGroup
+        val scroller get() = overlay.getChildAt(0)
         val volumeCalls get() = a.volumeCalls + b.volumeCalls
         init {
             activity.setContentView(viewer)
@@ -76,8 +84,13 @@ class NativePairViewerRemoteTest {
         }
         fun layout() {
             fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
-            viewer.measure(View.MeasureSpec.makeMeasureSpec(dp(960), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(dp(540), View.MeasureSpec.EXACTLY))
+            // Keep popup anchors inside the real host window, including when a
+            // phone runs this synthetic TV configuration in a narrow window.
+            val decor = activity.window.decorView
+            val width = decor.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+            val height = decor.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
+            viewer.measure(View.MeasureSpec.makeMeasureSpec(minOf(dp(960), width), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(minOf(dp(540), height), View.MeasureSpec.EXACTLY))
             viewer.layout(0, 0, viewer.measuredWidth, viewer.measuredHeight)
         }
         fun close() { viewer.endSession(); pair.close() }
@@ -85,9 +98,8 @@ class NativePairViewerRemoteTest {
 
     @Test fun hiddenControlsConsumeRevealPressAndItsRepeatsBeforeAcceptingSelect() = withFixture { scenario, fixture ->
         scenario.onActivity { assertTrue(button(fixture.viewer, "Play").isFocused) }
-        focus(scenario, fixture, "Hide")
-        key(scenario, fixture, KeyEvent.KEYCODE_DPAD_CENTER)
-        scenario.onActivity { assertEquals(View.GONE, fixture.dock.visibility) }
+        hide(scenario, fixture)
+        scenario.onActivity { assertEquals(View.GONE, fixture.overlay.visibility) }
         scenario.onActivity {
             val down = SystemClock.uptimeMillis()
             fixture.viewer.dispatchKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
@@ -96,7 +108,7 @@ class NativePairViewerRemoteTest {
         }
         idle()
         scenario.onActivity {
-            assertEquals(View.VISIBLE, fixture.dock.visibility)
+            assertEquals(View.VISIBLE, fixture.overlay.visibility)
             assertTrue(button(fixture.viewer, "Play").isFocused)
             assertEquals(0, fixture.plays); assertEquals(0, fixture.pauses)
         }
@@ -104,11 +116,38 @@ class NativePairViewerRemoteTest {
         scenario.onActivity { assertEquals(1, fixture.plays); assertEquals(0, fixture.pauses) }
     }
 
+    // #559: the pane's Retry stays visible while the overlay is hidden, so Select on it acts once.
+    @Test fun selectOnAFocusedPaneRetryActsWhileControlsAreHidden() = withFixture(failedA = true) { scenario, fixture ->
+        hide(scenario, fixture)
+        scenario.onActivity { assertEquals(View.GONE, fixture.overlay.visibility) }
+        focus(scenario, fixture, "Retry")
+        // A directional key still only reveals the controls.
+        key(scenario, fixture, KeyEvent.KEYCODE_DPAD_UP)
+        scenario.onActivity {
+            assertEquals(View.VISIBLE, fixture.overlay.visibility); assertTrue(fixture.recoveries.isEmpty())
+        }
+        hide(scenario, fixture)
+        focus(scenario, fixture, "Retry")
+        scenario.onActivity {
+            assertEquals(View.GONE, fixture.overlay.visibility)
+            // One held press with a repeat activates exactly once.
+            val down = SystemClock.uptimeMillis()
+            fixture.viewer.dispatchKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+            fixture.viewer.dispatchKeyEvent(KeyEvent(down, down + 10, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1))
+            fixture.viewer.dispatchKeyEvent(KeyEvent(down, down + 20, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        }
+        idle()
+        scenario.onActivity {
+            assertEquals(listOf(NativeMixedSide.A), fixture.recoveries)
+            assertEquals(0, fixture.plays); assertEquals(0, fixture.pauses)
+        }
+    }
+
     @Test fun focusedPlayingControlRemainsVisiblePastTheAutoHideDeadline() = withFixture(true) { scenario, fixture ->
         scenario.onActivity { assertTrue(button(fixture.viewer, "Pause").isFocused) }
         after(scenario, fixture, 4_300)
         scenario.onActivity {
-            assertEquals(View.VISIBLE, fixture.dock.visibility)
+            assertEquals(View.VISIBLE, fixture.overlay.visibility)
             assertTrue(button(fixture.viewer, "Pause").isFocused)
             assertNotNull(button(fixture.viewer, "Pause").foreground)
             assertEquals(0, fixture.plays); assertEquals(0, fixture.pauses)
@@ -136,7 +175,7 @@ class NativePairViewerRemoteTest {
     @Test fun systemRemoteBackDismissesMenuPanelAndToolbarBeforeReturningToSources() = withFixture { scenario, fixture ->
         focus(scenario, fixture, "Audio"); key(scenario, fixture, KeyEvent.KEYCODE_DPAD_CENTER)
         focus(scenario, fixture, "More"); key(scenario, fixture, KeyEvent.KEYCODE_DPAD_CENTER)
-        onView(withText("Playback status")).check(androidx.test.espresso.assertion.ViewAssertions.matches(
+        onData(hasToString("Playback status")).inRoot(isPlatformPopup()).check(androidx.test.espresso.assertion.ViewAssertions.matches(
             androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         idle()
@@ -158,18 +197,18 @@ class NativePairViewerRemoteTest {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         idle()
         scenario.onActivity {
-            assertEquals(View.GONE, fixture.dock.visibility)
+            assertEquals(View.GONE, fixture.overlay.visibility)
             assertEquals(0, fixture.exits); assertEquals(0, fixture.plays); assertEquals(0, fixture.pauses)
         }
         key(scenario, fixture, KeyEvent.KEYCODE_DPAD_CENTER)
         scenario.onActivity {
-            assertEquals(View.VISIBLE, fixture.dock.visibility)
-            assertTrue(button(fixture.viewer, "Play").isFocused)
+            assertEquals(View.VISIBLE, fixture.overlay.visibility)
+            assertTrue("Revealing controls restores the last toolbar action", button(fixture.viewer, "Audio").isFocused)
             assertEquals(0, fixture.exits); assertEquals(0, fixture.plays); assertEquals(0, fixture.pauses)
         }
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         idle()
-        scenario.onActivity { assertEquals(View.GONE, fixture.dock.visibility); assertEquals(0, fixture.exits) }
+        scenario.onActivity { assertEquals(View.GONE, fixture.overlay.visibility); assertEquals(0, fixture.exits) }
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         idle()
         scenario.onActivity { assertEquals(1, fixture.exits) }
@@ -231,8 +270,8 @@ class NativePairViewerRemoteTest {
         scenario.onActivity { fixture.layout(); originalWidth = fixture.stage.getChildAt(1).width }
         focus(scenario, fixture, "More"); key(scenario, fixture, KeyEvent.KEYCODE_DPAD_CENTER)
         onView(withText("Portrait / stacked layout")).check(doesNotExist())
-        onView(withText("Floating feed position")).perform(click())
-        onView(withText("Bottom left")).perform(click())
+        onData(hasToString("Floating feed position")).inRoot(isPlatformPopup()).perform(click())
+        onData(hasToString("Bottom left")).inRoot(isPlatformPopup()).perform(click())
         idle()
         scenario.onActivity {
             fixture.layout()
@@ -242,8 +281,8 @@ class NativePairViewerRemoteTest {
             assertTrue(button(fixture.viewer, "More").isFocused)
         }
         key(scenario, fixture, KeyEvent.KEYCODE_DPAD_CENTER)
-        onView(withText("Floating feed size")).perform(click())
-        onView(withText("Large")).perform(click())
+        onData(hasToString("Floating feed size")).inRoot(isPlatformPopup()).perform(click())
+        onData(hasToString("Large")).inRoot(isPlatformPopup()).perform(click())
         idle()
         scenario.onActivity {
             fixture.layout()
@@ -256,13 +295,20 @@ class NativePairViewerRemoteTest {
         }
     }
 
-    private fun withFixture(playing: Boolean = false, test: (ActivityScenario<ComponentActivity>, Fixture) -> Unit) {
+    private fun withFixture(playing: Boolean = false, failedA: Boolean = false,
+        test: (ActivityScenario<ComponentActivity>, Fixture) -> Unit) {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var fixture: Fixture
-            scenario.onActivity { fixture = Fixture(it, playing); fixture.layout() }
+            scenario.onActivity { fixture = Fixture(it, playing, failedA); fixture.viewer.refresh(); fixture.layout() }
             idle()
             try { test(scenario, fixture) } finally { scenario.onActivity { fixture.close() } }
         }
+    }
+    // The overlay has no separate Hide control: remote Back hides it.
+    private fun hide(scenario: ActivityScenario<ComponentActivity>, fixture: Fixture) {
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        idle()
+        scenario.onActivity { assertEquals(0, fixture.exits) }
     }
     private fun focus(scenario: ActivityScenario<ComponentActivity>, fixture: Fixture, label: String) {
         scenario.onActivity { assertTrue(button(fixture.viewer, label).requestFocus()) }
@@ -282,7 +328,8 @@ class NativePairViewerRemoteTest {
         idle()
     }
     private fun idle() = InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-    private fun button(view: View, label: String): Button = descendants(view).filterIsInstance<Button>().single { it.text == label }
+    private fun button(view: View, label: String): Button = descendants(view).filterIsInstance<Button>()
+        .single { it.text == label || it.contentDescription == label }
     private fun descendants(view: View): List<View> = listOf(view) + if (view is ViewGroup)
         (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 }

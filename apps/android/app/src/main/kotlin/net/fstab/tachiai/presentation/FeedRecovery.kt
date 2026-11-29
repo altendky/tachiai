@@ -1,22 +1,33 @@
 package net.fstab.tachiai.presentation
 
-internal enum class FeedRecoveryAction(val label: String) { GO_LIVE("Go live"), RETRY("Retry") }
+internal enum class FeedRecoveryAction(val label: String) {
+    GO_LIVE("Go live"), RETRY("Retry"), CHECK_CONNECTION("Check connection"), PLAY_AGAIN("Play again"),
+    // A waiting feed checks whether its show is live now (#587).
+    CHECK_NOW("Check now"),
+}
 
 // A user-requested fresh attempt still passes normal account, route and media
-// admission. Authentication, policy, licensing and unsafe cleanup need settings
-// or process recovery rather than an invitation to repeatedly retry playback.
+// admission. An account check may reuse an existing verified renewal path;
+// refusal, policy, licensing and unsafe cleanup never authorize repeated playback.
 internal fun PrototypeFeedFailure.recoveryAction(): FeedRecoveryAction? {
     if (httpStatus in setOf(401, 403)) return null
     return when (reason) {
+        PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE -> FeedRecoveryAction.CHECK_CONNECTION
+        // Reopening the stream; an ended replay starts again from its beginning.
+        PrototypeFailureReason.REPLAY_ENDED -> FeedRecoveryAction.PLAY_AGAIN
+        PrototypeFailureReason.BROADCAST_ENDED -> FeedRecoveryAction.RETRY
+        PrototypeFailureReason.NOT_LIVE_YET -> FeedRecoveryAction.CHECK_NOW
         PrototypeFailureReason.LIVE_WINDOW_EXPIRED -> FeedRecoveryAction.GO_LIVE
         PrototypeFailureReason.PLAYER_FAILED -> when (playerCode) {
             1002 -> FeedRecoveryAction.GO_LIVE
             null, 1000, 1001, 1003, 2000, 2001, 2002 -> FeedRecoveryAction.RETRY
             else -> null
         }
-        PrototypeFailureReason.NETWORK_FAILED, PrototypeFailureReason.PREPARATION_TIMEOUT,
+        PrototypeFailureReason.NETWORK_FAILED, PrototypeFailureReason.NETWORK_SECURITY_FAILED, PrototypeFailureReason.PREPARATION_TIMEOUT,
         PrototypeFailureReason.LIVE_POSITION_FAILED, PrototypeFailureReason.MEDIA_NOT_FOUND,
-        PrototypeFailureReason.CATALOG_RATE_LIMITED -> FeedRecoveryAction.RETRY
+        PrototypeFailureReason.CATALOG_RATE_LIMITED, PrototypeFailureReason.CHANNEL_NOT_AIRING,
+        PrototypeFailureReason.CHANNEL_NOT_OPEN, PrototypeFailureReason.ROUTE_SWITCHING,
+        PrototypeFailureReason.ROUTES_EXHAUSTED -> FeedRecoveryAction.RETRY
         PrototypeFailureReason.HTTP_REJECTED -> FeedRecoveryAction.RETRY.takeIf {
             httpStatus == 408 || httpStatus == 429 || httpStatus?.let { it in 500..599 } == true
         }
@@ -50,4 +61,5 @@ internal class FeedRetryState {
     }
     fun ready() { retrying = false }
     fun rememberReplay(positionMs: Long) { if (positionMs >= 0) replayPositionMs = positionMs }
+    fun forgetReplay() { replayPositionMs = null }
 }

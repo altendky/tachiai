@@ -27,9 +27,140 @@ uses upstream wireguard-go's in-memory netstack, not Android `VpnService`. Origi
 end-to-end and uses normal certificate/hostname checks. No TLS interception,
 provider algorithm change, credential capture or System-network fallback is added.
 
-Provider route choices are frozen per presentation. Identical canonical profiles
+Provider route choices are frozen per presentation, except that
+[automatic route recovery](prototype-ux.md#automatic-route-recovery) can move a
+failed route's feeds to another configured route. Identical canonical profiles
 share one tunnel/bridge, including duplicate imports, to avoid competing
-WireGuard endpoints for one peer. Native Twitch validation/access/HLS and ABEMA
+WireGuard endpoints for one peer. Within each Android process, every WireGuard
+route of one key pair (playback, account checks, catalogs) also shares one
+device: each use leases its own loopback listener, credentials and allowed
+hosts from it, and the device retires 5 seconds after its last lease
+([#733](https://github.com/altendky/tachiai/issues/733)).
+Another configuration with the same key waits for that retirement, and an
+unconfirmed device close blocks the key in that process rather than starting a
+second device. The playback process starts no WireGuard device of its own: it
+leases from the ordinary process over a same-UID Binder service that its bound
+viewer keeps alive. Owner death revokes the lease and fails that route into
+existing recovery; an unconfirmed lease close is unconfirmed route cleanup.
+Neither falls back to a local device or System. The ABEMA guest and approval
+WebView processes lease the same way (#275 stage 4); their WebView proxy
+override points at the lease's loopback listener. The approval browser waits
+up to the lease IPC deadline plus one second for its route close to be
+confirmed.
+
+The idle period is short so that retirement runs before Android's cached-app
+freezer stops the ordinary process. With none of its own screens open, that
+process is cached once the last lease binding goes, and AOSP freezes it after a
+10-second debounce. Until #733 the period was 30 seconds. On `tachiai-dev` on
+2026-11-26 the main process froze 10 s after `LEASE_CLOSED leases=0`, and
+`ENGINE_RETIRED engines=0` appeared only after `am unfreeze`, 30.005 s after
+the close; earlier the idle engine stayed for minutes, until the viewer was
+reopened. The 5-second period still covers quick reuse, such as a feed change
+or reopening the viewer within a few seconds; longer reuse was already lost to
+the freezer. The timer starts at the last lease close, before the binding
+goes. Where a device freezes sooner, the overdue retirement still runs at the
+next thaw, as before, and never beside a second device. The 5-second period
+itself has not yet been observed on a device.
+
+The renewal job's routes go through the same owner
+([#275](https://github.com/altendky/tachiai/issues/275) stage 5), the user's
+2026-11-19 decision:
+
+- **An engine is held for the key:** the job joins it, both for the account
+  checks in the ordinary process and for the approval browser's lease. That
+  engine's outer WireGuard traffic then uses the default network rather than
+  the job's `Network`. Destination traffic still goes only through the tunnel.
+- **None is held:** the owner starts a job-bound engine whose outer endpoint
+  DNS and UDP use only the job's `Network`. The approval browser's lease
+  request carries that `Network` and the job's deadline, so the engine still
+  starts in the ordinary process. Other job leases join it. It retires as soon
+  as its last job lease closes, without the 5-second idle period, because its
+  `Network` belongs to the job.
+- **An ordinary lease arrives while a job-bound engine runs:** the owner
+  retires the job's engine first, which revokes the job's leases, and then
+  starts the ordinary engine. It does not adopt it: an adopted feed or
+  catalog would lose its route when the job's `Network` and deadline end. The
+  interrupted renewal fails into its existing handling (a job retry or
+  deferral, the pre-expiry timer, or the foreground readiness retry, which
+  then joins the new engine).
+- **Unchanged:** an unconfirmed close or failed start blocks the key for every
+  consumer until the owner process restarts. Nothing falls back to System or a
+  direct connection, and TLS and entitlement checks are unchanged.
+
+Each process logs closed engine events under `TachiaiRouteEngine`: process
+role, `ENGINE_STARTED`/`ENGINE_RETIRED` with the engine count, `LEASE_OPENED`
+with the lease count, or `ENGINE_CLEANUP_UNCONFIRMED`. Job leases add
+`JOB_LEASE_JOINED engine=SHARED|JOB`, `JOB_ENGINE_STARTED engines=…`,
+`JOB_ENGINE_RETIRED reason=RELEASED|LEASE_REQUESTED engines=…` and
+`JOB_LEASE_REFUSED reason=CONFLICT|CLEANUP_UNCONFIRMED`. Every lease close logs
+`LEASE_CLOSED leases=…`, with `engine=RETIRED` for a lease whose job-bound
+engine an ordinary lease already retired. An unconfirmed lease close logs
+`LEASE_CLOSE_UNCONFIRMED reason=…`: in the owner, `TIMEOUT`, `FAILED`,
+`REJECTED` or `INTERRUPTED`; in the leasing process, `OWNER_UNCONFIRMED`,
+`NO_REPLY` or `RELEASE_FAILED`. The owner now allows a lease close up to 4 s,
+inside the leasing process's 5 s wait for its verdict, rather than 2 s.
+The approval browser logs the first failed step of an unconfirmed cleanup as
+`CLEANUP_UNCONFIRMED check=…` under `TachiaiAbemaApproval`, for example
+`ROUTE_CLOSE detail=BACKEND` or `REGION_CHECK detail=REQUEST_RUNNING`.
+No configuration, key, host or `Network` is logged. Only the ordinary process (`process=main`) starts
+engines; an engine event from another process would be a second device.
+
+Every connection a route's loopback bridge refuses is also logged, as a warning
+under the same tag
+([#684](https://github.com/altendky/tachiai/issues/684)):
+`ROUTE_REFUSED process=… purpose=… reason=… host=… port=… count=…`. The reason
+is closed: `NOT_ALLOWED` (host not on the purpose's allow-list), `BAD_PORT`
+(not 443), `MALFORMED` (not a well-formed CONNECT; no host), `AUTH` (missing or
+wrong local route credentials) or `CAPACITY` (the connection cap was full; no
+host). A CONNECT with no credentials at all gets the ordinary 407 challenge,
+which WebView answers; it is logged at info level as `ROUTE_CHALLENGED
+reason=AUTH_CHALLENGE` instead, so the warning stays specific. The host is only the requested DNS name or IP literal, validated by both
+the bridge and the app and otherwise shown as `-`. Paths, queries, headers and
+credentials are never logged. The first refusal of a reason, host and port is
+logged at once. Identical repeats are counted into one `collapsed=true` summary
+per 30 seconds and when the route closes, so none is dropped. Routed HTTPS
+callers name the refusal too: their transport evidence reports
+`ROUTE_REFUSED` instead of generic I/O, and the failure journal records
+`TRANSPORT_ROUTE_REFUSED`. Coarse failure and retry decisions are unchanged.
+A WebView behind a route sees only its own tunnel error, so the bridge's
+warning is the record there.
+
+On 2026-11-21 on the NVIDIA SHIELD (Android 11, Windscribe Tokyo WireGuard,
+saved ABEMA account):
+
+- A live News start and a News + sumo-replay pair each used one engine, in the
+  ordinary process only. The account checks and both feeds leased it (up to
+  two concurrent leases); the playback process started no engine.
+- Both feeds of the pair reached video frames and played for a further minute
+  without a feed failure or another engine.
+- Opening the collection Episodes page started a separate engine in
+  `abema_guest_bootstrap` while the ordinary process's idle engine had not yet
+  retired. Nothing was playing at the time. Stage 4 closes this gap; see
+  below.
+- Live News reached its first frame in 22.1 s from feed start (23.0 s on
+  `main` earlier the same day). With a warm engine, the account step still
+  spent 3.6 s on the profile check and 2.0 s on the email check, so those
+  provider round trips, not tunnel setup, dominate it.
+
+On 2026-11-22 on the `tachiai-dev` emulator (Windscribe Tokyo WireGuard, saved
+ABEMA account), #275 stage 4:
+
+- Before, on `main`: opening ABEMA大相撲2026 Episodes started an engine in the
+  ordinary process for the account check and, seconds later, a second engine
+  for the same key in `abema_guest_bootstrap`. The guest's series request then
+  ran to its 45 s deadline and was cancelled.
+- With stage 4: the guest opened a lease on the ordinary process's engine
+  instead; no engine started in `abema_guest_bootstrap`. Its content-list
+  requests went through the lease and the tabs loaded.
+- Live News and a sumo replay each played through a lease on one ordinary
+  process engine.
+- The guest's preparation still took about 34 s, about 27 s of it after the
+  route lease, before the page loaded. That time is spent before any provider
+  request and is unrelated to route sharing; it leaves little room under the
+  45 s operation deadline.
+- The approval browser path was not exercised on a device.
+
+Native Twitch validation/access/HLS and ABEMA
 bundle cache misses/MPD/media use explicit connection factories. Cached ABEMA
 guest/source/initial-license requests remain unchanged Chromium requests, routed
 by an awaited process proxy override in its dedicated host. The two ABEMA
@@ -212,8 +343,8 @@ binding, and Android closes its own duplicate descriptor.
 
 Unconfirmed native, resolver, descriptor or socket cleanup is sticky and retains
 the actual owner. A bound WireGuard peer reservation spans construction, its
-published route and cleanup; replacement for the same key pair is allowed only
-after confirmed cleanup. Unknown cleanup quarantines that peer until process
+published route or engine (#275 stage 5) and cleanup; replacement for the same
+key pair is allowed only after confirmed cleanup. Unknown cleanup quarantines that peer until process
 exit. No key, peer digest, provider URL or platform exception is reported by
 these ownership guards.
 
@@ -244,7 +375,9 @@ for the existing account operation without replacing its Network or extending
 its deadline. The ordinary null-capability path remains unchanged.
 
 Only the private START message carries a typed Network Parcelable with an
-explicit bound-mode discriminator. Legacy START keeps its original four scalar
+explicit bound-mode discriminator. Since #275 stage 5, the approval process
+hands that Network back, with the job's deadline, in a WireGuard lease request
+to the ordinary process's route owner; it starts no device of its own. Legacy START keeps its original four scalar
 fields; partial, wrong-type, unknown or stale envelopes are refused. CANCEL and
 results retain the existing scalar instance/owner/nonce/deadline identity and
 cannot replace the captured capability. No Network handle enters saved account
@@ -309,13 +442,23 @@ and no provider operation or saved device/profile mutation was performed.
 ### Expiry-based Android renewal job
 
 On Android API 28 and newer, ordinary-process startup reconciles saved ABEMA
-instances with a persisted, network-constrained JobScheduler job. It uses the
-saved grant's natural expiry as its earliest due time. Execution rechecks unlocked
+instances with a persisted, network-constrained JobScheduler job. Its earliest
+due time is 15 minutes before the saved grant's natural expiry, but not before
+half its accepted lifetime, so a playing feed can carry over to the replacement. An untouched
+entry scheduled at natural expiry by an earlier version moves to that time. An
+early attempt that does not renew, for example because the provider still
+issues the current grant, tries again 10 and 5 minutes before expiry, then once
+at natural expiry; uncertain cleanup and storage failures do not. Early
+attempts are counted separately from the bounded retries after expiry. Execution rechecks unlocked
 protected storage, instance/route ownership, the decoded expiry and current grant
-generation. An unexpired, missing or invalid record causes no provider attempt.
+generation. A record outside that lead, missing or invalid causes no provider attempt.
 The supplied JobParameters Network is captured once for the original at-most
 90-second operation; it does not fall back to the ambient network. System,
-WireGuard, HTTP CONNECT and SOCKS5 routes use the existing bound transports.
+HTTP CONNECT and SOCKS5 routes use the existing bound transports. Since #275
+stage 5, a WireGuard route joins an engine already held for its key, whose
+outer traffic uses the default network, or else starts one job-bound engine
+in the ordinary process; see the
+[route owner](#subsequent-native-transport-implementation).
 Bound OpenVPN/OpenConnect remains unsupported and defers before provider work.
 API 26/27 retains foreground renewal because the assigned job Network API is
 unavailable there.
@@ -346,6 +489,39 @@ wakeups recheck protected owner/generation and leave unrelated providers alone.
 Accepted replacements and Forget update scheduling after their existing account
 boundaries; tentative storage writes are not scheduling hooks.
 
+An early attempt is the exception to Stop withdrawing scheduled work. The job's
+90-second limit and the operation's deadline are the same instant, and the job's
+timer fires first. Before 2026-11-20 its Stop deferred the RUNNING early attempt
+before the cancelled operation reported, so the early-step fallback above never
+ran and nothing was scheduled before natural expiry. Stop now leaves an early
+attempt for its outcome to settle: it moves to the next early step or natural
+expiry. A natural-expiry attempt is still withdrawn by Stop.
+
+Since #635 step 4, a job that finds a renewal already in flight for the same
+account scope (instance, grant snapshot and route pool) joins it instead of
+deferring. The joined renewal counts as the job's attempt and its result is
+adopted under the policy above: success completes, a temporary failure retries
+only with the same pre-TLS availability evidence, and interaction, storage and
+unconfirmed-cleanup results defer. The job only reads that renewal's in-process
+result; its Network is never handed to it, and the job starts no second
+renewal. A joined renewal still running at the job's 90-second deadline, or at
+Stop, is left running: the job settles its own attempt as a Stop (an early
+attempt falls back as above). Work for a changed scope, another instance's
+renewal holding the device slot, or a remembered result still defers.
+
+Since #635 step 5, the main process also keeps an in-memory timer for each
+saved grant while it is alive, due at the job's first due time. It is
+rescheduled on process start, accepted replacements, Forget and route or setup
+changes. When it fires, it renews through the foreground readiness path: the job's
+lead, but the process's own route rather than a job Network, the device's single
+renewal slot and the readiness retry loop. It joins a renewal already in flight,
+including the job's, and the job joins the timer's. It makes one attempt per
+grant generation, or one more after a route or setup change, and is postponed
+while a manual approval holds the approval browser. Since 2026-11-24 (#682), an
+attempt that ends without a result is retried up to twice, as described under
+[renewal stalls in frozen processes](#renewal-stalls-in-frozen-processes--2026-11-24).
+The job remains the wake-up when the process is dead.
+
 Scheduling failure preserves desired metadata for later reconciliation without
 consuming a provider attempt. Running jobs are not replaced merely to update
 metadata. API 34 adds the Network-change callback; older supported versions rely
@@ -373,6 +549,196 @@ The transient guard's exact cause remains unknown. No second fixture was run.
 This smoke does not exercise provider renewal, a remembered session, actual
 Network Parcelable delivery or process-death recovery. Cold closed-app renewal
 and physical naturally expired acceptance remain open.
+
+#### Debug renew-now trigger and renewal check — 2026-11-24
+
+A renewal change used to be verifiable only at the next due time, hours away
+(#689). Debug builds add a renew-now trigger that runs the pre-expiry timer's
+own attempt now: the same timer entry, readiness admission and slot, operation,
+approval-browser service, route and grant handoff. Only the due time is
+bypassed. That check is enforced at the timer, at the readiness admission's
+renewal lead and in the operation's record match, so the trigger opens all
+three for the saved grant's current generation only. That admission closes at
+the next operation result, or after the timer run's and operation's limits
+(three minutes), whichever is first.
+
+- **Reach:** a `ContentProvider` in the default process, declared only in the
+  debug manifest. The system refuses it to callers without `DUMP`, which only
+  the shell and system hold, and `call()` also accepts only the shell or root
+  UID. It is disabled in the local inspection build, like the other debug
+  probes. The release manifest omits it, as `verifyReleaseIsolation` checks.
+  The main-source entry it calls returns `UNAVAILABLE` unless
+  `BuildConfig.DEBUG`.
+- **Refusals** (closed constants, also logged as `TRIGGER_RESULT result=…`):
+  `NO_ACCOUNT` without a saved ABEMA grant; `AMBIGUOUS` when several instances
+  have one and none was named; `RUNNING` while the timer, the job or the
+  device's single renewal slot (including an unconfirmed cleanup) is busy;
+  `WINDOW_SPENT` when this process's timer already attempted this grant
+  generation; `MANUAL_APPROVAL` while a manual approval holds the browser;
+  `UNAVAILABLE` otherwise.
+- An accepted trigger spends the window like the due attempt, so the due time
+  does not fire again for that generation in this process. The renewal job is
+  unchanged.
+- **Job `Network` (#275 stage 5):** the trigger runs the timer's attempt, so
+  its routes are the process's own, not the job's. Method `renew-job-network`
+  instead captures the device's active `Network` for that one attempt, as the
+  job captures its JobParameters `Network`, so the account checks and the
+  approval browser take the job's route path: join a held engine or start a
+  job-bound one. It skips only the job's scheduling ledger, and it logs
+  `TRIGGER_JOB_NETWORK` when the attempt starts. Without an active `Network` it
+  returns `UNAVAILABLE`. A retry after a result-less attempt uses the process's
+  own route.
+
+`mise run android-abema-renewal-check <serial> …` drives one forced renewal on
+an explicitly chosen device; see the
+[development-device guide](android-development.md#abema-renewal-check). Each
+run is a real ABEMA account confirmation, so it stays manual: not in CI or a
+loop.
+
+On `tachiai-dev` (API 36, x86-64, software rendering) on 2026-11-24, with the
+stream picker in front:
+
+- **Without #687,** both processes were ranked cached (adjustment 905). The
+  freeze step froze them 4.2 s after the trigger, just after `PAGE_COMMITTED`.
+  In earlier runs without the step taking effect, the system's own freezer
+  froze them at about 11 s, after `REGION_HTTP_200`. On thaw after 100 s, the
+  overdue deadlines reported `OPERATION_RESULT result=TEMPORARY_FAILURE
+  cleanupConfirmed=false phase=LIFETIME reason=DEADLINE`: the #682 stall.
+- **With #687 merged locally,** the hold kept both processes out of the cached
+  state while they worked. `OPERATION_RESULT result=SUCCESS
+  cleanupConfirmed=true` came after 15.6 s and 17.8 s in two runs. In one of
+  them the system froze the approval browser's idle process after its
+  `BROWSER_RESULT result=DELIVERED` and confirmed cleanup, which the check
+  reports separately and does not count.
+
+#### Renewal diagnostics in logcat — 2026-11-20
+
+A stalled renewal used to leave no trace (#582). On the SHIELD, two attempts
+logged `PAGE_STARTED` and then nothing: one renderer was lost under memory
+pressure, and in the other the main frame never committed. Each attempt now ends
+with closed-category logcat lines and nothing else (no URL, identity, nonce,
+grant or exception text):
+
+| Tag | Line | Process |
+| --- | --- | --- |
+| `TachiaiAbemaApproval` | `RENDERER_GONE crashed=<Boolean>` | approval browser |
+| `TachiaiAbemaApproval` | `PAGE_COMMIT_TIMEOUT` | approval browser |
+| `TachiaiAbemaApproval` | `APPROVAL_END automatic=… success=…` plus the frozen diagnostic fields | approval browser |
+| `TachiaiAbemaRenewal` | `BROWSER_RESULT result=…` plus the diagnostic fields | approval browser |
+| `TachiaiAbemaRenewal` | `OPERATION_RESULT result=… cleanupConfirmed=…` plus the diagnostic fields, and `OPERATION_PRODUCER …` when the browser supplied one | default |
+| `TachiaiAbemaRenewal` | `JOB_JOINED early=…`, `JOB_STOPPED early=…` and `JOB_SETTLED outcome=… early=… disposition=…` | default (job path only) |
+| `TachiaiAbemaRenewal` | `RETRY attempt=… reason=…` (`TEMPORARY_FAILURE` or `CANCELLED`) | default (foreground readiness only, #635) |
+| `TachiaiAbemaRenewal` | `TIMER_SCHEDULED`, `TIMER_POSTPONED reason=MANUAL_APPROVAL`, `TIMER_FIRED` and `TIMER_RESULT result=…` | default (pre-expiry timer, #635) |
+| `TachiaiAbemaRenewal` | `TIMER_TRIGGERED` and `TRIGGER_RESULT result=…` | default (debug renew-now trigger, #689) |
+| `TachiaiAbemaRenewal` | `TRIGGER_JOB_NETWORK` | default (debug trigger with the job's `Network`, #275) |
+
+The diagnostic fields are `phase`, `reason`, `progress`, `region`, `account`,
+`transport`, `transportPhase`, `transportCancelled`, `startup` and `cleanup`.
+Logcat is not persistent, so the scheduling file and failure journal still hold
+no renewal diagnostic.
+
+An automatic renewal page that starts but does not commit within 30 seconds (or
+the remaining operation deadline, if shorter) now fails as `phase=PAGE
+reason=DEADLINE`, instead of waiting silently for the whole operation deadline.
+Interactive approval is unchanged. Neither this nor renderer loss is a retryable
+availability failure, so retry policy is unchanged apart from the early-attempt
+Stop fix above.
+
+Why the 16:12 main frame never committed is not established. The route proxy
+had accepted the request, and the renderer stayed alive until the system killed
+the process five minutes later, after the attempt had ended. A later attempt on
+the same route and device succeeded within three seconds.
+
+#### Renewal stalls in frozen processes — 2026-11-24
+
+An automatic renewal on a Pixel 6 stalled after `PAGE_COMMITTED` and was
+recorded only when the user returned to Tachiai, about a minute after its
+deadline (#682). The cause is Android's cached-app freezer. Renewal runs in the
+main process (route engine, deadlines, grant handoff) and in the
+`:abema_approval_browser` process that the main process binds. A launcher
+start hands off from `MainActivity` to the stream picker and viewer
+(`CachedPrototypeActivity`), which run in the `:prototype_cached_player`
+process. So the main process is visible only while a screen such as Providers
+or Routes is open. Otherwise, with no job running, Android ranks both renewal
+processes as cached and freezes them about 10 seconds later. That stops the page, the route and every deadline until
+the main process is visible again.
+
+This was reproduced on `tachiai-dev` (API 36, WebView 133) in two ways. One was
+`install -r` followed by a launcher start: the timer fired, the stream picker
+opened in the player process, and `ActivityManager` froze both processes after
+`REGION_HTTP_200`. The
+other was a cold boot, where the renewal job ended before the timer's renewal
+finished. In both cases `dumpsys activity lru` listed both processes as cached
+and frozen, and the browser's WebView DevTools socket did not answer. Returning
+to the main screen thawed them. Both overdue deadlines then ran in the same
+instant, and the main process recorded `cleanupConfirmed=false` before the
+browser could report its confirmed cleanup. The SHIELD's 16:12 attempt above
+also ended with both processes killed while cached, which fits the same
+mechanism. That attempt was not reproduced.
+
+The following changes address this:
+
+- While any renewal operation is in flight (job, timer, readiness or account
+  access), the main process keeps one JobScheduler job running. It is a hold
+  job under ID `0x54410010`, just past the ledger's range, and it runs in
+  `AbemaRenewalJobService`. It is expedited on API 31+ when the platform
+  accepts that, and otherwise an ordinary job. Its only constraint is a
+  network. An executing job keeps the main process, and the browser process it
+  binds, out of the cached state. The hold carries no account data, Network or
+  route, starts no provider work and is not persisted. It ends when the
+  operation completes, or 30 seconds after the operation's deadline if
+  completion never arrives. Ledger reconciliation never cancels it. A refused
+  hold leaves renewal as before, and the next renewal asks again. If the
+  platform stops the job early, a new one is requested at once rather than
+  after JobScheduler's backoff, which is longer than the freezer's delay. If
+  the process dies, a hold left pending may still start it once; the hold
+  then finishes at once. It adds no notification, foreground service or
+  Activity.
+- In the main process, the browser's lost-result guard (deadline + 7 s) no
+  longer fires when the deadline's own cancellation has already armed its
+  7-second watchdog. After a freeze, the browser still gets 7 seconds to report
+  cleanup, so a thawed attempt is not left with unconfirmed cleanup that is
+  never retried and holds the device's renewal slot.
+- The pre-expiry timer (#635 step 5) retries an attempt that ended without a
+  result, 30 seconds and then 2 minutes later, at most twice per window. An
+  attempt without a result is `TEMPORARY_FAILURE`, or `STOPPED` or `TIMED_OUT`
+  before any result. The readiness retry loop can't cover these: it needs 20
+  seconds left before the caller's original deadline, and a deadline failure
+  leaves none. #582 left retry policy unchanged, and this is the case it
+  didn't cover. Final, interaction and storage results are still not retried.
+  An unconfirmed cleanup reads as a temporary failure, but its retained work
+  keeps the renewal slot, so a retry only observes that result again. A
+  retry still waits for a manual approval, and a
+  renewed or replaced grant has its own schedule. The job's ledger policy is
+  unchanged.
+
+New logcat lines use closed constants and counts only (no URL, host, identity,
+nonce, grant or exception text):
+
+| Tag | Line | Process |
+| --- | --- | --- |
+| `TachiaiAbemaRenewal` | `HOLD_SCHEDULED`, `HOLD_REFUSED`, `HOLD_STARTED`, `HOLD_STOPPED`, `HOLD_ENDED` | default |
+| `TachiaiAbemaRenewal` | `BROWSER_DEADLINE lateMs=…` | default |
+| `TachiaiAbemaRenewal` | `BROWSER_STALL lateMs=… sinceProgressMs=… page=… pendingMain=… pendingRegion=… admitted=… policyRefused=… inactiveRefused=… errors=…` at the browser's lifetime deadline | approval browser |
+| `TachiaiAbemaApproval` | `PAGE_COMMIT_STALL` with the same fields, after `PAGE_COMMIT_TIMEOUT` | approval browser |
+| `TachiaiAbemaRenewal` | `TIMER_RETRY_SCHEDULED attempt=…` | default |
+| `TachiaiAbemaRenewal` | `JOB_STOP_CAUSE cause=…` (`SYSTEM`, `NETWORK_CHANGED`, `SCOPE_CHANGED`, `DEADLINE`, `FORGOTTEN`, `DISABLED` or `DESTROYED`) before `JOB_STOPPED` | default (job path only) |
+
+What the stall fields mean:
+
+- `lateMs` is how far past its due time the deadline callback ran. A large
+  value means the process was frozen or otherwise not running.
+- `sinceProgressMs` is the time since the page's last state change or admitted
+  request.
+- `admitted`, `policyRefused`, `inactiveRefused` and `errors` are counts for
+  each request kind: `main`, `gateway`, `region` and `other`.
+- WebView reports no completion for ordinary subresources. Only the main frame
+  (until it commits or fails) and the region check this app performs itself
+  report a pending count.
+
+The job stop that cancelled the phone's first attempt right after the update
+(`JOB_STOPPED early=false`) also appeared at the emulator's cold boot. Its
+trigger is not established. `JOB_STOP_CAUSE` now records it.
 
 ### Private Network parcel fixture
 
@@ -475,6 +841,15 @@ Evidence:
   and [access transport](https://github.com/altendky/tachiai/blob/0e6bb1ff66ab715c8b4824f7e4fb19b9a22fdebc/apps/android/app/src/main/kotlin/net/fstab/tachiai/platform/net/AccessProbeHttp.kt#L37-L98).
 - [ABEMA preparation and native creation](https://github.com/altendky/tachiai/blob/0e6bb1ff66ab715c8b4824f7e4fb19b9a22fdebc/apps/android/app/src/debug/kotlin/net/fstab/tachiai/provider/abema/CachedPrototypeAbemaSession.kt#L196-L455)
   and [Chromium bootstrap requests](https://github.com/altendky/tachiai/blob/0e6bb1ff66ab715c8b4824f7e4fb19b9a22fdebc/apps/android/app/src/debug/assets/abema/native-bootstrap.js#L129-L347).
+
+Later, scrub-preview images (#673: ABEMA timeline sprites, the Twitch
+storyboard query, JSON and sheets) use the feed's own route session through
+native bounded HTTPS, not the System network, although ABEMA's image host needs
+no Japanese exit. The ABEMA image host is in the playback CONNECT host list.
+Twitch's per-VOD CloudFront storyboard hosts are admitted there by the route
+bridge token `d*.cloudfront.net` (#683, user request 2026-11-24): exactly one
+label of `d` plus 8–32 lowercase alphanumerics, the shape the app accepts, not
+other CloudFront hosts, so imported Twitch routes can show previews too.
 
 Both feed slots currently run in one presentation process. Historical and
 cached prototypes have different named processes and WebView data-directory

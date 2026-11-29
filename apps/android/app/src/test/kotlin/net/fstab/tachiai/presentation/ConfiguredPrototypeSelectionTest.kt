@@ -12,7 +12,8 @@ class ConfiguredPrototypeSelectionTest {
     private val instances = defaultProviderInstances()
     private val twitch = instances.single { it.service == PrototypeService.TWITCH }
     private val second = ProviderInstance("12345678-1234-1234-1234-123456789abc", PrototypeService.TWITCH, "Twitch 2")
-    private val source = legacyConfiguredSources(twitch, defaultSourceSetups(), emptyMap()).first()
+    // A saved former built-in replay; it now resolves as an ordinary configured video.
+    private val source = legacyConfiguredSources(twitch, defaultSourceSetups(), emptyMap()).last()
     private fun resolve(first: ConfiguredSource = source, secondSource: ConfiguredSource = first,
         providers: List<ProviderInstance> = instances) = resolveConfiguredPrototypeSelection(
         ConfiguredFeedAssignments(first.choice, secondSource.choice), listOf(first, secondSource).distinct(), providers)
@@ -22,7 +23,7 @@ class ConfiguredPrototypeSelectionTest {
     @Test fun duplicateChoicesAndNewLocalIdForSameResourceKeepExactPlaybackIdentity() {
         val readded = source.copy(id = UUID.randomUUID().toString(), entry = source.entry.copy(title = "My saved channel"))
         val result = resolve(readded) as ConfiguredPrototypeSelectionResult.Ready
-        assertEquals(listOf(PrototypeSource.TWITCH_LIVE, PrototypeSource.TWITCH_LIVE), result.selection.feeds.map { it.historicalSource })
+        assertEquals(listOf("TWITCH_CONFIGURED_VIDEO", "TWITCH_CONFIGURED_VIDEO"), result.selection.feeds.map { it.diagnosticName })
         assertEquals(listOf(readded.choice, readded.choice), result.selection.feeds.map { it.choice })
         assertEquals(listOf(readded, readded), result.sources)
         assertEquals(readded.choice, result.sources[0].choice)
@@ -37,8 +38,10 @@ class ConfiguredPrototypeSelectionTest {
     }
 
     @Test fun nullUncheckedEmptyAndRemovedItemsNeverAcquireDefaults() {
-        failed(ConfiguredPrototypeSelectionFailure.MISSING_CHOICE,
-            resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(null, source.choice), listOf(source), instances))
+        val single = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(null, source.choice), listOf(source), instances)
+            as ConfiguredPrototypeSelectionResult.Ready
+        assertNull(single.selection.a)
+        assertEquals(source.choice, checkNotNull(single.selection.b).choice)
         failed(ConfiguredPrototypeSelectionFailure.MISSING_CHOICE,
             resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(null, null), emptyList(), instances))
         failed(ConfiguredPrototypeSelectionFailure.STALE_ITEM,
@@ -79,21 +82,21 @@ class ConfiguredPrototypeSelectionTest {
     @Test fun collectionsAndUnknownExactResourcesNeverBecomeSamplePlayback() {
         val collection = source.copy(entry = source.entry.copy(resource = source.entry.resource.copy(intent = CatalogIntent.COLLECTION)))
         failed(ConfiguredPrototypeSelectionFailure.COLLECTION, resolve(collection))
-        listOf(source.entry.resource.copy(identity = "anotherchannel"), source.entry.resource.copy(kind = "video"),
+        listOf(source.entry.resource.copy(identity = "anotherchannel"), source.entry.resource.copy(kind = "channel"),
             source.entry.resource.copy(intent = CatalogIntent.BROADCAST)).forEach { resource ->
             failed(ConfiguredPrototypeSelectionFailure.UNSUPPORTED, resolve(source.copy(entry = source.entry.copy(resource = resource))))
         }
     }
 
     @Test fun readySnapshotIsOrderedDetachedAndImmutable() {
-        val replay = legacyConfiguredSources(twitch, defaultSourceSetups(), emptyMap()).last()
+        val replay = video("73190284")
         val mutableSources = mutableListOf(source, replay)
         val mutableInstances = instances.toMutableList()
         val result = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(replay.choice, source.choice),
             mutableSources, mutableInstances) as ConfiguredPrototypeSelectionResult.Ready
         mutableSources.clear(); mutableInstances.clear()
         assertEquals(listOf(replay, source), result.sources)
-        assertEquals(listOf(PrototypeSource.TWITCH_REPLAY, PrototypeSource.TWITCH_LIVE), result.selection.feeds.map { it.historicalSource })
+        assertEquals(listOf(replay.entry.resource, source.entry.resource), result.selection.feeds.map { it.resource })
         assertThrows(UnsupportedOperationException::class.java) { (result.sources as MutableList<ConfiguredSource>).clear() }
         assertThrows(UnsupportedOperationException::class.java) { (result.selection.feeds as MutableList<ConfiguredPlaybackFeed>).clear() }
     }
@@ -110,7 +113,6 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(first.entry.resource, other.entry.resource), result.selection.feeds.map { it.resource })
         assertEquals(listOf(twitch, second), result.selection.feeds.map { it.resolve(instances + second) })
         result.selection.feeds.forEach {
-            assertNull(it.historicalSource)
             assertEquals(PrototypePlaybackKind.REPLAY, it.kind)
             assertEquals("TWITCH_CONFIGURED_VIDEO", it.diagnosticName)
         }
@@ -119,15 +121,16 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(first.entry.resource, first.entry.resource), duplicate.selection.feeds.map { it.resource })
     }
 
-    @Test fun mixedAbemaSampleAndExactVideoKeepProviderSpecificBridges() {
+    @Test fun savedAbemaNewsResolvesAsAnOrdinaryConfiguredChannelBesideAnExactVideo() {
         val abema = instances.single { it.service == PrototypeService.ABEMA }
         val sample = legacyConfiguredSources(abema, defaultSourceSetups(), emptyMap()).first()
+        assertEquals(prototypeCatalogResource(PrototypeSource.ABEMA_LIVE), sample.entry.resource)
         val exact = video("987654321")
         val result = resolve(sample, exact) as ConfiguredPrototypeSelectionResult.Ready
-        assertEquals(PrototypeSource.ABEMA_LIVE, result.selection.a.historicalSource)
-        assertEquals(sample.entry.resource, result.selection.a.resource)
-        assertEquals(exact.entry.resource, result.selection.b.resource)
-        assertNull(result.selection.b.historicalSource)
+        assertEquals(sample.entry.resource, checkNotNull(result.selection.a).resource)
+        assertEquals(PrototypePlaybackKind.LIVE, checkNotNull(result.selection.a).kind)
+        assertEquals("ABEMA_CONFIGURED_CHANNEL", checkNotNull(result.selection.a).diagnosticName)
+        assertEquals(exact.entry.resource, checkNotNull(result.selection.b).resource)
         assertEquals(listOf(abema, twitch), result.selection.feeds.map { it.resolve(instances) })
     }
 
@@ -135,8 +138,7 @@ class ConfiguredPrototypeSelectionTest {
         listOf("1", "9".repeat(20)).forEach { id ->
             val exact = video(id)
             val result = resolve(exact) as ConfiguredPrototypeSelectionResult.Ready
-            assertEquals(id, result.selection.a.resource.identity)
-            assertNull(result.selection.a.historicalSource)
+            assertEquals(id, checkNotNull(result.selection.a).resource.identity)
         }
         listOf("0", "01", "0".repeat(20), "1".repeat(21), "savedchannel").forEach { id ->
             failed(ConfiguredPrototypeSelectionFailure.UNSUPPORTED, resolve(video(id)))
@@ -162,11 +164,10 @@ class ConfiguredPrototypeSelectionTest {
             resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(wrongOwner, exact.choice), listOf(exact), instances + second))
     }
 
-    @Test fun descriptorConstructorRejectsFalseHistoricalMarkersAndServiceKindClaims() {
+    @Test fun descriptorConstructorRejectsFalseServiceKindClaims() {
         val exact = video("8675309")
-        fun feed(service: PrototypeService = PrototypeService.TWITCH, kind: PrototypePlaybackKind = PrototypePlaybackKind.REPLAY,
-            historical: PrototypeSource? = null) = ConfiguredPlaybackFeed(exact.choice, exact.entry.resource, service, kind, historical)
-        assertThrows(IllegalArgumentException::class.java) { feed(historical = PrototypeSource.TWITCH_REPLAY) }
+        fun feed(service: PrototypeService = PrototypeService.TWITCH, kind: PrototypePlaybackKind = PrototypePlaybackKind.REPLAY) =
+            ConfiguredPlaybackFeed(exact.choice, exact.entry.resource, service, kind)
         assertThrows(IllegalArgumentException::class.java) { feed(service = PrototypeService.ABEMA) }
         assertThrows(IllegalArgumentException::class.java) { feed(kind = PrototypePlaybackKind.LIVE) }
         val descriptor = feed()
@@ -180,20 +181,19 @@ class ConfiguredPrototypeSelectionTest {
         assertFalse(descriptor.diagnosticName.contains(exact.entry.resource.identity))
     }
 
-    @Test fun exactVideoAvailabilityRequiresNoCatalogAccountAndPreservesHistoricalReplayMarker() {
+    @Test fun exactVideoAvailabilityRequiresNoCatalogAccountAndSavedBuiltInReplayIsAnOrdinaryVideo() {
         val exact = video("1029384756")
         listOf(CatalogAvailability.UNKNOWN, CatalogAvailability.LIVE, CatalogAvailability.AVAILABLE).forEach { status ->
             val result = resolve(exact.copy(entry = exact.entry.copy(availability = status))) as ConfiguredPrototypeSelectionResult.Ready
-            assertEquals(exact.entry.resource, result.selection.a.resource)
+            assertEquals(exact.entry.resource, checkNotNull(result.selection.a).resource)
         }
         listOf(CatalogAvailability.UPCOMING, CatalogAvailability.OFFLINE, CatalogAvailability.EXPIRED,
             CatalogAvailability.UNAVAILABLE).forEach { status ->
             failed(ConfiguredPrototypeSelectionFailure.UNAVAILABLE, resolve(exact.copy(entry = exact.entry.copy(availability = status))))
         }
-        val historical = legacyConfiguredSources(twitch, defaultSourceSetups(), emptyMap()).last()
-        val result = resolve(historical, exact) as ConfiguredPrototypeSelectionResult.Ready
-        assertEquals(PrototypeSource.TWITCH_REPLAY, result.selection.a.historicalSource)
-        assertNull(result.selection.b.historicalSource)
+        val result = resolve(source, exact) as ConfiguredPrototypeSelectionResult.Ready
+        assertEquals(prototypeCatalogResource(PrototypeSource.TWITCH_REPLAY), checkNotNull(result.selection.a).resource)
+        assertEquals(listOf("TWITCH_CONFIGURED_VIDEO", "TWITCH_CONFIGURED_VIDEO"), result.selection.feeds.map { it.diagnosticName })
     }
 
     @Test fun recoveryChoicesAndQualityChangesCannotSwitchFrozenExactResources() {
@@ -240,24 +240,19 @@ class ConfiguredPrototypeSelectionTest {
             assertEquals(PrototypeService.ABEMA, feed.service)
             assertEquals(PrototypePlaybackKind.REPLAY, feed.kind)
             assertEquals("ABEMA_CONFIGURED_SLOT", feed.diagnosticName)
-            assertNull(feed.historicalSource)
             assertFalse(feed.diagnosticName.contains(feed.resource.identity))
         }
         val episode = episode("fixture-slot-A")
         val channel = abemaChannel("fixture-channel-A")
         val episodePair = resolve(first, episode) as ConfiguredPrototypeSelectionResult.Ready
         val channelPair = resolve(first, channel) as ConfiguredPrototypeSelectionResult.Ready
-        assertEquals(first.entry.resource, episodePair.selection.a.resource)
-        assertEquals(episode.entry.resource, episodePair.selection.b.resource)
-        assertEquals("ABEMA_CONFIGURED_EPISODE", episodePair.selection.b.diagnosticName)
-        assertEquals(channel.entry.resource, channelPair.selection.b.resource)
-        assertEquals(PrototypePlaybackKind.LIVE, channelPair.selection.b.kind)
+        assertEquals(first.entry.resource, checkNotNull(episodePair.selection.a).resource)
+        assertEquals(episode.entry.resource, checkNotNull(episodePair.selection.b).resource)
+        assertEquals("ABEMA_CONFIGURED_EPISODE", checkNotNull(episodePair.selection.b).diagnosticName)
+        assertEquals(channel.entry.resource, checkNotNull(channelPair.selection.b).resource)
+        assertEquals(PrototypePlaybackKind.LIVE, checkNotNull(channelPair.selection.b).kind)
         assertThrows(IllegalArgumentException::class.java) {
             ConfiguredPlaybackFeed(first.choice, first.entry.resource, PrototypeService.ABEMA, PrototypePlaybackKind.LIVE)
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            ConfiguredPlaybackFeed(first.choice, first.entry.resource, PrototypeService.ABEMA,
-                PrototypePlaybackKind.REPLAY, PrototypeSource.ABEMA_REPLAY)
         }
     }
 
@@ -273,7 +268,7 @@ class ConfiguredPrototypeSelectionTest {
             as ConfiguredPrototypeSelectionResult.Ready
         assertEquals(listOf(first.choice, other.choice), result.selection.feeds.map { it.choice })
         assertEquals(listOf(abema, otherOwner), result.selection.feeds.map { it.resolve(providers) })
-        assertEquals(otherOwner.setup.route, result.selection.b.resolve(providers)?.setup?.route)
+        assertEquals(otherOwner.setup.route, checkNotNull(result.selection.b).resolve(providers)?.setup?.route)
         assertEquals(listOf(first, other), result.sources)
         val duplicate = (resolve(first) as ConfiguredPrototypeSelectionResult.Ready).selection
         assertEquals(listOf(first.choice, first.choice), duplicate.feeds.map { it.choice })
@@ -295,7 +290,7 @@ class ConfiguredPrototypeSelectionTest {
         val exact = abemaSlot("fixture-channel", "fixture-slot")
         val longest = abemaSlot("a".repeat(64), "b".repeat(64))
         assertTrue(supportedConfiguredAbemaSlot(longest.entry.resource))
-        assertEquals(longest.entry.resource, (resolve(longest) as ConfiguredPrototypeSelectionResult.Ready).selection.a.resource)
+        assertEquals(longest.entry.resource, checkNotNull((resolve(longest) as ConfiguredPrototypeSelectionResult.Ready).selection.a).resource)
         for (identity in listOf("fixture-slot", "channel/", "/slot", "channel/slot/extra", "channel//slot",
             "channel/../slot", "channel/.slot", "channel/-slot", "channel/_slot", "a".repeat(65) + "/slot",
             "channel/" + "b".repeat(65), "channel/slot?token=value", "channel/%73lot", "channel/ｓlot")) {
@@ -333,16 +328,16 @@ class ConfiguredPrototypeSelectionTest {
             val candidate = exact.copy(entry = exact.entry.copy(availability = availability))
             val result = resolve(candidate) as ConfiguredPrototypeSelectionResult.Ready
             assertEquals(candidate.entry, result.sources.first().entry)
-            assertEquals(PrototypePlaybackKind.REPLAY, result.selection.a.kind)
+            assertEquals(PrototypePlaybackKind.REPLAY, checkNotNull(result.selection.a).kind)
         }
         failed(ConfiguredPrototypeSelectionFailure.COLLECTION,
             resolve(exact.copy(entry = exact.entry.copy(resource = exact.entry.resource.copy(intent = CatalogIntent.COLLECTION)))))
-        val historical = legacyConfiguredSources(instances.single { it.service == PrototypeService.ABEMA }, defaultSourceSetups(), emptyMap())
-        for (sample in historical) {
+        val saved = legacyConfiguredSources(instances.single { it.service == PrototypeService.ABEMA }, defaultSourceSetups(), emptyMap())
+        for (sample in saved) {
             val result = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(sample.choice, sample.choice), listOf(sample),
                 instances, allowConfiguredAbemaSlots = false) as ConfiguredPrototypeSelectionResult.Ready
-            assertNotNull(result.selection.a.historicalSource)
-            assertEquals(sample.entry.resource, result.selection.a.resource)
+            assertFalse(checkNotNull(result.selection.a).diagnosticName.endsWith("_SLOT"))
+            assertEquals(sample.entry.resource, checkNotNull(result.selection.a).resource)
         }
         assertEquals("fixture-channel/fixture-slot", exact.entry.resource.identity)
     }
@@ -355,7 +350,7 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(first.entry.resource, other.entry.resource), result.selection.feeds.map { it.resource })
         assertEquals(listOf(abema, otherOwner), result.selection.feeds.map { it.resolve(instances + otherOwner) })
         result.selection.feeds.forEach {
-            assertNull(it.historicalSource); assertEquals(PrototypePlaybackKind.LIVE, it.kind)
+            assertEquals(PrototypePlaybackKind.LIVE, it.kind)
             assertEquals("ABEMA_CONFIGURED_CHANNEL", it.diagnosticName)
         }
         val choices = restoreConfiguredFeedAssignments(true, encodeConfiguredFeedChoice(first.choice), encodeConfiguredFeedChoice(other.choice))
@@ -371,7 +366,7 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(first.entry.resource, first.entry.resource), duplicate.feeds.map { it.resource })
     }
 
-    @Test fun channelSyntaxUnavailableStateAndHistoricalComparisonNeverAcquireNewsFallback() {
+    @Test fun channelSyntaxUnavailableStateAndComparisonFlagNeverAcquireNewsFallback() {
         val exact = abemaChannel("fixture-one")
         for (entry in listOf(exact.entry.copy(resource = exact.entry.resource.copy(identity = "x".repeat(65))),
             exact.entry.copy(resource = exact.entry.resource.copy(identity = "other/channel")),
@@ -384,8 +379,9 @@ class ConfiguredPrototypeSelectionTest {
             ConfiguredFeedAssignments(exact.choice, exact.choice), listOf(exact), instances, allowConfiguredAbemaChannels = false))
         val news = legacyConfiguredSources(instances.single { it.service == PrototypeService.ABEMA }, defaultSourceSetups(), emptyMap())
             .single { it.entry.resource == prototypeCatalogResource(PrototypeSource.ABEMA_LIVE) }
-        assertEquals(PrototypeSource.ABEMA_LIVE, (resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(news.choice, news.choice),
-            listOf(news), instances, allowConfiguredAbemaChannels = false) as ConfiguredPrototypeSelectionResult.Ready).selection.a.historicalSource)
+        // Saved News is an ordinary configured channel, so the flag refuses it too.
+        failed(ConfiguredPrototypeSelectionFailure.UNSUPPORTED, resolveConfiguredPrototypeSelection(
+            ConfiguredFeedAssignments(news.choice, news.choice), listOf(news), instances, allowConfiguredAbemaChannels = false))
     }
 
     @Test fun exactAbemaEpisodesPreserveTwoIdsDuplicateSlotsAndIndependentInstanceOwnership() {
@@ -397,7 +393,7 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(first.entry.resource, other.entry.resource), result.selection.feeds.map { it.resource })
         assertEquals(listOf(abema, otherOwner), result.selection.feeds.map { it.resolve(instances + otherOwner) })
         result.selection.feeds.forEach {
-            assertNull(it.historicalSource); assertEquals(PrototypePlaybackKind.REPLAY, it.kind)
+            assertEquals(PrototypePlaybackKind.REPLAY, it.kind)
             assertEquals("ABEMA_CONFIGURED_EPISODE", it.diagnosticName)
         }
         val duplicate = resolve(first) as ConfiguredPrototypeSelectionResult.Ready
@@ -415,14 +411,16 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(first.entry.resource, other.entry.resource), result.selection.feeds.map { it.resource })
     }
 
-    @Test fun historicalComparisonRefusesNewEpisodeWithoutChangingExplicitHistoricalSamples() {
+    @Test fun comparisonFlagRefusesEveryConfiguredEpisodeIncludingSavedBuiltIns() {
         val exact = episode("394-72_s10_p8510")
         failed(ConfiguredPrototypeSelectionFailure.UNSUPPORTED, resolveConfiguredPrototypeSelection(
             ConfiguredFeedAssignments(exact.choice, exact.choice), listOf(exact), instances, allowConfiguredAbemaEpisodes = false))
-        val historical = legacyConfiguredSources(instances.single { it.service == PrototypeService.ABEMA }, defaultSourceSetups(), emptyMap()).last()
-        val restored = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(historical.choice, historical.choice),
-            listOf(historical), instances, allowConfiguredAbemaEpisodes = false) as ConfiguredPrototypeSelectionResult.Ready
-        assertEquals(PrototypeSource.ABEMA_REPLAY, restored.selection.a.historicalSource)
+        val saved = legacyConfiguredSources(instances.single { it.service == PrototypeService.ABEMA }, defaultSourceSetups(), emptyMap()).last()
+        failed(ConfiguredPrototypeSelectionFailure.UNSUPPORTED, resolveConfiguredPrototypeSelection(
+            ConfiguredFeedAssignments(saved.choice, saved.choice), listOf(saved), instances, allowConfiguredAbemaEpisodes = false))
+        val restored = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(saved.choice, saved.choice),
+            listOf(saved), instances) as ConfiguredPrototypeSelectionResult.Ready
+        assertEquals("ABEMA_CONFIGURED_EPISODE", checkNotNull(restored.selection.a).diagnosticName)
     }
 
     @Test fun malformedAbemaEpisodeAndWrongResourceNeverReachHistoricalFallback() {
@@ -436,5 +434,87 @@ class ConfiguredPrototypeSelectionTest {
             failed(ConfiguredPrototypeSelectionFailure.UNAVAILABLE, resolve(exact.copy(entry = exact.entry.copy(availability = availability))))
         failed(ConfiguredPrototypeSelectionFailure.STALE_ITEM,
             resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(exact.choice, exact.choice), emptyList(), instances))
+    }
+
+    @Test fun everySupportedSavedAndConfiguredSourceCanOwnEitherSingleSlotWithoutDuplication() {
+        // Saved built-in Twitch live entries are dropped by the store; every other one plays.
+        val historical = instances.flatMap { legacyConfiguredSources(it, defaultSourceSetups(), emptyMap()) }
+            .filterNot(::legacyTwitchLiveSource)
+        val broadcaster = ConfiguredSource(UUID.randomUUID().toString(), twitch.id,
+            CatalogEntry(CatalogResource(ProviderId("twitch"), "broadcaster", "789", CatalogIntent.CHANNEL),
+                "Offline broadcaster", CatalogAvailability.OFFLINE))
+        val candidates = historical + listOf(video("789"), broadcaster, episode("fixture-series_p2"),
+            abemaChannel("fixture-channel"), abemaSlot("fixture-channel", "fixture-slot"))
+        for (candidate in candidates) for (index in 0..1) {
+            val choices = if (index == 0) ConfiguredFeedAssignments(candidate.choice, null)
+                else ConfiguredFeedAssignments(null, candidate.choice)
+            val result = resolveConfiguredPrototypeSelection(choices, listOf(candidate), instances)
+                as ConfiguredPrototypeSelectionResult.Ready
+            assertEquals(2, result.selection.slots.size)
+            assertEquals(listOf(candidate.choice), result.selection.feeds.map { it.choice })
+            assertEquals(candidate.entry.resource, checkNotNull(result.selection.slots[index]).resource)
+            assertNull(result.selection.slots[1 - index])
+            assertEquals(candidate, result.sourceSlots[index]); assertNull(result.sourceSlots[1 - index])
+            assertEquals(listOf(candidate), result.sources)
+            assertFalse(result.selection.isPair)
+        }
+    }
+
+    @Test fun onlySelectedChoicesAreValidatedButAnInvalidSelectedPartnerCannotBeDropped() {
+        val invalid = source.copy(id = UUID.randomUUID().toString(), instanceId = second.id,
+            entry = source.entry.copy(resource = source.entry.resource.copy(intent = CatalogIntent.COLLECTION)))
+        val owner = listOf(twitch)
+        for (choices in listOf(ConfiguredFeedAssignments(source.choice, null), ConfiguredFeedAssignments(null, source.choice))) {
+            val ready = resolveConfiguredPrototypeSelection(choices, listOf(source, invalid), owner)
+                as ConfiguredPrototypeSelectionResult.Ready
+            assertEquals(listOf(source), ready.sources)
+        }
+        for (swapped in listOf(false, true)) {
+            fun choices(value: ConfiguredSource) = if (swapped) ConfiguredFeedAssignments(value.choice, source.choice)
+                else ConfiguredFeedAssignments(source.choice, value.choice)
+            failed(ConfiguredPrototypeSelectionFailure.STALE_ITEM,
+                resolveConfiguredPrototypeSelection(choices(invalid), listOf(source), instances + second))
+            failed(ConfiguredPrototypeSelectionFailure.STALE_INSTANCE,
+                resolveConfiguredPrototypeSelection(choices(invalid), listOf(source, invalid), instances))
+            failed(ConfiguredPrototypeSelectionFailure.COLLECTION,
+                resolveConfiguredPrototypeSelection(choices(invalid), listOf(source, invalid), instances + second))
+            val unsupported = invalid.copy(entry = source.entry.copy(resource = source.entry.resource.copy(identity = "unsupported")))
+            failed(ConfiguredPrototypeSelectionFailure.UNSUPPORTED,
+                resolveConfiguredPrototypeSelection(choices(unsupported), listOf(source, unsupported), instances + second))
+            val missingRoute = second.copy(setup = ProviderSetup(null))
+            val validPartner = invalid.copy(entry = source.entry)
+            failed(ConfiguredPrototypeSelectionFailure.ROUTE_REQUIRED,
+                resolveConfiguredPrototypeSelection(choices(validPartner), listOf(source, validPartner), instances + missingRoute))
+        }
+    }
+
+    @Test fun unresolvedRestoredChoiceBecomesAnEmptySlotSoWatchIsNotBlocked() {
+        val removed = video("55555555")
+        val restored = restoreConfiguredFeedAssignments(true, encodeConfiguredFeedChoice(removed.choice), encodeConfiguredFeedChoice(source.choice))
+        failed(ConfiguredPrototypeSelectionFailure.STALE_ITEM, resolveConfiguredPrototypeSelection(restored, listOf(source), instances))
+        val emptied = restored.resolvedIn(listOf(source))
+        assertEquals(ConfiguredFeedAssignments(null, source.choice), emptied)
+        val ready = resolveConfiguredPrototypeSelection(emptied, listOf(source), instances) as ConfiguredPrototypeSelectionResult.Ready
+        assertEquals(listOf(null, source), ready.sourceSlots)
+    }
+
+    @Test fun fixedSlotsSourcesAndCompactAggregatesAreImmutableAndEmptySelectionIsImpossible() {
+        val result = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(null, source.choice), listOf(source), instances)
+            as ConfiguredPrototypeSelectionResult.Ready
+        assertThrows(UnsupportedOperationException::class.java) {
+            (result.selection.slots as MutableList<ConfiguredPlaybackFeed?>)[0] = result.selection.b
+        }
+        assertThrows(UnsupportedOperationException::class.java) {
+            (result.sourceSlots as MutableList<ConfiguredSource?>).clear()
+        }
+        assertThrows(UnsupportedOperationException::class.java) {
+            (result.selection.feeds as MutableList<ConfiguredPlaybackFeed>).clear()
+        }
+        assertEquals(listOf(null, source), result.sourceSlots)
+        assertThrows(IllegalArgumentException::class.java) { ConfiguredPlaybackSelection(null, null) }
+        val pair = resolve() as ConfiguredPrototypeSelectionResult.Ready
+        assertTrue(pair.selection.isPair)
+        assertEquals(listOf(source, source), pair.sourceSlots)
+        assertEquals(pair.selection.slots, pair.selection.feeds)
     }
 }

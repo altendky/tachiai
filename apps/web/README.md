@@ -66,7 +66,7 @@ does not offer ABEMA replay playback. Both source preparation and the child
 player recheck the actual bytes before executing the pinned factories.
 
 Vite resolves release Shaka imports to a generated logger-only derivative of
-the pinned 5.3.3 distribution. The dependency hash and exact logging binding are
+the pinned 5.3.6 distribution. The dependency hash and exact logging binding are
 checked; SDK warnings cannot print signed playlist URLs. Parser, transport, DRM,
 license notices and the isolated protected player's debug variant are retained.
 

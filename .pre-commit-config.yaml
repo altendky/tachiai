@@ -12,7 +12,7 @@ repos:
       - id: check-merge-conflict
 
   - repo: https://github.com/crate-ci/typos
-    rev: v1.51.1
+    rev: v1.52.2
     hooks:
       - id: typos
 
@@ -27,7 +27,7 @@ repos:
       - id: validate-mergify-config
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.0
+    rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
         language_version: system
@@ -54,6 +54,13 @@ repos:
         files: '^apps/android/openconnect-fixture/(fetch-sources\.sh|sources\.tsv)$|^scripts/tests/native-source-downloads\.test\.py$'
         pass_filenames: false
 
+      - id: build-toolchain-tests
+        name: Declared build compiler identity tests
+        entry: uv run --no-project scripts/tests/build-toolchains.test.py
+        language: system
+        files: '^scripts/(check-build-toolchain\.py|build-(core-bindings|android-routebridge)\.sh|tests/build-toolchains\.test\.py)$|^(mise|rust-toolchain)\.toml$'
+        pass_filenames: false
+
       - id: web-fixture-source-download-tests
         name: Owned web fixture source download retry tests
         entry: uv run scripts/tests/web-fixture-source-download.test.py
@@ -72,6 +79,12 @@ repos:
         entry: uv run scripts/tests/android-dev-device.test.py
         language: system
         files: '^scripts/(android-dev-device\.py|tests/android-dev-device\.test\.py)$|^apps/android/dev-(tv-)?device\.toml$'
+        pass_filenames: false
+      - id: android-abema-renewal-check-tests
+        name: ABEMA renewal check parser and verdict tests
+        entry: uv run scripts/tests/android-abema-renewal-check.test.py
+        language: system
+        files: '^scripts/(android-abema-renewal-check\.py|android-dev-device\.py|tests/android-abema-renewal-check\.test\.py)$'
         pass_filenames: false
 
       - id: release-isolation-tests
@@ -123,6 +136,13 @@ repos:
         files: 'abema/native-bootstrap[^/]*\.(html|js)$|scripts/tests/abema-native-bootstrap\.test\.cjs$'
         pass_filenames: false
 
+      - id: abema-isolate-helper-tests
+        name: ABEMA isolate helper host script tests
+        entry: node --test scripts/tests/abema-isolate-helper.test.cjs
+        language: system
+        files: 'abema/isolate-[^/]*\.js$|scripts/tests/abema-isolate-helper\.test\.cjs$'
+        pass_filenames: false
+
       - id: abema-cached-helper-tests
         name: ABEMA downloaded helper fixture tests
         entry: node scripts/tests/abema-cached-helper.test.cjs
@@ -130,18 +150,18 @@ repos:
         files: 'abema/cached-helper[^/]*\.(html|js)$|scripts/tests/abema-cached-helper\.test\.cjs$'
         pass_filenames: false
 
-      - id: abema-guest-bootstrap-tests
-        name: ABEMA guest bootstrap and metadata fixture tests
-        entry: node scripts/tests/abema-guest-bootstrap.test.cjs
+      - id: abema-metadata-runtime-tests
+        name: ABEMA metadata runtime fixture tests
+        entry: node scripts/tests/abema-metadata-runtime.test.cjs
         language: system
-        files: 'abema/guest-bootstrap[^/]*\.(html|js)$|scripts/tests/abema-guest-bootstrap\.test\.cjs$'
+        files: 'abema/metadata-runtime[^/]*\.(html|js)$|scripts/tests/abema-metadata-runtime\.test\.cjs$'
         pass_filenames: false
 
       - id: abema-ongoing-candidate-tests
         name: ABEMA ongoing Schedule lead fixture tests
         entry: node --test scripts/tests/abema-ongoing-candidate.test.cjs
         language: system
-        files: 'abema/guest-bootstrap[^/]*\.(html|js)$|scripts/tests/abema-ongoing-candidate\.test\.cjs$|AbemaScheduleOngoingCandidateObservation\.kt$'
+        files: 'abema/metadata-runtime[^/]*\.(html|js)$|scripts/tests/abema-ongoing-candidate\.test\.cjs$|AbemaScheduleOngoingCandidateObservation\.kt$'
         pass_filenames: false
 
       - id: abema-helper-runtime-tests

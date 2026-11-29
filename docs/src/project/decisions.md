@@ -73,6 +73,21 @@
   explicitly adding selected items. Tachiai usage tracking/local viewing logs
   are not authorized; a provider-export import remains a possible fallback
   requiring a format/privacy and UX decision.
+- On 2026-11-26 the user approved automatic route recovery during active
+  playback for all implementations
+  ([#271](https://github.com/altendky/tachiai/issues/271)). After a feed's
+  automatic retry burst on its route is exhausted by classified route
+  availability failures, every feed of that provider on the route moves to the
+  next working configured route, walking from the top and skipping only routes
+  that failed in that pass. One pass with no working route stops with Retry;
+  there is no endless cycling or System-network fallback. Authentication,
+  entitlement, provider denials, TLS, DRM and unsafe cleanup never change
+  routes. The [application flow](prototype-ux.md#automatic-route-recovery)
+  records the behavior. The same day the user also approved, for all
+  implementations, a per-feed route line in the viewer's Status panel (for
+  example `A route: Tokyo 2`, or `System network`) that follows each automatic
+  switch and Retry after exhaustion
+  ([#732](https://github.com/altendky/tachiai/pull/732)).
 - Playback and timing capabilities remain optional and source-dependent.
 - Alignment claims distinguish requested delay from measured media-clock
   synchronization.
@@ -91,8 +106,10 @@
   with one initial exchange, without a full provider page. This remains an
   unsupported experiment with conservative free-replay and network gates.
 - Exact mix curve/defaults, floating size and control-hide timing are
-  provisional. Native timing acts within advertised capabilities, not an
-  unlimited live buffer or an automatic content-matching guarantee.
+  provisional. Native timing acts within advertised capabilities and a bounded
+  live rewind buffer (a 6:00 delay or 256 MB per feed,
+  [#618](https://github.com/altendky/tachiai/issues/618)), not an unlimited
+  live buffer or an automatic content-matching guarantee.
 - Android's historical mixed-audio browser candidate uses one
   WebView/WebContents with ABEMA top-level and Twitch's official player in a
   cross-origin child frame.
@@ -138,6 +155,24 @@
   pending evidence from the actual target devices.
 - **Matta!** may label a realignment interaction, paired with descriptive
   accessibility text.
+- Provider text translation ([#643](https://github.com/altendky/tachiai/issues/643))
+  uses Google ML Kit on-device translation on every Android device, including
+  Android TV (user decision, 2026-11-23). This is despite the
+  [translation guidelines](https://developers.google.com/ml-kit/language/translation/translation-terms),
+  which say the API "may not be used in any applications for any embedded
+  devices such as cars, TVs" without Google's written permission. ML Kit also
+  sends usage metrics (not the text) to Google, with no opt-out. Mozilla's
+  on-device Bergamot engine is the alternative if this needs to change; it would
+  be an implementation difference, not a UX change.
+- **Translate provider text** is a per-provider switch in each provider's
+  details, off by default, replacing the global switch
+  ([#765](https://github.com/altendky/tachiai/issues/765), user decision,
+  2026-11-26, all implementations). The old global value is not migrated.
+- Text in the video ([#664](https://github.com/altendky/tachiai/issues/664))
+  is translated in a chip that replaces its stable source block, only on the
+  main pane, behind a per-provider default that is off and a temporary
+  in-stream override (user decision, 2026-11-25). Cadence and the final design
+  remain open until the SHIELD and phone measurements.
 
 ## Deferred
 

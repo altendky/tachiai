@@ -7,6 +7,14 @@ It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module. It does not own players, accounts, routes,
 networking, secrets, persistence or a user interface.
 
+Event-mark offset measurement compares each feed's progress from its own marked
+event clock: `(current A - marked A) - (current B - marked B)`. A positive result
+means A is ahead. The four clocks must be nonnegative; arithmetic overflow makes
+the measurement unavailable. Unrelated feed clock origins are never compared.
+The host owns ephemeral marks and validates their source/clock continuity;
+pauses and seeks remain part of measured progress. A measurement does not seek
+either player or establish acoustic synchronization.
+
 ## Packages and consumers
 
 | Item | Purpose | Consumer |
@@ -69,9 +77,16 @@ than importing platform enums or provider/browser implementation details.
 
 ## Build and verification
 
-Use the pinned Rust/tooling configuration through mise. Provision the check tools
-and Wasm target explicitly on a fresh machine: mise selects the toolchain but
-does not necessarily install the components requested by `rust-toolchain.toml`.
+Use the pinned Rust/tooling configuration through mise.
+
+The binding build verifies the active Rust version against `rust-toolchain.toml`
+and requires its pin to agree with `mise.toml`; a toolchain update therefore does
+not require a second version literal in the build script. An unpinned or
+mismatched compiler still fails before compilation.
+
+Provision the check tools and Wasm target explicitly on a fresh machine: mise
+selects the toolchain but does not necessarily install the components requested
+by `rust-toolchain.toml`.
 From the repository root:
 
 ```sh

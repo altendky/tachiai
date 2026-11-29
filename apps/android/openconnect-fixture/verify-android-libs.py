@@ -21,8 +21,11 @@ names = {
 }
 system = {"libc.so", "libdl.so", "libm.so", "liblog.so"}
 machine = {"aarch64": "AArch64", "x86_64": "Advanced Micro Devices X86-64"}[abi]
-reports = {f"{name}.elf.txt" for name in names}
-if {path.name for path in package.glob("*.so*")} - reports != names:
+# Go 1.27.4 validates every "*.so"/"*.so.*" file in a cgo -L directory as a
+# linker input, so reports are named without ".so" and older ones are removed.
+for legacy in package.glob("*.so.elf.txt"):
+    legacy.unlink()
+if {path.name for path in package.glob("*.so*")} != names:
     raise SystemExit("Require exactly eight unversioned Android shared libraries")
 checksums = []
 for name in sorted(names):
@@ -48,7 +51,7 @@ for name in sorted(names):
     # reference would instead prevent loading on API26.
     if re.search(r"\bGLOBAL\s+\S+\s+UND\s+memfd_create(?:@|\s|$)", elf):
         raise SystemExit(f"API30 memfd_create dependency refused: {name}")
-    (package / f"{name}.elf.txt").write_text(elf)
+    (package / f"{name.removesuffix('.so')}.elf.txt").write_text(elf)
     checksums.append(f"{hashlib.sha256(library.read_bytes()).hexdigest()}  {name}\n")
 (package / "SHA256SUMS").write_text("".join(checksums))
 print(f"PASS: {abi} eight-so closure, SONAME/dependencies, no RPATH/RUNPATH, API26 memory symbol and 16KiB LOAD checks: {package}")

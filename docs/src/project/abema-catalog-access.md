@@ -1,6 +1,6 @@
 # ABEMA catalog and account access
 
-The [guest-only preparation experiment](abema-guest-bootstrap.md) isolates the
+The [guest-only preparation experiment](abema-metadata-runtime.md) isolates the
 fresh-session prerequisite for account linking. Its guest evidence is separate
 from the later [native email account acceptance](#native-email-account-acceptance--2026-10-12),
 [My List observation](#intended-account-my-list-acceptance--2026-10-12) and
@@ -258,6 +258,21 @@ These paths preserve UNKNOWN availability and make no playback or entitlement
 claim. Fixture coverage establishes filtering and ownership behavior; a fresh
 device observation of channel browsing is still required.
 
+Only this channel-filtered projection also carries each slot's `startAt` and
+`endAt` epoch seconds ([#560](https://github.com/altendky/tachiai/issues/560)).
+Both are present on every filtered slot. Both are `null` unless the raw pair
+is a positive span of at most a week, starting at or after 1 and ending at or
+before 99,999,999,999. Known times must agree with the slot's
+`durationSeconds`. The decoder refuses missing, one-sided or inconsistent
+times on a filtered snapshot, and any times on the global one. The snapshot
+keeps them in a list parallel to its entries; the entries themselves keep no
+schedule timestamp. The private IPC carries the same fields. They serve only
+the catalog's scheduled now/next answer for a waiting channel's
+[next-program line](prototype-ux.md#next-program-on-a-waiting-abema-channel--november-22-2026),
+never browsable, Schedule or configured rows. Channels absent from this
+legacy timetable, such as 大相撲チャンネル (`sumo`), have no answer
+([#630](https://github.com/altendky/tachiai/issues/630)).
+
 The public catalog under [#100](https://github.com/altendky/tachiai/issues/100)
 and [#101](https://github.com/altendky/tachiai/issues/101) offers **Schedule**
 alongside **Channels**, My List and History. Schedule uses a fresh guest rather
@@ -291,8 +306,9 @@ Whole-document parsing refuses duplicate JSON keys, duplicate/conflicting
 channel or slot IDs, malformed dates, invalid identity/title types, invalid
 UTF-8 and local bounds. Valid slot identities remain configurable when a
 channel/date annotation is missing; annotations never substitute a different
-channel or occurrence. Optional groups, timing, playback, regional policy,
-entitlement and progress fields are not projected. Every returned entry retains
+channel or occurrence. Optional groups, timing (beyond the duration and the
+channel-filtered times above), playback, regional policy, entitlement and
+progress fields are not projected. Every returned entry retains
 the existing `slot` / `channelId/slotId` BROADCAST resource with UNKNOWN
 availability and no schedule timestamp. The existing exact-slot refresh and
 explicit URL import retain their separate behavior.
@@ -785,7 +801,7 @@ constraints:
 | Area | Current hostname coupling |
 | --- | --- |
 | Route purposes | `RouteSession` repeats `api.p-c3-e.abema-tv.com` in native request admission and CONNECT host lists for profile, metadata, account and collection operations. |
-| Guest preparation | `AbemaGuestBootstrapPolicy` and `guest-bootstrap.js` require that exact configured API origin; generated CSP repeats it. |
+| Guest preparation | `AbemaMetadataRuntimePolicy` and `metadata-runtime.js` require that exact configured API origin; generated CSP repeats it. |
 | Email grant adoption | `AbemaAccountAuthorization` recognizes the email-setting request only on that host; native profile/email request constructors also select it. |
 | Replay preparation | Native helper CSP, Kotlin request policy and JavaScript checks repeat the fixed API, `streaming-api-cf.p-c2-x` and `license.p-c3-e` gateways. |
 | Slot region check | `AbemaNativeBootstrapPolicy` still accepts only the global-linear Akamai `/region`, although approval networking recognizes the provider-selected linear alternative. |
@@ -939,7 +955,7 @@ Series-local search is not global video search, and calendar timestamp
 conversion does not establish every provider timestamp's units.
 
 The initial adapter uses ascending `seq`, a fixed page size of 20 and bounded
-locally requested offsets. The isolated guest operation retains one immutable
+locally requested offsets. The isolated metadata runtime operation retains one immutable
 series/page request, the owning instance/route proof, original deadline and
 foreground checks. It exports only strictly normalized public episode rows
 after confirmed runtime/route cleanup. Duplicate or wrong-parent joins,
@@ -972,7 +988,32 @@ IPC guards, subsequently passed in 2.43 seconds. Provider-free JS/JVM coverage
 preceded the actual requests; the Android fixtures ran afterwards. Temporary
 guest-process instrumentation targeting was restored to the ordinary manifest.
 Series browsing does not imply global video search, timetable/slot resolution
-or an automatically playable permanent sumo collection.
+or an automatically playable permanent sumo collection. The main picker's
+[collection episodes](prototype-ux.md#collection-episodes-on-the-picker--november-19-2026)
+page uses the same operation with the consumer's descending `-seq` order.
+
+#### Content-list series browsing (#622)
+
+The series-program path above omits broadcast slots, such as the full-day sumo
+broadcasts. Issue [#622](https://github.com/altendky/tachiai/issues/622)
+replaces it with the content list ABEMA's own series page uses; the paragraphs
+above record the replaced path and its evidence. The
+[bundle evidence](abema-public-bundle-analysis.md#series-content-list-622-2026-11-22)
+gives the three endpoints. A first page reads the series structure, picks the
+requested season, the season holding the requested group, or the first season
+with groups, and then reads the chosen group's sections and contents. The
+default is the first group in ABEMA's order. Continuations carry season, group
+and the union of the sections' viewing types instead of a version. A page continues when
+the provider returned a full 20 items, even when skipped live events or unknown
+types leave fewer rows.
+
+Rows keep ABEMA's order: type 1 becomes the exact episode resource and type 3
+the existing slot resource (`{channelId}/{slotId}`, broadcast intent).
+Availability stays UNKNOWN; a slot's duration is its provider duration or, when
+absent, its scheduled span. Children pages expose the group list and the listed
+group through optional `CatalogPage.groups`/`group`, and `CatalogQuery.group`
+selects another group; season parents map to that season. Existing callers that
+pass no group receive the first group's contents.
 
 ### Exact configured broadcast metadata
 
@@ -1254,7 +1295,7 @@ harness, not eligible-slot, live, Chase, account, audio or physical-device proof
 
 [Issue #153](https://github.com/altendky/tachiai/issues/153) adds explicit metadata
 refresh for a configured exact episode through the shared catalog contract. Its
-[isolated guest service](abema-guest-bootstrap.md#configured-episode-metadata-refresh)
+[isolated metadata runtime service](abema-metadata-runtime.md#configured-episode-metadata-refresh)
 uses the owning instance's captured route and the exact public episode ID.
 Only validated public ID/title metadata can return after cleanup and final
 ownership checks; availability remains UNKNOWN. Missing/inaccessible metadata
@@ -1817,6 +1858,31 @@ manifest was restored byte-identically; the shared-signed ordinary test APK was
 rebuilt and reinstalled, and the normal launcher was restored with all 20
 protected files still unchanged.
 Issue #193 remains open; this source-only option does not enable normal live playback.
+
+### Timeline thumbnails — #673
+
+Slots and video programs carry a public `timelineThumbComponent`, `{urlPrefix,
+extension: "png"}`. For slots the prefix is
+`https://image.p-c2-x.abema-tv.com/media/slots/{slotId}/{opaque}/timeline`; for
+programs `…/media/programs/{programId}/{n}/timeline`. Sprites are
+`{urlPrefix}/{600·k}.png`, one per 10 minutes. Each is 1920×648, a 10×6 grid of
+192×108 tiles filled row by row, one tile per 10 s; the last sprite has only
+the rows it needs and the next one returns 404. The bytes are JPEG despite the
+extension. The host is behind Cloudflare, needs no cookie, token or Japanese
+exit, and its resizer (`?width=1280&quality=50`, as the web player also uses
+the resizer) returns a 1280-wide sheet of about 80 KB instead of about 300 KB.
+On the 千秋楽 幕内 replay of 2026-11-22, frames at 1:12:27–1:13:18 matched the
+tiles for the same positions, so replay position 0 is the sprite timeline's 0.
+
+The native bootstrap publishes the prefix through a separate
+`timelineThumbnails()` projection, only for a READY replay slot or program
+(not Chase or a linear continuation). It must start with the exact selected
+slot or program path and end in one `[A-Za-z0-9_-]` segment plus `/timeline`;
+the native side checks the same shape again. Anything else means no
+thumbnails, never a preparation failure, and the binding projections are
+unchanged. The viewer fetches only resized sprites under that prefix through
+the feed's own route. The image host is in the playback route's CONNECT host
+list ([approval](media-origin-approvals.md#scrub-preview-image-hosts--2026-11-24)).
 
 ## Preparation failure observations — 2026-10-14
 

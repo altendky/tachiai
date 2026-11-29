@@ -28,7 +28,7 @@ function fixture(action) {
 }
 
 test('the exact installed release pin loses only its logger binding and stale source-map directive', () => {
-  assert.equal(JSON.parse(readFileSync(join(sdkRoot, 'package.json'), 'utf8')).version, '5.3.3');
+  assert.equal(JSON.parse(readFileSync(join(sdkRoot, 'package.json'), 'utf8')).version, '5.3.6');
   assert.equal(digest(original), SAFE_SHAKA_PIN.sha256);
   const safe = sanitizePinnedShaka(original);
   const prefix = original.slice(0, original.indexOf('self.console&&((new Map)'));
@@ -36,7 +36,7 @@ test('the exact installed release pin loses only its logger binding and stale so
   assert.ok(safe.startsWith(prefix)); assert.ok(safe.endsWith(suffix));
   assert.equal((safe.match(/SPDX-License-Identifier: Apache-2\.0/g) ?? []).length,
     (original.match(/SPDX-License-Identifier: Apache-2\.0/g) ?? []).length);
-  assert.ok(safe.includes('Sa("Missing EXT-X-PROGRAM-DATE-TIME for stream",d.V(),"Expect AV sync issues!")'));
+  assert.ok(safe.includes('Ta("Missing EXT-X-PROGRAM-DATE-TIME for stream",d.V(),"Expect AV sync issues!")'));
   assert.ok(!safe.includes('//# sourceMappingURL='));
 });
 
@@ -44,9 +44,9 @@ test('unknown dependency versions and any original byte changes fail closed with
   fixture((root, sdk) => {
     for (const version of ['5.3.4', 'PRIVATE_SENTINEL']) {
       writeFileSync(join(sdk, 'package.json'), JSON.stringify({ name: 'shaka-player', version }));
-      assert.throws(() => prepareSafeShaka(root), error => error.message.startsWith('Pinned Shaka 5.3.3 logger input refused;') && !error.message.includes('PRIVATE_SENTINEL'));
+      assert.throws(() => prepareSafeShaka(root), error => error.message.startsWith('Pinned Shaka 5.3.6 logger input refused;') && !error.message.includes('PRIVATE_SENTINEL'));
     }
-    writeFileSync(join(sdk, 'package.json'), JSON.stringify({ name: 'shaka-player', version: '5.3.3' }));
+    writeFileSync(join(sdk, 'package.json'), JSON.stringify({ name: 'shaka-player', version: '5.3.6' }));
     for (const changed of [original + 'PRIVATE_SENTINEL', original.replace('Missing EXT-X-PROGRAM-DATE-TIME', 'PRIVATE_SENTINEL')]) {
       writeFileSync(join(sdk, 'dist', 'shaka-player.compiled.js'), changed);
       assert.throws(() => prepareSafeShaka(root), error => !error.message.includes('PRIVATE_SENTINEL'));
@@ -86,8 +86,8 @@ function ownedSdk(source) {
   sandbox.self = sandbox.window = sandbox.global = sandbox;
   // Test-only access to the unchanged private HLS PDT helper in this exact pin.
   // No product or generated SDK exports this helper or sees a test sentinel.
-  assert.equal(source.split('function VH(a,b){').length, 2);
-  const owned = source.replace('function VH(a,b){', 'globalThis.ownedHlsPdt=VH;globalThis.ownedSdkWarn=Va;function VH(a,b){');
+  assert.equal(source.split('function oI(a,b){').length, 2);
+  const owned = source.replace('function oI(a,b){', 'globalThis.ownedHlsPdt=oI;globalThis.ownedSdkWarn=Ua;function oI(a,b){');
   const context = vm.createContext(sandbox); vm.runInContext(owned, context, { timeout: 10000 });
   return { context, calls, console };
 }
@@ -99,10 +99,10 @@ test('actual pinned HLS mixed-PDT path logs a sentinel before sanitization and c
     sdk.context.ownedSentinel = sentinel;
     vm.runInContext(`
       const reference = time => ({ h: time, startTime: 0 });
-      const index = time => ({ Lb: () => reference(time), *[Symbol.iterator]() {} });
+      const index = time => ({ Nb: () => reference(time), *[Symbol.iterator]() {} });
       const present = { type: 'video', stream: { segmentIndex: index(10) }, V: () => ['https://owned.invalid/public.m3u8'] };
       const missing = { type: 'audio', stream: { segmentIndex: index(null) }, V: () => [ownedSentinel] };
-      const parser = { oa: Infinity, l: new Map([['present', present], ['missing', missing]]),
+      const parser = { na: Infinity, m: new Map([['present', present], ['missing', missing]]),
         h: { hls: { ignoreManifestProgramDateTime: false, ignoreManifestProgramDateTimeForTypes: [] } } };
       ownedHlsPdt(parser, [present, missing]);
     `, sdk.context, { timeout: 1000 });
@@ -113,6 +113,6 @@ test('actual pinned HLS mixed-PDT path logs a sentinel before sanitization and c
     assert.equal(sdk.console.error, error); assert.equal(sdk.console.warn, warn);
     sdk.console.error('OWNED_EXTERNAL_CONSOLE');
     assert.equal(sdk.calls.at(-1).args[0], 'OWNED_EXTERNAL_CONSOLE');
-    assert.equal(sdk.context.exports.Player.version, 'v5.3.3');
+    assert.equal(sdk.context.exports.Player.version, 'v5.3.6');
   }
 });

@@ -8,7 +8,7 @@ import android.os.Process
 // Same-UID, nonexported, no work on bind. The existing process coordinator
 // exclusively owns routes, runtime admission and uncertain-cleanup retention.
 class AbemaSeriesMetadataService : Service() {
-    private var runtime: AbemaGuestRuntimeCoordinator? = null
+    private var runtime: AbemaMetadataRuntimeCoordinator? = null
     private class Active(val nonce: String, val reply: Messenger, val cancelCode: Int,
         val lease: AbemaEpisodeRequestLease, val death: IBinder.DeathRecipient)
     private var active: Active? = null
@@ -17,7 +17,9 @@ class AbemaSeriesMetadataService : Service() {
             if (message.sendingUid != Process.myUid()) return
             val schedule = message.what in setOf(AbemaScheduleMetadataIpc.START, AbemaScheduleMetadataIpc.CANCEL, AbemaScheduleMetadataIpc.PULSE)
             val search = message.what in setOf(AbemaSearchMetadataIpc.START, AbemaSearchMetadataIpc.CANCEL, AbemaSearchMetadataIpc.PULSE)
+            val replay = message.what in setOf(AbemaReplayLengthIpc.START, AbemaReplayLengthIpc.CANCEL, AbemaReplayLengthIpc.PULSE)
             val fields = runCatching { when {
+                replay -> AbemaReplayLengthIpc.fields(message.data)
                 search -> AbemaSearchMetadataIpc.fields(message.data)
                 schedule -> AbemaScheduleMetadataIpc.fields(message.data)
                 else -> AbemaSeriesMetadataIpc.fields(message.data)
@@ -35,11 +37,17 @@ class AbemaSeriesMetadataService : Service() {
                     val request = AbemaSearchMetadataIpc.decodeStart(fields, SystemClock.elapsedRealtime()) ?: return
                     start(request, message.replyTo ?: return)
                 }
+                AbemaReplayLengthIpc.START -> {
+                    val request = AbemaReplayLengthIpc.decodeStart(fields, SystemClock.elapsedRealtime()) ?: return
+                    start(request, message.replyTo ?: return)
+                }
                 AbemaSeriesMetadataIpc.CANCEL, AbemaSeriesMetadataIpc.PULSE,
                 AbemaScheduleMetadataIpc.CANCEL, AbemaScheduleMetadataIpc.PULSE,
-                AbemaSearchMetadataIpc.CANCEL, AbemaSearchMetadataIpc.PULSE -> {
+                AbemaSearchMetadataIpc.CANCEL, AbemaSearchMetadataIpc.PULSE,
+                AbemaReplayLengthIpc.CANCEL, AbemaReplayLengthIpc.PULSE -> {
                     val nonce = AbemaEpisodeMetadataIpc.decodeNonce(fields) ?: return
-                    val cancelCode = when { search -> AbemaSearchMetadataIpc.CANCEL; schedule -> AbemaScheduleMetadataIpc.CANCEL; else -> AbemaSeriesMetadataIpc.CANCEL }
+                    val cancelCode = when { replay -> AbemaReplayLengthIpc.CANCEL; search -> AbemaSearchMetadataIpc.CANCEL
+                        schedule -> AbemaScheduleMetadataIpc.CANCEL; else -> AbemaSeriesMetadataIpc.CANCEL }
                     val owner = active?.takeIf { it.nonce == nonce && it.cancelCode == cancelCode && it.reply.binder == message.replyTo?.binder } ?: return
                     if (message.what == cancelCode || !owner.lease.pulse(nonce)) {
                         owner.lease.cancel(nonce); runtime?.cancel(nonce)
@@ -51,15 +59,17 @@ class AbemaSeriesMetadataService : Service() {
     private val messenger = Messenger(handler)
     override fun onCreate() {
         super.onCreate()
-        if (Build.VERSION.SDK_INT >= 28) runtime = AbemaGuestRuntimeProcess.get(this)
+        if (Build.VERSION.SDK_INT >= 28) runtime = AbemaMetadataRuntimeProcess.get(this)
     }
     override fun onBind(intent: Intent): IBinder? = if (runtime != null) messenger.binder else null
     private fun start(request: AbemaSeriesMetadataIpc.Start, reply: Messenger) {
         start(request.nonce, request.deadline, reply, AbemaSeriesMetadataIpc.CANCEL, { lease ->
-            AbemaGuestRuntimeRequest(request.instanceId, AbemaGuestBootstrapOperation.FETCH_SERIES,
+            AbemaMetadataRuntimeRequest(request.instanceId, AbemaMetadataRuntimeOperation.FETCH_SERIES,
                 nonce = request.nonce, expectedOwnerProof = request.ownerProof, deadlineElapsedMs = request.deadline,
                 seriesRequest = request.page, canRemainActive = lease::current)
         }) { result ->
+            // Closed coordinator category only, as for search below.
+            if (result.category != "EXACT_SERIES_PAGE") android.util.Log.i("TachiaiAbemaSeriesRuntime", result.category)
             val outcome = when (result.category) {
                 "EXACT_SERIES_PAGE" -> if (result.seriesPage != null) "OK" else "TEMPORARY"
                 "GUEST_SERIES_HTTP_404", "GUEST_SERIES_HTTP_410" -> "NOT_FOUND"
@@ -71,10 +81,11 @@ class AbemaSeriesMetadataService : Service() {
     }
     private fun start(request: AbemaScheduleMetadataIpc.Start, reply: Messenger) {
         start(request.nonce, request.deadline, reply, AbemaScheduleMetadataIpc.CANCEL, { lease ->
-            AbemaGuestRuntimeRequest(request.instanceId, AbemaGuestBootstrapOperation.FETCH_SCHEDULE,
+            AbemaMetadataRuntimeRequest(request.instanceId, AbemaMetadataRuntimeOperation.FETCH_SCHEDULE,
                 nonce = request.nonce, expectedOwnerProof = request.ownerProof, deadlineElapsedMs = request.deadline,
                 scheduleRequest = request.request, canRemainActive = lease::current)
         }) { result ->
+            if (result.category != "SCHEDULE_SNAPSHOT") android.util.Log.i("TachiaiAbemaScheduleRuntime", result.category)
             val outcome = when (result.category) {
                 "SCHEDULE_SNAPSHOT" -> if (result.scheduleSnapshot != null) "OK" else "TEMPORARY"
                 "GUEST_SCHEDULE_HTTP_404", "GUEST_SCHEDULE_HTTP_410" -> "NOT_FOUND"
@@ -90,7 +101,7 @@ class AbemaSeriesMetadataService : Service() {
     }
     private fun start(request: AbemaSearchMetadataIpc.Start, reply: Messenger) {
         start(request.nonce, request.deadline, reply, AbemaSearchMetadataIpc.CANCEL, { lease ->
-            AbemaGuestRuntimeRequest(request.instanceId, AbemaGuestBootstrapOperation.FETCH_SEARCH,
+            AbemaMetadataRuntimeRequest(request.instanceId, AbemaMetadataRuntimeOperation.FETCH_SEARCH,
                 nonce = request.nonce, expectedOwnerProof = request.ownerProof, deadlineElapsedMs = request.deadline,
                 searchRequest = request.search, canRemainActive = lease::current)
         }) { result ->
@@ -110,10 +121,30 @@ class AbemaSeriesMetadataService : Service() {
             }) } catch (_: Exception) { /* Closed failure only. */ }
         }
     }
+    private fun start(request: AbemaReplayLengthIpc.Start, reply: Messenger) {
+        start(request.nonce, request.deadline, reply, AbemaReplayLengthIpc.CANCEL, { lease ->
+            AbemaMetadataRuntimeRequest(request.instanceId, AbemaMetadataRuntimeOperation.FETCH_REPLAY_LENGTHS,
+                nonce = request.nonce, expectedOwnerProof = request.ownerProof, deadlineElapsedMs = request.deadline,
+                replayRequest = request.request, canRemainActive = lease::current)
+        }) { result ->
+            // Closed coordinator category only; no slot, URL or manifest detail.
+            if (result.category != "REPLAY_LENGTHS") android.util.Log.i("TachiaiAbemaReplayRuntime", result.category)
+            val outcome = when (result.category) {
+                "REPLAY_LENGTHS" -> if (result.replayLengths != null) "OK" else "TEMPORARY"
+                "GUEST_REPLAY_HTTP_429" -> "RATE_LIMITED"
+                else -> "TEMPORARY"
+            }
+            try { reply.send(Message.obtain().apply {
+                what = AbemaReplayLengthIpc.RESULT
+                data = AbemaReplayLengthIpc.result(AbemaReplayLengthIpc.Result(request.nonce, outcome,
+                    result.replayLengths.takeIf { outcome == "OK" }))
+            }) } catch (_: Exception) { /* Closed failure only. */ }
+        }
+    }
     private fun start(nonce: String, deadline: Long, reply: Messenger, cancelCode: Int,
-        request: (AbemaEpisodeRequestLease) -> AbemaGuestRuntimeRequest, completed: (AbemaGuestRuntimeResult) -> Unit) {
+        request: (AbemaEpisodeRequestLease) -> AbemaMetadataRuntimeRequest, completed: (AbemaMetadataRuntimeResult) -> Unit) {
         val coordinator = runtime ?: return
-        if (active != null || coordinator.unavailable) { completed(AbemaGuestRuntimeResult("TEMPORARY")); return }
+        if (active != null || coordinator.unavailable) { completed(AbemaMetadataRuntimeResult("TEMPORARY")); return }
         val lease = AbemaEpisodeRequestLease(nonce, deadline, SystemClock::elapsedRealtime)
         var owner: Active? = null
         val death = IBinder.DeathRecipient { lease.cancel(nonce); handler.post {
@@ -127,7 +158,7 @@ class AbemaSeriesMetadataService : Service() {
         }
         if (!accepted) {
             active = null; lease.cancel(nonce); runCatching { reply.binder.unlinkToDeath(death, 0) }
-            completed(AbemaGuestRuntimeResult("TEMPORARY"))
+            completed(AbemaMetadataRuntimeResult("TEMPORARY"))
         }
     }
     private fun send(reply: Messenger, result: AbemaSeriesMetadataIpc.Result, parent: String) {

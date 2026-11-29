@@ -14,9 +14,69 @@ application, Kotlin provider/player/storage code and Rust timing core.
 
 | Area | Implemented difference | System purpose and boundary | Evidence |
 | --- | --- | --- | --- |
-| Foreground media integration | TV creates a foreground pair media session and sets the Activity's media controller; phone does not create that TV-specific session. Both use the existing guarded pair play/pause operations. | Connect Android media-key delivery to the foreground TV viewer, with no second audio-focus owner or new background playback service. This records wiring, not approval of remote button UX. | [Activity][media-session] |
+| Foreground media integration | TV creates a foreground pair media session and sets the Activity's media controller; phone does not create that TV-specific session. Both use the existing guarded pair play/pause operations. Fast-forward/rewind keys reach the viewer's skip (replay or live) on both form factors through ordinary key dispatch (#655, #660); the TV session also routes them, and controller fast-forward/rewind commands, to that same skip. | Connect Android media-key delivery to the foreground TV viewer, with no second audio-focus owner or new background playback service. This records wiring, not approval of remote button UX. | [Activity][media-session] |
 | Launcher integration | The same APK declares ordinary Android and Leanback launcher categories, with Leanback and touchscreen support marked optional. | Make the app discoverable through the platform's applicable launcher without requiring a touchscreen. This records manifest integration, not approval of different in-app navigation or visual design. | [Manifest][manifest] |
 | Device-mode detection | TV adaptations use Android's Configuration UI mode; ordinary phone mode uses the shared default path. | Select the applicable system integration inside one application. Detection is not authorization for every UX branch it selects. | [Configuration detection][detection] |
+
+Android implements [automatic route recovery](prototype-ux.md#automatic-route-recovery)
+(#271) with its native route sessions: the cached viewer's process-owned run
+closes the switched-away route session, a fresh provider startup scope validates
+the next route, and ABEMA's process-wide WebView proxy override moves to the new
+route before its feeds retry. The web viewer and Apple have no configured
+routes yet; the approved common UX applies when they do.
+
+Android native Twitch live playback requests Twitch's low-latency playlists,
+plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
+the live edge
+([approval](security-and-privacy.md#twitch-live-low-latency--2026-11-22)). It
+changes how far behind live the Twitch feed plays, not the controls or flow. No
+equivalent mechanism is established for the web viewer or Apple.
+
+Android native live ABEMA and Twitch playback keeps an in-memory rewind buffer per feed,
+sized to the feed's delay up to a 6:00 delay or 256 MB
+([#618](prototype-ux.md#remembered-pair-offsets);
+[limits](security-and-privacy.md#live-rewind-buffer--2026-11-21)). The
+recorder is format specific: ABEMA's DASH manifest normalizer keeps retained
+timeline entries, and Twitch's HLS playlist recorder keeps retained segments in
+the live media playlist. The 6:00 delay limit, its refusal message and resuming a feed
+paused past its oldest recorded point are the common UX the user approved on
+2026-11-25; no equivalent buffer is established for the web viewer or Apple.
+Building a delay longer than the recorded history (#618, user 2026-11-25) is
+Android-only as well: the held Media3 player first seeks back into its
+recorded history, then is paused while the other plays. The countdown comes
+from both players' clocks, Timing steps adjust it, and it resumes with a seek
+so Media3's live speed control keeps the delay. The web fixture has no live
+rewind buffer, so it has no building delay; it would need the same hold,
+countdown, step and cancel rules before offering it.
+
+Android translates provider text
+([#643](prototype-ux.md#provider-text-translation--643)) with Google ML Kit's
+on-device Translation (`com.google.mlkit:translate` 17.0.3) and bundled
+Language Identification (`com.google.mlkit:language-id` 17.0.6). Both are the
+bundled variants, so they do not need Google Play services at runtime; their
+Play services client libraries are linked. ML Kit's startup provider is removed,
+so it initializes on the first translation after the user turns it on. The
+datatransport Firelog backend registration is removed too, so ML Kit's
+`FIREBASE_ML_SDK` diagnostics are refused before storage
+([#751](https://github.com/altendky/tachiai/issues/751)). Models
+download from `dl.google.com` through Android's DownloadManager. That download
+uses the system network, not a provider's route, because it is not provider
+traffic. Phone and TV share the same code and settings. The same rules are
+expected to use Apple's Translation framework on iOS and macOS and Chrome's
+built-in Translator API on the web; neither is implemented.
+
+Android translates text in the video
+([#664](prototype-ux.md#text-in-the-video--664)) by copying the main feed's
+`TextureView` picture into a reused bitmap with `TextureView.getBitmap`, then
+recognizing text with ML Kit's bundled Japanese text recognition v2
+(`com.google.mlkit:text-recognition-japanese` 16.0.1, about 4 MB per ABI) on
+one worker thread and translating with the #643 engine. It works because the
+native viewer renders into a `TextureView` and its feeds are clear or ClearKey
+with a software CDM; a secure-decoder feed would be reported unavailable.
+Phone and TV share the code, setting and More item. The controlled browser
+fixture and the web client do not implement it, and no Apple implementation
+exists; a web version would need readable frames (for example a canvas copy of
+a non-protected video element) and its own recognizer.
 
 Android also has an internal, explicitly selected account-transport
 [Network-binding prerequisite](source-network-routing.md#explicit-android-network-prerequisite).
@@ -47,7 +107,35 @@ JobParameters Network and original deadline remain mandatory; API 26/27 retains
 foreground renewal. API 34 supplies a Network-change callback. These are internal
 scheduling mechanisms with no new account screen or notification. Runtime and
 physical-device acceptance remain separate from passing host fixtures; no web
-or Apple equivalent is established here.
+or Apple equivalent is established here. Since #682, every in-flight renewal
+also holds one unpersisted
+[JobScheduler hold job](source-network-routing.md#renewal-stalls-in-frozen-processes--2026-11-24),
+so Android's cached-app freezer doesn't stop it. This is internal as well.
+
+Android playback and the ABEMA guest and approval WebViews run in separate
+processes. Their WireGuard routes lease
+loopback listeners from the ordinary process's single device per key pair over
+a same-UID Binder service, which the bound viewer keeps alive
+([source routing](source-network-routing.md#subsequent-native-transport-implementation)). This is
+an internal mechanism with no user-visible flow; a lost owner fails the route
+into existing recovery. The renewal job's WireGuard routes use the same owner:
+they join a held device, or else start one bound to the job's `Network` that an
+ordinary lease retires rather than adopts (#275 stage 5). This is internal as
+well.
+
+Replay skip and scrub (#655 part 1) are Android-only so far: a pair skip holds
+both Media3 players, seeks both by one amount checked with the shared Rust
+relative-seek rule and resumes them, and the TV session's playback state still
+reports no position. The controlled web fixture keeps only joint Play/Pause and
+has no replay position row, skips or scrub bar; it would need the same rules
+before offering them. Its layout formula already takes the measured bar heights.
+Live skip and scrub (#660) are Android-only as well: a live target is bounded by
+the Media3 window, from its oldest point to the live point at the window's
+resolved target live offset (the default position when none is reported), and
+settled on the window's content clock. The web fixture has no live transport
+or Live control. Remembered replay positions and Start over (#655 part 2) are Android-only too:
+the web fixture does not save or resume positions. So are scrub previews (#673),
+which need the scrub bar the web fixture lacks.
 
 ## Other implementations
 
@@ -236,13 +324,17 @@ These mechanisms preserve the common scopes without adding a UX exception.
 
 ### Controlled browser Fit and control dock
 
-The browser fixture follows the existing native Fit toggle, stage reservations,
-floating avoidance and responsive control-dock formulas using CSS logical pixels
+The browser fixture follows the native Fit toggle, stage reservations,
+floating avoidance and responsive panel formulas using CSS logical pixels
 and measured DOM toolbar/content heights. Android uses its View measurement in
 dp; the implemented Fit/reservation rules keep the same panel threshold,
-minimum targets, capped scroll body and normalized floating position. Android
-also measures compact status/live rows; this bounded fixture retains its
-existing external status output. The browser's owned diagnostic header stays
+minimum targets, capped scroll body and normalized floating position. Since
+[#656 step 1](prototype-ux.md#playback-overlay--656-step-1), only an open Timing
+or Quality panel reserves space on both; basic controls and Audio/Status float
+over the video. Android splits the controls into a top bar and a bottom
+transport around its panel and keeps the floating feed below the top bar; the
+fixture keeps one dock that holds its toolbar and panel, and its existing Hide
+action and external status output. The browser's owned diagnostic header stays
 outside its measured usable viewer. This adds no fullscreen/orientation-lock mechanism,
 provider behavior or platform-specific UX exception.
 
@@ -299,7 +391,7 @@ bounded setup lifetime with a viewing lifetime. Diagnostic contracts retain
 their fixed cases and budgets. This mechanism does not establish actual provider
 CORS, account authorization, renewal or route transport support.
 
-The web build verifies the exact installed Shaka 5.3.3 release bytes before
+The web build verifies the exact installed Shaka 5.3.6 release bytes before
 generating a logger-only derivative under the dependency cache. It removes the
 SDK's unconditional console binding, retaining its original empty logger
 functions, media/parser/DRM behavior and upstream notices. All release imports

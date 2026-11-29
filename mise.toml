@@ -3,15 +3,15 @@ locked = true
 http_timeout = "120s"
 
 [tools]
-go = "1.27.2"
+go = "1.27.4"
 java = "temurin-21"
 node = "24.21.0"
-python = "3.14.8"
-rust = "1.98.1"
-uv = "0.13.6"
+python = "3.14.10"
+rust = "1.100.1"
+uv = "0.13.10"
 "pipx:pre-commit" = "4.7.0"
 "cargo:mdbook" = "0.5.4"
-"cargo:wasm-bindgen-cli" = "0.2.129"
+"cargo:wasm-bindgen-cli" = "0.2.130"
 
 [tasks.docs]
 description = "Build the project documentation"
@@ -68,6 +68,10 @@ run = "uv run scripts/android-dev-device.py install"
 [tasks.android-emulator-configure]
 description = "Apply the repo's dark-mode and navigation preferences to the owned emulator"
 run = "uv run scripts/android-dev-device.py configure"
+
+[tasks.android-abema-renewal-check]
+description = "Force one real ABEMA renewal on an explicit device (debug build) and report pass/fail; manual only"
+run = "uv run scripts/android-abema-renewal-check.py"
 
 [tasks.android-tv-setup]
 description = "Create the persistent Android TV development device"

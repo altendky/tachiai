@@ -244,11 +244,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
             stable()
             val binding = configuredProviderInstanceBindingName(instance.id)
             return ConfiguredSourceStore(readOnly(AndroidPrivateSecretStore.configuredProviderInstance(context, instance.id), binding),
-                instance.id, ProviderId("twitch"), optionalLock("$binding.lock")).read {
-                val setups = SourceSetupStore(slot(PrivateAuthorizationSlot.SOURCE_SETUP), optionalLock("source-setup.lock")).read()
-                val qualities = StreamQualityStore(slot(PrivateAuthorizationSlot.STREAM_QUALITY), optionalLock("stream-quality.lock")).read()
-                legacyConfiguredSources(instance, setups, qualities)
-            }
+                instance.id, ProviderId("twitch"), optionalLock("$binding.lock")).read()
         }
 
         var before: Map<String, ByteArray>? = null
@@ -341,9 +337,9 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
             if (mode == Mode.CHANNEL) channelScope = ConfiguredTwitchChannelScope(source.entry.resource)
             val resolved = resolveConfiguredPrototypeSelection(ConfiguredFeedAssignments(source.choice, source.choice),
                 sourceList, listOf(owner.instance)) as? ConfiguredPrototypeSelectionResult.Ready ?: throw Refusal()
-            val feed = resolved.selection.a
-            admit(feed.choice == source.choice && resolved.selection.b.choice == source.choice &&
-                feed.resource == source.entry.resource && resolved.selection.b.resource == feed.resource &&
+            val feed = checkNotNull(resolved.selection.a)
+            admit(feed.choice == source.choice && checkNotNull(resolved.selection.b).choice == source.choice &&
+                feed.resource == source.entry.resource && checkNotNull(resolved.selection.b).resource == feed.resource &&
                 feed.service == PrototypeService.TWITCH && feed.kind ==
                     (if (mode == Mode.REPLAY) PrototypePlaybackKind.REPLAY else PrototypePlaybackKind.LIVE), Failure.SETUP)
             val grantStore = TwitchCatalogGrantStore(readOnly(AndroidPrivateSecretStore.twitchCatalogInstance(context, instanceId),
@@ -523,7 +519,6 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 }
                 session = if (mode == Mode.REPLAY) PrototypeTwitchSession(checkNotNull(activity.get()), true,
                     feed.resource.identity, ::localCurrent, events, openConnection = ::open, authorization = noLegacy, diagnostics = reporter,
-                    initialPositionMs = if (feed.historicalSource == PrototypeSource.TWITCH_REPLAY) 70 * 60 * 1000L else 0L,
                     preparationFactory = { observedPreparation }, onCleanupChanged = { cleanupFailed.set(true) })
                 else configuredTwitchBroadcasterSession(checkNotNull(activity.get()), feed.resource, ::localCurrent, events,
                     liveIdentityResolverFactory = {

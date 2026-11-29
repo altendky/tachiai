@@ -12,9 +12,13 @@ internal class TwitchNativeEventDispatcher(
     private val post: (() -> Unit) -> Unit,
     private val current: () -> Boolean,
     private val deliver: (NativeMediaEvent, Int) -> Unit,
+    private val rememberTerminal: (PrototypeFeedFailure) -> Unit = remember,
 ) {
     fun dispatch(event: NativeMediaEvent, code: Int) {
         if (event == NativeMediaEvent.MANIFEST_BYTES || event == NativeMediaEvent.MEDIA_BYTES) return
+        // Media3 interrupts an old loader when a seek supersedes its request.
+        // That request refuses locally; the shared session remains usable.
+        if (event == NativeMediaEvent.REQUEST_FAILED && Thread.currentThread().isInterrupted) return
         log(event, code)
         val reason = when (event) {
             NativeMediaEvent.HTTP_REJECTED -> if (code == 404) PrototypeFailureReason.MEDIA_NOT_FOUND else PrototypeFailureReason.HTTP_REJECTED
@@ -25,9 +29,13 @@ internal class TwitchNativeEventDispatcher(
             NativeMediaEvent.PLAYER_FAILED -> PrototypeFailureReason.PLAYER_FAILED
             else -> null
         }
-        if (reason != null) remember(PrototypeFeedFailure(reason,
-            httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED) code.takeIf { it in 100..599 } else null,
-            playerCode = if (event == NativeMediaEvent.PLAYER_FAILED) code.takeIf { it in 1000..9999 } else null))
+        if (reason != null) {
+            val value = PrototypeFeedFailure(reason,
+                httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED) code.takeIf { it in 100..599 } else null,
+                playerCode = if (event == NativeMediaEvent.PLAYER_FAILED) code.takeIf { it in 1000..9999 } else null)
+            if (event == NativeMediaEvent.PLAYER_FAILED || event == NativeMediaEvent.LIMIT_REACHED)
+                rememberTerminal(value) else remember(value)
+        }
         when (event) {
             NativeMediaEvent.READY, NativeMediaEvent.VIDEO_FRAME, NativeMediaEvent.PLAYER_FAILED,
             NativeMediaEvent.LIMIT_REACHED, NativeMediaEvent.STOPPED -> post { if (current()) deliver(event, code) }

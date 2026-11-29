@@ -2,6 +2,7 @@ package net.fstab.tachiai.platform.media
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,8 +23,13 @@ class NativeMixedPairTest {
         var throwClose = false
         var snapshotCalls = 0
         var secondSample: NativeTimingSnapshot? = null
+        var snapshotHook: () -> Unit = {}
+        var pauseHook: () -> Unit = {}
+        var playHook: () -> Unit = {}
+        var playRequests = 0
         override fun timingSnapshot(): NativeTimingSnapshot? {
             snapshotCalls++
+            snapshotHook()
             if (snapshotCalls == 2) secondSample?.let { sample = it }
             if (throwSnapshot) throw IllegalStateException()
             return if (closed) null else sample
@@ -40,6 +46,7 @@ class NativeMixedPairTest {
             playingCalls++
             if (closed || playing && refusePlay || !playing && refusePause) return false
             sample = sample.copy(playing = playing, playWhenReady = playing)
+            if (playing) { playRequests++; playHook() } else pauseHook()
             return true
         }
         override fun setVolume(volume: Float): Boolean {
@@ -48,6 +55,293 @@ class NativeMixedPairTest {
             return true
         }
         override fun close() { closed = true; if (throwClose) throw IllegalStateException() }
+    }
+
+    private inner class ExpiredRelativeTarget(val side: NativeMixedSide = NativeMixedSide.A,
+        initiallyPlaying: Boolean = true) : AutoCloseable {
+        val a = Member(live.copy(positionMs = if (side == NativeMixedSide.A) 4_500 else 21_656,
+            durationMs = 48_000, bufferedMs = 26_000, seekable = side == NativeMixedSide.A,
+            playing = initiallyPlaying, playWhenReady = initiallyPlaying))
+        val b = Member(live.copy(windowStartMs = 9_000_000,
+            positionMs = if (side == NativeMixedSide.B) 2_500 else 21_656, durationMs = 30_000,
+            bufferedMs = 26_000, seekable = side == NativeMixedSide.B,
+            playing = initiallyPlaying, playWhenReady = initiallyPlaying))
+        val target get() = if (side == NativeMixedSide.A) a else b
+        var now = 0L
+        var allowed = true
+        var focused = true
+        var onFocus: () -> Unit = {}
+        val pair = NativeMixedPair(a, b, { onFocus(); focused }, {}, { now },
+            requireCurrentLiveWindowOnPlay = true, admission = { allowed })
+        fun dispatchAndExpire() {
+            assertEquals(NativeSeekOutcome.REQUESTED, pair.shiftRelative(-1_000).outcome)
+            assertEquals(side, pair.lastRelativePlan?.side)
+            assertEquals(3_500L, target.sample.positionMs)
+            now = 4_000
+            a.sample = a.sample.copy(windowStartMs = 1_004_000,
+                positionMs = if (side == NativeMixedSide.A) -500 else 17_656, bufferedMs = 26_134)
+            b.sample = b.sample.copy(windowStartMs = 9_004_000,
+                positionMs = if (side == NativeMixedSide.B) -500 else 17_656, bufferedMs = 26_134)
+            target.sample = target.sample.copy(bufferedMs = 500)
+        }
+        override fun close() = pair.close()
+    }
+
+    @Test fun relativeTargetExpiredDuringSettlementResumesOnlyItsExactBufferedPoint() {
+        val a = Member(live.copy(positionMs = 4_500, durationMs = 48_000, bufferedMs = 8_000,
+            playing = true, playWhenReady = true))
+        // Isolate target resumption from candidate selection: only A can seek.
+        val b = Member(live.copy(windowStartMs = 9_000_000, positionMs = 21_656, durationMs = 30_000,
+            bufferedMs = 26_000, seekable = false, playing = true, playWhenReady = true))
+        var now = 0L
+        val pair = NativeMixedPair(a, b, { true }, {}, { now }, requireCurrentLiveWindowOnPlay = true)
+        try {
+            assertEquals(NativeSeekOutcome.REQUESTED, pair.shiftRelative(-1_000).outcome)
+            assertEquals(NativeMixedSide.A, pair.lastRelativePlan?.side)
+            assertEquals(1, a.seekCalls); assertEquals(0, b.seekCalls)
+            assertEquals(3_500L, a.sample.positionMs)
+            val targetClock = a.sample.contentTimeMs
+            assertTrue(pair.busy)
+            assertFalse(a.sample.playWhenReady || b.sample.playWhenReady)
+
+            // Four seconds of buffering slide the window beyond the accepted
+            // target, while its exact own clock and playable buffer survive.
+            now = 4_000
+            a.sample = a.sample.copy(windowStartMs = 1_004_000, positionMs = -500, bufferedMs = 500)
+            b.sample = b.sample.copy(windowStartMs = 9_004_000, positionMs = 17_656, bufferedMs = 26_134)
+            assertEquals(targetClock, a.sample.contentTimeMs)
+            pair.poll()
+            assertFalse(pair.busy)
+            assertTrue(a.sample.playing && b.sample.playing)
+            assertTrue(a.sample.playWhenReady && b.sample.playWhenReady)
+            assertEquals(1, a.playRequests); assertEquals(1, b.playRequests)
+            assertEquals(-1_000L, pair.lastTimingSettlement?.deltaMs)
+            assertEquals(1, a.seekCalls); assertEquals(0, b.seekCalls)
+
+            // The transaction's proof cannot authorize a later explicit Play
+            // from the buffered point: Play resumes from the oldest recorded
+            // point instead (#618), and only A can move.
+            assertTrue(pair.pause())
+            assertTrue(pair.play())
+            assertEquals(5_000L, a.sample.positionMs)
+            assertFalse(pair.requestedAdjustmentValid)
+            assertEquals(2, a.playRequests); assertEquals(2, b.playRequests)
+            assertEquals(2, a.seekCalls); assertEquals(0, b.seekCalls)
+        } finally { pair.close() }
+    }
+
+    @Test fun ordinaryExpiredTargetCannotResumeWithoutItsBufferAndPlaybackWindow() {
+        for (missing in listOf("buffer", "exhausted buffer", "duration", "empty window")) {
+            ExpiredRelativeTarget().use { fixture ->
+                fixture.dispatchAndExpire()
+                fixture.target.sample = when (missing) {
+                    "buffer" -> fixture.target.sample.copy(bufferedMs = null)
+                    "exhausted buffer" -> fixture.target.sample.copy(bufferedMs = -500)
+                    "duration" -> fixture.target.sample.copy(durationMs = null)
+                    else -> fixture.target.sample.copy(durationMs = 0)
+                }
+                fixture.pair.poll()
+                assertFalse(fixture.pair.busy)
+                assertEquals(0, fixture.a.playRequests + fixture.b.playRequests)
+                assertFalse(fixture.a.sample.playWhenReady || fixture.b.sample.playWhenReady)
+                assertNull(fixture.pair.lastTimingSettlement)
+                assertEquals(1, fixture.a.seekCalls); assertEquals(0, fixture.b.seekCalls)
+            }
+        }
+    }
+
+    @Test fun ordinaryExpiredTargetIsRecheckedAfterFocusBeforeEitherFeedResumes() {
+        for (changed in listOf("buffer", "clock", "kind", "ad", "duration", "admission", "generation", "deadline", "focus")) {
+            ExpiredRelativeTarget().use { fixture ->
+                fixture.dispatchAndExpire()
+                fixture.onFocus = {
+                    when (changed) {
+                        "buffer" -> fixture.target.sample = fixture.target.sample.copy(bufferedMs = null)
+                        "clock" -> fixture.target.sample = fixture.target.sample.copy(windowStartMs = 1_004_101)
+                        "kind" -> fixture.target.sample = fixture.target.sample.copy(live = false, dynamic = false)
+                        "ad" -> fixture.target.sample = fixture.target.sample.copy(playingAd = true)
+                        "duration" -> fixture.target.sample = fixture.target.sample.copy(durationMs = 0)
+                        "admission" -> fixture.allowed = false
+                        "generation" -> fixture.pair.pause()
+                        "deadline" -> fixture.now = 8_000
+                        else -> fixture.focused = false
+                    }
+                }
+                fixture.pair.poll()
+                assertFalse(fixture.pair.busy)
+                assertEquals(0, fixture.a.playRequests + fixture.b.playRequests)
+                assertFalse(fixture.a.sample.playWhenReady || fixture.b.sample.playWhenReady)
+                assertNull(fixture.pair.lastTimingSettlement)
+                assertEquals(1, fixture.a.seekCalls); assertEquals(0, fixture.b.seekCalls)
+            }
+        }
+    }
+
+    @Test fun ordinarySecondTargetLosingItsBufferAfterFirstFeedPlayCannotResumeOrSettle() {
+        ExpiredRelativeTarget(NativeMixedSide.B).use { fixture ->
+            fixture.dispatchAndExpire()
+            fixture.a.playHook = { fixture.b.sample = fixture.b.sample.copy(bufferedMs = null) }
+            fixture.pair.poll()
+            assertFalse(fixture.pair.busy)
+            assertEquals(1, fixture.a.playRequests); assertEquals(0, fixture.b.playRequests)
+            assertFalse(fixture.a.sample.playWhenReady || fixture.b.sample.playWhenReady)
+            assertNull(fixture.pair.lastTimingSettlement)
+            assertEquals(0, fixture.a.seekCalls); assertEquals(1, fixture.b.seekCalls)
+        }
+    }
+
+    @Test fun initiallyPausedRelativeTargetCannotAcquireAutomaticResumeAuthority() {
+        ExpiredRelativeTarget(initiallyPlaying = false).use { fixture ->
+            fixture.dispatchAndExpire()
+            fixture.pair.poll()
+            assertFalse(fixture.pair.busy)
+            assertEquals(0, fixture.a.playRequests + fixture.b.playRequests)
+            assertFalse(fixture.a.sample.playWhenReady || fixture.b.sample.playWhenReady)
+            // An explicit Play resumes from the oldest recorded point (#618),
+            // not the expired target's buffered point.
+            assertTrue(fixture.pair.play())
+            assertEquals(5_000L, fixture.a.sample.positionMs)
+            assertEquals(2, fixture.a.seekCalls); assertEquals(0, fixture.b.seekCalls)
+        }
+    }
+
+    @Test fun directHistoricalShiftRetainsItsHundredMillisecondResumeTolerance() {
+        val a = Member(live.copy(positionMs = 4_500, playing = true, playWhenReady = true))
+        val b = Member(replay.copy(playing = true, playWhenReady = true))
+        var now = 0L
+        val pair = NativeMixedPair(a, b, { true }, {}, { now }, requireCurrentLiveWindowOnPlay = true)
+        try {
+            assertEquals(NativeSeekOutcome.REQUESTED, pair.shift(NativeMixedSide.A, -100).outcome)
+            now = 5_000
+            // Own-clock error is +75 ms: legal for the historical direct shift,
+            // beyond half of its 100 ms movement used by full relative nudges.
+            a.sample = a.sample.copy(windowStartMs = 1_005_000, positionMs = -525, bufferedMs = 500)
+            pair.poll()
+            assertFalse(pair.busy)
+            assertTrue(a.sample.playing && b.sample.playing)
+            assertEquals(NativeTimingSettlement(1, -100), pair.lastTimingSettlement)
+            assertEquals(1, a.seekCalls); assertEquals(0, b.seekCalls)
+        } finally { pair.close() }
+    }
+
+    @Test fun `untouched playing negative live point continues buffered data after a B advance only`() {
+        for (operation in 0..2) {
+            val a = Member(live.copy(positionMs = -2_000, bufferedMs = 5_000, playing = true, playWhenReady = true))
+            val b = Member(replay.copy(playing = true, playWhenReady = true))
+            val pair = NativeMixedPair(a, b, { true }, {}, requireCurrentLiveWindowOnPlay = true)
+            val result = when (operation) {
+                0 -> pair.shift(NativeMixedSide.B, 1_000)
+                1 -> pair.shiftRelative(-1_000)
+                else -> pair.alignRelative(-1_000)
+            }
+            assertEquals(NativeSeekOutcome.REQUESTED, result.outcome)
+            assertEquals(0, a.seekCalls); assertEquals(1, b.seekCalls)
+            // Its window moved, but the held existing footage did not.
+            a.sample = a.sample.copy(windowStartMs = 1_001_000, positionMs = -3_000, bufferedMs = 4_000)
+            pair.poll()
+            assertFalse(pair.busy); assertTrue(a.sample.playing); assertTrue(b.sample.playing)
+            assertEquals(1, a.playRequests); assertEquals(1, b.playRequests)
+            assertEquals(-1_000L, pair.requestedAdjustmentMs)
+            pair.pause()
+            // Explicit Play does not continue the buffered point: both feeds
+            // move forward together to A's oldest recorded point (#618).
+            assertTrue(pair.play())
+            assertEquals(5_000L, a.sample.positionMs)
+            assertEquals(1, a.seekCalls); assertEquals(2, b.seekCalls)
+            assertEquals(-1_000L, pair.requestedAdjustmentMs)
+            pair.close()
+        }
+    }
+
+    @Test fun `negative buffered continuation requires actual original playback and fresh buffer clock kind proof`() {
+        for (marked in listOf(false, true)) for (invalid in 0..6) {
+            val original = live.copy(positionMs = -2_000, bufferedMs = 5_000, playing = true, playWhenReady = true)
+            val a = Member(when (invalid) {
+                0 -> original.copy(playing = false)
+                1 -> original.copy(playWhenReady = false, playing = false)
+                else -> original
+            })
+            val b = Member(replay.copy(playing = true, playWhenReady = true))
+            val pair = NativeMixedPair(a, b, { true }, {}, requireCurrentLiveWindowOnPlay = true)
+            val result = if (marked) pair.alignRelative(-1_000) else pair.shiftRelative(-1_000)
+            assertEquals(NativeSeekOutcome.REQUESTED, result.outcome)
+            a.sample = when (invalid) {
+                2 -> a.sample.copy(bufferedMs = null)
+                3 -> a.sample.copy(bufferedMs = a.sample.positionMs)
+                4 -> a.sample.copy(windowStartMs = 1_000_101)
+                5 -> a.sample.copy(live = false, dynamic = false)
+                6 -> a.sample.copy(windowStartMs = null)
+                else -> a.sample
+            }
+            pair.poll()
+            assertFalse(pair.busy); assertFalse(a.sample.playing); assertFalse(b.sample.playing)
+            assertEquals(0, a.playRequests + b.playRequests)
+            assertEquals(0, a.seekCalls); assertEquals(1, b.seekCalls)
+            pair.close()
+        }
+    }
+
+    @Test fun `buffered continuation cannot survive owner focus source or transaction cancellation`() {
+        for (marked in listOf(false, true)) for (cancel in 0..5) {
+            val a = Member(live.copy(positionMs = -2_000, bufferedMs = 5_000, playing = true, playWhenReady = true))
+            val b = Member(replay.copy(playing = true, playWhenReady = true))
+            var allowed = true
+            var focus = true
+            val pair = NativeMixedPair(a, b, { focus }, {}, requireCurrentLiveWindowOnPlay = true,
+                admission = { allowed })
+            assertEquals(NativeSeekOutcome.REQUESTED,
+                (if (marked) pair.alignRelative(-1_000) else pair.shiftRelative(-1_000)).outcome)
+            when (cancel) {
+                0 -> allowed = false
+                1 -> focus = false
+                2 -> pair.detach() // A replacement source retires this coordinator.
+                3 -> pair.focusLost()
+                4 -> pair.pause()
+                else -> a.snapshotHook = { a.snapshotHook = {}; pair.pause() }
+            }
+            pair.poll()
+            assertFalse(pair.busy); assertFalse(a.sample.playing); assertFalse(b.sample.playing)
+            assertEquals(0, a.playRequests + b.playRequests)
+            assertEquals(0, a.seekCalls); assertEquals(1, b.seekCalls)
+            pair.close()
+        }
+    }
+
+    @Test fun `peer clock jump while pausing cannot create a continuation proof for another point`() {
+        for (marked in listOf(false, true)) {
+            val a = Member(live.copy(positionMs = -2_000, bufferedMs = 5_000, playing = true, playWhenReady = true))
+            val b = Member(replay.copy(playing = true, playWhenReady = true))
+            a.pauseHook = { a.sample = a.sample.copy(windowStartMs = 1_000_101) }
+            val pair = NativeMixedPair(a, b, { true }, {}, requireCurrentLiveWindowOnPlay = true)
+            assertEquals(NativeSeekOutcome.REQUESTED,
+                (if (marked) pair.alignRelative(-1_000) else pair.shiftRelative(-1_000)).outcome)
+            pair.poll()
+            assertFalse(pair.busy); assertFalse(a.sample.playing); assertFalse(b.sample.playing)
+            assertEquals(0, a.playRequests + b.playRequests)
+            assertEquals(0, a.seekCalls); assertEquals(1, b.seekCalls)
+            pair.close()
+        }
+    }
+
+    @Test fun `focus callback and first resumed member cannot bypass continuation lifetime or clock checks`() {
+        for (marked in listOf(false, true)) for (change in 0..2) {
+            val a = Member(live.copy(positionMs = -2_000, bufferedMs = 5_000, playing = true, playWhenReady = true))
+            val b = Member(replay.copy(playing = true, playWhenReady = true))
+            lateinit var pair: NativeMixedPair
+            pair = NativeMixedPair(a, b, {
+                if (change == 0) a.sample = a.sample.copy(windowStartMs = 1_000_101)
+                if (change == 1) pair.pause()
+                true
+            }, {}, requireCurrentLiveWindowOnPlay = true)
+            if (change == 2) a.playHook = { pair.pause() }
+            assertEquals(NativeSeekOutcome.REQUESTED,
+                (if (marked) pair.alignRelative(-1_000) else pair.shiftRelative(-1_000)).outcome)
+            pair.poll()
+            assertFalse(pair.busy); assertFalse(a.sample.playing); assertFalse(b.sample.playing)
+            assertEquals(0, b.playRequests)
+            assertEquals(if (change == 2) 1 else 0, a.playRequests)
+            pair.close()
+        }
     }
 
     @Test fun `each member shifts its own unrelated clock and scalar has relative sign`() {
@@ -68,7 +362,7 @@ class NativeMixedPairTest {
     }
 
     @Test fun `relative full step on A holds resumes and reports its selection`() {
-        val a = Member(live); val b = Member(replay)
+        val a = Member(live); val b = Member(replay.copy(seekable = false))
         val pair = NativeMixedPair(a, b, { true }, {})
         pair.play()
         assertEquals(NativeSeekOutcome.REQUESTED, pair.shiftRelative(5_000).outcome)
@@ -97,10 +391,13 @@ class NativeMixedPairTest {
                 val pair = NativeMixedPair(a, b, { true }, {})
                 pair.play()
                 assertEquals(NativeSeekOutcome.REQUESTED, pair.shiftRelative(delta).outcome)
-                assertEquals(sampleA.positionMs!! + delta, a.sample.positionMs)
-                assertEquals(sampleB.positionMs, b.sample.positionMs)
+                val movementA = checkNotNull(a.sample.positionMs) - checkNotNull(sampleA.positionMs)
+                val movementB = checkNotNull(b.sample.positionMs) - checkNotNull(sampleB.positionMs)
+                assertEquals(delta, movementA - movementB)
+                assertEquals(if (a.seekCalls == 1) delta else 0L, movementA)
+                assertEquals(if (b.seekCalls == 1) -delta else 0L, movementB)
                 assertEquals(delta, pair.requestedAdjustmentMs)
-                assertEquals(1, a.seekCalls); assertEquals(0, b.seekCalls)
+                assertEquals(1, a.seekCalls + b.seekCalls)
                 assertFalse(a.sample.playing); assertFalse(b.sample.playing)
                 pair.poll()
                 assertFalse(pair.busy); assertTrue(a.sample.playing); assertTrue(b.sample.playing)

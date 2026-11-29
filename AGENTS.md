@@ -74,7 +74,20 @@ physical-device DRM, decoding, audio or performance behavior.
 
 Prefer provider-supported playback. Historical web comparisons keep the
 provider's original media element, DRM session, advertisements and login flow
-intact; focus mode must not capture, record or re-encode protected video.
+intact.
+
+Protected (DRM) media stays on the device and within playback. Tachiai must not
+record, save, export, share, rebroadcast or re-encode protected video or audio
+for keeping or distribution, and must not extract keys or decrypted media for
+use outside playback. Transient on-device processing during playback is
+allowed: in-memory buffering (such as the live rewind buffer), seeking and
+time-shifting, audio mixing and overlays, and on-the-fly analysis such as
+on-screen text recognition and translation, provided frames, audio and text
+derived from them are not persisted, logged or sent off the device (user
+decision, 2026-11-23). On 2026-11-26 the user accepted one exception: ML Kit's
+on-device translator writes recognized text and its translations to the
+device's logcat ([#751](https://github.com/altendky/tachiai/issues/751)).
+Tachiai's own code still must not log, persist or send frame-derived text.
 Historical user-approved debug native experiments are documented in
 [native-access evidence](docs/src/project/native-access-experiments.md) and
 [security boundaries](docs/src/project/security-and-privacy.md). On 2026-10-10
@@ -104,14 +117,24 @@ storage. Do not inject scripts on login pages,
 expose native JavaScript bridges to provider content, transfer session cookies
 between devices, bypass TLS errors, or log URLs that may contain tokens.
 
+When asking the user to activate a provider, include the activation code in the
+URL whenever the provider supports it, preferably using its supplied complete
+verification URL. Otherwise provide the code beside the activation link.
+
+Tachiai permits user-controlled screenshots in ordinary and inspection builds.
+On 2026-11-10 the user explicitly requested removal of app-imposed screenshot
+blocking for sharing bugs. Do not add window-level capture blocking; Android/DRM
+may independently protect media surfaces. This does not authorize automatic
+collection or retention of credentials, secrets or protected media.
+
 The user-approved, local-only `inspect` build is an explicit exception to
-screenshot, UI hierarchy and DevTools restrictions, including provider login and
+UI hierarchy and DevTools restrictions, including provider login and
 account pages. Agents may observe these surfaces and use local debugging tools
 for DOM inspection and interaction without asking for another inspection approval.
 Provider credential entry remains user-controlled; do not collect passwords or
 automatically log or retain secrets. This does not authorize app-injected login
 scripts, native JavaScript bridges, TLS bypasses, route/account-validation changes
-or protected-media extraction. Ordinary builds retain their protections. Follow
+or protected-media extraction. Ordinary builds retain those inspection protections. Follow
 the [inspection build guide](docs/src/project/android-development.md#local-inspection-build)
 and [scope](docs/src/project/security-and-privacy.md#local-inspection-build-approval--2026-10-15).
 

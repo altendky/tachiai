@@ -48,13 +48,18 @@ import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.platform.media.BoundedDashManifestParser
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 import net.fstab.tachiai.platform.media.BoundedNativeDashPlayer
+import net.fstab.tachiai.platform.media.NativeLiveSegmentCache
 import net.fstab.tachiai.platform.media.DeclaredDashMediaPolicy
 import net.fstab.tachiai.platform.media.DashManifestPolicyEvent
 import net.fstab.tachiai.platform.media.NativeDashEvent
+import net.fstab.tachiai.platform.media.NativeDashManifestShape
+import net.fstab.tachiai.platform.media.nativeDashManifestShape
 import net.fstab.tachiai.platform.media.NativePairMember
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.platform.media.NativeFailureStage
+import net.fstab.tachiai.platform.media.NativeMediaRequestException
+import net.fstab.tachiai.platform.media.NativeMediaRequestFailure
 import net.fstab.tachiai.platform.media.PrototypeFeedEvent
 import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.platform.media.awaitOpaqueResponse
@@ -67,6 +72,8 @@ import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountAccessClient
 import net.fstab.tachiai.provider.abema.account.AbemaAccountAccessIpc
+import net.fstab.tachiai.provider.abema.account.AbemaAccountCheckStats
+import net.fstab.tachiai.provider.abema.account.logAbemaCheckStats
 import net.fstab.tachiai.provider.abema.account.AbemaAccountException
 import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
 import net.fstab.tachiai.provider.abema.account.AbemaSubscriptionProfileResult
@@ -75,6 +82,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.platform.diagnostics.OperationStats
+import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.FailureStage
@@ -109,6 +118,9 @@ internal class CachedPrototypeAbemaSession(
     // belongs to the viewer's immutable provider route scope.
     private val routeOwnership: AbemaEpisodePlaybackOwnership? = null,
     private val cleanupExecutor: Executor = transportCleanupWorkers,
+    // #598 stage 1: run the unchanged helper in a JavaScriptSandbox isolate
+    // instead of this WebView. Development builds only, until parity.
+    useIsolateHelper: Boolean = false,
 ) : PrototypeFeedSession {
     companion object {
         private val accountCleanup = Executors.newFixedThreadPool(2) { task ->
@@ -150,10 +162,20 @@ internal class CachedPrototypeAbemaSession(
     private val slotChannelId get() = checkNotNull(slotResource).identity.substringBefore('/')
     private val slotId get() = checkNotNull(slotResource).identity.substringAfter('/')
     private val application = context.applicationContext
+    private val isolateHelper = if (useIsolateHelper) AbemaIsolateHelperHost(application, ::record) else null
     private val handler = Handler(Looper.getMainLooper())
     private val worker: CachedCleanupWorker = CachedCleanupWorker(Executors.newSingleThreadExecutor()) {
         finishTransportCleanup(); onCleanupChanged()
     }
+    // Prepares bundles and starts the host while the worker acquires the saved
+    // account (#603). The account result then reaches that host once.
+    private val hostWorker: CachedCleanupWorker = CachedCleanupWorker(Executors.newSingleThreadExecutor()) {
+        finishTransportCleanup(); onCleanupChanged()
+    }
+    private val deferredAccount = AbemaDeferredAccount()
+    // A deferred host waits for its account without a provider-wait status.
+    @Volatile private var awaitingAccount = false
+    private var hostReadyRecorded = false
     private val transportFinalizing = AtomicBoolean()
     private val transportFinalized = AtomicBoolean()
     private val transportCancellationPending = AtomicBoolean()
@@ -176,11 +198,21 @@ internal class CachedPrototypeAbemaSession(
         private set
     private val accountLock = Any()
     private val privateInitialization = AtomicReference<ByteArray?>()
-    val cleanupPending get() = worker.pending || accountCleanupPending.get() || slotProfileCleanupPending.get() ||
+    val cleanupPending get() = worker.pending || hostWorker.pending || accountCleanupPending.get() || slotProfileCleanupPending.get() ||
         transportCancellationPending.get() || nativeCleanup?.pending == true ||
         (closed.get() && (!transportFinalized.get() || !helperFinalized.get()))
-    private val transportCleanup = net.fstab.tachiai.platform.media.NativeCleanupReceipt { cleanupFailed = true; onCleanupChanged() }
+    private val transportCleanup = net.fstab.tachiai.platform.media.NativeCleanupReceipt { failCleanup(CachedCleanupPart.TRANSPORT_RECEIPT); onCleanupChanged() }
     @Volatile private var nativeCleanup: net.fstab.tachiai.platform.media.NativeCleanupReceipt? = null
+    // The first part of this feed's cleanup that was not confirmed (#783),
+    // logged and journaled once with a closed name only.
+    private val firstCleanupPart = AtomicReference<CachedCleanupPart?>()
+    private fun failCleanup(part: CachedCleanupPart) {
+        cleanupFailed = true
+        if (firstCleanupPart.compareAndSet(null, part)) runCatching {
+            android.util.Log.d("TachiaiCachedAbema", cachedCleanupLine(part))
+            diagnostics.reportCategory(FailureStage.CACHED_ABEMA_CLEANUP, part.category)
+        }
+    }
     private val closed = AtomicBoolean(false)
     private val networkReviewNeeded = AtomicBoolean(false)
     private val cdnJournal = AbemaCdnReviewJournal(File(context.noBackupFilesDir, "abema-cdn-review.tsv"))
@@ -197,6 +229,10 @@ internal class CachedPrototypeAbemaSession(
     @Volatile private var budget: NativePlaybackBudget? = null
     @Volatile private var deadline = 0L
     private val playbackAvailability = AtomicReference<AbemaPlaybackAvailability?>()
+    // The selected replay's public timeline sprites (#673), bound to its slot
+    // or program; null when it has none. Scrub previews only, never eligibility.
+    @Volatile var timelineThumbnailPrefix: String? = null
+        private set
     private var started = false
     private var documentStarted = false
     private var preparingNative = false
@@ -205,6 +241,7 @@ internal class CachedPrototypeAbemaSession(
     private var lastMetadata: String? = null
     private val helperEvidence = AbemaCachedHelperEvidence()
     private val firstFailure = PrototypeFeedFailureLatch()
+    private val continuationRefusalReported = AtomicBoolean(false)
     private var helperFailure: PrototypeFeedFailure? = null
     override val failure: PrototypeFeedFailure? get() = firstFailure.failure
     @Volatile override var cleanupFailed: Boolean = false
@@ -213,7 +250,8 @@ internal class CachedPrototypeAbemaSession(
     val cleanupConfirmed get() = closed.get() && !cleanupFailed && !cleanupPending &&
         transportCleanup.confirmed && (nativeCleanup?.confirmed != false) && slotProfile.get()?.cleanupConfirmed != false
 
-    override val providerView: View = WebView(context)
+    // Main-thread feed start steps are timed as closed counters (#769).
+    override val providerView: View = ViewerMainSteps.time("startWebView") { WebView(context) }
     private val view get() = providerView as WebView
     private val helperCleanup = CachedAbemaHelperCleanup.forView(view, diagnostics)
     override val member: NativePairMember? get() = nativeHost
@@ -222,21 +260,58 @@ internal class CachedPrototypeAbemaSession(
     init {
         check(Looper.myLooper() == Looper.getMainLooper())
         onHelperCreated(helperCleanup)
-        configureBrowser()
+        ViewerMainSteps.time("startBrowserConfig") { configureBrowser() }
     }
 
     private fun allows(value: String?) = value == AbemaNativeBootstrapPolicy.PAGE
-    private fun preparationAdmitted(run: Long) = !closed.get() && revision.get() == run && active() &&
-        budget?.active == true && ownership?.canContinue() != false && routeOwnership?.canContinue() != false &&
-        (!accountAdmitted.get() || accountClient.get()?.current() == true) &&
-        playbackAvailability.get()?.current() != false && slotPremiumCurrent(run) && slotChaseCurrent(run)
+    private fun preparationRefusal(run: Long) = abemaBootstrapRefusal(
+        lifetime = { when {
+            closed.get() -> AbemaBootstrapRefusal.CLOSED
+            revision.get() != run -> AbemaBootstrapRefusal.SUPERSEDED
+            !active() -> AbemaBootstrapRefusal.OWNER_INACTIVE
+            budget?.active != true -> AbemaBootstrapRefusal.BUDGET_INACTIVE
+            else -> null
+        } },
+        selection = { ownership?.canContinue() != false },
+        route = { routeOwnership?.canContinue() != false },
+        account = { !accountAdmitted.get() || accountClient.get()?.current() == true },
+        availability = { playbackAvailability.get()?.current() != false },
+        premium = { slotPremiumCurrent(run) }, chase = { slotChaseCurrent(run) })
+    private fun preparationAdmitted(run: Long) = preparationRefusal(run) == null
     private fun preparationCurrent(run: Long) = SystemClock.elapsedRealtime() < deadline && preparationAdmitted(run)
     private fun current(run: Long) = preparationCurrent(run) && routeCurrent.get()
-    private fun workerOwned(): Boolean = ownership?.checkWorker() != false &&
-        (routeOwnership == null || routeOwnership === ownership || routeOwnership.checkWorker()) &&
-        (!accountAdmitted.get() || accountClient.get()?.checkWorker() == true) &&
-        playbackAvailability.get()?.current() != false &&
-        slotPremiumCurrent(revision.get()) && slotChaseCurrent(revision.get())
+    // parts, when given, receives each step's closed time (#752).
+    private fun workerRefusal(parts: OperationStats? = null): AbemaBootstrapRefusal? {
+        fun step(event: String, check: () -> Boolean): () -> Boolean = if (parts == null) check else ({
+            val began = SystemClock.elapsedRealtime()
+            try { check() } finally { runCatching { SystemClock.elapsedRealtime().let { parts.time(event, it - began, it) } } }
+        })
+        return abemaBootstrapRefusal(
+            selection = step("selection") { ownership?.checkWorker() != false },
+            route = step("route") { routeOwnership == null || routeOwnership === ownership || routeOwnership.checkWorker() },
+            account = step("account") { !accountAdmitted.get() || accountClient.get()?.checkWorker() == true },
+            availability = step("availability") { playbackAvailability.get()?.current() != false },
+            premium = step("premium") { slotPremiumCurrent(revision.get()) },
+            chase = step("chase") { slotChaseCurrent(revision.get()) })
+    }
+    private fun workerOwned(): Boolean = workerRefusal() == null
+    private fun reportBootstrapRefusal(stage: FailureStage, refusal: AbemaBootstrapRefusal?) {
+        val category = when (refusal) {
+            null -> FailureCategory.ABEMA_BOOTSTRAP_POLICY
+            AbemaBootstrapRefusal.CLOSED -> FailureCategory.ABEMA_BOOTSTRAP_CLOSED
+            AbemaBootstrapRefusal.SUPERSEDED -> FailureCategory.ABEMA_BOOTSTRAP_SUPERSEDED
+            AbemaBootstrapRefusal.OWNER_INACTIVE -> FailureCategory.ABEMA_BOOTSTRAP_OWNER_INACTIVE
+            AbemaBootstrapRefusal.BUDGET_INACTIVE -> FailureCategory.ABEMA_BOOTSTRAP_BUDGET_INACTIVE
+            AbemaBootstrapRefusal.DEADLINE -> FailureCategory.ABEMA_BOOTSTRAP_DEADLINE
+            AbemaBootstrapRefusal.SELECTION -> FailureCategory.ABEMA_BOOTSTRAP_SELECTION
+            AbemaBootstrapRefusal.ROUTE -> FailureCategory.ABEMA_BOOTSTRAP_ROUTE
+            AbemaBootstrapRefusal.ACCOUNT -> FailureCategory.ABEMA_BOOTSTRAP_ACCOUNT
+            AbemaBootstrapRefusal.AVAILABILITY -> FailureCategory.ABEMA_BOOTSTRAP_AVAILABILITY
+            AbemaBootstrapRefusal.PREMIUM -> FailureCategory.ABEMA_BOOTSTRAP_PREMIUM
+            AbemaBootstrapRefusal.CHASE -> FailureCategory.ABEMA_BOOTSTRAP_CHASE
+        }
+        diagnostics.reportCategory(stage, category)
+    }
     private fun slotPremiumCurrent(run: Long): Boolean {
         return slotLinearAdmission.current {
             val receipt = slotPremiumReceipt.get()
@@ -255,17 +330,60 @@ internal class CachedPrototypeAbemaSession(
         return scope.client === accountClient.get() && scope.run == run && slotResource != null &&
             scope.instanceId == ownership?.instanceId && scope.ownerProof == ownership.ownerProof &&
             scope.channelId == slotChannelId && scope.slotId == slotId && scope.playbackDeadline == deadline &&
-            receipt.current(scope, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+            receipt.current(scope, System::currentTimeMillis, SystemClock::elapsedRealtime)
     }
     private fun openConnection(url: URL): HttpsURLConnection {
-        if (!workerOwned()) throw java.io.IOException("Selected playback owner unavailable")
+        // Each media request's admission cost, as closed counters (#745).
+        val admissionStarted = SystemClock.elapsedRealtime()
+        val admission = workerRefusal(AbemaAccountCheckStats.media)
+        AbemaAccountCheckStats.record(AbemaAccountCheckStats.media, "admission", admissionStarted,
+            SystemClock.elapsedRealtime(), admission == null)
+        logAbemaCheckStats(AbemaAccountCheckStats.media, "TachiaiCachedAbema")
+        admission?.let { refusal ->
+            // A seek can interrupt this request's durable check without
+            // revoking its account lease. Do not turn that into a feed failure.
+            if (Thread.currentThread().isInterrupted)
+                throw NativeMediaRequestException(NativeMediaRequestFailure.CANCELLED)
+            reportBootstrapRefusal(FailureStage.CACHED_ABEMA_CONNECTION_REFUSED, refusal)
+            throw NativeMediaRequestException(NativeMediaRequestFailure.REQUEST_ADMISSION_REFUSED)
+        }
         return route?.open(url) ?: (url.openConnection() as HttpsURLConnection)
     }
-    override fun canContinue(): Boolean = current(revision.get())
+    private fun rememberContinuationRefusal(refusal: AbemaBootstrapRefusal,
+        reason: PrototypeFailureReason = refusal.failureReason(budget?.isTimeBounded == true)) {
+        if (closed.get() || refusal in setOf(AbemaBootstrapRefusal.CLOSED, AbemaBootstrapRefusal.SUPERSEDED)) return
+        if (continuationRefusalReported.compareAndSet(false, true)) {
+            reportBootstrapRefusal(FailureStage.CACHED_ABEMA_SOURCE_PREPARE, refusal)
+            // Which part of the account lease's scope lapsed (#729), as closed
+            // flags; the account client separately names a revoked lease.
+            if (refusal == AbemaBootstrapRefusal.ACCOUNT) runCatching {
+                record("accountRefused selection=${ownership?.canContinue() != false} route=${routeCurrent.get()} " +
+                    "budget=${budget?.active == true} active=${active()} " +
+                    "deadline=${SystemClock.elapsedRealtime() < deadline}")
+            }
+        }
+        firstFailure.rememberTerminalFailure(PrototypeFeedFailure(reason),
+            fromInactivePlayerBudget = refusal == AbemaBootstrapRefusal.BUDGET_INACTIVE)
+    }
+    override fun canContinue(): Boolean {
+        val run = revision.get()
+        // Preserve admission order and evaluate each protected check only once.
+        // This terminal-facing poll must expose why a healthy native player is
+        // being retired; background current() checks remain observation-only.
+        val refusal = if (SystemClock.elapsedRealtime() >= deadline) AbemaBootstrapRefusal.DEADLINE
+            else preparationRefusal(run) ?: if (!routeCurrent.get()) AbemaBootstrapRefusal.ROUTE else null
+        if (refusal != null) rememberContinuationRefusal(refusal)
+        return refusal == null
+    }
     override fun checkAuthorization(): Boolean {
-        if (!closed.get() && accountAdmitted.get() &&
-            (accountClient.get()?.current() != true || !slotPremiumCurrent(revision.get()) || !slotChaseCurrent(revision.get()))) {
-            firstFailure.remember(PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE))
+        val refusal = if (!closed.get() && accountAdmitted.get()) when {
+            accountClient.get()?.current() != true -> AbemaBootstrapRefusal.ACCOUNT
+            !slotPremiumCurrent(revision.get()) -> AbemaBootstrapRefusal.PREMIUM
+            !slotChaseCurrent(revision.get()) -> AbemaBootstrapRefusal.CHASE
+            else -> null
+        } else null
+        if (refusal != null) {
+            rememberContinuationRefusal(refusal, PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)
             return false
         }
         return canContinue()
@@ -273,9 +391,17 @@ internal class CachedPrototypeAbemaSession(
 
     private fun monitorAccount(run: Long) {
         if (closed.get() || revision.get() != run) return
-        if (active() && budget?.active == true && SystemClock.elapsedRealtime() < deadline &&
-            accountAdmitted.get() && (accountClient.get()?.current() != true || !slotPremiumCurrent(run) || !slotChaseCurrent(run))) {
-            fail(PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)); return
+        if (active() && budget?.active == true && SystemClock.elapsedRealtime() < deadline && accountAdmitted.get()) {
+            val refusal = when {
+                accountClient.get()?.current() != true -> AbemaBootstrapRefusal.ACCOUNT
+                !slotPremiumCurrent(run) -> AbemaBootstrapRefusal.PREMIUM
+                !slotChaseCurrent(run) -> AbemaBootstrapRefusal.CHASE
+                else -> null
+            }
+            if (refusal != null) {
+                rememberContinuationRefusal(refusal, PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)
+                fail(PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE)); return
+            }
         }
         handler.postDelayed({ monitorAccount(run) }, 200)
     }
@@ -323,7 +449,9 @@ internal class CachedPrototypeAbemaSession(
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = runCatching { URI(request.url.toString()) }.getOrNull()
-                val live = preparationCurrent(revision.get()) && workerOwned()
+                val refusal = if (SystemClock.elapsedRealtime() >= deadline) AbemaBootstrapRefusal.DEADLINE
+                    else preparationRefusal(revision.get()) ?: workerRefusal()
+                val live = refusal == null
                 val allowed = uri != null && live &&
                     AbemaNativeBootstrapPolicy.allows(uri, request.isForMainFrame, request.method, episodeResource?.identity,
                         channelResource?.identity, slotResource?.identity, modernChannelContext = modernChannelPreparation,
@@ -333,7 +461,9 @@ internal class CachedPrototypeAbemaSession(
                         AbemaNativeBootstrapPolicy.refusalCategory(uri, request.isForMainFrame, request.method)
                     handler.post { if (!closed.get()) {
                         record("resource=REFUSED category=$category")
-                        fail(PrototypeFeedFailure(if (live) PrototypeFailureReason.MEDIA_BLOCKED else PrototypeFailureReason.PLAYBACK_LIMIT))
+                        reportBootstrapRefusal(FailureStage.CACHED_ABEMA_RESOURCE_REFUSED, refusal)
+                        fail(PrototypeFeedFailure(refusal?.failureReason(budget?.isTimeBounded == true)
+                            ?: PrototypeFailureReason.MEDIA_BLOCKED))
                     } }
                     return refusedResource()
                 }
@@ -365,9 +495,13 @@ internal class CachedPrototypeAbemaSession(
                 if (!allows(url) && documentStarted) fail(PrototypeFeedFailure(PrototypeFailureReason.MEDIA_BLOCKED))
             }
             override fun onReceivedSslError(view: WebView, ssl: SslErrorHandler, error: SslError) {
-                ssl.cancel(); fail(PrototypeFeedFailure(PrototypeFailureReason.NETWORK_FAILED))
+                ssl.cancel()
+                if (!closed.get()) diagnostics.reportCategory(FailureStage.CACHED_ABEMA_SOURCE_PREPARE, FailureCategory.TRANSPORT_TLS)
+                fail(PrototypeFeedFailure(PrototypeFailureReason.NETWORK_SECURITY_FAILED))
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (!closed.get()) diagnostics.reportCategory(FailureStage.CACHED_ABEMA_RENDERER_GONE,
+                    if (detail.didCrash()) FailureCategory.ABEMA_RENDERER_CRASHED else FailureCategory.ABEMA_RENDERER_KILLED)
                 fail(PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED)); return true
             }
         }
@@ -397,27 +531,122 @@ internal class CachedPrototypeAbemaSession(
             }
         } },
             maxOf(0L, readinessDeadline - SystemClock.elapsedRealtime()))
-        worker.execute {
-            fun cached(identity: AbemaPublicBundleIdentity): AbemaBundlePrepared {
-                val http = AbemaPublicBundleHttp(
-                    canRun = { preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline },
-                    identity = identity,
-                    open = { url -> transportCleanup.allocate(10, { openConnection(url) }) { it.disconnect() } },
-                    onFailure = { transportCleanup.failed(); cleanupFailed = true; diagnostics.report(FailureStage.BUNDLE_DISCONNECT, it) },
-                    openInput = { request -> transportCleanup.input { request.inputStream } },
-                )
-                bundleTransport.set(http)
-                return try {
-                    AbemaPublicBundleCache(File(view.context.cacheDir, "abema-helper-bundle"),
-                        { preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline }, identity)
-                        .prepare(http::fetch)
-                } finally {
-                    try { http.close(); bundleTransport.compareAndSet(http, null) }
-                    catch (error: Throwable) { cleanupFailed = true; throw error }
+        // A saved-account host starts beside the account check (#603). The
+        // diagnostic channel modes still require the account at start.
+        val deferHost = ownership != null && !observeChannelPreparation && !observeModernChannelContext
+        deferredAccount.begin(run)
+        awaitingAccount = deferHost
+        fun cached(identity: AbemaPublicBundleIdentity): AbemaBundlePrepared {
+            val http = AbemaPublicBundleHttp(
+                canRun = { preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline },
+                identity = identity,
+                open = { url -> transportCleanup.allocate(10, { openConnection(url) }) { it.disconnect() } },
+                onFailure = { transportCleanup.failed(); failCleanup(CachedCleanupPart.BUNDLE_DISCONNECT); diagnostics.report(FailureStage.BUNDLE_DISCONNECT, it) },
+                openInput = { request -> transportCleanup.input { request.inputStream } },
+            )
+            bundleTransport.set(http)
+            return try {
+                AbemaPublicBundleCache(File(view.context.cacheDir, "abema-helper-bundle"),
+                    { preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline }, identity)
+                    .prepare(http::fetch)
+            } finally {
+                try { http.close(); bundleTransport.compareAndSet(http, null) }
+                catch (error: Throwable) { failCleanup(CachedCleanupPart.BUNDLE_CLOSE); throw error }
+            }
+        }
+        // Before its account arrives a deferred host holds no account data, so
+        // it rechecks only the run; the account worker owns the account checks.
+        fun hostCurrent() = preparationCurrent(run) && (deferHost || workerOwned())
+        fun startHost(accountArgument: String) {
+            record("startup=BUNDLES_BEGIN")
+            val prepared = cached(AbemaPublicBundleIdentity())
+            isolateHelper?.start(prepared.bytes, readinessDeadline)
+            val support = cached(AbemaPublicBundleIdentity.bootstrapSupport())
+            val legacy = cached(AbemaPublicBundleIdentity.legacySource())
+            val utilities = cached(AbemaPublicBundleIdentity.sourceUtilities())
+            record("startup=BUNDLES_READY")
+            val arguments = mapOf("__NONCE__" to nonce, "__NATIVE_REPLAY__" to replay.toString(),
+                "__EPISODE_ARGUMENT__" to (episodeResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
+                "__CHANNEL_ARGUMENT__" to (channelResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
+                "__SLOT_ARGUMENT__" to (slotResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
+                "__ACCOUNT_ARGUMENT__" to accountArgument,
+                "__CHANNEL_DIAGNOSTIC__" to observeChannelPreparation.toString(),
+                "__MODERN_CHANNEL_CONTEXT__" to observeModernChannelContext.toString(),
+                "__CONTINUOUS_SLOT_PLAYBACK__" to continuousSlotPlayback.toString(),
+                "__ACCOUNT_DEFERRED__" to deferHost.toString(),
+                "__ISOLATE_HELPER__" to (isolateHelper != null).toString())
+            val template = view.context.assets.open("abema/native-bootstrap-initialize.js")
+                .bufferedReader().use { it.readText() }
+            val initialization = Regex("__[A-Z_]+__").replace(template) { checkNotNull(arguments[it.value]) }
+                .toByteArray(Charsets.UTF_8)
+            privateInitialization.set(initialization)
+            if (!hostCurrent()) {
+                privateInitialization.getAndSet(null)?.fill(0)
+                throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+            }
+            val resources = mapOf(
+                "/_tachiai/native/index.html" to view.context.assets.open("abema/native-bootstrap.html").use { it.readBytes() },
+                "/_tachiai/native/control.js" to view.context.assets.open("abema/native-bootstrap.js").use { it.readBytes() },
+                "/_tachiai/native/bundle.js" to prepared.bytes,
+                "/_tachiai/native/support.js" to support.bytes,
+                "/_tachiai/native/legacy.js" to legacy.bytes,
+                "/_tachiai/native/utilities.js" to utilities.bytes,
+                "/_tachiai/native/initialize.js" to initialization,
+            )
+            handler.post {
+                if (preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline) {
+                    record("cache=${prepared.origin.name} support=${support.origin.name} legacy=${legacy.origin.name} utilities=${utilities.origin.name}")
+                    ownedResources = resources
+                    view.loadUrl(AbemaNativeBootstrapPolicy.PAGE)
+                    waitForHelper(run, readinessDeadline)
                 }
             }
+        }
+        fun failAccount(error: AbemaAccountException) {
+            if (!closed.get() && revision.get() == run)
+                diagnostics.report(FailureStage.CACHED_ABEMA_ACCOUNT_PREPARE, error)
+            val reason = when (error.category) {
+                AbemaAccountFailure.TEMPORARY -> PrototypeFailureReason.NETWORK_FAILED
+                AbemaAccountFailure.TIME_LIMIT_REACHED -> PrototypeFailureReason.PREPARATION_TIMEOUT
+                AbemaAccountFailure.CLEANUP_FAILED -> PrototypeFailureReason.CLEANUP_FAILED
+                else -> PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE
+            }
+            val transient = error.category == AbemaAccountFailure.TEMPORARY
+            handler.post { if (!closed.get() && revision.get() == run)
+                fail(PrototypeFeedFailure(reason, transientPreparation = transient)) }
+        }
+        fun failHost(error: Throwable) {
+            if (error is AbemaBundleException) {
+                if (preparationCurrent(run) && error.category != AbemaBundleFailure.CANCELLED)
+                    diagnostics.report(FailureStage.CACHED_ABEMA_BUNDLE_PREPARE, error)
+                val reason = when (error.category) {
+                    AbemaBundleFailure.NETWORK_FAILED -> PrototypeFailureReason.NETWORK_FAILED
+                    AbemaBundleFailure.HTTP_REFUSED -> PrototypeFailureReason.HTTP_REJECTED
+                    AbemaBundleFailure.TIME_LIMIT_REACHED -> PrototypeFailureReason.PREPARATION_TIMEOUT
+                    AbemaBundleFailure.POLICY_REFUSED, AbemaBundleFailure.COOKIE_HANDLER_REFUSED -> PrototypeFailureReason.MEDIA_BLOCKED
+                    AbemaBundleFailure.PIN_REFUSED, AbemaBundleFailure.SIZE_REFUSED, AbemaBundleFailure.ASSET_TYPE_REFUSED -> PrototypeFailureReason.UNSUPPORTED_MEDIA
+                    else -> PrototypeFailureReason.PREPARATION_FAILED
+                }
+                handler.post { if (!closed.get() && revision.get() == run) fail(PrototypeFeedFailure(reason)) }
+                return
+            }
+            // Cleanup Errors must remain a safe retained failure, never
+            // escape this owned worker to Android's uncaught handler.
+            if (preparationCurrent(run)) diagnostics.report(FailureStage.CACHED_ABEMA_BUNDLE_PREPARE, error)
+            handler.post { if (!closed.get() && revision.get() == run) fail() }
+        }
+        if (deferHost) hostWorker.execute {
+            try {
+                check(preparationCurrent(run) && CookieHandler.getDefault() == null)
+                record("startup=HOST_BEGIN")
+                startHost("undefined")
+            } catch (error: AbemaAccountException) { failAccount(error) }
+            catch (error: Throwable) { failHost(error) }
+        }
+        worker.execute {
             try {
                 check(preparationCurrent(run) && workerOwned() && CookieHandler.getDefault() == null)
+                record("startup=WORKER_BEGIN")
                 var accountArgument = "undefined"
                 ownership?.let { selectedOwner ->
                     val resource = checkNotNull(episodeResource ?: channelResource ?: slotResource)
@@ -437,6 +666,7 @@ internal class CachedPrototypeAbemaSession(
                         accountClient.set(client); accountCleanupPending.set(true)
                     }
                     val access = client.acquire()
+                    record("startup=ACCOUNT_ACQUIRED status=${access.status.name}" + (access.failure?.let { " category=${it.name}" } ?: ""))
                     when (access.status) {
                         AbemaAccountAccessIpc.Status.ACCOUNT -> {
                             val grant = checkNotNull(access.grant)
@@ -454,7 +684,7 @@ internal class CachedPrototypeAbemaSession(
                                     slotProfile.set(profile)
                                 }
                                 val subscription = try { profile.read(grant.userId, grant.bearer) }
-                                finally { if (!profile.cleanupConfirmed) cleanupFailed = true }
+                                finally { if (!profile.cleanupConfirmed) failCleanup(CachedCleanupPart.SLOT_PROFILE_READ) }
                                 if (subscription !is AbemaSubscriptionProfileResult.Identity || subscription.id != grant.userId ||
                                     !preparationCurrent(run) || !client.checkWorker() || !selectedOwner.checkWorker())
                                     throw AbemaAccountException(AbemaAccountFailure.NOT_VERIFIED)
@@ -500,6 +730,7 @@ internal class CachedPrototypeAbemaSession(
                                 }
                             }
                             accountArgument = argument.toString()
+                            record("startup=ACCOUNT_ARGUMENT_READY")
                         }
                         AbemaAccountAccessIpc.Status.GUEST -> {
                             if (initialManifest != null || requireSavedAccount)
@@ -513,70 +744,26 @@ internal class CachedPrototypeAbemaSession(
                     if (!preparationCurrent(run) || !workerOwned() || SystemClock.elapsedRealtime() >= readinessDeadline)
                         throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
                 }
-                val prepared = cached(AbemaPublicBundleIdentity())
-                val support = cached(AbemaPublicBundleIdentity.bootstrapSupport())
-                val legacy = cached(AbemaPublicBundleIdentity.legacySource())
-                val utilities = cached(AbemaPublicBundleIdentity.sourceUtilities())
-                val arguments = mapOf("__NONCE__" to nonce, "__NATIVE_REPLAY__" to replay.toString(),
-                    "__EPISODE_ARGUMENT__" to (episodeResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
-                    "__CHANNEL_ARGUMENT__" to (channelResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
-                    "__SLOT_ARGUMENT__" to (slotResource?.let { JSONObject.quote(it.identity) } ?: "undefined"),
-                    "__ACCOUNT_ARGUMENT__" to accountArgument,
-                    "__CHANNEL_DIAGNOSTIC__" to observeChannelPreparation.toString(),
-                    "__MODERN_CHANNEL_CONTEXT__" to observeModernChannelContext.toString(),
-                    "__CONTINUOUS_SLOT_PLAYBACK__" to continuousSlotPlayback.toString())
-                val template = view.context.assets.open("abema/native-bootstrap-initialize.js")
-                    .bufferedReader().use { it.readText() }
-                val initialization = Regex("__[A-Z_]+__").replace(template) { checkNotNull(arguments[it.value]) }
-                    .toByteArray(Charsets.UTF_8)
-                privateInitialization.set(initialization)
-                if (!preparationCurrent(run) || !workerOwned()) {
-                    privateInitialization.getAndSet(null)?.fill(0)
-                    throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
-                }
-                val resources = mapOf(
-                    "/_tachiai/native/index.html" to view.context.assets.open("abema/native-bootstrap.html").use { it.readBytes() },
-                    "/_tachiai/native/control.js" to view.context.assets.open("abema/native-bootstrap.js").use { it.readBytes() },
-                    "/_tachiai/native/bundle.js" to prepared.bytes,
-                    "/_tachiai/native/support.js" to support.bytes,
-                    "/_tachiai/native/legacy.js" to legacy.bytes,
-                    "/_tachiai/native/utilities.js" to utilities.bytes,
-                    "/_tachiai/native/initialize.js" to initialization,
-                )
-                handler.post {
-                    if (preparationCurrent(run) && SystemClock.elapsedRealtime() < readinessDeadline) {
-                        record("cache=${prepared.origin.name} support=${support.origin.name} legacy=${legacy.origin.name} utilities=${utilities.origin.name}")
-                        ownedResources = resources
-                        view.loadUrl(AbemaNativeBootstrapPolicy.PAGE)
-                        waitForHelper(run, readinessDeadline)
-                    }
-                }
-            } catch (error: AbemaAccountException) {
-                val reason = when (error.category) {
-                    AbemaAccountFailure.TEMPORARY -> PrototypeFailureReason.NETWORK_FAILED
-                    AbemaAccountFailure.TIME_LIMIT_REACHED -> PrototypeFailureReason.PREPARATION_TIMEOUT
-                    AbemaAccountFailure.CLEANUP_FAILED -> PrototypeFailureReason.CLEANUP_FAILED
-                    else -> PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE
-                }
-                handler.post { if (!closed.get() && revision.get() == run) fail(PrototypeFeedFailure(reason)) }
-            } catch (error: AbemaBundleException) {
-                if (preparationCurrent(run) && error.category != AbemaBundleFailure.CANCELLED)
-                    diagnostics.report(FailureStage.CACHED_ABEMA_BUNDLE_PREPARE, error)
-                val reason = when (error.category) {
-                    AbemaBundleFailure.NETWORK_FAILED -> PrototypeFailureReason.NETWORK_FAILED
-                    AbemaBundleFailure.HTTP_REFUSED -> PrototypeFailureReason.HTTP_REJECTED
-                    AbemaBundleFailure.TIME_LIMIT_REACHED -> PrototypeFailureReason.PREPARATION_TIMEOUT
-                    AbemaBundleFailure.POLICY_REFUSED, AbemaBundleFailure.COOKIE_HANDLER_REFUSED -> PrototypeFailureReason.MEDIA_BLOCKED
-                    AbemaBundleFailure.PIN_REFUSED, AbemaBundleFailure.SIZE_REFUSED, AbemaBundleFailure.ASSET_TYPE_REFUSED -> PrototypeFailureReason.UNSUPPORTED_MEDIA
-                    else -> PrototypeFailureReason.PREPARATION_FAILED
-                }
-                handler.post { if (!closed.get() && revision.get() == run) fail(PrototypeFeedFailure(reason)) }
-            } catch (error: Throwable) {
-                // Cleanup Errors must remain a safe retained failure, never
-                // escape this owned worker to Android's uncaught handler.
-                if (preparationCurrent(run)) diagnostics.report(FailureStage.CACHED_ABEMA_BUNDLE_PREPARE, error)
-                handler.post { if (!closed.get() && revision.get() == run) fail() }
-            }
+                if (deferHost) {
+                    val payload = if (accountArgument == "undefined") AbemaDeferredAccount.GUEST
+                        else AbemaDeferredAccount.encode(accountArgument)
+                    if (!deferredAccount.offer(run, payload)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
+                    record("startup=ACCOUNT_OFFERED")
+                    handler.post { deliverAccount(run) }
+                } else startHost(accountArgument)
+            } catch (error: AbemaAccountException) { failAccount(error) }
+            catch (error: Throwable) { failHost(error) }
+        }
+    }
+
+    // Hands this run's saved-account result to its host once both are ready (#603).
+    private fun deliverAccount(run: Long) {
+        if (!current(run) || !allows(view.url)) return
+        val payload = deferredAccount.take(run) ?: return
+        view.evaluateJavascript("window['$name']?.account('$payload') || 'REFUSED'") { raw ->
+            if (closed.get() || revision.get() != run) return@evaluateJavascript
+            if (quoted(raw, 20) == "ACCEPTED") { awaitingAccount = false; record("startup=ACCOUNT_DELIVERED") }
+            else { record("account=REFUSED"); fail() }
         }
     }
 
@@ -593,7 +780,7 @@ internal class CachedPrototypeAbemaSession(
         }
         view.evaluateJavascript("window['$name']?.status() || 'UNAVAILABLE'") { raw ->
             if (!current(run) || SystemClock.elapsedRealtime() >= readinessDeadline || !allows(view.url)) return@evaluateJavascript
-            val state = quoted(raw, 100)?.takeIf { it in setOf("WAITING_SESSION", "WAITING_SOURCE", "READY",
+            val state = quoted(raw, 100)?.takeIf { it in setOf("WAITING_SESSION", "WAITING_ACCOUNT", "WAITING_SOURCE", "READY",
                 "WORKING", "RESPONSE", "FAILED", "STOPPED", "UNAVAILABLE") } ?: "FAILED"
             if (lastHelperState != state) { lastHelperState = state; record("helper=$state") }
             pollMetadata(run, readinessDeadline) { metadata ->
@@ -603,8 +790,15 @@ internal class CachedPrototypeAbemaSession(
                 when (state) {
                     "READY" -> if (!helperEvidence.permitsPreparation(state, metadata)) fail()
                         else if (!preparingNative) { preparingNative = true; prepareNative(run) }
+                    "WAITING_ACCOUNT" -> {
+                        if (deferredAccount.hostReady(run) && !hostReadyRecorded) {
+                            hostReadyRecorded = true; record("startup=HOST_READY")
+                        }
+                        deliverAccount(run)
+                        handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
+                    }
                     "WAITING_SESSION", "WAITING_SOURCE", "UNAVAILABLE" -> {
-                        emit(PrototypeFeedEvent.WAITING_PROVIDER)
+                        if (!awaitingAccount) emit(PrototypeFeedEvent.WAITING_PROVIDER)
                         handler.postDelayed({ waitForHelper(run, readinessDeadline) }, 100)
                     }
                     else -> fail(helperFailure ?: PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED))
@@ -625,7 +819,9 @@ internal class CachedPrototypeAbemaSession(
             }
             helperPreparationEvidence.observe(value)
             val first = helperEvidence.observe(value)
-            if (first) diagnostics.reportCategory(FailureStage.CACHED_ABEMA_SOURCE_PREPARE,
+            // A slot before its start (#587) and a channel ABEMA isn't opening for
+            // viewing (#632) are waited for, not journaled as failures.
+            if (first && value.phase != "SLOT_NOT_STARTED" && value.phase != "CHANNEL_UNAVAILABLE") diagnostics.reportCategory(FailureStage.CACHED_ABEMA_SOURCE_PREPARE,
                 value.failure.diagnosticCategory())
             val phase = value.phase
             val http = value.http
@@ -639,6 +835,11 @@ internal class CachedPrototypeAbemaSession(
                     else PrototypeFailureReason.HTTP_REJECTED, httpStatus = http)
                 http >= 400 -> PrototypeFeedFailure(if (http == 404) PrototypeFailureReason.MEDIA_NOT_FOUND
                     else PrototypeFailureReason.HTTP_REJECTED, httpStatus = http)
+                // A future slot (#587): the viewer waits for its start.
+                phase == "SLOT_NOT_STARTED" -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
+                    scheduledStartEpochMs = value.startAtEpochSeconds?.let { it * 1000 })
+                // The provider isn't opening this channel for viewing (#632).
+                phase == "CHANNEL_UNAVAILABLE" -> PrototypeFeedFailure(PrototypeFailureReason.CHANNEL_NOT_OPEN)
                 phase == "SOURCE_SESSION_REQUIRED" || phase == "SOURCE_MODE_UNSUPPORTED" ||
                     phase.startsWith("REPLAY_") || phase.startsWith("SLOT_") ->
                     PrototypeFeedFailure(PrototypeFailureReason.UNSUPPORTED_MEDIA)
@@ -667,15 +868,15 @@ internal class CachedPrototypeAbemaSession(
                     openInput = { request -> transportCleanup.input { request.inputStream } },
                     openErrorInput = { request -> transportCleanup.optionalInput { request.errorStream } },
                     onFailure = { stage, error ->
-                        if (stage == NativeFailureStage.MEDIA_DISCONNECT) { transportCleanup.failed(); cleanupFailed = true }
+                        if (stage == NativeFailureStage.MEDIA_DISCONNECT) { transportCleanup.failed(); failCleanup(CachedCleanupPart.SOURCE_DISCONNECT) }
                         diagnostics.nativeObserver()(stage, error)
-                    })
+                    }, transportObserver = diagnostics.nativeTransportObserver())
                 sourceRequests.set(requests)
                 nativePreparationEvidence.observe(AbemaNativePreparationPhase.MANIFEST_READ, current(run))
                 val source = try { readSource(uri, requests) }
                 finally {
                     try { requests.close(); sourceRequests.compareAndSet(requests, null) }
-                    catch (error: Throwable) { cleanupFailed = true; throw error }
+                    catch (error: Throwable) { failCleanup(CachedCleanupPart.SOURCE_CLOSE); throw error }
                 }
                 nativePreparationEvidence.observe(AbemaNativePreparationPhase.SOURCE_RECHECK, current(run))
                 check(current(run) && workerOwned() && selectedSource(run, minOf(deadline, SystemClock.elapsedRealtime() + 10_000)) == uri)
@@ -700,19 +901,27 @@ internal class CachedPrototypeAbemaSession(
                     nativePreparationEvidence.fail(error, true)
                     diagnostics.report(FailureStage.CACHED_ABEMA_SOURCE_PREPARE, error)
                 }
-                handler.post { if (!closed.get() && revision.get() == run) fail() }
+                // Same refusal; only an unprotected channel start is worded specifically.
+                val notAiring = error is AbemaChannelNotAiringException && !cleanupFailed
+                handler.post {
+                    if (!closed.get() && revision.get() == run)
+                        fail(if (notAiring) PrototypeFeedFailure(PrototypeFailureReason.CHANNEL_NOT_AIRING) else null)
+                }
             }
         }
     }
 
     private fun readSource(uri: URI, requests: BoundedMediaRequests): AbemaNativeDashSource {
+        // Closed structural categories only, never identifiers or manifest text.
+        val initialization: (AbemaInitializationDiagnostic) -> Unit = { record("initialization=${it.closedSummary()}") }
         if (slotLinearAdmission.linearSelected) return resolveAbemaChannelNativeSource(uri, requests, slotChannelId,
-            modernChannelContext = modernChannelPreparation, allowModernPlayback = modernChannelPreparation)
+            modernChannelContext = modernChannelPreparation, allowModernPlayback = modernChannelPreparation,
+            onInitializationDiagnostic = initialization)
         if (slotResource != null) return resolveAbemaSlotNativeSource(uri, requests, slotChannelId, slotId,
             onSlotSourceDiagnostic)
         if (replay) return resolveAbemaReplayNativeSource(uri, requests, AbemaReplayCdnScope.APPROVED_PROTOTYPE, episodeId)
         if (channelResource != null) return resolveAbemaChannelNativeSource(uri, requests, channelId, initialManifest,
-            modernChannelContext = observeModernChannelContext)
+            modernChannelContext = observeModernChannelContext, onInitializationDiagnostic = initialization)
         check(AbemaNativeBootstrapPolicy.allowsNewsSource(uri, approvedPrototype = true, channelId = channelId))
         val source = requests.create(C.DATA_TYPE_MANIFEST)
         return try {
@@ -753,17 +962,26 @@ internal class CachedPrototypeAbemaSession(
             else AbemaNativeBootstrapPolicy.allowsNewsCdn(uri, approvedPrototype = true, channelId = channelId)
         }
         val transitions = if (effectiveReplay) null else AbemaManifestTransitionPolicy(source.kids)
-        val parser = BoundedDashManifestParser(source.uri, policy,
+        // Closed shape of each accepted refresh, logged on change (serial loader thread).
+        var lastShape: NativeDashManifestShape? = null
+        // #568: live feeds keep an in-memory rewind buffer beyond ABEMA's window.
+        val liveCache = if (effectiveReplay) null else NativeLiveSegmentCache()
+        val parser = BoundedDashManifestParser(source.uri, policy, liveCache = liveCache,
             preflight = { body -> transitions?.accepts(body) ?: (parseAbemaRequestInitialization(body)?.kids?.toSet() == source.kids.toSet()) },
             canRun = { current(run) }, onEvent = { event, _ ->
                 if (event == DashManifestPolicyEvent.REFUSED) remember(PrototypeFeedFailure(PrototypeFailureReason.UNSUPPORTED_MEDIA))
             },
-            validateModel = { parsed -> transitions?.requiresDeclarationFreeModel != true ||
+            onRefusal = { stage -> handler.post { if (current(run)) record("manifestRefused stage=${stage.name}") } },
+            onOutOfSync = { handler.post { if (current(run)) record("manifestOutOfSync") } },
+            validateModel = { parsed -> (transitions?.requiresDeclarationFreeModel != true ||
                 (0 until parsed.periodCount).all { period -> parsed.getPeriod(period).adaptationSets.all { adaptation ->
                     adaptation.representations.all { it.format.drmInitData == null }
-                } } })
+                } }).also { valid ->
+                    if (valid && current(run)) nativeDashManifestShape(parsed, transitions?.verdict?.name).takeIf { it != lastShape }
+                        ?.let { shape -> lastShape = shape; record(shape.closedSummary()) }
+                } })
         try {
-            val created = BoundedNativeDashPlayer(view.context, checkNotNull(budget), source.kids,
+            val created = ViewerMainSteps.time("startPlayer") { BoundedNativeDashPlayer(view.context, checkNotNull(budget), source.kids,
                 allowedUri = policy::allows, manifestUri = source.uri, manifestParser = parser,
                 exchange = { challenge -> broker(challenge, run, minOf(deadline, SystemClock.elapsedRealtime() + 30_000)) },
                 onEvent = { event, code ->
@@ -802,9 +1020,13 @@ internal class CachedPrototypeAbemaSession(
                         C.COMMON_PSSH_UUID, MimeTypes.VIDEO_MP4, commonPssh(source.kids)))).build(),
                 openConnection = ::openConnection, onFailure = diagnostics.nativeObserver(),
                 transportObserver = diagnostics.nativeTransportObserver(),
+                onPeriodChange = { change -> handler.post { if (current(run)) record(change.closedSummary()) } },
+                // #722: posted before PLAYER_FAILED, which ends this run.
+                onPlayerFailure = { failure -> handler.post { if (current(run)) record(failure.closedSummary()) } },
+                liveCache = liveCache,
                 onCleanupOwner = { nativeCleanup = it },
                 onCleanupChanged = ::nativeCleanupChanged,
-                onCleanupUnconfirmed = { cleanupFailed = true; onCleanupChanged() })
+                onCleanupUnconfirmed = { failCleanup(CachedCleanupPart.NATIVE_RECEIPT); onCleanupChanged() }) }
             nativeHost = created
             nativePreparationEvidence.observe(AbemaNativePreparationPhase.HOST_CREATED, true)
             created.start(source.uri, playWhenReady = false)
@@ -821,7 +1043,8 @@ internal class CachedPrototypeAbemaSession(
             if (!current(run) || SystemClock.elapsedRealtime() >= sourceDeadline || !allows(view.url)) completion.complete(null)
             else view.evaluateJavascript("(() => { const h = window['$name']; return JSON.stringify({" +
                 "binding: h?.${when { slotResource != null -> "slotBinding"; episodeResource != null -> "sourceBinding"; channelResource != null -> "channelBinding"; else -> "selectedSource" }}() || null," +
-                "availability: h?.playbackAvailability() || null}); })()") { raw ->
+                "availability: h?.playbackAvailability() || null," +
+                "timeline: h?.timelineThumbnails?.() || null}); })()") { raw ->
                 if (!current(run) || SystemClock.elapsedRealtime() >= sourceDeadline || !allows(view.url)) completion.complete(null)
                 else {
                     val projection = runCatching { org.json.JSONObject(quoted(raw, 24_000) ?: "") }.getOrNull()
@@ -878,6 +1101,14 @@ internal class CachedPrototypeAbemaSession(
                         record("sourcePolicy=$category shape=$shape")
                     }
                     if (allowed) playbackAvailability.compareAndSet(null, availability)
+                    if (allowed && replay && slotBinding?.linear != true && slotBinding?.chase != true) {
+                        val timeline = projection?.opt("timeline") as? String
+                        timelineThumbnailPrefix = when {
+                            slotResource != null -> abemaTimelineThumbnailPrefix(timeline, AbemaTimelineKind.SLOT, slotId)
+                            episodeResource != null -> abemaTimelineThumbnailPrefix(timeline, AbemaTimelineKind.PROGRAM, episodeId)
+                            else -> null
+                        }
+                    }
                     completion.complete(uri?.takeIf { allowed && playbackAvailability.get()?.current() == true })
                 }
             }
@@ -901,10 +1132,30 @@ internal class CachedPrototypeAbemaSession(
         }
         return try {
             awaitOpaqueResponse(completion, exchangeDeadline - SystemClock.elapsedRealtime())?.let { bytes ->
-                if (workerOwned() && current(run)) bytes else { bytes.fill(0); null }
+                if (!workerOwned() || !current(run)) { bytes.fill(0); null }
+                else if (isolateHelper == null) bytes
+                else try { isolateExchange(isolateHelper, bytes, challenge, run, exchangeDeadline) } finally { bytes.fill(0) }
             }
         }
         finally { pending.compareAndSet(completion, null) }
+    }
+
+    // The page returned {input, userId}: the opaque license response and the
+    // helper's identity argument. The isolate helper turns them into the same
+    // Clear Key JWK the page produced before, for the same fresh CDM.
+    private fun isolateExchange(host: AbemaIsolateHelperHost, payload: ByteArray, challenge: ByteArray,
+            run: Long, exchangeDeadline: Long): ByteArray? {
+        val fields = runCatching { JSONObject(String(payload, Charsets.UTF_8)) }.getOrNull() ?: return null
+        val kids = runCatching { JSONObject(String(challenge, Charsets.UTF_8)).getJSONArray("kids")
+            .let { array -> List(array.length()) { array.getString(it) } } }.getOrNull() ?: return null
+        val encoded = fields.optString("input"); val userId = fields.optString("userId")
+        if (fields.length() != 2 || encoded.isEmpty() || userId.isEmpty() || !encoded.matches(Regex("[A-Za-z0-9+/]+={0,2}"))) return null
+        val input = runCatching { Base64.decode(encoded, Base64.NO_WRAP) }.getOrNull() ?: return null
+        return try {
+            if (!workerOwned() || !current(run)) null
+            else runCatching { host.exchange(input, userId, kids, exchangeDeadline) }.getOrNull()
+                ?.takeIf { workerOwned() && current(run) || run { it.fill(0); false } }
+        } finally { input.fill(0) }
     }
 
     private fun pollResponse(completion: CompletableFuture<ByteArray?>, run: Long, exchangeDeadline: Long) {
@@ -915,11 +1166,12 @@ internal class CachedPrototypeAbemaSession(
             else when (quoted(raw, 100)) {
                 "WORKING" -> handler.postDelayed({ pollResponse(completion, run, exchangeDeadline) }, 100)
                 "RESPONSE" -> view.evaluateJavascript("window['$name']?.take()") { opaque ->
-                    val encoded = quoted(opaque, 90_000)
+                    val encoded = quoted(opaque, if (isolateHelper == null) 90_000 else 140_000)
                     val response = try {
                         if (encoded == null || !encoded.matches(Regex("[A-Za-z0-9+/]+={0,2}"))) null
                         else Base64.decode(encoded, Base64.NO_WRAP).let { bytes ->
-                            if (bytes.size in 1..65536 && Base64.encodeToString(bytes, Base64.NO_WRAP) == encoded) bytes
+                            if (bytes.size in 1..(if (isolateHelper == null) 65536 else 98304) &&
+                                Base64.encodeToString(bytes, Base64.NO_WRAP) == encoded) bytes
                             else { bytes.fill(0); null }
                         }
                     } catch (_: Exception) { null }
@@ -977,24 +1229,37 @@ internal class CachedPrototypeAbemaSession(
     }
 
     private fun rememberNative(event: NativeDashEvent, code: Int) {
+        if (event == NativeDashEvent.PLAYER_FAILED) {
+            if (!closed.get() && active()) firstFailure.rememberPlayerFailure(code.takeIf { it in 1000..9999 })
+            return
+        }
         val reason = when (event) {
             NativeDashEvent.DRM_REFUSED, NativeDashEvent.DRM_FAILED, NativeDashEvent.DRM_PREWARM_FAILED -> PrototypeFailureReason.LICENSE_FAILED
-            NativeDashEvent.PLAYER_FAILED -> PrototypeFailureReason.PLAYER_FAILED
             NativeDashEvent.LIMIT_REACHED -> PrototypeFailureReason.PLAYBACK_LIMIT
             NativeDashEvent.STOPPED -> PrototypeFailureReason.STOPPED
             else -> return
         }
-        remember(PrototypeFeedFailure(reason, playerCode = if (event == NativeDashEvent.PLAYER_FAILED)
-            code.takeIf { it in 1000..9999 } else null))
+        if (event == NativeDashEvent.STOPPED) remember(PrototypeFeedFailure(reason))
+        else if (!closed.get() && active()) firstFailure.rememberTerminalFailure(PrototypeFeedFailure(reason))
     }
 
-    private fun fail(value: PrototypeFeedFailure = PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED),
+    private fun fail(value: PrototypeFeedFailure? = null,
         readinessDeadline: Boolean = false, admissionLost: Boolean = false) {
-        val observed = if (networkReviewNeeded.get()) PrototypeFeedFailure(PrototypeFailureReason.MEDIA_APPROVAL_REQUIRED) else value
+        val prior = failure
+        val reviewNeeded = networkReviewNeeded.get()
+        val observed = if (reviewNeeded) PrototypeFeedFailure(PrototypeFailureReason.MEDIA_APPROVAL_REQUIRED)
+            else value ?: prior ?: PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED)
         // A current native readiness callback owns its STOPPED result even
         // after active admission is lost. Request/teardown callbacks keep
         // their existing active guard; an earlier cause always wins.
-        if (admissionLost && !closed.get()) firstFailure.remember(observed) else remember(observed)
+        // A default failure finishes the already observed cause; it does not
+        // invent a second preparation refusal after a terminal player event.
+        if (value != null || prior == null || reviewNeeded) {
+            if (!closed.get() && (admissionLost || active())) {
+                if (value == null && !reviewNeeded) firstFailure.rememberFallbackIfEmpty(observed)
+                else firstFailure.rememberTerminalFailure(observed)
+            }
+        }
         // The existing atomic latch decides the first cause. A concurrent
         // unrelated failure cannot acquire this native deadline marker.
         if (readinessDeadline && observed.reason == PrototypeFailureReason.PREPARATION_TIMEOUT && failure === observed)
@@ -1015,7 +1280,7 @@ internal class CachedPrototypeAbemaSession(
 
     private fun nativeCleanupChanged() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            if (!handler.post(::nativeCleanupChanged)) { cleanupFailed = true; onCleanupChanged() }
+            if (!handler.post(::nativeCleanupChanged)) { failCleanup(CachedCleanupPart.NATIVE_DISPATCH); onCleanupChanged() }
             return
         }
         if (nativeCleanup?.confirmed == true) nativeHost = null
@@ -1033,13 +1298,17 @@ internal class CachedPrototypeAbemaSession(
                 try {
                     for ((stage, close) in listOf<Pair<FailureStage, () -> Unit>>(
                         FailureStage.BUNDLE_TRANSPORT_CLOSE to {
-                            val owned = bundleTransport.get(); owned?.close(); bundleTransport.compareAndSet(owned, null)
+                            // A body still held by the tracked fetch is not a failure;
+                            // that worker's finally closes and confirms its receipt.
+                            bundleTransport.get()?.let { owned ->
+                                owned.cancel(); if (owned.cleanupConfirmed) bundleTransport.compareAndSet(owned, null)
+                            }
                         },
                         FailureStage.SOURCE_REQUESTS_CLOSE to {
                             val owned = sourceRequests.get(); owned?.close(); sourceRequests.compareAndSet(owned, null)
                         },
                     )) {
-                        if (!diagnostics.cleanupAll(stage, close)) cleanupFailed = true
+                        if (!diagnostics.cleanupAll(stage, close)) failCleanup(CachedCleanupPart.TRANSPORT_CANCEL)
                     }
                 } finally {
                     transportCancellationPending.set(false)
@@ -1048,7 +1317,7 @@ internal class CachedPrototypeAbemaSession(
                 }
             }
         } catch (error: Throwable) {
-            cleanupFailed = true
+            failCleanup(CachedCleanupPart.TRANSPORT_CANCEL_REJECTED)
             transportCancellationPending.set(false)
             diagnostics.report(FailureStage.SOURCE_REQUESTS_CLOSE, error)
         }
@@ -1057,10 +1326,10 @@ internal class CachedPrototypeAbemaSession(
     private fun finishTransportCleanup() {
         // A queued worker can settle synchronously during shutdownNow. Do not
         // finalize while main is still sealing/cancelling the other owners.
-        if (!closed.get() || !cleanupSetupComplete.get() || worker.pending || accountCleanupPending.get() ||
+        if (!closed.get() || !cleanupSetupComplete.get() || worker.pending || hostWorker.pending || accountCleanupPending.get() ||
             slotProfileCleanupPending.get() || transportCancellationPending.get() || nativeCleanup?.pending == true ||
             !transportFinalizing.compareAndSet(false, true)) return
-        if (slotProfile.get()?.cleanupConfirmed == false) cleanupFailed = true
+        if (slotProfile.get()?.cleanupConfirmed == false) failCleanup(CachedCleanupPart.SLOT_PROFILE_FINAL)
         try {
             transportCleanup.closeAsync(cleanupExecutor, Executor { task ->
                 if (Looper.myLooper() == Looper.getMainLooper()) task.run()
@@ -1070,11 +1339,11 @@ internal class CachedPrototypeAbemaSession(
                 finishHelperCleanup()
                 onCleanupChanged()
             }, onFailure = { error ->
-                cleanupFailed = true
+                failCleanup(CachedCleanupPart.TRANSPORT_CLOSE)
                 diagnostics.report(FailureStage.SOURCE_REQUESTS_CLOSE, error)
             })
         } catch (error: Throwable) {
-            cleanupFailed = true
+            failCleanup(CachedCleanupPart.TRANSPORT_CLOSE_REJECTED)
             transportFinalized.set(true)
             diagnostics.report(FailureStage.SOURCE_REQUESTS_CLOSE, error)
             finishHelperCleanup()
@@ -1086,11 +1355,11 @@ internal class CachedPrototypeAbemaSession(
         if (!closed.get() || !cleanupSetupComplete.get() || !transportFinalized.get() ||
             nativeCleanup?.pending == true || helperFinalized.get()) return
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            if (!handler.post(::finishHelperCleanup)) { cleanupFailed = true; helperFinalized.set(true); onCleanupChanged() }
+            if (!handler.post(::finishHelperCleanup)) { failCleanup(CachedCleanupPart.HELPER_DISPATCH); helperFinalized.set(true); onCleanupChanged() }
             return
         }
         try {
-            if (!helperCleanup.destroy() || helperCleanup.cleanupFailed) cleanupFailed = true
+            if (!ViewerMainSteps.time("helperDestroy") { helperCleanup.destroy() } || helperCleanup.cleanupFailed) failCleanup(CachedCleanupPart.HELPER_DESTROY)
         } finally { helperFinalized.set(true); onCleanupChanged() }
     }
 
@@ -1099,6 +1368,7 @@ internal class CachedPrototypeAbemaSession(
         if (!closed.compareAndSet(false, true)) return
         helperPreparationEvidence.seal()
         nativePreparationEvidence.seal(sourcePending.get()?.isDone == false, pending.get()?.isDone == false)
+        deferredAccount.cancel()
         synchronized(accountLock) {
             accountClient.get()?.close()
             slotPremiumReceipt.set(null); slotPremiumScope.set(null)
@@ -1112,20 +1382,20 @@ internal class CachedPrototypeAbemaSession(
                     finally { slotProfileCleanupPending.set(false); finishTransportCleanup(); onCleanupChanged() }
                 }
             } catch (error: Throwable) {
-                cleanupFailed = true; slotProfileCleanupPending.set(false)
+                failCleanup(CachedCleanupPart.SLOT_PROFILE_CANCEL_REJECTED); slotProfileCleanupPending.set(false)
                 diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, error)
             }
         }
         accountClient.get()?.let { client ->
             try {
                 accountCleanup.execute {
-                    try { if (!client.awaitCleanup()) cleanupFailed = true }
+                    try { if (!client.awaitCleanup()) failCleanup(CachedCleanupPart.ACCOUNT_CLIENT) }
                     finally { accountCleanupPending.set(false); finishTransportCleanup(); onCleanupChanged() }
                 }
             } catch (error: Throwable) {
                 // Continue every local teardown stage while retaining this
                 // unconfirmed client with the failed session/coordinator.
-                cleanupFailed = true; accountCleanupPending.set(false)
+                failCleanup(CachedCleanupPart.ACCOUNT_CLEANUP_REJECTED); accountCleanupPending.set(false)
                 diagnostics.report(FailureStage.CATALOG_AUTH_CLEANUP, error)
             }
         }
@@ -1139,6 +1409,7 @@ internal class CachedPrototypeAbemaSession(
         cancelTransports()
         for ((stage, cleanup) in listOf<Pair<FailureStage, () -> Unit>>(
             FailureStage.HELPER_STOP to { if (allows(view.url)) view.evaluateJavascript("window['$name']?.stop()", null) },
+            FailureStage.HELPER_STOP to { isolateHelper?.close() },
             FailureStage.NATIVE_HOST_CLOSE to {
                 val host = nativeHost
                 if (host != null) host.close()
@@ -1146,11 +1417,37 @@ internal class CachedPrototypeAbemaSession(
             },
             FailureStage.RESOURCES_CLEAR to { ownedResources = emptyMap(); privateInitialization.getAndSet(null)?.fill(0) },
             FailureStage.WORKER_SHUTDOWN to { worker.shutdownNow() },
+            FailureStage.WORKER_SHUTDOWN to { hostWorker.shutdownNow() },
         )) {
-            if (!diagnostics.cleanupAll(stage, cleanup)) cleanupFailed = true
+            if (!diagnostics.cleanupAll(stage, cleanup)) failCleanup(CachedCleanupPart.FINISH_STAGE)
         }
         cleanupSetupComplete.set(true)
         finishTransportCleanup()
         emit(event)
     }
 }
+
+// Each part of a cached ABEMA feed's cleanup that can leave it unconfirmed (#783).
+internal enum class CachedCleanupPart(val category: FailureCategory) {
+    TRANSPORT_RECEIPT(FailureCategory.CACHED_CLEANUP_TRANSPORT_RECEIPT),
+    BUNDLE_DISCONNECT(FailureCategory.CACHED_CLEANUP_BUNDLE_DISCONNECT),
+    BUNDLE_CLOSE(FailureCategory.CACHED_CLEANUP_BUNDLE_CLOSE),
+    SLOT_PROFILE_READ(FailureCategory.CACHED_CLEANUP_SLOT_PROFILE_READ),
+    SLOT_PROFILE_FINAL(FailureCategory.CACHED_CLEANUP_SLOT_PROFILE_FINAL),
+    SLOT_PROFILE_CANCEL_REJECTED(FailureCategory.CACHED_CLEANUP_SLOT_PROFILE_CANCEL_REJECTED),
+    SOURCE_DISCONNECT(FailureCategory.CACHED_CLEANUP_SOURCE_DISCONNECT),
+    SOURCE_CLOSE(FailureCategory.CACHED_CLEANUP_SOURCE_CLOSE),
+    NATIVE_RECEIPT(FailureCategory.CACHED_CLEANUP_NATIVE_RECEIPT),
+    NATIVE_DISPATCH(FailureCategory.CACHED_CLEANUP_NATIVE_DISPATCH),
+    TRANSPORT_CANCEL(FailureCategory.CACHED_CLEANUP_TRANSPORT_CANCEL),
+    TRANSPORT_CANCEL_REJECTED(FailureCategory.CACHED_CLEANUP_TRANSPORT_CANCEL_REJECTED),
+    TRANSPORT_CLOSE(FailureCategory.CACHED_CLEANUP_TRANSPORT_CLOSE),
+    TRANSPORT_CLOSE_REJECTED(FailureCategory.CACHED_CLEANUP_TRANSPORT_CLOSE_REJECTED),
+    HELPER_DISPATCH(FailureCategory.CACHED_CLEANUP_HELPER_DISPATCH),
+    HELPER_DESTROY(FailureCategory.CACHED_CLEANUP_HELPER_DESTROY),
+    ACCOUNT_CLIENT(FailureCategory.CACHED_CLEANUP_ACCOUNT_CLIENT),
+    ACCOUNT_CLEANUP_REJECTED(FailureCategory.CACHED_CLEANUP_ACCOUNT_CLEANUP_REJECTED),
+    FINISH_STAGE(FailureCategory.CACHED_CLEANUP_FINISH_STAGE),
+}
+
+internal fun cachedCleanupLine(part: CachedCleanupPart) = "cachedCleanup=UNCONFIRMED part=${part.name}"

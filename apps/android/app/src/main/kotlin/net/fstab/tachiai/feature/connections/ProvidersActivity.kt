@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Job
+import net.fstab.tachiai.feature.presentation.ProviderTextTranslation
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.network.ConnectionSummary
@@ -46,7 +47,7 @@ class ProvidersActivity : ComponentActivity() {
             val result = runCatching {
                 runBlocking { ProviderPreferenceWrites.awaitAll() }
                 val providers = providerInstanceStore(this).read { legacyProviderSettings(this) }
-                val routes = connectionProfileStore(this).summaries()
+                val routes = connectionProfileStore(this).summaries(publicKeys = false)
                 providers to routes
             }
             runOnUiThread {
@@ -68,7 +69,10 @@ class ProvidersActivity : ComponentActivity() {
     }
     private fun remove(id: String) = mutate {
         runBlocking { ProviderPreferenceWrites.await(id) }
-        providerInstanceStore(this).remove(id) { legacyProviderSettings(this) }
+        providerInstanceStore(this).remove(id) { legacyProviderSettings(this) }.also {
+            // A removed instance's Source language and text-in-video choices are not kept (#643, #664).
+            ProviderTextTranslation.update(this) { it.withoutInstance(id) }
+        }
     }
     private fun mutate(action: () -> List<ProviderInstance>): Job? {
         if (busy) return null

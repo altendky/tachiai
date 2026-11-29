@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,6 +37,11 @@ class StreamManagementScreenTest {
         // A lazy row may not exist in the semantics tree until its list scrolls to it.
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
         return compose.onNode(matcher).performScrollTo()
+    }
+
+    // #624: on TV the search field accepts text only after it is selected.
+    private fun SemanticsNodeInteraction.selectedOnTv() = apply {
+        if (isTelevision(InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration)) performClick()
     }
 
     private fun text(value: String): SemanticsNodeInteraction {
@@ -63,6 +69,8 @@ class StreamManagementScreenTest {
         val all = listOf(offline, upcoming, parent)
         var calls = mutableListOf<String>()
         var collectionState: ((String, StreamManagementState) -> StreamManagementState)? = null
+        // #622: a browsed parent's provider groups, by group ID.
+        var groupEntries: Map<String, List<CatalogEntry>> = emptyMap()
         private var previous: StreamManagementState? = null
         private var nextContext = 1L
         private val tabs = mutableMapOf<String, StreamManagementState>()
@@ -131,7 +139,8 @@ class StreamManagementScreenTest {
                         calls.add("add:${entry.resource.identity}")
                         state = state.copy(configured = state.configured.orEmpty() + ConfiguredSource(UUID.randomUUID().toString(),
                             instance.id, entry), link = null)
-                    })
+                    }, onChildGroup = { id -> calls.add("group:$id")
+                        state = state.copy(childGroup = id, query = state.query.copy(group = id), entries = groupEntries.getValue(id)) })
             }
         }
     }
@@ -148,7 +157,7 @@ class StreamManagementScreenTest {
         compose.onNodeWithText("All").assertDoesNotExist()
         compose.runOnIdle { assertTrue(fixture.calls.contains("all")); assertEquals(CatalogQuery(), fixture.state.query) }
         description("Search streams").assertIsNotEnabled()
-        text("Search streams").performTextInput("   ")
+        text("Search streams").selectedOnTv().performTextInput("   ")
         description("Search streams").assertIsNotEnabled()
         text("Search streams").performTextReplacement("Offline")
         description("Search streams").performClick()
@@ -165,7 +174,7 @@ class StreamManagementScreenTest {
         }
         val field = text("Search streams")
         compose.onNodeWithText("Search", useUnmergedTree = true).assertDoesNotExist()
-        field.performImeAction()
+        field.selectedOnTv().performImeAction()
         compose.runOnIdle { assertTrue(fixture.calls.isEmpty()) }
         field.performTextInput("Offline")
         val inputBounds = text("Search streams").fetchSemanticsNode().boundsInRoot
@@ -173,7 +182,7 @@ class StreamManagementScreenTest {
         assertTrue(iconBounds.right <= inputBounds.right && iconBounds.left > inputBounds.center.x)
         assertTrue(iconBounds.top >= inputBounds.top && iconBounds.bottom <= inputBounds.bottom)
         description("Search streams").performClick()
-        text("Search streams").performImeAction()
+        text("Search streams").selectedOnTv().performImeAction()
         compose.runOnIdle { assertEquals(listOf("search:Offline", "search:Offline"), fixture.calls) }
         listOf<(StreamManagementState) -> StreamManagementState>(
             { it.copy(loading = true) }, { it.copy(saving = true) },
@@ -259,10 +268,10 @@ class StreamManagementScreenTest {
         restoration.setContent { fixture.Render() }
         text("More items").performClick()
         text("Never-live episode").assertExists()
-        text("Search streams").performTextInput("Offline")
+        text("Search streams").selectedOnTv().performTextInput("Offline")
         restoration.emulateSavedInstanceStateRestore()
         description("Search streams").assertIsNotEnabled()
-        text("Search streams").performTextInput("Offline")
+        text("Search streams").selectedOnTv().performTextInput("Offline")
         description("Search streams").performClick()
         compose.runOnIdle { assertTrue(fixture.calls.contains("search:Offline")) }
         text("Add link").performClick()
@@ -359,7 +368,7 @@ class StreamManagementScreenTest {
         compose.onNodeWithContentDescription("Dismiss stream notice").performClick()
         text("Channels").performClick()
         text("Channels").assertIsSelected()
-        text("Search streams").performTextInput("Offline")
+        text("Search streams").selectedOnTv().performTextInput("Offline")
         description("Search streams").performClick()
         text("Search results").assertExists()
         text("Channels").assertIsNotSelected()
@@ -1068,6 +1077,52 @@ class StreamManagementScreenTest {
         compose.runOnIdle { assertTrue(fixture.calls.contains("collection:following")) }
     }
 
+    @Test fun browsedSeriesShowsProviderGroupTabsAndBroadcastRowsCanBeAdded() {
+        val fixture = Fixture(PrototypeService.ABEMA)
+        val live = CatalogChildGroup("show_eg1", "生中継・見逃し"); val highlights = CatalogChildGroup("show_eg5", "ハイライト")
+        val broadcast = CatalogEntry(CatalogResource(ProviderId("abema"), "slot", "sumo/day15", CatalogIntent.BROADCAST),
+            "大相撲LIVE 十一月場所（幕内）15日目", durationSeconds = 17100)
+        fixture.groupEntries = mapOf(live.id to listOf(broadcast, fixture.episode), highlights.id to listOf(fixture.episode))
+        lateinit var inputMode: InputModeManager
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            fixture.Render()
+        }
+        description("Browse A show").performClick()
+        // A parent without groups keeps the plain listing.
+        text(fixture.episode.title).assertExists()
+        compose.onNodeWithTag("Child groups").assertDoesNotExist()
+        compose.runOnIdle { fixture.state = fixture.state.copy(childGroups = listOf(live, highlights), childGroup = live.id,
+            entries = fixture.groupEntries.getValue(live.id)) }
+        val first = scrollTo(hasText(live.title) and isSelectable())
+        val second = compose.onNode(hasText(highlights.title) and isSelectable())
+        first.assertIsSelected(); second.assertIsNotSelected()
+        assertTrue(first.fetchSemanticsNode().boundsInRoot.left < second.fetchSemanticsNode().boundsInRoot.left)
+        // A broadcast row is an ordinary row with its length and the Add action.
+        text("Specific broadcast · Availability unknown · ${formatCatalogDuration(17100)}").assertExists()
+        description("Add ${broadcast.title}").assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(fixture.calls.contains("add:sumo/day15")) }
+        description("Add ${broadcast.title}").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Already added"))
+        // Remote/keyboard focus moves across the group tabs like Find streams tabs.
+        compose.runOnIdle { assertTrue(inputMode.requestInputMode(InputMode.Keyboard)) }
+        first.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        first.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        second.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        second.assertIsFocused().assertIsSelected(); first.assertIsNotSelected()
+        compose.runOnIdle {
+            assertEquals("group:${highlights.id}", fixture.calls.last())
+            assertEquals(highlights.id, fixture.state.query.group)
+        }
+        compose.onNodeWithText(broadcast.title).assertDoesNotExist()
+        second.performKeyInput { pressKey(Key.DirectionLeft) }
+        first.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        first.assertIsSelected()
+        compose.runOnIdle { assertEquals("group:${live.id}", fixture.calls.last()) }
+        // Back leaves the parent and its groups.
+        description("Back to channel list").performClick()
+        compose.onNodeWithTag("Child groups").assertDoesNotExist()
+    }
+
     @Test fun televisionRemoteTraversesDiscoveryTabsAndSubmitsSearchWithIme() {
         assumeTrue("TV remote acceptance uses a television configuration", isTelevision(
             InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration))
@@ -1092,12 +1147,22 @@ class StreamManagementScreenTest {
         channels.assertIsFocused().assertIsSelected()
         compose.runOnIdle { assertEquals(listOf("collection:following", "all"), fixture.calls) }
         channels.performKeyInput { pressKey(Key.DirectionDown) }
-        val search = compose.onNode(hasText("Search streams") and hasSetTextAction())
-        search.assertIsFocused().performTextInput("Offline")
+        // #624: focus passes over the field without starting text entry.
+        val search = compose.onNode(hasText("Search streams") and hasImeAction(ImeAction.Search))
+        search.assertIsFocused().assert(hasSetTextAction().not())
+        search.performKeyInput { pressKey(Key.DirectionDown) }
+        search.assertIsNotFocused()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        search.assertIsFocused().assert(hasSetTextAction().not())
+        search.performKeyInput { pressKey(Key.DirectionCenter) }
+        search.assertIsFocused().assert(hasSetTextAction()).performTextInput("Offline")
         search.performImeAction()
         compose.runOnIdle {
             assertEquals(listOf("collection:following", "all", "search:Offline"), fixture.calls)
             assertEquals("Offline", fixture.state.query.search)
         }
+        // Down while editing ends editing and leaves the field.
+        search.performKeyInput { pressKey(Key.DirectionDown) }
+        search.assertIsNotFocused().assert(hasSetTextAction().not())
     }
 }

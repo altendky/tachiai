@@ -18,6 +18,10 @@ import java.util.concurrent.atomic.AtomicReference
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.media.BoundedNativePlayer
+import net.fstab.tachiai.platform.media.NativeFailureStage
+import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.platform.network.providerTransportEvidence
+import net.fstab.tachiai.platform.media.NativeLiveSegmentCache
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.platform.media.NativeMediaReadCosts
 import net.fstab.tachiai.platform.media.NativePairMember
@@ -29,6 +33,7 @@ import net.fstab.tachiai.platform.media.closePlayer
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.PrototypeFeedFailureLatch
 import net.fstab.tachiai.presentation.PrototypeFailureReason
+import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.provider.twitch.catalog.*
@@ -43,10 +48,11 @@ internal fun configuredTwitchBroadcasterSession(context: Context, resource: Cata
     authorization: TwitchSavedAuthorization = AndroidTwitchAuthorization.get(context, TwitchAuthorizationProfile.PROVIDER_SMART_TV_LOCAL),
     diagnostics: FailureReporter = FailureReporter.NONE,
     preparationFactory: (() -> TwitchPlaybackPreparation)? = null,
-    onCleanupChanged: () -> Unit = {}): PrototypeTwitchSession =
+    onCleanupChanged: () -> Unit = {},
+    waitingStartLookup: Boolean = false): PrototypeTwitchSession =
     PrototypeTwitchSession(context, false, resource.identity, active, onEvent, openConnection,
         authorization, diagnostics, broadcasterResource = resource, liveIdentityResolverFactory = liveIdentityResolverFactory,
-        preparationFactory = preparationFactory, onCleanupChanged = onCleanupChanged)
+        preparationFactory = preparationFactory, onCleanupChanged = onCleanupChanged, waitingStartLookup = waitingStartLookup)
 
 @UnstableApi
 internal class PrototypeTwitchSession(
@@ -64,6 +70,9 @@ internal class PrototypeTwitchSession(
     preparationFactory: (() -> TwitchPlaybackPreparation)? = null,
     private val onCleanupChanged: () -> Unit = {},
     private val readCosts: NativeMediaReadCosts? = null,
+    // The first check of a waiting period (#587) asks once whether an offline
+    // channel exists and has a published scheduled start.
+    private val waitingStartLookup: Boolean = false,
 ) : PrototypeFeedSession {
     companion object {
         private val cancellationExecutor = Executors.newFixedThreadPool(2) { task ->
@@ -106,17 +115,15 @@ internal class PrototypeTwitchSession(
     private val mediaEvents = TwitchNativeEventDispatcher(
         log = { event, code -> Log.d("TachiaiPrototypeTwitch", "event=${event.name} code=$code") },
         remember = ::remember, post = { action -> handler.post(action) },
-        current = { !closed.get() && active() }, deliver = { event, code ->
+        current = { !closed.get() && active() }, deliver = { event, _ ->
             when (event) {
                 NativeMediaEvent.READY -> onEvent(PrototypeFeedEvent.READY)
                 NativeMediaEvent.VIDEO_FRAME -> onEvent(PrototypeFeedEvent.VIDEO_FRAME)
-                NativeMediaEvent.PLAYER_FAILED -> fail(PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED,
-                    playerCode = code.takeIf { it in 1000..9999 }))
-                NativeMediaEvent.LIMIT_REACHED -> fail(PrototypeFeedFailure(PrototypeFailureReason.PLAYBACK_LIMIT))
+                NativeMediaEvent.PLAYER_FAILED, NativeMediaEvent.LIMIT_REACHED -> fail()
                 NativeMediaEvent.STOPPED -> fail(PrototypeFeedFailure(PrototypeFailureReason.STOPPED))
                 else -> Unit
             }
-        })
+        }, rememberTerminal = ::rememberTerminal)
 
     override fun prepare(budget: NativePlaybackBudget) {
         check(started.compareAndSet(false, true))
@@ -129,7 +136,12 @@ internal class PrototypeTwitchSession(
                     if (closed.get() || !active() || !budget.active) { releaseIdentityResolver(); return@execute }
                 }
                 val nativeResource = if (resolver != null) {
-                    val resolved = catalogValue(resolver.begin(checkNotNull(broadcasterResource)))
+                    val begun = resolver.begin(checkNotNull(broadcasterResource))
+                    if (begun is CatalogResult.Failure && begun.reason == CatalogFailure.NOT_FOUND) {
+                        remember(notLiveFailure(resolver))
+                        throw IllegalStateException("Broadcaster not live")
+                    }
+                    val resolved = catalogValue(begun)
                     identity = resolved
                     check(resolved.resource == broadcasterResource && validTwitchPlaybackResource(TwitchAccessCase.LIVE, resolved.login))
                     resolved.login
@@ -194,9 +206,14 @@ internal class PrototypeTwitchSession(
                             transportObserver = diagnostics.nativeTransportObserver(),
                             onManifestRejection = { code, body ->
                                 Log.d("TachiaiPrototypeTwitch", "rejection=${parseTwitchManifestRejection(code, body).name} http=$code")
-                            }, onEvent = mediaEvents::dispatch)
+                            }, onEvent = mediaEvents::dispatch,
+                            // Twitch live low latency (user approval, 2026-11-22).
+                            playlistRewrite = if (replay) { text -> text } else ::twitchLowLatencyPlaylist,
+                            // #618: live feeds keep an in-memory rewind buffer beyond Twitch's window.
+                            liveCache = if (replay) null else NativeLiveSegmentCache())
                         host = created
-                        created.start(source.uri, playWhenReady = false)
+                        created.start(source.uri, playWhenReady = false,
+                            liveTargetOffsetMs = if (replay) null else TWITCH_LIVE_TARGET_OFFSET_MS)
                         if (initialPositionMs > 0) created.player.seekTo(initialPositionMs)
                     } catch (error: Exception) {
                         if (!closed.get() && active()) {
@@ -206,7 +223,18 @@ internal class PrototypeTwitchSession(
                     }
                 }
             } catch (error: Exception) {
-                if (!closed.get() && active() && budget.active) diagnostics.report(FailureStage.TWITCH_PREPARE, error)
+                // A channel that isn't live yet is checked about once a minute (#587); not a failure.
+                if (!closed.get() && active() && budget.active && failure?.reason != PrototypeFailureReason.NOT_LIVE_YET)
+                    diagnostics.report(FailureStage.TWITCH_PREPARE, error)
+                // #271: a validation or access request that failed before any
+                // Twitch response, with the startup fallback's route availability
+                // classification, is a retryable network failure like ABEMA's.
+                // Provider, HTTP and sign-in refusals keep their own failure.
+                if (!closed.get() && active() && budget.active && twitchPreparationNetworkFailure(failure))
+                    twitchPreparationTransport(error)?.let { evidence ->
+                        diagnostics.observeNativeEvidence(NativeFailureStage.MEDIA_REQUEST_OPEN, evidence)
+                        remember(PrototypeFeedFailure(PrototypeFailureReason.NETWORK_FAILED))
+                    }
                 handler.post {
                     if (!closed.get() && active() && budget.active) fail()
                     else if (!closed.get()) schedulePreparationCleanup()
@@ -219,6 +247,9 @@ internal class PrototypeTwitchSession(
             }
         }
     }
+
+    private fun notLiveFailure(resolver: TwitchLiveIdentityResolver): PrototypeFeedFailure =
+        twitchNotLiveFailure(waitingStartLookup) { resolver.status(checkNotNull(broadcasterResource)) }
 
     private fun <T> catalogValue(result: CatalogResult<T>): T = when (result) {
         is CatalogResult.Value -> result.value
@@ -264,9 +295,17 @@ internal class PrototypeTwitchSession(
         if (!closed.get() && active()) firstFailure.remember(value)
     }
 
-    private fun fail(value: PrototypeFeedFailure = PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED)) {
+    private fun rememberTerminal(value: PrototypeFeedFailure) {
+        if (!closed.get() && active()) firstFailure.rememberTerminalFailure(value)
+    }
+
+    private fun fail(value: PrototypeFeedFailure? = null) {
         if (closed.get() || !active()) return
-        remember(value)
+        // Completing a native failure must not invent a preparation refusal
+        // after its synchronous, typed terminal observation.
+        if (value == null) firstFailure.rememberFallbackIfEmpty(PrototypeFeedFailure(PrototypeFailureReason.PREPARATION_FAILED))
+        else if (value.reason == PrototypeFailureReason.STOPPED) remember(value)
+        else rememberTerminal(value)
         close()
         onEvent(PrototypeFeedEvent.FAILED)
     }
@@ -288,3 +327,27 @@ internal class PrototypeTwitchSession(
         if (nativeClosed) host = null
     }
 }
+
+// begin() reports both an offline channel and a missing broadcaster as
+// NOT_FOUND (#587). A waiting period's first check tells them apart with one
+// status request, which also carries any published scheduled start. Later
+// checks in the same period trust that the channel exists.
+internal fun twitchNotLiveFailure(lookup: Boolean, status: () -> CatalogResult<CatalogEntry>): PrototypeFeedFailure {
+    if (!lookup) return PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET)
+    val value = (status() as? CatalogResult.Value)?.value ?: return PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET)
+    return when (value.availability) {
+        CatalogAvailability.UNAVAILABLE, CatalogAvailability.EXPIRED -> PrototypeFeedFailure(PrototypeFailureReason.MEDIA_NOT_FOUND)
+        else -> PrototypeFeedFailure(PrototypeFailureReason.NOT_LIVE_YET,
+            scheduledStartEpochMs = value.scheduledStartEpochMs?.takeIf { it in 1..MAX_SCHEDULED_START_EPOCH_MS })
+    }
+}
+
+// #271: route availability evidence (#270) anywhere in a Twitch preparation
+// failure's cause chain: DNS, connect, or a timeout known to precede TLS.
+internal fun twitchPreparationTransport(error: Throwable): ProviderTransportEvidence? =
+    generateSequence(error) { it.cause }.take(8).map(::providerTransportEvidence).firstOrNull { it.retryableAvailability }
+
+// Only a preparation with no recorded refusal, or the catalog's own bare
+// network failure, may become a retryable route failure.
+internal fun twitchPreparationNetworkFailure(recorded: PrototypeFeedFailure?): Boolean = recorded == null ||
+    recorded.reason == PrototypeFailureReason.NETWORK_FAILED && recorded.httpStatus == null && recorded.playerCode == null

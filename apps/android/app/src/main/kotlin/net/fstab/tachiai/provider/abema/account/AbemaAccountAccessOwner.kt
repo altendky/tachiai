@@ -20,12 +20,16 @@ internal sealed interface AbemaAccountAccessResult {
 
 // current is safe on the main thread. checkWorker deliberately performs
 // protected owner/storage checks and must run off the UI thread.
+// A lease follows its owner's proof across a direct same-account renewal, so
+// its current expiry can move later than the grant it was acquired with.
 internal class AbemaAccountAccessLease internal constructor(
     val grant: AbemaAccountGrant?, private val memoryCurrent: () -> Boolean,
     private val durableCurrent: () -> Boolean,
+    private val currentExpiry: () -> Long? = { grant?.expiresAtMs },
 ) {
     fun current() = memoryCurrent()
     fun checkWorker() = durableCurrent()
+    fun expiresAtMs(): Long? = currentExpiry()
     override fun toString() = "AbemaAccountAccessLease(redacted)"
 }
 
@@ -41,6 +45,10 @@ internal class AbemaAccountAccessOwner(
     private val ownerCurrent: () -> Boolean,
     private val transportFactory: (canRequest: () -> Boolean) -> AbemaAccountTransport,
     private val transportCleanupConfirmed: (AbemaAccountTransport) -> Boolean,
+    // Closed timing markers only; never account, route or response values.
+    private val mark: (String) -> Unit = {},
+    // Closed first cause of a lost route admission, named when a held proof is lost (#729).
+    private val routeRefusal: () -> Any? = { null },
 ) : AutoCloseable {
     companion object {
         // A late native return cannot turn an uncertain cleanup into a success.
@@ -61,13 +69,18 @@ internal class AbemaAccountAccessOwner(
     private var flight: Flight? = null
     private val cleanup = mutableListOf<AbemaAccountCleanupReceipt<AbemaAccountTransport>>()
     private var retiredIdle: (() -> Unit)? = null
-    private class Proof(val snapshot: AbemaAccountSnapshot, val generation: Long, val minimumWall: Long)
+    // A renewal successor keeps its predecessor's lineage and generation.
+    private class Proof(val snapshot: AbemaAccountSnapshot, val generation: Long, val minimumWall: Long,
+        val lineage: Any = Any())
     private class Flight(val generation: Long, val began: Long, val deadline: Long) {
         val finished = CountDownLatch(1)
         var transport: AbemaAccountTransport? = null
         var cancel: AbemaAccountCleanupReceipt<AbemaAccountTransport>? = null
         @Volatile var result: Proof? = null
         @Volatile var failure = AbemaAccountFailure.CANCELLED
+        // The store directly replaced this flight's record with a later grant
+        // for the same account while it validated (#729).
+        @Volatile var renewed = false
     }
     init {
         require(validProviderInstanceId(instanceId))
@@ -88,7 +101,10 @@ internal class AbemaAccountAccessOwner(
         }
         callback?.invoke()
     }
-    inner class Attachment internal constructor() : AutoCloseable {
+    // refresh: this attachment may wait for the device's refresh owner to renew
+    // an expired saved grant (#635 step 6). Callers that the renewal itself
+    // runs beside (the account worker) attach without it.
+    inner class Attachment internal constructor(internal val refresh: AbemaAccountAccessRefresh? = null) : AutoCloseable {
         private val active = AtomicBoolean(true)
         private val released = AtomicBoolean()
         fun acquire(beganElapsedMs: Long = elapsedMs(), deadlineElapsedMs: Long =
@@ -119,12 +135,19 @@ internal class AbemaAccountAccessOwner(
         }
         override fun toString() = "AbemaAccountAccessAttachment(redacted)"
     }
-    fun attach(): Attachment = synchronized(lock) {
+    fun attach(refresh: AbemaAccountAccessRefresh? = null): Attachment = synchronized(lock) {
         if (closed || poisoned || (attachments == 0 && flight != null)) throw AbemaAccountException(
             if (poisoned) AbemaAccountFailure.CLEANUP_FAILED else AbemaAccountFailure.CANCELLED)
         attachments++
-        Attachment()
+        Attachment(refresh)
     }
+    // A held proof's loss as one closed marker (#729): computed under the
+    // monitor, emitted outside it, and never able to affect admission.
+    private fun lossLocked(cause: String): String? =
+        if (proof == null) null else "PROOF_REVOKED cause=$cause attachments=$attachments"
+    private fun emit(marker: String?) { if (marker != null) runCatching { mark(marker) } }
+    private fun routeCause(): String = runCatching { routeRefusal()?.toString() }.getOrNull()
+        ?.takeIf { it.matches(Regex("[A-Z_]{1,32}")) } ?: "NONE"
     private fun revokeLocked(): AbemaAccountCleanupReceipt<AbemaAccountTransport>? {
         generation++; proof = null
         val pending = flight ?: return null
@@ -134,51 +157,148 @@ internal class AbemaAccountAccessOwner(
         }
     }
     fun invalidate() {
-        val cancelled = synchronized(lock) { revokeLocked() }
+        var lost: String? = null
+        val cancelled = synchronized(lock) { lost = lossLocked("INVALIDATED"); revokeLocked() }
+        emit(lost)
         cancelled?.start()
     }
-    override fun close() {
-        val cancelled = synchronized(lock) { closed = true; revokeLocked() }
+    override fun close() = close("OWNER_CLOSED")
+    // The registry retires an owner whose route admission was lost.
+    internal fun retire() = close("OWNER_RETIRED route=${routeCause()}")
+    private fun close(cause: String) {
+        var lost: String? = null
+        val cancelled = synchronized(lock) { lost = lossLocked(cause); closed = true; revokeLocked() }
+        emit(lost)
         cancelled?.start()
         notifyRetiredIdle()
     }
-    private fun cheap(value: Proof, attachment: Attachment? = null): Boolean {
-        val now = wallMs()
+    private fun cheap(value: Proof, attachment: Attachment? = null): Boolean = currentProof(value, attachment) != null
+    // The proof currently standing for value's lineage, adopting the store's
+    // direct same-account renewal successor in place of an obsolete revision.
+    private fun currentProof(value: Proof, attachment: Attachment? = null): Proof? {
+        var lost: String? = null
         return synchronized(lock) {
-            val stable = store.usable(value.snapshot.revision) && now >= maxOf(value.minimumWall, lastWall) &&
-                (value.snapshot.record?.grant?.expiresAtMs?.let { now < it } != false)
-            if (!stable && proof === value) { generation++; proof = null }
+            val now = wallMs()
+            val held = proof?.takeIf { it.lineage === value.lineage }
+            val next = if (held == null || held.generation != generation || store.usable(held.snapshot.revision)) null
+                else store.successor(held.snapshot)
+            val current = if (held == null || next == null) held else Proof(next, held.generation,
+                maxOf(held.minimumWall, checkNotNull(next.record).acceptedWallMs), held.lineage).also { proof = it }
+            val checked = current ?: value
+            val stable = store.usable(checked.snapshot.revision) && now >= maxOf(checked.minimumWall, lastWall) &&
+                (checked.snapshot.record?.grant?.expiresAtMs?.let { now < it } != false)
+            if (!stable && current != null && proof === current) {
+                lost = lossLocked(when {
+                    !store.usable(checked.snapshot.revision) -> "STORE_CHANGED store=${store.lastChange()?.name ?: "NONE"}"
+                    now < maxOf(checked.minimumWall, lastWall) -> "CLOCK_ROLLBACK"
+                    else -> "GRANT_EXPIRED"
+                })
+                generation++; proof = null
+            }
             val okay = !closed && !poisoned && attachments > 0 && attachment?.active() != false &&
-                generation == value.generation && proof === value && stable
+                generation == value.generation && current != null && proof === current && stable
             if (okay) lastWall = now
-            okay
-        }
+            if (okay) current else null
+        }.also { emit(lost) }
     }
     private fun sameRecord(a: AbemaStoredAccount?, b: AbemaStoredAccount?): Boolean =
         if (a == null || b == null) a == null && b == null else
             a.grant.userId == b.grant.userId && a.grant.bearer == b.grant.bearer &&
                 a.grant.expiresAtMs == b.grant.expiresAtMs && a.acceptedWallMs == b.acceptedWallMs && a.generation == b.generation
-    private fun durable(value: Proof, attachment: Attachment): Boolean {
-        if (!cheap(value, attachment)) return false
-        val okay = try {
-            ownerCurrent() && cheap(value, attachment) && store.readSnapshot().let {
-                it.revision == value.snapshot.revision && store.usable(it.revision) && sameRecord(it.record, value.snapshot.record)
-            } && ownerCurrent() && cheap(value, attachment)
-        } catch (_: Throwable) { false }
+    private fun durable(value: Proof, attachment: Attachment): Boolean = durableProof(value, attachment) != null
+    // The checked proof for value's lineage. A read that waited for a renewal
+    // publication compares against the successor adopted afterwards.
+    private fun durableProof(value: Proof, attachment: Attachment): Proof? {
+        if (!cheap(value, attachment)) return null
+        // Which durable step refused, as a closed cause (#729).
+        var cause = "OWNER_CHECK_FAILED"
+        var checkedRead: AbemaAccountSnapshot? = null
+        fun attempt(): Proof? = try {
+            checkedRead = null
+            val owned = ownerCurrent()
+            val first = if (owned) currentProof(value, attachment) else null
+            cause = if (!owned) "OWNER_MISMATCH route=${routeCause()}" else if (first == null) "PROOF_LOST" else "READ_FAILED"
+            val read = if (first == null) null else store.readSnapshot()
+            if (read != null) { cause = "STORE_MISMATCH"; checkedRead = read }
+            val current = if (read == null || read.revision == first?.snapshot?.revision) first
+                else currentProof(value, attachment)
+            current?.takeIf { read != null &&
+                read.revision == it.snapshot.revision && store.usable(read.revision) && sameRecord(read.record, it.snapshot.record) &&
+                (ownerCurrent() || run { cause = "OWNER_MISMATCH route=${routeCause()}"; false }) &&
+                currentProof(value, attachment) === it }
+        } catch (_: Throwable) {
+            if (cause == "READ_FAILED") cause = "READ_FAILED store=${store.lastChange()?.name ?: "NONE"}"
+            null
+        }
+        var checked = attempt()
+        // A same-account renewal adopted after this check read the store made
+        // that read obsolete (#729). Check the renewed record once instead of
+        // revoking the shared proof; any other change, or a second renewal
+        // during the repeat, still fails closed.
+        val obsolete = checkedRead
+        if (checked == null && cause == "STORE_MISMATCH" && obsolete != null && attachment.active() &&
+            runCatching { store.successor(obsolete) != null }.getOrDefault(false)) {
+            emit("DURABLE_RENEWED")
+            checked = attempt()
+        }
+        val okay = checked != null
         if (!okay && attachment.active()) {
+            var lost: String? = null
             val cancelled = synchronized(lock) {
-                if (generation == value.generation && proof === value) revokeLocked() else null
+                if (generation == value.generation && proof?.lineage === value.lineage) {
+                    lost = lossLocked("DURABLE_$cause"); revokeLocked()
+                } else null
             }
+            emit(lost)
             cancelled?.start()
         }
-        return okay
+        return checked
     }
     private fun result(value: Proof, attachment: Attachment): AbemaAccountAccessResult {
-        if (!durable(value, attachment)) return AbemaAccountAccessResult.Failed(AbemaAccountFailure.CANCELLED)
-        val lease = AbemaAccountAccessLease(value.snapshot.record?.grant, { cheap(value, attachment) }, { durable(value, attachment) })
+        // A cached proof may have just adopted a renewal; issue its current grant.
+        val current = durableProof(value, attachment) ?: return AbemaAccountAccessResult.Failed(AbemaAccountFailure.CANCELLED)
+        val lease = AbemaAccountAccessLease(current.snapshot.record?.grant, { cheap(value, attachment) }, { durable(value, attachment) },
+            { currentProof(value, attachment)?.snapshot?.record?.grant?.expiresAtMs })
         return if (lease.grant == null) AbemaAccountAccessResult.Guest(lease) else AbemaAccountAccessResult.Account(lease)
     }
+    // An expired saved grant (found before or during validation) waits once
+    // for the refresh owner's renewal, joining any renewal in flight, and then
+    // validates the renewed grant within the same deadline. Only an attachment
+    // with a refresh waits; the wait never calls back into this owner.
     private fun acquire(attachment: Attachment, began: Long, deadline: Long): AbemaAccountAccessResult {
+        var renewed = false
+        var first = acquireOnce(attachment, began, deadline) { renewed = true }
+        // A same-account renewal published while this acquisition validated the
+        // previous record cancels that validation (#729). Validate the renewed
+        // record once, within the same deadline, instead of failing the consumer.
+        if (renewed && first is AbemaAccountAccessResult.Failed && first.category == AbemaAccountFailure.CANCELLED &&
+            attachment.active()) {
+            emit("VALIDATION_RENEWED")
+            first = acquireOnce(attachment, began, deadline)
+        }
+        val refresh = attachment.refresh ?: return first
+        if (first !is AbemaAccountAccessResult.Failed || first.category !in setOf(AbemaAccountFailure.EXPIRED,
+                AbemaAccountFailure.CANCELLED) || !attachment.active() || !savedGrantExpired()) return first
+        mark("REFRESH_WAIT")
+        val outcome = runCatching {
+            refresh.await(deadline - ABEMA_ACCESS_REFRESH_VALIDATION_MS) {
+                attachment.active() && synchronized(lock) { !closed && !poisoned }
+            }
+        }.getOrDefault(AbemaAccountAccessRefresh.Outcome.UNCHANGED)
+        mark("REFRESH_${outcome.name}")
+        return when (outcome) {
+            AbemaAccountAccessRefresh.Outcome.RENEWED -> acquireOnce(attachment, began, deadline)
+            AbemaAccountAccessRefresh.Outcome.PENDING -> AbemaAccountAccessResult.Failed(AbemaAccountFailure.TEMPORARY)
+            AbemaAccountAccessRefresh.Outcome.UNCHANGED -> first
+        }
+    }
+    private fun savedGrantExpired(): Boolean = runCatching {
+        val snapshot = store.readSnapshot()
+        val record = snapshot.record
+        store.usable(snapshot.revision) && record != null && wallMs() >= record.grant.expiresAtMs
+    }.getOrDefault(false)
+    private fun acquireOnce(attachment: Attachment, began: Long, deadline: Long,
+        renewed: () -> Unit = {}): AbemaAccountAccessResult {
         val entered = elapsedMs()
         if (began < 0 || began > Long.MAX_VALUE - 30_000 || entered < began || deadline <= entered ||
             deadline > began + 30_000) return AbemaAccountAccessResult.Failed(AbemaAccountFailure.TIME_LIMIT_REACHED)
@@ -197,7 +317,7 @@ internal class AbemaAccountAccessOwner(
             cached = proof
             if (cached != null) null else flight ?: Flight(generation, began, deadline).also { flight = it; leader = true }
         }
-        cached?.let { return boundedResult(it) }
+        cached?.let { mark("PROOF_REUSED"); return boundedResult(it) }
         val work = pending ?: return AbemaAccountAccessResult.Failed(AbemaAccountFailure.CANCELLED)
         if (leader) {
             try { workers.execute { validate(work) } }
@@ -226,7 +346,10 @@ internal class AbemaAccountAccessOwner(
         if ((now < began || now >= deadline) &&
             !(work.result == null && work.failure in setOf(AbemaAccountFailure.CLEANUP_FAILED, AbemaAccountFailure.EXPIRED)))
             return AbemaAccountAccessResult.Failed(AbemaAccountFailure.TIME_LIMIT_REACHED)
-        return work.result?.let { boundedResult(it) } ?: AbemaAccountAccessResult.Failed(work.failure)
+        return work.result?.let { boundedResult(it) } ?: run {
+            if (work.renewed) renewed()
+            AbemaAccountAccessResult.Failed(work.failure)
+        }
     }
     private fun flightCurrent(work: Flight): Boolean {
         val now = elapsedMs()
@@ -251,15 +374,18 @@ internal class AbemaAccountAccessOwner(
             if (expected != null) {
                 val current = store.readSnapshot()
                 checkTime()
-                if (!store.usable(expected.revision) || current.revision != expected.revision || !sameRecord(current.record, expected.record))
+                if (!store.usable(expected.revision) || current.revision != expected.revision || !sameRecord(current.record, expected.record)) {
+                    if (store.successor(expected) != null) work.renewed = true
                     throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
-                val wall = wallMs()
-                val minimum = synchronized(lock) { lastWall }
-                if (wall < maxOf(expected.record?.acceptedWallMs ?: 0, minimum)) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-                expected.record?.grant?.let {
-                    if (decodedAbemaGrant(it.bearer, it.userId, wall).expiresAtMs != it.expiresAtMs) accountRefused()
                 }
-                synchronized(lock) { lastWall = maxOf(lastWall, wall) }
+                synchronized(lock) {
+                    val wall = wallMs()
+                    if (wall < maxOf(expected.record?.acceptedWallMs ?: 0, lastWall)) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
+                    expected.record?.grant?.let {
+                        if (decodedAbemaGrant(it.bearer, it.userId, wall).expiresAtMs != it.expiresAtMs) accountRefused()
+                    }
+                    lastWall = wall
+                }
             }
             checkTime()
             if (!flightCurrent(work)) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
@@ -282,7 +408,9 @@ internal class AbemaAccountAccessOwner(
                 }
                 cancel?.start()
                 check()
+                mark("PROFILE_BEGIN")
                 val profile = transport.profile(record.grant.userId, record.grant.bearer)
+                mark("PROFILE_DONE")
                 check()
                 when (profile) {
                     is AbemaAccountProfileResult.Identity -> if (profile.id != record.grant.userId) accountRefused()
@@ -291,6 +419,7 @@ internal class AbemaAccountAccessOwner(
                 }
                 check()
                 val email = transport.emailRegistration(record.grant.userId, record.grant.bearer)
+                mark("EMAIL_DONE")
                 check()
                 when (email) {
                     AbemaAccountEmailResult.REGISTERED -> Unit
@@ -337,7 +466,8 @@ internal class AbemaAccountAccessOwner(
                         ready.snapshot.record?.grant?.expiresAtMs?.let { wall < it } != false) {
                         lastWall = wall
                         proof = accepted; work.result = accepted
-                    }
+                    } else if (ready != null && work.failure == AbemaAccountFailure.CANCELLED &&
+                        store.successor(ready.snapshot) != null) work.renewed = true
                     flight = null
                 }
             }

@@ -6,16 +6,16 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SAFE_SHAKA_PIN = Object.freeze({ version: '5.3.3',
-  sha256: '3104019d171c78dd7428085cfc45bb976411ed2394bc59681860b16b7052e1c0' });
+export const SAFE_SHAKA_PIN = Object.freeze({ version: '5.3.6',
+  sha256: '9e8560c7265b520ab9d08e6bc2f946f7c22bebc3c6b77ec860541c670093cc0b' });
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
-const refused = () => new Error('Pinned Shaka 5.3.3 logger input refused; review the dependency and logging boundary before updating the pin.');
+const refused = () => new Error('Pinned Shaka 5.3.6 logger input refused; review the dependency and logging boundary before updating the pin.');
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 // In this release build ordinary logger functions are already empty. This
 // single initialization binds only alwaysWarn/alwaysError to console. Removing
 // it leaves those original empty functions in place, including warnOnce calls.
-const loggerBinding = 'self.console&&((new Map).set(1,function(){return console.error.apply(console,F(Ha.apply(0,arguments)))}).set(2,function(){return console.warn.apply(console,F(Ha.apply(0,arguments)))}).set(3,function(){return console.info.apply(console,F(Ha.apply(0,arguments)))}).set(4,function(){return console.log.apply(console,F(Ha.apply(0,arguments)))}).set(5,function(){return console.debug.apply(console,F(Ha.apply(0,arguments)))}).set(6,function(){return console.debug.apply(console,F(Ha.apply(0,arguments)))}),\nVa=function(){return console.warn.apply(console,F(Ha.apply(0,arguments)))},Sa=function(){console.error.apply(console,F(Ha.apply(0,arguments)))});';
+const loggerBinding = 'self.console&&((new Map).set(1,function(){return console.error.apply(console,F(Ia.apply(0,arguments)))}).set(2,function(){return console.warn.apply(console,F(Ia.apply(0,arguments)))}).set(3,function(){return console.info.apply(console,F(Ia.apply(0,arguments)))}).set(4,function(){return console.log.apply(console,F(Ia.apply(0,arguments)))}).set(5,function(){return console.debug.apply(console,F(Ia.apply(0,arguments)))}).set(6,function(){return console.debug.apply(console,F(Ia.apply(0,arguments)))}),\nUa=function(){return console.warn.apply(console,F(Ia.apply(0,arguments)))},Ta=function(){console.error.apply(console,F(Ia.apply(0,arguments)))});';
 const mapReference = '//# sourceMappingURL=shaka-player.compiled.map';
 function once(source, before, after) {
   if (source.split(before).length !== 2) throw refused();

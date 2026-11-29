@@ -17,11 +17,47 @@ import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.provider.abema.account.AbemaApprovalBrowserPolicy
 
-private enum class RoutePurpose { PLAYBACK, TWITCH_CATALOG, TWITCH_CONTINUE_WATCHING, ABEMA_CATALOG, ABEMA_GUEST, ABEMA_GUEST_PROFILE, ABEMA_EPISODE_METADATA, ABEMA_GUEST_EPISODE, ABEMA_GUEST_DEVICE_AUTHORIZATION, ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, ABEMA_ACCOUNT_COLLECTION, ABEMA_ACCOUNT_BOOTSTRAP, ABEMA_ACCOUNT_SESSION, ABEMA_GUEST_SERIES, ABEMA_GUEST_SLOT, ABEMA_APPROVAL_BROWSER }
+// Twitch storyboard distributions (#683): the route bridge's token for exactly
+// `d[a-z0-9]{8,32}.cloudfront.net`, the shape TwitchSeekPreviews accepts.
+internal const val TWITCH_STORYBOARD_ROUTE_HOSTS = "d*.cloudfront.net"
+
+// This CONNECT layer only admits the union of already-reviewed native
+// and helper HTTPS hosts. Provider adapters still enforce exact URI,
+// source identity, request method and media-origin policies above it.
+private const val PLAYBACK_HOSTS = "abema.tv,api.p-c3-e.abema-tv.com,api.abema.io," +
+    "streaming-api-cf.p-c2-x.abema-tv.com,license.p-c3-e.abema-tv.com,*-abematv.akamaized.net," +
+    "id.twitch.tv,gql.twitch.tv,ttvnw.net,*.ttvnw.net,twitchcdn.net,*.twitchcdn.net,dgeft87wbj63p.cloudfront.net," +
+    // Scrub-preview sprites (#673), user-approved 2026-11-24.
+    "image.p-c2-x.abema-tv.com,$TWITCH_STORYBOARD_ROUTE_HOSTS"
+
+// A route owner in another process derives allowed hosts from this closed
+// purpose itself; a lease client never supplies a host list.
+internal enum class RoutePurpose { PLAYBACK, TWITCH_CATALOG, TWITCH_CONTINUE_WATCHING, ABEMA_CATALOG, ABEMA_GUEST, ABEMA_GUEST_PROFILE, ABEMA_EPISODE_METADATA, ABEMA_GUEST_EPISODE, ABEMA_GUEST_DEVICE_AUTHORIZATION, ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, ABEMA_ACCOUNT_COLLECTION, ABEMA_ACCOUNT_BOOTSTRAP, ABEMA_ACCOUNT_SESSION, ABEMA_GUEST_SERIES, ABEMA_GUEST_SLOT, ABEMA_GUEST_REPLAY_LENGTH, ABEMA_APPROVAL_BROWSER;
+    val allowedHosts: String get() = when (this) {
+        TWITCH_CATALOG -> "id.twitch.tv,api.twitch.tv"
+        TWITCH_CONTINUE_WATCHING -> "gql.twitch.tv"
+        ABEMA_CATALOG -> "api.abema.io"
+        ABEMA_GUEST -> "abema.tv"
+        ABEMA_GUEST_PROFILE -> "abema.tv,api.p-c3-e.abema-tv.com"
+        ABEMA_EPISODE_METADATA -> "api.p-c3-e.abema-tv.com"
+        ABEMA_GUEST_EPISODE -> "abema.tv,api.p-c3-e.abema-tv.com"
+        ABEMA_GUEST_SERIES, ABEMA_GUEST_SLOT -> "abema.tv,api.p-c3-e.abema-tv.com"
+        // Replay lengths (#672) also read catch-up manifests from playback's CDN family.
+        ABEMA_GUEST_REPLAY_LENGTH -> "abema.tv,api.p-c3-e.abema-tv.com,*-abematv.akamaized.net"
+        ABEMA_GUEST_DEVICE_AUTHORIZATION -> "abema.tv,api.p-c3-e.abema-tv.com"
+        ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION -> "abema.tv,api.p-c3-e.abema-tv.com"
+        ABEMA_ACCOUNT_COLLECTION -> "api.p-c3-e.abema-tv.com"
+        ABEMA_ACCOUNT_BOOTSTRAP -> "abema.tv,api.p-c3-e.abema-tv.com"
+        ABEMA_ACCOUNT_SESSION -> "abema.tv,api.p-c3-e.abema-tv.com"
+        ABEMA_APPROVAL_BROWSER -> AbemaApprovalBrowserPolicy.HOSTS
+        PLAYBACK -> PLAYBACK_HOSTS
+    }
+}
 
 // Shares one actual backend close between construction rollback and its ready
 // owner. It executes inline so nested account receipts need no extra worker.
@@ -59,6 +95,9 @@ internal class RouteSession private constructor(
     val hasProxyBridge get() = backend != null
     val isAbemaApprovalBridge get() = purpose == RoutePurpose.ABEMA_APPROVAL_BROWSER && hasProxyBridge
     val proxyPort: Int = backend?.proxyPort ?: 0
+    // Debug builds only (#271): a shell-triggered fault makes this route refuse
+    // new requests as an unreachable connection would. Release never sets it.
+    @Volatile internal var debugFault = false
     private val closed = AtomicBoolean()
     private val networkCleanupFailed = AtomicBoolean()
     private val networkCloseLock = Any()
@@ -67,7 +106,7 @@ internal class RouteSession private constructor(
     // Anonymous ABEMA metadata uses a private, credential-free client even on
     // System. Java's process-global authenticators/cookie handlers cannot attach
     // account state to that request; existing playback/Twitch openers are retained.
-    private val client: OkHttpClient? = if (backend == null && purpose !in setOf(RoutePurpose.TWITCH_CONTINUE_WATCHING, RoutePurpose.ABEMA_CATALOG, RoutePurpose.ABEMA_GUEST, RoutePurpose.ABEMA_GUEST_PROFILE, RoutePurpose.ABEMA_EPISODE_METADATA, RoutePurpose.ABEMA_GUEST_EPISODE, RoutePurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION, RoutePurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, RoutePurpose.ABEMA_ACCOUNT_COLLECTION, RoutePurpose.ABEMA_ACCOUNT_BOOTSTRAP, RoutePurpose.ABEMA_ACCOUNT_SESSION, RoutePurpose.ABEMA_GUEST_SERIES, RoutePurpose.ABEMA_GUEST_SLOT, RoutePurpose.ABEMA_APPROVAL_BROWSER)) null else OkHttpClient.Builder()
+    private val client: OkHttpClient? = if (backend == null && purpose !in setOf(RoutePurpose.TWITCH_CONTINUE_WATCHING, RoutePurpose.ABEMA_CATALOG, RoutePurpose.ABEMA_GUEST, RoutePurpose.ABEMA_GUEST_PROFILE, RoutePurpose.ABEMA_EPISODE_METADATA, RoutePurpose.ABEMA_GUEST_EPISODE, RoutePurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION, RoutePurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, RoutePurpose.ABEMA_ACCOUNT_COLLECTION, RoutePurpose.ABEMA_ACCOUNT_BOOTSTRAP, RoutePurpose.ABEMA_ACCOUNT_SESSION, RoutePurpose.ABEMA_GUEST_SERIES, RoutePurpose.ABEMA_GUEST_SLOT, RoutePurpose.ABEMA_GUEST_REPLAY_LENGTH, RoutePurpose.ABEMA_APPROVAL_BROWSER)) null else OkHttpClient.Builder()
         .proxy(if (backend == null) Proxy.NO_PROXY else Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort)))
         .proxyAuthenticator(if (backend == null) Authenticator.NONE else
             routeProxyAuthenticator(proxyUsername, proxyPassword, proxyRealm, proxyPort))
@@ -87,6 +126,8 @@ internal class RouteSession private constructor(
 
     fun open(url: URL): HttpsURLConnection {
         if (closed.get()) throw IOException("Route is closed")
+        if (BuildConfig.DEBUG && debugFault) throw ProviderTransportException(ProviderTransportEvidence(
+            ProviderTransportFailure.CONNECT, ProviderTransportPhase.CONNECT, exceptionKind = ProviderTransportExceptionKind.CONNECT))
         networkEgress?.checkActive()
         require(url.protocol == "https" && url.userInfo == null && url.ref == null && url.port in listOf(-1, 443))
         when (purpose) {
@@ -98,6 +139,8 @@ internal class RouteSession private constructor(
             RoutePurpose.ABEMA_EPISODE_METADATA -> require(url.host == "api.p-c3-e.abema-tv.com")
             RoutePurpose.ABEMA_GUEST_EPISODE -> require(url.host in setOf("abema.tv", "api.p-c3-e.abema-tv.com"))
             RoutePurpose.ABEMA_GUEST_SERIES, RoutePurpose.ABEMA_GUEST_SLOT -> require(url.host in setOf("abema.tv", "api.p-c3-e.abema-tv.com"))
+            // Native opens are the public-bundle downloads; manifests go through the WebView proxy.
+            RoutePurpose.ABEMA_GUEST_REPLAY_LENGTH -> require(url.host in setOf("abema.tv", "api.p-c3-e.abema-tv.com"))
             RoutePurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION -> require(url.host in setOf("abema.tv", "api.p-c3-e.abema-tv.com"))
             RoutePurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION -> require(url.host in setOf("abema.tv", "api.p-c3-e.abema-tv.com"))
             RoutePurpose.ABEMA_ACCOUNT_COLLECTION -> require(url.host == "api.p-c3-e.abema-tv.com")
@@ -106,7 +149,7 @@ internal class RouteSession private constructor(
             RoutePurpose.ABEMA_APPROVAL_BROWSER -> require(AbemaApprovalBrowserPolicy.allowedResource(url.toExternalForm()))
             RoutePurpose.PLAYBACK -> Unit
         }
-        if (!hasProxyBridge && purpose !in setOf(RoutePurpose.TWITCH_CONTINUE_WATCHING, RoutePurpose.ABEMA_CATALOG, RoutePurpose.ABEMA_GUEST, RoutePurpose.ABEMA_GUEST_PROFILE, RoutePurpose.ABEMA_EPISODE_METADATA, RoutePurpose.ABEMA_GUEST_EPISODE, RoutePurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION, RoutePurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, RoutePurpose.ABEMA_ACCOUNT_COLLECTION, RoutePurpose.ABEMA_ACCOUNT_BOOTSTRAP, RoutePurpose.ABEMA_ACCOUNT_SESSION, RoutePurpose.ABEMA_GUEST_SERIES, RoutePurpose.ABEMA_GUEST_SLOT, RoutePurpose.ABEMA_APPROVAL_BROWSER)) return url.openConnection() as HttpsURLConnection
+        if (!hasProxyBridge && purpose !in setOf(RoutePurpose.TWITCH_CONTINUE_WATCHING, RoutePurpose.ABEMA_CATALOG, RoutePurpose.ABEMA_GUEST, RoutePurpose.ABEMA_GUEST_PROFILE, RoutePurpose.ABEMA_EPISODE_METADATA, RoutePurpose.ABEMA_GUEST_EPISODE, RoutePurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION, RoutePurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION, RoutePurpose.ABEMA_ACCOUNT_COLLECTION, RoutePurpose.ABEMA_ACCOUNT_BOOTSTRAP, RoutePurpose.ABEMA_ACCOUNT_SESSION, RoutePurpose.ABEMA_GUEST_SERIES, RoutePurpose.ABEMA_GUEST_SLOT, RoutePurpose.ABEMA_GUEST_REPLAY_LENGTH, RoutePurpose.ABEMA_APPROVAL_BROWSER)) return url.openConnection() as HttpsURLConnection
         val connection = RoutedHttpsConnection(url, checkNotNull(client), { !closed.get() && networkEgress?.isActive() != false },
             allowProgressingMediaBody = purpose == RoutePurpose.PLAYBACK) { connections.remove(it) }
         connections.add(connection)
@@ -117,10 +160,18 @@ internal class RouteSession private constructor(
     fun matchesProxyChallenge(host: String, realm: String) = hasProxyBridge && !closed.get() &&
         host == "127.0.0.1" && realm == proxyRealm
 
+    // The first unconfirmed close step, as a closed constant for diagnostic logs.
+    @Volatile var cleanupFailure: String? = null
+        private set
+    private fun failedStep(label: String) { if (cleanupFailure == null) cleanupFailure = label }
+    private fun step(label: String, action: () -> Unit): () -> Unit = {
+        try { action() } catch (error: Throwable) { failedStep(label); throw error }
+    }
+
     override fun close() {
         if (networkEgress != null) synchronized(networkCloseLock) {
             if (!closed.compareAndSet(false, true)) {
-                if (!networkCloseFinished) networkCleanupFailed.set(true)
+                if (!networkCloseFinished) { networkCleanupFailed.set(true); failedStep("CONCURRENT_CLOSE") }
                 if (networkCleanupFailed.get()) throw IOException("Route cleanup failed")
                 return
             }
@@ -130,29 +181,29 @@ internal class RouteSession private constructor(
         var failed = false
         try {
             val networkBefore: List<Pair<FailureStage, () -> Unit>> = if (networkEgress == null) emptyList() else
-                listOf(FailureStage.ROUTE_CANCEL_REQUESTS to { networkEgress.cancel() })
+                listOf(FailureStage.ROUTE_CANCEL_REQUESTS to step("NETWORK_CANCEL") { networkEgress.cancel() })
             val networkAfter: List<Pair<FailureStage, () -> Unit>> = if (networkEgress == null) emptyList() else listOf(
-                FailureStage.ROUTE_BACKEND_CLOSE to { networkEgress.closeOwnedSockets() },
-                FailureStage.ROUTE_BACKEND_CLOSE to {
+                FailureStage.ROUTE_BACKEND_CLOSE to step("NETWORK_SOCKETS") { networkEgress.closeOwnedSockets() },
+                FailureStage.ROUTE_BACKEND_CLOSE to step("NETWORK_SCOPE") {
                     if (!networkEgress.isCleanupConfirmed()) {
                         networkEgress.reportCleanupUnconfirmed()
                         throw IOException("Network cleanup unconfirmed")
                     }
                 },
-                FailureStage.ROUTE_CANCEL to { networkCancellation?.close() },
+                FailureStage.ROUTE_CANCEL to step("NETWORK_HOOK") { networkCancellation?.close() },
             )
             for ((stage, cleanup) in networkBefore + listOf<Pair<FailureStage, () -> Unit>>(
             FailureStage.ROUTE_DISCONNECT to {
                 connections.forEach { connection ->
                     if (diagnostics.cleanupAll(FailureStage.ROUTE_DISCONNECT) { connection.disconnect() })
                         connections.remove(connection)
-                    else failed = true
+                    else { failed = true; failedStep("DISCONNECT") }
                 }
             },
-            FailureStage.ROUTE_CANCEL_REQUESTS to { client?.dispatcher?.cancelAll() },
-            FailureStage.ROUTE_CONNECTION_POOL to { client?.connectionPool?.evictAll() },
-            FailureStage.ROUTE_EXECUTOR to { client?.dispatcher?.executorService?.shutdownNow() },
-            FailureStage.ROUTE_BACKEND_CLOSE to { backend?.close() },
+            FailureStage.ROUTE_CANCEL_REQUESTS to step("REQUESTS") { client?.dispatcher?.cancelAll() },
+            FailureStage.ROUTE_CONNECTION_POOL to step("POOL") { client?.connectionPool?.evictAll() },
+            FailureStage.ROUTE_EXECUTOR to step("EXECUTOR") { client?.dispatcher?.executorService?.shutdownNow() },
+            FailureStage.ROUTE_BACKEND_CLOSE to step("BACKEND") { backend?.close() },
             ) + networkAfter) if (!diagnostics.cleanupAll(stage, cleanup)) failed = true
         } catch (error: Throwable) {
             failed = true
@@ -180,12 +231,6 @@ internal class RouteSession private constructor(
 
     companion object {
         private val retainedNetworkOwners = java.util.concurrent.ConcurrentLinkedQueue<List<Any>>()
-        // This CONNECT layer only admits the union of already-reviewed native
-        // and helper HTTPS hosts. Provider adapters still enforce exact URI,
-        // source identity, request method and media-origin policies above it.
-        private const val ALLOWED_HOSTS = "abema.tv,api.p-c3-e.abema-tv.com,api.abema.io," +
-            "streaming-api-cf.p-c2-x.abema-tv.com,license.p-c3-e.abema-tv.com,*-abematv.akamaized.net," +
-            "id.twitch.tv,gql.twitch.tv,ttvnw.net,*.ttvnw.net,twitchcdn.net,*.twitchcdn.net,dgeft87wbj63p.cloudfront.net"
 
         fun create(profile: ConnectionProfile?,
             preparation: RoutePreparation = RoutePreparation(),
@@ -268,6 +313,15 @@ internal class RouteSession private constructor(
                 selected.protocol.createBackend(selected, security, preparation)
             },
         ): RouteSession = createOwned(profile, preparation, createBackend, RoutePurpose.ABEMA_GUEST_SLOT)
+
+        // Series/slot hosts plus the approved catch-up CDN family; the private
+        // runtime policy admits only the exact token, slot and manifest URIs.
+        fun createAbemaGuestReplayLength(profile: ConnectionProfile?,
+            preparation: RoutePreparation = RoutePreparation(),
+            createBackend: (ConnectionProfile, RouteProxySecurity) -> RouteBackend = { selected, security ->
+                selected.protocol.createBackend(selected, security, preparation)
+            },
+        ): RouteSession = createOwned(profile, preparation, createBackend, RoutePurpose.ABEMA_GUEST_REPLAY_LENGTH)
 
         fun createAbemaGuestSeries(profile: ConnectionProfile?,
             preparation: RoutePreparation = RoutePreparation(),
@@ -431,24 +485,7 @@ internal class RouteSession private constructor(
             val username = nonce(); val password = nonce(); val realm = nonce()
             var backend: RouteBackend? = null
             return try {
-                val security = RouteProxySecurity(username, password, realm,
-                    when (purpose) {
-                        RoutePurpose.TWITCH_CATALOG -> "id.twitch.tv,api.twitch.tv"
-                        RoutePurpose.TWITCH_CONTINUE_WATCHING -> "gql.twitch.tv"
-                        RoutePurpose.ABEMA_CATALOG -> "api.abema.io"
-                        RoutePurpose.ABEMA_GUEST -> "abema.tv"
-                        RoutePurpose.ABEMA_GUEST_PROFILE -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_EPISODE_METADATA -> "api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_GUEST_EPISODE -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_GUEST_SERIES, RoutePurpose.ABEMA_GUEST_SLOT -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_GUEST_DEVICE_AUTHORIZATION -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_GUEST_DEVICE_TOKEN_OBSERVATION -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_ACCOUNT_COLLECTION -> "api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_ACCOUNT_BOOTSTRAP -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_ACCOUNT_SESSION -> "abema.tv,api.p-c3-e.abema-tv.com"
-                        RoutePurpose.ABEMA_APPROVAL_BROWSER -> AbemaApprovalBrowserPolicy.HOSTS
-                        RoutePurpose.PLAYBACK -> ALLOWED_HOSTS
-                    })
+                val security = RouteProxySecurity(username, password, realm, purpose.allowedHosts, purpose)
                 backend = if (profile == null) checkNotNull(createSystemBackend)(security) else createBackend(profile, security)
                 backend = ownBackend(checkNotNull(backend))
                 preparation.checkActive()

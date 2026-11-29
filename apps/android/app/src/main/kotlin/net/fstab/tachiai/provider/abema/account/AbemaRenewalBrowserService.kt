@@ -62,6 +62,9 @@ class AbemaRenewalBrowserService : Service() {
                     if (it == AbemaApprovalObservation.CLEANUP_UNCONFIRMED) cleanupUnconfirmed = true
                 }, networkEgressFactory = start.egressFactory())
             main.postDelayed({
+                // What the page was waiting for (#682): closed counts and states only.
+                runtime?.let { android.util.Log.i("TachiaiAbemaRenewal",
+                    "BROWSER_STALL ${it.stallFields(parsed.deadlineElapsedMs)}") }
                 runtime?.diagnostic?.let(diagnostics::absorb)
                 diagnostics.refuse(AbemaRenewalDiagnostic.Phase.LIFETIME, AbemaRenewalDiagnostic.Reason.DEADLINE)
                 timedOut = true; cancel()
@@ -98,6 +101,8 @@ class AbemaRenewalBrowserService : Service() {
         if (!delivered) diagnostics.refuse(AbemaRenewalDiagnostic.Phase.BROWSER_START, AbemaRenewalDiagnostic.Reason.REFUSED)
         diagnostics.cleanup(result.cleanupConfirmed)
         val diagnostic = diagnostics.freeze()
+        // Closed constants only, logged before the reply can be lost with the parent.
+        android.util.Log.i("TachiaiAbemaRenewal", "BROWSER_RESULT result=${result.name} ${diagnostic.logFields()}")
         val captured = request
         try {
             if (captured != null) reply?.send(Message.obtain().apply {

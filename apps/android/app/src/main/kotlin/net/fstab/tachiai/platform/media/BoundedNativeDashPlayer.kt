@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.KeyRequestInfo
 import androidx.media3.exoplayer.drm.MediaDrmCallback
 import androidx.media3.exoplayer.drm.MediaDrmCallbackException
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import androidx.media3.exoplayer.source.MediaSource
@@ -45,7 +46,8 @@ internal enum class NativeDashEvent {
 }
 
 // Debug only: native platform DRM, one opaque initial exchange, no license
-// fallback, provisioning, renewal, offline keys or protected-media copying.
+// fallback, provisioning, renewal or offline keys. A live feed's media bytes
+// may be held only in its own bounded in-memory rewind buffer (#568).
 @UnstableApi
 internal class BoundedNativeDashPlayer(
     context: Context,
@@ -66,27 +68,55 @@ internal class BoundedNativeDashPlayer(
     onCleanupUnconfirmed: () -> Unit = {},
     private val onCleanupChanged: () -> Unit = {},
     transportObserver: NativeMediaTransportObserver? = null,
+    private val onPeriodChange: (NativeDashPeriodChange) -> Unit = {},
+    // #722: a text-free record of a fatal player error, before PLAYER_FAILED.
+    private val onPlayerFailure: (NativePlayerFailure) -> Unit = {},
+    // #568: a live feed's in-memory rewind buffer, shared with its manifest parser.
+    private val liveCache: NativeLiveSegmentCache? = null,
 ) : NativePairMember {
     private val handler = Handler(Looper.getMainLooper())
     private var released = false
+    private val diagnostics = NativePlayerDiagnostics()
+    private val observedFailure: NativeFailureObserver = { stage, error ->
+        diagnostics.recordFailure(stage, error)
+        onFailure(stage, error)
+    }
     private val cleanup = NativeCleanupReceipt(onCleanupUnconfirmed).also(onCleanupOwner).also { it.own(0, ownerThread = true) {
-        observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, onFailure, beforeRelease)
+        observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, observedFailure, beforeRelease)
     } }
     private val requests = BoundedMediaRequests(budget, allowedUri, onMediaEvent, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
         openInput = { request -> cleanup.input { request.inputStream } },
         openErrorInput = { request -> cleanup.optionalInput { request.errorStream } },
-        onFailure = { stage, error -> if (stage == NativeFailureStage.MEDIA_DISCONNECT) cleanup.failed(); onFailure(stage, error) },
-        transportObserver = transportObserver)
+        onConnectionReleased = { request -> cleanup.released(request) },
+        onFailure = { stage, error -> if (stage == NativeFailureStage.MEDIA_DISCONNECT) cleanup.failed(); observedFailure(stage, error) },
+        transportObserver = transportObserver, cache = liveCache)
         .also { owned -> cleanup.own(10) { owned.close() } }
+        .also { owned ->
+            liveCache?.let { cache ->
+                cleanup.own(5) { cache.close() }
+                // The cache records through this player's own bounded transport.
+                cache.attach { uri ->
+                    val source = owned.create(C.DATA_TYPE_MEDIA, recorder = true)
+                    try {
+                        source.openUri(uri)
+                        val buffer = ByteArray(64 * 1024)
+                        while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) Unit
+                    } finally { source.close() }
+                }
+            }
+        }
     private val manifests = BoundedMediaRequests(budget, { it == manifestUri }, onMediaEvent, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
         openInput = { request -> cleanup.input { request.inputStream } },
         openErrorInput = { request -> cleanup.optionalInput { request.errorStream } },
-        onFailure = { stage, error -> if (stage == NativeFailureStage.MEDIA_DISCONNECT) cleanup.failed(); onFailure(stage, error) },
+        onConnectionReleased = { request -> cleanup.released(request) },
+        onFailure = { stage, error -> if (stage == NativeFailureStage.MEDIA_DISCONNECT) cleanup.failed(); observedFailure(stage, error) },
         transportObserver = transportObserver)
         .also { owned -> cleanup.own(20) { owned.close() } }
     val player: ExoPlayer
-    private val quality = NativePlayerQuality(context).also { owned -> cleanup.own(40, ownerThread = true) {
-        observeNativeFailure(NativeFailureStage.QUALITY_RELEASE, onFailure) { owned.close() }
+    private val quality = NativePlayerQuality(context,
+        liveCache?.let { cache -> NativeRecordedRenditionSelectionFactory(cache::recordedRendition) }
+            ?: AdaptiveTrackSelection.Factory()).also { owned -> cleanup.own(40, ownerThread = true) {
+        observeNativeFailure(NativeFailureStage.QUALITY_RELEASE, observedFailure) { owned.close() }
     } }
 
     init {
@@ -137,7 +167,7 @@ internal class BoundedNativeDashPlayer(
                     if (!released && budget.active) onEvent(NativeDashEvent.DRM_PREWARM_KEYS_LOADED, 0)
                 }
                 override fun onDrmSessionManagerError(windowIndex: Int, mediaPeriodId: MediaSource.MediaPeriodId?, error: Exception) {
-                    if (!released && budget.active) reportNativeFailure(NativeFailureStage.DRM_ERROR, onFailure, error)
+                    if (!released && budget.active) reportNativeFailure(NativeFailureStage.DRM_ERROR, observedFailure, error)
                     if (!released && budget.active) onEvent(NativeDashEvent.DRM_PREWARM_FAILED, 0)
                 }
             })
@@ -150,19 +180,24 @@ internal class BoundedNativeDashPlayer(
             DefaultDashChunkSource.Factory(DataSource.Factory { requests.create(C.DATA_TYPE_MEDIA) }),
             DataSource.Factory { manifests.create(C.DATA_TYPE_MANIFEST) })
             .setManifestParser(acceptedParser)
-            .setLoadErrorHandlingPolicy(policy)
+            // #722: reloads a refused live manifest before failing the feed.
+            .setLoadErrorHandlingPolicy(NativeDashLoadErrorHandlingPolicy(policy))
             .setDrmSessionManagerProvider { prewarm ?: manager }
         player = quality.configure(ExoPlayer.Builder(context.applicationContext))
             .setMediaSourceFactory(sourceFactory)
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 30_000, 1_000, 2_000).build())
+            // Equal minimum and maximum keep loading continuously. With a 5 s
+            // minimum, a live feed held behind its window start stopped loading
+            // until 5 s remained, then asked for a segment already removed (1002).
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 30_000, 1_000, 2_000).build())
             .build().also { owned ->
                 cleanup.own(-10, ownerThread = true) {
-                    observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, onFailure) {
+                    observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, observedFailure) {
                         owned.playWhenReady = false
                         owned.volume = 0f
                     }
                 }
-                cleanup.ownPlayer(owned, { released }, onFailure)
+                cleanup.ownPlayer(owned, { released }, observedFailure)
+                cleanup.stopPlayerAhead(owned)
             }
         try {
             quality.bind(player)
@@ -184,9 +219,34 @@ internal class BoundedNativeDashPlayer(
                 override fun onRenderedFirstFrame() {
                     if (!released) onEvent(NativeDashEvent.VIDEO_FRAME, 0)
                 }
+                // #722: period structure changes, for failure attribution only.
+                private var timelinePeriods = -1
+                override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    if (released) return
+                    val periods = timeline.periodCount
+                    if (timelinePeriods >= 0 && periods != timelinePeriods) diagnostics.recordPeriodBoundary()
+                    timelinePeriods = periods
+                }
+                // Diagnostics only: period boundaries and other non-seek moves.
+                override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo, reason: Int) {
+                    if (released || reason == Player.DISCONTINUITY_REASON_SEEK) return
+                    if (oldPosition.periodIndex != newPosition.periodIndex) diagnostics.recordPeriodBoundary()
+                    try {
+                        val manifest = player.currentManifest as? DashManifest
+                        val jump = if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex)
+                            newPosition.positionMs - oldPosition.positionMs else null
+                        onPeriodChange(NativeDashPeriodChange(nativeDiscontinuityReason(reason), oldPosition.periodIndex,
+                            newPosition.periodIndex, player.currentTimeline.periodCount, jump,
+                            newPosition.adGroupIndex != C.INDEX_UNSET || player.isPlayingAd,
+                            manifest?.let { nativeDashPeriodHasDrm(it, newPosition.periodIndex) }))
+                    } catch (_: RuntimeException) { }
+                }
                 override fun onPlayerError(error: PlaybackException) {
-                    if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, onFailure, error)
-                    if (!released) { onEvent(NativeDashEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(onFailure, ::close) }
+                    diagnostics.recordPlayerError(error.errorCode)
+                    if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
+                    if (!released) runCatching { onPlayerFailure(nativePlayerFailure(error)) }
+                    if (!released) { onEvent(NativeDashEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
                 }
             })
             player.addAnalyticsListener(object : AnalyticsListener {
@@ -194,7 +254,7 @@ internal class BoundedNativeDashPlayer(
                     if (!released) onEvent(NativeDashEvent.DRM_KEYS_LOADED, 0)
                 }
                 override fun onDrmSessionManagerError(eventTime: AnalyticsListener.EventTime, error: Exception) {
-                    if (!released && budget.active) reportNativeFailure(NativeFailureStage.DRM_ERROR, onFailure, error)
+                    if (!released && budget.active) reportNativeFailure(NativeFailureStage.DRM_ERROR, observedFailure, error)
                     if (!released) onEvent(NativeDashEvent.DRM_FAILED, 0)
                 }
             })
@@ -216,10 +276,27 @@ internal class BoundedNativeDashPlayer(
     private val ticker = object : Runnable {
         override fun run() {
             if (released) return
-            if (!budget.active) { onEvent(NativeDashEvent.LIMIT_REACHED, 0); cleanup.stopInternally(onFailure, ::close) }
-            else handler.postDelayed(this, 250)
+            if (!budget.active) { onEvent(NativeDashEvent.LIMIT_REACHED, 0); cleanup.stopInternally(observedFailure, ::close) }
+            else { reportBehindLive(); handler.postDelayed(this, 250) }
         }
     }
+
+    // #618: the rewind buffer follows how far this feed is behind live,
+    // including while it is paused.
+    private fun reportBehindLive() {
+        val cache = liveCache ?: return
+        if (!player.isCurrentMediaItemDynamic) return
+        nativeBehindLiveMs(player.currentLiveOffset.takeIf { it != C.TIME_UNSET },
+            player.duration.takeIf { it != C.TIME_UNSET }, player.currentPosition)?.let(cache::setBehindLiveMs)
+        // #711: closed record of when adaptive selection is held on the
+        // recorded rendition, and its bandwidth only.
+        val pinned = cache.recordedRendition(C.TRACK_TYPE_VIDEO)
+        if ((pinned != null) != recordedRenditionPinned) {
+            recordedRenditionPinned = pinned != null
+            android.util.Log.d("TachiaiLiveRewind", "recordedRendition pinned=${pinned != null} bandwidth=${pinned?.bandwidth}")
+        }
+    }
+    private var recordedRenditionPinned = false
 
     fun start(uri: URI, playWhenReady: Boolean = true) {
         check(!released && uri == manifestUri && Looper.myLooper() == player.applicationLooper)
@@ -239,12 +316,27 @@ internal class BoundedNativeDashPlayer(
         if (!timingActive() || player.currentTimeline.isEmpty) return null
         val window = player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
         fun known(value: Long): Long? = value.takeIf { it != C.TIME_UNSET && it >= 0 }
+        // Both positions are relative to a sliding live window; retained
+        // buffered footage can have a negative current and buffered endpoint.
         return NativeTimingSnapshot(player.currentPosition.takeIf { it != C.TIME_UNSET }, known(player.duration),
-            known(player.bufferedPosition), player.currentLiveOffset.takeIf { it != C.TIME_UNSET }, known(window.windowStartTimeMs),
+            player.bufferedPosition.takeIf { it != C.TIME_UNSET && it != C.TIME_END_OF_SOURCE },
+            player.currentLiveOffset.takeIf { it != C.TIME_UNSET }, known(window.windowStartTimeMs),
             known(window.defaultPositionMs), player.isCurrentMediaItemLive, player.isCurrentMediaItemDynamic,
             player.isCurrentMediaItemSeekable && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
             player.isCommandAvailable(Player.COMMAND_SEEK_TO_DEFAULT_POSITION), player.isPlayingAd,
-            player.isPlaying, player.playWhenReady, player.playbackState, player.playbackParameters.speed)
+            player.isPlaying, player.playWhenReady, player.playbackState, player.playbackParameters.speed,
+            window.liveConfiguration?.targetOffsetMs?.let(::known))
+    }
+
+    override fun diagnosticSnapshot(): NativePlaybackDiagnosticSnapshot? {
+        if (released || !budget.active || Looper.myLooper() != player.applicationLooper)
+            return diagnostics.snapshot(released)
+        return diagnostics.capture(player, runCatching { timingSnapshot() }.getOrNull())
+    }
+
+    override fun timelineEvidence(): NativeTimelineEvidence? {
+        if (released || !budget.active || Looper.myLooper() != player.applicationLooper) return null
+        return nativePlayerTimelineEvidence(player)
     }
 
     fun shiftByMs(deltaMs: Long): NativeSeekPlan = applySeek(nativeRelativeSeekPlan(timingSnapshot(), deltaMs))
@@ -281,11 +373,13 @@ internal class BoundedNativeDashPlayer(
 
     override fun close() {
         if (released) { if (!cleanup.pending) cleanup.close(); return }
+        if (Looper.myLooper() == player.applicationLooper)
+            diagnostics.capture(player, runCatching { timingSnapshot() }.getOrNull())
         released = true
         cleanup.seal()
         handler.removeCallbacks(ticker)
         budget.stop()
-        cleanup.closePlayer(handler, onFailure, onCleanupChanged)
+        cleanup.closePlayer(handler, observedFailure, onCleanupChanged)
         onEvent(NativeDashEvent.STOPPED, 0)
     }
 }

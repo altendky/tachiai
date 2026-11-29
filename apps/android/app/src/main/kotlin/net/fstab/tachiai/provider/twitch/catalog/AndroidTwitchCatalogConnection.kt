@@ -77,9 +77,12 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
     AndroidPrivateSecretStore.removeRetiredTwitchRegistration(application)
     val diagnostics = FailureDiagnostics.create(application)
     // Retain wrappers and key handles only. Each reconciliation still reads
-    // the current encrypted files and performs fresh authenticated decryption.
+    // the current encrypted files. Every request, commit and maintenance gate
+    // re-checks the owner (#752): unchanged store revisions keep its last
+    // verdict, and any changed record is decrypted and reconciled afresh.
     val instances = providerInstanceStore(application, reuseReadKey = true)
     val profiles = connectionProfileStore(application, reuseReadKey = true)
+    val ownerReads = ProviderRouteOwnerReads(instances, profiles, { legacyProviderSettings(application) })
     class Snapshot(val presentation: TwitchCatalogConnectionOwner, val profile: ConnectionProfile?, val proof: String? = null)
     val routeAdmission = ProviderRouteAdmission(expectedOwnerProof)
     val sharedMaintenance = AtomicReference<TwitchCatalogMaintenanceRegistry.Handle?>()
@@ -87,16 +90,15 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
     fun readOwner(): Snapshot {
         require(validProviderInstanceId(instanceId))
         var resolved: TwitchCatalogRouteOwner? = null
-        val matched = routeAdmission.check({ sharedMaintenance.get()?.canContinue() != false }) { expected ->
-            runCatching {
-                captureTwitchCatalogSystemRegistryOwner(instanceId, instances,
-                    { legacyProviderSettings(application) },
-                    profiles::snapshot, expected,
-                    onInstanceObserved = displayInstance::set).also { resolved = it }.proof
-            }
-                .onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrNull()
+        val matched = routeAdmission.check({ sharedMaintenance.get()?.canContinue() != false },
+            readCancelled = { Thread.currentThread().isInterrupted }) { expected ->
+            twitchCatalogOwnerProof({
+                twitchCatalogRouteOwnerRead(ownerReads, instanceId, expected, displayInstance::set)
+                    .also { resolved = it }.proof
+            }, { error -> diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, error) })
         }
         if (!routeAdmission.canContinue()) sharedMaintenance.get()?.revoke()
+        throwIfTwitchCatalogReadCancelled()
         if (!matched) resolved = null
         val owner = resolved
         return if (owner != null) Snapshot(owner.presentation, owner.profile, owner.proof) else {
@@ -114,7 +116,7 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
         !TwitchCatalogConnectionWrites.isPending(instanceId) && !TwitchCatalogConnectionWrites.isFailed(instanceId) &&
         runCatching { val current = readOwner().presentation
             current.routeUsable && captured.presentation.sameOwnership(current)
-        }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrDefault(false)
+        }.onFailure { throwIfTwitchCatalogReadCancelled(it); diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrDefault(false)
     val storage = "${application.packageName}|${application.noBackupFilesDir.canonicalPath}|" +
         twitchCatalogInstanceBindingName(instanceId)
     val maintenance = twitchCatalogMaintenance.acquire(TwitchCatalogMaintenanceScope(storage,
@@ -149,7 +151,7 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
         private fun currentOwner(): Boolean = canPublishLocally() &&
             runCatching { val current = readOwner().presentation
                 current.routeUsable && captured.presentation.sameOwnership(current)
-            }.onFailure { diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrDefault(false)
+            }.onFailure { throwIfTwitchCatalogReadCancelled(it); diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, it) }.getOrDefault(false)
         override fun owner() = readOwner().presentation
         override val cleanupConfirmed get() = !TwitchContinueWatchingAdmission.poisoned(instanceId) &&
             synchronized(lock) { !cleanupFailed && transports.all { (it as? OwnedTwitchCatalogTransport)?.cleanupConfirmed == true } &&

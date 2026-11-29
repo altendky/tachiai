@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -23,8 +24,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Tachiai"
         android:usesCleartextTraffic="false">
+        <!-- The prototype theme gives the starting window the picker's light or
+             dark background (#773); onCreate restores Theme.Tachiai. -->
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.Tachiai.Prototype"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -64,7 +68,7 @@
         <activity
             android:name=".feature.connections.AbemaApprovalBrowserActivity"
             android:theme="@style/Theme.Tachiai.Prototype"
-            android:configChanges="orientation|screenSize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation|density|fontScale"
             android:excludeFromRecents="true"
             android:exported="false"
             android:process=":abema_approval_browser" />
@@ -106,15 +110,22 @@
         </activity>
         <activity
             android:name=".feature.presentation.CachedPrototypeActivity"
-            android:theme="@style/Theme.Tachiai.Prototype"
+            android:theme="@style/Theme.Tachiai.Prototype.Picker"
             android:exported="true"
-            android:configChanges="orientation|screenSize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation|density|fontScale"
             android:process=":prototype_cached_player" />
         <activity
             android:name=".feature.presentation.PlaybackRestartActivity"
             android:theme="@style/Theme.Tachiai.Prototype"
             android:exported="false"
             android:excludeFromRecents="true" />
+        <!-- Main-process recovery relay (#764): outlives the main process it restarts. -->
+        <activity
+            android:name=".feature.presentation.MainProcessRestartActivity"
+            android:theme="@style/Theme.Tachiai.Prototype"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:process=":main_restart" />
         <service
             android:name=".provider.abema.AbemaEpisodeMetadataService"
             android:exported="false"
@@ -133,5 +144,26 @@
         <service
             android:name=".provider.abema.account.AbemaAccountAccessService"
             android:exported="false" />
+        <service
+            android:name=".platform.network.RouteLeaseService"
+            android:exported="false" />
+        <!-- ML Kit (#643) initializes on first use after the user enables
+             provider text translation, not at every process start. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <!-- ML Kit queues FIREBASE_ML_SDK diagnostics through Google's
+             datatransport to its Firelog (CCT) backend (#751). Without the
+             backend registration, datatransport refuses each event before
+             storing it, so nothing is saved or uploaded. Translation and text
+             recognition don't depend on it. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
     </application>
 </manifest>

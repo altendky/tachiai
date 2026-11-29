@@ -6,26 +6,32 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.UUID
 import java.io.File
-import java.io.RandomAccessFile
+import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
+import net.fstab.tachiai.platform.storage.StoreLockKind
+import net.fstab.tachiai.platform.storage.StoreLockStats
+import net.fstab.tachiai.platform.storage.StoreLockUse
+import net.fstab.tachiai.platform.storage.StoreReadStep
+import net.fstab.tachiai.platform.storage.processFileLocked
 import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
 
-internal data class ConnectionSummary(val id: String, val name: String, val kind: ConnectionKind, val endpoint: String)
+// publicKey: a non-secret key to match against the provider's list (WireGuard), or null.
+internal data class ConnectionSummary(val id: String, val name: String, val kind: ConnectionKind, val endpoint: String,
+    val publicKey: String? = null)
 
 // Default-process mutations and playback-process snapshots share the same fixed file lock.
 internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, private val lockFile: File? = null,
     private val protocols: RouteProtocols = routeProtocols, private val mutated: () -> Unit = {}) {
     companion object { private val lock = Any() } // Also serializes stores across Activity recreation.
     private class Entry(val id: String, val name: String, val profile: ConnectionProfile)
-    private fun <T> locked(action: () -> T): T = synchronized(lock) {
-        val file = lockFile
-        if (file == null) action() else RandomAccessFile(file, "rw").use { handle ->
-            handle.channel.lock().use { action() }
-        }
-    }
-    private fun read(): List<Entry> {
-        val bytes = secrets.read() ?: return emptyList()
+    private fun <T> locked(use: StoreLockUse = StoreLockUse.READ, action: () -> T): T =
+        StoreLockStats.measure(StoreLockKind.CONNECTION_PROFILES, use, { inner -> synchronized(lock) {
+            val file = lockFile
+            if (file == null) inner() else processFileLocked(file, inner)
+        } }, action)
+    private fun read(stored: ByteArray? = secrets.read()): List<Entry> {
+        val bytes = stored ?: return emptyList()
         check(bytes.size <= PRIVATE_SECRET_LIMIT)
         DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             val version = input.readInt()
@@ -63,24 +69,55 @@ internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, p
         secrets.write(bytes)
     }
 
-    fun summaries(): List<ConnectionSummary> = locked {
-        summaries(read())
+    // Only the record read holds the store's locks. Decryption, parsing and
+    // the caller's selection follow outside them, so revision reads and other
+    // readers never wait behind keystore work or parsing (#771). Mutations
+    // still read, decode and write under the locks.
+    private fun <T> readOutsideLock(select: (List<Entry>) -> T): Pair<T, PrivateSecretRevision?> {
+        val sealed = locked { secrets.readSealed() }
+        val plaintext = StoreLockStats.measure(StoreLockKind.CONNECTION_PROFILES, StoreReadStep.DECRYPT, sealed::open)
+        return StoreLockStats.measure(StoreLockKind.CONNECTION_PROFILES, StoreReadStep.DECODE) { select(read(plaintext)) } to
+            sealed.revision
     }
 
-    private fun summaries(entries: List<Entry>) = entries.map { ConnectionSummary(it.id, it.name, it.profile.kind, it.profile.endpoint) }
+    // publicKeys = false skips deriving WireGuard public keys, which only the
+    // Routes screen shows (#771).
+    fun summaries(publicKeys: Boolean = true): List<ConnectionSummary> = readOutsideLock { summaries(it, publicKeys) }.first
+
+    private fun summaries(entries: List<Entry>, publicKeys: Boolean = true) = entries.map { entry ->
+        ConnectionSummary(entry.id, entry.name, entry.profile.kind, entry.profile.endpoint,
+            if (!publicKeys) null else protocols.protocols.firstOrNull { it.kind == entry.profile.kind }?.publicKey(entry.profile))
+    }
 
     // Worker-only secret snapshot; never sent through intents, UI state or diagnostics.
-    fun selected(id: String): ConnectionProfile = locked { checkNotNull(read().find { it.id == id }).profile }
+    fun selected(id: String): ConnectionProfile = readOutsideLock { checkNotNull(it.find { entry -> entry.id == id }).profile }.first
+
+    // Route-owner lookup: a lease client names a profile only by its route
+    // configuration digest, so configuration never crosses process boundaries.
+    fun configured(configurationKey: String): ConnectionProfile? = readOutsideLock { entries ->
+        entries.map { it.profile }.firstOrNull { routeConfigurationKey(it) == configurationKey }
+    }.first
 
     // One protected read captures all requested profiles. An absent ID is a
     // missing candidate; an unreadable/corrupt record fails the whole snapshot.
     fun snapshot(ids: Set<String>): Map<String, ConnectionProfile> {
         require(ids.size <= MAX_PROVIDER_ROUTES && ids.all { UUID.fromString(it).toString() == it })
         if (ids.isEmpty()) return emptyMap()
-        return locked { read().filter { it.id in ids }.associate { it.id to it.profile } }
+        return readOutsideLock { entries -> entries.filter { it.id in ids }.associate { it.id to it.profile } }.first
     }
 
-    fun add(name: String, profile: ConnectionProfile) = locked {
+    // The record's revision without decrypting it (#745); an absent record
+    // has its own revision. Null when the secret store cannot name one.
+    fun revision(): PrivateSecretRevision? = locked(StoreLockUse.REVISION) { secrets.revision() }
+
+    // snapshot(ids) with the revision of exactly the record it decoded.
+    fun snapshotRevisioned(ids: Set<String>): Pair<Map<String, ConnectionProfile>, PrivateSecretRevision?> {
+        require(ids.size <= MAX_PROVIDER_ROUTES && ids.all { UUID.fromString(it).toString() == it })
+        if (ids.isEmpty()) return emptyMap<String, ConnectionProfile>() to null
+        return readOutsideLock { entries -> entries.filter { it.id in ids }.associate { it.id to it.profile } }
+    }
+
+    fun add(name: String, profile: ConnectionProfile) = locked(StoreLockUse.WRITE) {
         check(validConnectionName(name))
         val validated = protocols.validate(profile)
         val entries = read()
@@ -90,7 +127,7 @@ internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, p
         summaries(updated)
     }.also { runCatching(mutated) }
 
-    fun remove(id: String) = locked {
+    fun remove(id: String) = locked(StoreLockUse.WRITE) {
         val entries = read()
         check(entries.any { it.id == id })
         val updated = entries.filterNot { it.id == id }

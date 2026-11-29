@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
+import net.fstab.tachiai.feature.presentation.restartMainProcess
 import net.fstab.tachiai.feature.presentation.RemoteButton as Button
 import net.fstab.tachiai.feature.presentation.RemoteTextButton as TextButton
 import net.fstab.tachiai.feature.presentation.tvFocusGroup
@@ -26,6 +27,8 @@ import net.fstab.tachiai.provider.abema.prepareAndroidAbemaChannelCatalogStartup
 import net.fstab.tachiai.provider.abema.account.AbemaAccountReadiness
 import net.fstab.tachiai.provider.abema.account.AbemaAccountReadinessResult
 import net.fstab.tachiai.provider.abema.account.AbemaReadinessTarget
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_CHECKING_MESSAGE
+import net.fstab.tachiai.provider.abema.account.ABEMA_ACCOUNT_RENEWING_MESSAGE
 import net.fstab.tachiai.provider.abema.account.abemaAccountReadinessMessage
 import net.fstab.tachiai.provider.twitch.catalog.androidTwitchProviderCatalog
 import net.fstab.tachiai.provider.twitch.catalog.prepareAndroidTwitchCatalogStartup
@@ -41,7 +44,11 @@ class ManageStreamsActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller by mutableStateOf<StreamManagementController?>(null)
     private var reading by mutableStateOf(true)
+    private var checkingAccount by mutableStateOf(false)
+    private var renewingAccount by mutableStateOf(false) // Read only while checkingAccount.
     private var message by mutableStateOf<String?>(null)
+    private var cleanupRestart by mutableStateOf(false)
+    private var restartingForCleanup by mutableStateOf(false)
     @Volatile private var revision = 0L
     @Volatile private var resumed = false
     private var readJob: Job? = null
@@ -88,7 +95,7 @@ class ManageStreamsActivity : ComponentActivity() {
             if (!shared) clean.putExtra(PROVIDER_DETAILS, requestedProviderDetails)
         }
         enableEdgeToEdge()
-        if (providerDetails) net.fstab.tachiai.platform.web.DeveloperAccess.protectScreen(window)
+        net.fstab.tachiai.platform.web.DeveloperAccess.allowScreenCapture(window)
         setContent { TachiaiPrototypeTheme {
             BackHandler { if (controller?.back() != true) finish() }
             val preferenceState = preferences?.state?.collectAsState()?.value
@@ -112,7 +119,11 @@ class ManageStreamsActivity : ComponentActivity() {
                                 if (resumed && !isDestroyed && !savingWhileLeaving)
                                     startActivity(Intent(this@ManageStreamsActivity, ConnectionProfilesActivity::class.java)) }
                         }, enabled = !savingWhileLeaving, startupStatus = startupStatus)
-                    accountContent?.invoke() ?: Text("Account actions will be available when the connection is saved.")
+                    ProviderTextSettings(preferenceState.instance, preferenceState.instances, enabled = !savingWhileLeaving)
+                    ProviderSourceLanguageSettings(preferenceState.instance, preferenceState.instances, enabled = !savingWhileLeaving)
+                    ProviderFrameTextSettings(preferenceState.instance, preferenceState.instances, enabled = !savingWhileLeaving)
+                    accountContent?.invoke() ?: Text(if (checkingAccount) "Account actions will be available after the connection check."
+                        else "Account actions will be available when the connection is saved.")
                 }
             }) else null
             val current = controller
@@ -126,15 +137,20 @@ class ManageStreamsActivity : ComponentActivity() {
                     onRefresh = current::refresh, onDiscoveryBack = { current.back() }, header = header,
                     onReorder = current::reorder, onOpenLink = current::openLink,
                     onResolveLink = current::resolveLink, onDismissLink = current::dismissLink,
-                    onAddLink = current::addLink, onEditLink = current::editLink)
+                    onAddLink = current::addLink, onEditLink = current::editLink, onChildGroup = current::childGroup)
             } else LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().tvFocusGroup(!reading).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (header != null) item { header() }
                 else item { SettingsPageHeader(if (providerDetails) "Provider" else "Manage streams", onBack = ::finish,
                     backDescription = if (sharedOwnerProvider != null || rejectedPreview) "Done" else "Back to providers") }
                 item {
-                Text(if (savingWhileLeaving) "Saving configured streams before returning…" else message ?: "Reading configured streams…")
-                if (!reading) Button(onClick = ::readOwner) { Text("Retry") }
+                Text(if (savingWhileLeaving) "Saving configured streams before returning…" else message ?:
+                    if (checkingAccount) (if (renewingAccount) ABEMA_ACCOUNT_RENEWING_MESSAGE else ABEMA_ACCOUNT_CHECKING_MESSAGE)
+                    else "Reading configured streams…")
+                if (!reading) {
+                    if (cleanupRestart) Button(onClick = ::restartForCleanup, enabled = !restartingForCleanup) { Text("Restart") }
+                    else Button(onClick = ::readOwner) { Text("Retry") }
+                }
                 }
             }
             }
@@ -182,7 +198,7 @@ class ManageStreamsActivity : ComponentActivity() {
         controller?.close()
         controller = null
         detailOwnerProof = null
-        reading = true; message = null
+        reading = true; checkingAccount = false; message = null; cleanupRestart = false
         startupStatus = "Waiting for route"
         readJob = scope.launch {
             try {
@@ -192,7 +208,7 @@ class ManageStreamsActivity : ComponentActivity() {
                 if (providerDetails) {
                     val loaded = withContext(Dispatchers.IO) {
                         providerInstanceStore(applicationContext).read { legacyProviderSettings(applicationContext) } to
-                            connectionProfileStore(applicationContext).summaries()
+                            connectionProfileStore(applicationContext).summaries(publicKeys = false)
                     }
                     if (!resumed || revision != current) return@launch
                     val owner = loaded.first.singleOrNull { it.id == id }
@@ -232,12 +248,21 @@ class ManageStreamsActivity : ComponentActivity() {
                     message = "Choose a route to use this provider."
                     return@launch
                 }
+                val waitBegan = android.os.SystemClock.elapsedRealtime()
                 val cleanup = withContext(Dispatchers.IO) { ProviderStartupScopeCleanup.awaitReady(id,
                     android.os.SystemClock.elapsedRealtime() + 45_000L, { resumed && revision == current }) }
                 if (!resumed || revision != current) return@launch
+                val notice = providerCleanupNotice(cleanup)
                 if (cleanup != ProviderStartupCleanupAdmission.READY) {
-                    reading = false; message = "The previous connection has not finished closing. Retry shortly."
-                    startupStatus = "Waiting for connection cleanup"
+                    // Closed gate result (#764): no instance, route or provider value.
+                    ProviderStartupScopeCleanup.event("screen=${if (providerDetails) "PROVIDER_DETAILS" else "MANAGE_STREAMS"} " +
+                        "service=${routeScope.configuredInstance.service.name} admission=${cleanup.name} " +
+                        "waitedMs=${(android.os.SystemClock.elapsedRealtime() - waitBegan).coerceIn(0, 60_000)}")
+                    reading = false
+                    if (notice != null) {
+                        message = notice.message; startupStatus = notice.status
+                        cleanupRestart = notice.action == ProviderCleanupAction.RESTART
+                    }
                     return@launch
                 }
                 val startup = androidProviderRouteStartup(this@ManageStreamsActivity, routeScope) { progress ->
@@ -250,11 +275,12 @@ class ManageStreamsActivity : ComponentActivity() {
                         check(startup.holdForMutation(handoffOwner.proof) is ProviderStartupResult.HeldForMutation)
                     }
                     val setups = sourceSetupStore(this@ManageStreamsActivity).read()
-                    if (routeScope.configuredInstance.service == PrototypeService.ABEMA)
-                        prepareAndroidAbemaChannelCatalogStartup(this@ManageStreamsActivity, id, setups, startup,
+                    when (routeScope.configuredInstance.service) {
+                        PrototypeService.ABEMA -> prepareAndroidAbemaChannelCatalogStartup(this@ManageStreamsActivity, id, setups, startup,
                             canUse = { resumed && revision == current })
-                    else prepareAndroidTwitchCatalogStartup(this@ManageStreamsActivity, id, startup,
-                        canUse = { resumed && revision == current })
+                        PrototypeService.TWITCH -> prepareAndroidTwitchCatalogStartup(this@ManageStreamsActivity, id, startup,
+                            canUse = { resumed && revision == current })
+                    }
                 }
                 if (!resumed || revision != current) return@launch
                 val effective = when (prepared) {
@@ -264,14 +290,17 @@ class ManageStreamsActivity : ComponentActivity() {
                         .getOrNull(startup.progress.ordinal - 1)?.let { runCatching { routeScope.resolve(it.proof) }.getOrNull() }
                 }
                 val ownerProof = effective?.proof ?: routeScope.candidates.first().proof
-                detailOwnerProof = ownerProof
                 val needsAccountCheck = routeScope.configuredInstance.service == PrototypeService.ABEMA && prepared !is ProviderStartupResult.Failed
                 if (needsAccountCheck) {
+                    checkingAccount = true; renewingAccount = false
                     val readiness = suspendCancellableCoroutine { continuation ->
-                        accountReadiness.ensure(listOf(AbemaReadinessTarget(id, checkNotNull(ownerProof)))) { result ->
+                        accountReadiness.ensure(listOf(AbemaReadinessTarget(id, checkNotNull(ownerProof))),
+                            renewing = { if (resumed && revision == current) renewingAccount = true }) { result ->
                             if (continuation.isActive) continuation.resumeWith(Result.success(result))
                         }
                     }
+                    if (!resumed || revision != current) return@launch
+                    checkingAccount = false
                     if (readiness != AbemaAccountReadinessResult.READY) {
                         renewalHandoff = readiness == AbemaAccountReadinessResult.HANDOFF
                         if (renewalHandoff) pendingStartupOwner = effective
@@ -285,29 +314,33 @@ class ManageStreamsActivity : ComponentActivity() {
                         message = null
                     }
                 }
+                // Account readiness can replace the grant under the same route
+                // proof. Mount its owner only after that operation has settled,
+                // so its first load cannot retain the expired prior record.
+                detailOwnerProof = ownerProof
                 val loaded = withContext(Dispatchers.IO) {
                     val owner = routeScope.configuredInstance
                     check(sharedOwnerProvider == null || sharedOwnerProvider ==
                         ProviderId(owner.service.name.lowercase(java.util.Locale.ROOT)))
                     val setups = sourceSetupStore(this@ManageStreamsActivity).read()
-                    val qualities = streamQualityStore(this@ManageStreamsActivity).read()
                     val catalog = if (prepared is ProviderStartupResult.Ready) prepared.value
-                        else if (owner.service == PrototypeService.ABEMA)
-                        androidAbemaChannelCatalog(this@ManageStreamsActivity, owner.id, setups,
+                        else when (owner.service) {
+                        PrototypeService.ABEMA -> androidAbemaChannelCatalog(this@ManageStreamsActivity, owner.id, setups,
                             canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
-                        else androidTwitchProviderCatalog(this@ManageStreamsActivity, owner.id,
+                        PrototypeService.TWITCH -> androidTwitchProviderCatalog(this@ManageStreamsActivity, owner.id,
                             canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
-                    Triple(owner, catalog, configuredSourceStore(this@ManageStreamsActivity, owner)) to
-                        legacyConfiguredSources(owner, setups, qualities)
+                        }
+                    Triple(owner, catalog, configuredSourceStore(this@ManageStreamsActivity, owner))
                 }
-                if (isDestroyed || revision != current) { withContext(Dispatchers.IO) { loaded.first.second.close() }; return@launch }
-                val (parts, legacy) = loaded
+                if (isDestroyed || revision != current) { withContext(Dispatchers.IO) { loaded.second.close() }; return@launch }
+                val parts = loaded
                 catalogRoutes = parts.first.setup.routes
-                controller = StreamManagementController(parts.first, parts.second, parts.third, { legacy }, scope,
+                controller = StreamManagementController(parts.first, parts.second, parts.third, { emptyList() }, scope,
                     diagnostics = diagnostics,
-                    notice = if (parts.first.service == PrototypeService.ABEMA)
-                        "Browse channels and Schedule, search ABEMA, or paste a public link. Open a series or season to choose an episode. Add saves the item to Tachiai, including offline or future content. Playback depends on current provider access. My List and History require a connected ABEMA account."
-                    else "Connect Twitch account in Providers for Following, channel search, published replays and playback. Live channels is a live listing; search and exact lookup also find offline channels. Without available account access, only bare public Twitch video links can be imported; their metadata and playback are not checked. Adding saves only to Tachiai. Playback availability is checked when opening the viewer.").also { it.load() }
+                    notice = when (parts.first.service) {
+                    PrototypeService.ABEMA -> "Browse channels and Schedule, search ABEMA, or paste a public link. Open a series or season to choose an episode. Add saves the item to Tachiai, including offline or future content. Playback depends on current provider access. My List and History require a connected ABEMA account."
+                    PrototypeService.TWITCH -> "Connect Twitch account in Providers for Following, channel search, published replays and playback. Live channels is a live listing; search and exact lookup also find offline channels. Without available account access, only bare public Twitch video links can be imported; their metadata and playback are not checked. Adding saves only to Tachiai. Playback availability is checked when opening the viewer."
+                    }).also { it.load() }
                 reading = false
                 val handoff = pendingPreview
                 if (handoff != null) {
@@ -336,6 +369,30 @@ class ManageStreamsActivity : ComponentActivity() {
                     reading = false
                     message = "Provider or stream settings could not be read. Nothing was replaced. Retry or return to providers."
                 }
+            } finally {
+                if (revision == current) checkingAccount = false
+            }
+        }
+    }
+    // #764: an unconfirmed startup cleanup blocks this provider until the main
+    // process restarts. Pending saves for this instance finish first.
+    private fun restartForCleanup() {
+        if (!cleanupRestart || restartingForCleanup) return
+        restartingForCleanup = true
+        val id = selectedInstanceId
+        scope.launch {
+            try {
+                if (id != null) {
+                    StreamManagementWrites.await(id)
+                    ProviderPreferenceWrites.await(id)
+                    TwitchCatalogConnectionWrites.await(id)
+                }
+                restartMainProcess(this@ManageStreamsActivity)
+            } catch (error: CancellationException) { restartingForCleanup = false; throw error }
+            catch (error: Exception) {
+                diagnostics.report(FailureStage.RECOVERY_RESTART, error)
+                restartingForCleanup = false
+                if (!isDestroyed) message = PROVIDER_CLEANUP_RESTART_FAILED_MESSAGE
             }
         }
     }
@@ -356,7 +413,7 @@ class ManageStreamsActivity : ComponentActivity() {
         retireRouteStartup()
         revision++; readJob?.cancel(); controller?.close(); controller = null
         if (!accountActionPending) detailOwnerProof = null
-        reading = false; message = "Updating provider access…"
+        reading = false; checkingAccount = false; message = "Updating provider access…"
     }
     override fun onPause() {
         resumed = false

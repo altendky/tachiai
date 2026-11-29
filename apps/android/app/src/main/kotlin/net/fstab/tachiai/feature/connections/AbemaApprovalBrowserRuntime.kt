@@ -14,6 +14,7 @@ import net.fstab.tachiai.BuildConfig
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.SourceRouteMode
+import net.fstab.tachiai.provider.abema.abemaRequestedOwnerCurrent
 import net.fstab.tachiai.provider.abema.captureAbemaCatalogRouteOwner
 import net.fstab.tachiai.provider.abema.account.*
 import net.fstab.tachiai.provider.abema.account.AbemaRenewalDiagnostic.Phase
@@ -121,6 +122,9 @@ internal class AbemaApprovalBrowserRuntime(
 ) {
     private val diagnostics = AbemaRenewalDiagnostics()
     internal val diagnostic get() = diagnostics.snapshot()
+    private val stall = AbemaRenewalStallRecord(SystemClock::elapsedRealtime)
+    // Closed counts and states of what the page was waiting for (#682).
+    internal fun stallFields(deadlineElapsedMs: Long) = stall.logFields(deadlineElapsedMs)
     private val applicationContext get() = context.applicationContext
     private val packageName get() = context.packageName
     companion object {
@@ -132,6 +136,7 @@ internal class AbemaApprovalBrowserRuntime(
         private val workers = Executors.newSingleThreadExecutor { Thread(it, "abema-approval").apply { isDaemon = true } }
         private val cleanup = Executors.newSingleThreadExecutor { Thread(it, "abema-approval-close").apply { isDaemon = true } }
         private val retained = mutableListOf<Any>()
+        private fun cleanupUnconfirmed(check: String) { runCatching { Log.i(LOG_TAG, "CLEANUP_UNCONFIRMED check=$check") } }
     }
     private class Owned {
         val preparation = RoutePreparation()
@@ -141,14 +146,24 @@ internal class AbemaApprovalBrowserRuntime(
         @Volatile var route: RouteSession? = null
         @Volatile var routeClose: AbemaAccountCleanupReceipt<RouteSession>? = null
         @Volatile var regionCheck: AbemaApprovalRegionCheck? = null
-        fun closeConfirmed(): Boolean = try {
-            if (!prepared.await(1, TimeUnit.SECONDS)) network.refuseCleanup()
-            else if (regionCheck?.closeConfirmed() == false) network.refuseCleanup()
-            else {
-                val closed = routeClose?.await() ?: (backend?.await() ?: true)
-                if (!closed || !preparation.cleanupConfirmed) network.refuseCleanup() else network.closeConfirmed()
-            }
-        } catch (_: Throwable) { network.refuseCleanup() }
+        // The first failed check is logged as a closed constant (#275 stage 5);
+        // the renewal diagnostic keeps its earlier, decisive cause.
+        fun closeConfirmed(): Boolean {
+            val failed = try {
+                when {
+                    !prepared.await(1, TimeUnit.SECONDS) -> "PREPARED"
+                    regionCheck?.closeConfirmed() == false -> "REGION_CHECK detail=${regionCheck?.cleanupFailure ?: "UNKNOWN"}"
+                    !(routeClose?.await() ?: (backend?.await() ?: true)) -> if (routeClose == null) "BACKEND_CLOSE"
+                        else "ROUTE_CLOSE detail=${route?.cleanupFailure ?: "UNREPORTED"}"
+                    !preparation.cleanupConfirmed -> "PREPARATION"
+                    !network.closeConfirmed() -> "NETWORK_SCOPE"
+                    else -> null
+                }
+            } catch (_: Throwable) { "EXCEPTION" }
+            if (failed == null) return true
+            cleanupUnconfirmed(failed)
+            return network.refuseCleanup()
+        }
     }
     private val main = Handler(Looper.getMainLooper())
     private var view: WebView? = null
@@ -162,6 +177,8 @@ internal class AbemaApprovalBrowserRuntime(
     private var claimed = false
     private var checkPending = false
     private var loaded = false
+    private var commitWatched = false
+    private var committed = false
     @Volatile private var trustedEmailPage = false
     @Volatile private var emailCandidate: AbemaAccountGrant? = null
     private var automaticCandidate: AbemaAccountGrant? = null
@@ -177,6 +194,7 @@ internal class AbemaApprovalBrowserRuntime(
             finishDirect(); return
         }
         claimed = true
+        stall.started()
         try {
             if (!profileConfigured) {
                 WebView.setDataDirectorySuffix(AbemaApprovalBrowserPolicy.PROFILE_SUFFIX)
@@ -230,20 +248,26 @@ internal class AbemaApprovalBrowserRuntime(
         } catch (_: Throwable) { refuse(Phase.BROWSER_START, Reason.EXCEPTION) }
     }
 
-    private fun sameOwner() = request.ownerProof == captureAbemaCatalogRouteOwner(request.instanceId,
-        { providerInstanceStore(applicationContext).read { legacyProviderSettings(applicationContext) } },
-        { connectionProfileStore(applicationContext).snapshot(it) }, request.ownerProof).proof()
+    // The owner watch and every intercepted request re-check the requested
+    // owner (#752); unchanged store revisions keep its last matching verdict.
+    private val ownerReads by lazy {
+        ProviderRouteOwnerReads(providerInstanceStore(applicationContext), connectionProfileStore(applicationContext),
+            { legacyProviderSettings(applicationContext) })
+    }
+    private fun sameOwner() = abemaRequestedOwnerCurrent(ownerReads, request.instanceId, request.ownerProof)
+    // A failed re-read is not evidence that the owner changed (#635 step 3).
+    private fun ownerMismatch(): Reason? = abemaOwnerMismatch(::sameOwner)
     private fun current() = !ending && ready && active && operationCurrent() && !poisoned.get() && request.current(SystemClock.elapsedRealtime())
     // WebView interception is on Chromium's worker. Protected owner reads never
     // occur in navigation, proxy-authentication or main-thread UI callbacks.
     private fun currentOnWorker(): Boolean {
         if (!current()) return false
-        val matches = runCatching(::sameOwner).getOrDefault(false)
-        if (!matches) {
-            diagnostics.refuse(Phase.OPERATION, Reason.OWNER_CHANGED)
+        val mismatch = ownerMismatch()
+        if (mismatch != null) {
+            diagnostics.refuse(Phase.OPERATION, mismatch)
             main.post { close(false) }
         }
-        return matches && current()
+        return mismatch == null && current()
     }
     private fun prepareFreshSession() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
@@ -302,7 +326,7 @@ internal class AbemaApprovalBrowserRuntime(
                     "windscribeNamed=${owner.instance.setup.route?.connectionName?.contains("windscribe", ignoreCase = true) == true}")
                 val egress = networkEgressFactory?.let { handle.network.create(it) }
                 val ownBackend: (RouteBackend) -> RouteBackend = { backend ->
-                    val receipt = AbemaAccountCleanupReceipt(backend, RouteBackend::close)
+                    val receipt = AbemaAccountCleanupReceipt(backend, RouteBackend::close, APPROVAL_ROUTE_CLEANUP_MS)
                     handle.backend = receipt
                     object : RouteBackend {
                         override val proxyPort get() = backend.proxyPort
@@ -313,7 +337,7 @@ internal class AbemaApprovalBrowserRuntime(
                     handle.preparation, ownBackend = ownBackend)
                 else RouteSession.createBoundAbemaApprovalBrowser(owner.profile, egress,
                     handle.preparation, ownBackend = ownBackend)
-                handle.routeClose = AbemaAccountCleanupReceipt(checkNotNull(handle.route), RouteSession::close)
+                handle.routeClose = AbemaAccountCleanupReceipt(checkNotNull(handle.route), RouteSession::close, APPROVAL_ROUTE_CLEANUP_MS)
                 handle.regionCheck = AbemaApprovalRegionCheck(checkNotNull(handle.route), ::currentOnWorker,
                     SystemClock::elapsedRealtime, request.deadlineElapsedMs)
                 valid = !ending && request.current(SystemClock.elapsedRealtime()) && sameOwner()
@@ -349,8 +373,9 @@ internal class AbemaApprovalBrowserRuntime(
         if (!checkPending) {
             checkPending = true
             workers.execute {
-                val matches = runCatching(::sameOwner).getOrDefault(false)
-                main.post { checkPending = false; if (!matches) refuse(Phase.OPERATION, Reason.OWNER_CHANGED) }
+                val mismatch = ownerMismatch()
+                runCatching { ProviderRouteOwnerReads.drainStats().forEach { Log.d("TachiaiStoreReads", it) } }
+                main.post { checkPending = false; if (mismatch != null) refuse(Phase.OPERATION, mismatch) }
             }
         }
         main.postDelayed(::watchOwner, 1000)
@@ -358,6 +383,8 @@ internal class AbemaApprovalBrowserRuntime(
     private fun client() = object : WebViewClient() {
         override fun onPageStarted(browser: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             Log.i(LOG_TAG, "PAGE_STARTED"); observed(AbemaApprovalObservation.PAGE_STARTED)
+            stall.page(AbemaRenewalStallRecord.Page.STARTED)
+            watchCommit()
             trustedEmailPage = request.emailNonce != null && url?.let {
                 runCatching { java.net.URI(it).host == "abema.tv" && AbemaApprovalBrowserPolicy.allowedNavigation(it) }.getOrDefault(false)
             } == true
@@ -365,9 +392,13 @@ internal class AbemaApprovalBrowserRuntime(
         }
         override fun onPageCommitVisible(browser: WebView, url: String?) {
             Log.i(LOG_TAG, "PAGE_COMMITTED"); observed(AbemaApprovalObservation.PAGE_COMMITTED)
+            stall.page(AbemaRenewalStallRecord.Page.COMMITTED)
+            committed = true
             if (!current() || url == null || !AbemaApprovalBrowserPolicy.allowedNavigation(url)) refuse(Phase.PAGE, Reason.NAVIGATION_REFUSED)
         }
-        override fun onPageFinished(browser: WebView, url: String?) { Log.i(LOG_TAG, "PAGE_FINISHED") }
+        override fun onPageFinished(browser: WebView, url: String?) {
+            Log.i(LOG_TAG, "PAGE_FINISHED"); stall.page(AbemaRenewalStallRecord.Page.FINISHED)
+        }
         override fun shouldOverrideUrlLoading(browser: WebView, resource: WebResourceRequest): Boolean {
             val refused = !current() || !AbemaApprovalBrowserPolicy.allowedNavigation(resource.url.toString())
             if (refused && current()) status("This destination is unavailable in ABEMA account approval.")
@@ -387,6 +418,7 @@ internal class AbemaApprovalBrowserRuntime(
         }
         override fun onReceivedError(browser: WebView, resource: WebResourceRequest, error: WebResourceError) {
             observed(AbemaApprovalObservation.NETWORK_ERROR)
+            stall.error(stallKind(resource))
             inspectResource("NETWORK_ERROR", resource, error.errorCode.coerceIn(-16, 0))
             if (request.automaticReturn && !ending && fatalAutomaticResource(resource)) { refuse(Phase.PAGE, Reason.NETWORK_ERROR); return }
             if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST)
@@ -398,6 +430,7 @@ internal class AbemaApprovalBrowserRuntime(
         }
         override fun onReceivedHttpError(browser: WebView, resource: WebResourceRequest, response: WebResourceResponse) {
             observed(AbemaApprovalObservation.HTTP_ERROR)
+            stall.error(stallKind(resource))
             inspectResource("HTTP_ERROR", resource, response.statusCode.coerceIn(100, 599))
             if (request.automaticReturn && !ending && fatalAutomaticResource(resource)) { refuse(Phase.PAGE, Reason.HTTP_ERROR); return }
             if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST)
@@ -408,6 +441,8 @@ internal class AbemaApprovalBrowserRuntime(
             }
         }
         override fun onRenderProcessGone(browser: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // A false crash flag means the system killed the renderer, usually for memory.
+            Log.i(LOG_TAG, "RENDERER_GONE crashed=${detail.didCrash()}")
             observed(AbemaApprovalObservation.RENDERER_GONE)
             refuse(Phase.PAGE, Reason.RENDERER_GONE); return true
         }
@@ -419,13 +454,24 @@ internal class AbemaApprovalBrowserRuntime(
         return abemaAutomaticReturnFatalResource(resource.isForMainFrame, resource.url.toString(),
             resource.method, trustedEmailPage, emailCandidate?.userId)
     }
+    private fun stallKind(resource: WebResourceRequest) = when {
+        resource.isForMainFrame -> AbemaRenewalStallRecord.Kind.MAIN
+        resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST -> AbemaRenewalStallRecord.Kind.GATEWAY
+        resource.url.host in AbemaApprovalBrowserPolicy.REGION_HOSTS -> AbemaRenewalStallRecord.Kind.REGION
+        else -> AbemaRenewalStallRecord.Kind.OTHER
+    }
     private fun intercept(resource: WebResourceRequest): WebResourceResponse? {
         if (!allowed(resource)) {
             inspectResource("POLICY_REFUSED", resource)
+            stall.admission(stallKind(resource), AbemaRenewalStallRecord.Admission.POLICY_REFUSED)
             if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST) Log.i(LOG_TAG, "GATEWAY_RESOURCE_REFUSED")
             return blocked()
         }
-        if (!currentOnWorker()) return blocked()
+        if (!currentOnWorker()) {
+            stall.admission(stallKind(resource), AbemaRenewalStallRecord.Admission.INACTIVE_REFUSED)
+            return blocked()
+        }
+        stall.admission(stallKind(resource), AbemaRenewalStallRecord.Admission.ADMITTED)
         if (resource.url.host == AbemaApprovalBrowserPolicy.GATEWAY_HOST)
             Log.i(LOG_TAG, "GATEWAY_RESOURCE_ADMITTED")
         if (resource.isForMainFrame) Log.i(LOG_TAG, "MAIN_FRAME_REQUEST_ADMITTED")
@@ -471,7 +517,9 @@ internal class AbemaApprovalBrowserRuntime(
         }
         Log.i(LOG_TAG, if (resource.url.host == AbemaApprovalBrowserPolicy.REGION_HOST)
             "REGION_RESOURCE_GLOBAL" else "REGION_RESOURCE_LINEAR")
-        val result = owned?.regionCheck?.check(origins.singleOrNull(), resource.url.toString())
+        stall.regionStarted()
+        val result = try { owned?.regionCheck?.check(origins.singleOrNull(), resource.url.toString()) }
+            finally { stall.regionEnded() }
         if (!currentOnWorker()) return blocked()
         return when (result) {
             is AbemaApprovalRegionResult.Reply -> {
@@ -506,6 +554,20 @@ internal class AbemaApprovalBrowserRuntime(
         } ?: "OTHER"
         Log.i("TachiaiInspect", "$event host=$host main=${resource.isForMainFrame} code=$code")
     }
+    // Armed once, at the first page start of an automatic renewal. close()
+    // removes the pending callback with every other main-thread callback.
+    private fun watchCommit() {
+        if (commitWatched || committed || ending) return
+        val armed = SystemClock.elapsedRealtime()
+        val delay = abemaAutomaticCommitDelayMs(request.automaticReturn, armed, request.deadlineElapsedMs) ?: return
+        commitWatched = true
+        main.postDelayed({
+            if (ending || committed) return@postDelayed
+            Log.i(LOG_TAG, "PAGE_COMMIT_TIMEOUT")
+            Log.i(LOG_TAG, "PAGE_COMMIT_STALL ${stall.logFields(armed + delay)}")
+            refuse(Phase.PAGE, Reason.DEADLINE)
+        }, delay)
+    }
     private fun blocked() = WebResourceResponse("text/plain", "UTF-8", 403, "Unavailable", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     private fun resumeBrowser() {
         if (!current()) return
@@ -520,8 +582,8 @@ internal class AbemaApprovalBrowserRuntime(
         active = true
         if (ready && !ending) {
             workers.execute {
-                val matches = runCatching(::sameOwner).getOrDefault(false)
-                main.post { if (matches && current()) resumeBrowser() else if (!ending) refuse(Phase.OPERATION, Reason.OWNER_CHANGED) }
+                val mismatch = ownerMismatch()
+                main.post { if (mismatch == null && current()) resumeBrowser() else if (!ending) refuse(Phase.OPERATION, mismatch ?: Reason.OWNER_CHANGED) }
             }
         }
     }
@@ -560,15 +622,16 @@ internal class AbemaApprovalBrowserRuntime(
             }
             view = null
         } catch (_: Throwable) { destroyed = false }
-        fun unconfirmed() {
+        fun unconfirmed(check: String) {
+            cleanupUnconfirmed(check)
             observed(AbemaApprovalObservation.CLEANUP_UNCONFIRMED)
             poisoned.set(true)
             synchronized(retained) { retained.addAll(listOfNotNull(handle, browser, reset)) }
             finishDirect()
         }
-        if (!destroyed) { unconfirmed(); return }
-        val clearDeadline = Runnable { if (!finishedAfterCleanup) unconfirmed() }
-        main.postDelayed(clearDeadline, 5000)
+        if (!destroyed) { unconfirmed("DESTROY"); return }
+        val clearDeadline = Runnable { if (!finishedAfterCleanup) unconfirmed("CLEAR_DEADLINE") }
+        main.postDelayed(clearDeadline, APPROVAL_CLEAR_DEADLINE_MS)
         proxy.clear {
             cleanup.execute {
                 val resetConfirmed = runCatching { reset?.awaitCleanup() != false }.getOrDefault(false)
@@ -577,7 +640,11 @@ internal class AbemaApprovalBrowserRuntime(
                 main.post {
                     if (finishedAfterCleanup) return@post
                     main.removeCallbacks(clearDeadline)
-                    if (!confirmed || poisoned.get()) { unconfirmed(); return@post }
+                    if (!confirmed || poisoned.get()) {
+                        // A failed route check already logged its own check.
+                        unconfirmed(if (!resetConfirmed) "SESSION_RESET" else if (!routeConfirmed) "ROUTE" else "POISONED")
+                        return@post
+                    }
                     observed(AbemaApprovalObservation.CLEANUP_CONFIRMED)
                     occupied.set(false)
                     val returning = returnRequested && loaded && request.current(SystemClock.elapsedRealtime()) &&
@@ -606,7 +673,9 @@ internal class AbemaApprovalBrowserRuntime(
         if (finishedAfterCleanup) return
         if (!successful) diagnostics.refuse(Phase.CANDIDATE, Reason.CANDIDATE_MISSING)
         if (diagnostics.snapshot().cleanup == AbemaRenewalDiagnostic.Cleanup.UNOBSERVED) diagnostics.cleanup(true)
-        diagnostics.freeze()
+        val diagnostic = diagnostics.freeze()
+        // Closed constants only; no URL, identity, nonce or grant reaches this line.
+        Log.i(LOG_TAG, "APPROVAL_END automatic=${request.automaticReturn} success=$successful ${diagnostic.logFields()}")
         automaticReturn.cancel(); automaticCandidate = null; emailCandidate = null
         trustedEmailPage = false; finishedAfterCleanup = true
         completed(successful)
@@ -629,3 +698,8 @@ internal class AbemaApprovalBrowserRuntime(
         runCatching { observation(value) }
     }
 }
+
+// A leased route's close waits for the ordinary-process owner's confirmation,
+// up to one lease IPC deadline (#275 stage 4); a local device closes at once.
+internal const val APPROVAL_ROUTE_CLEANUP_MS = RouteLeaseIpc.IPC_MS + 1000
+internal const val APPROVAL_CLEAR_DEADLINE_MS = APPROVAL_ROUTE_CLEANUP_MS + 2000

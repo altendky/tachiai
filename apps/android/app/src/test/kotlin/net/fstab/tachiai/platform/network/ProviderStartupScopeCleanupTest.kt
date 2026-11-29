@@ -29,6 +29,32 @@ class ProviderStartupScopeCleanupTest {
         override val cleanupConfirmed get() = confirms
     }
 
+    // #783: a provider's own process-lifetime quarantine, such as a poisoned
+    // ABEMA account instance, closes the same gate with the Restart notice.
+    @Test fun aQuarantinedInstanceIsUnconfirmedAtOnceWithTheRestartNoticeAndOthersStayReady() {
+        val queue = Queue(); val registry = ProviderStartupCleanupRegistry(queue) { 100 }
+        val quarantined = mutableSetOf<String>()
+        registry.quarantined = { it in quarantined }
+        assertFalse(registry.isPoisoned(id))
+        assertEquals(ProviderStartupCleanupAdmission.READY, registry.awaitReady(id, 1_000) { true })
+        quarantined += id
+        assertTrue(registry.isPoisoned(id)); assertFalse(registry.isPoisoned(otherId))
+        assertEquals(ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, registry.awaitReady(id, 1_000) { true })
+        assertEquals(ProviderStartupCleanupAdmission.READY, registry.awaitReady(otherId, 1_000) { true })
+        val notice = checkNotNull(net.fstab.tachiai.feature.connections.providerCleanupNotice(registry.awaitReady(id, 1_000) { true }))
+        assertEquals(net.fstab.tachiai.feature.connections.PROVIDER_CLEANUP_RESTART_MESSAGE, notice.message)
+        assertEquals(net.fstab.tachiai.feature.connections.ProviderCleanupAction.RESTART, notice.action)
+        // A cancelled caller is still told it was cancelled, not blocked.
+        assertEquals(ProviderStartupCleanupAdmission.CANCELLED, registry.awaitReady(id, 1_000) { false })
+    }
+
+    @Test fun aQuarantineSourceThatThrowsFailsClosed() {
+        val registry = ProviderStartupCleanupRegistry(Queue()) { 100 }
+        registry.quarantined = { error("fixture") }
+        assertTrue(registry.isPoisoned(id))
+        assertEquals(ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, registry.awaitReady(id, 1_000) { true })
+    }
+
     @Test fun retirementSignalsImmediatelyButReplacementWaitsForConfirmedWorkerCleanup() {
         val queue = Queue(); val registry = ProviderStartupCleanupRegistry(queue) { 100 }
         val resource = Resource()
@@ -57,6 +83,40 @@ class ProviderStartupScopeCleanupTest {
         assertEquals(1, replacement.closes)
         assertEquals(ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, registry.awaitReady(id, 1000) { true })
         assertTrue(registry.isReady(otherId))
+    }
+
+    @Test fun eachPoisonedRetirementLogsItsFirstClosedCauseOnlyOnce() {
+        val queue = Queue(); val lines = mutableListOf<String>()
+        val registry = ProviderStartupCleanupRegistry(queue, lines::add) { 100 }
+        registry.retire(id, Resource()); queue.drain()
+        assertEquals(emptyList<String>(), lines)
+        registry.retire(id, Resource(confirms = false)); queue.drain()
+        registry.retire(id, Resource(cancelFails = true, confirms = false)); queue.drain()
+        assertEquals(listOf("startupCleanup=POISONED cause=CLOSE_UNCONFIRMED retired=1 poisoned=1",
+            "startupCleanup=POISONED cause=CANCEL_FAILED retired=2 poisoned=2"), lines)
+        val rejected = mutableListOf<String>()
+        ProviderStartupCleanupRegistry(Executor { throw RejectedExecutionException("fixture") }, rejected::add) { 100 }
+            .retire(otherId, Resource())
+        assertEquals(listOf("startupCleanup=POISONED cause=QUEUE_REJECTED retired=1 poisoned=1"), rejected)
+        assertTrue((lines + rejected).none { it.contains(id) || it.contains(otherId) })
+    }
+
+    @Test fun debugFaultPoisonsOnlyItsInstanceAndArmsOnce() {
+        val queue = Queue(); val lines = mutableListOf<String>()
+        val registry = ProviderStartupCleanupRegistry(queue, lines::add) { 100 }
+        registry.poisonForDebug(id)
+        assertEquals(ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED, registry.awaitReady(id, 200) { true })
+        assertTrue(registry.isPoisoned(id)); assertTrue(registry.isReady(otherId))
+        assertEquals(listOf("startupCleanup=POISONED cause=DEBUG_FAULT retired=1 poisoned=1"), lines)
+        if (!net.fstab.tachiai.BuildConfig.DEBUG) {
+            assertEquals(DebugStartupCleanupFaultResult.UNAVAILABLE, DebugStartupCleanupFaults.arm())
+            assertFalse(DebugStartupCleanupFaults.take()); return
+        }
+        assertEquals(DebugStartupCleanupFaultResult.ARMED, DebugStartupCleanupFaults.arm())
+        assertTrue(DebugStartupCleanupFaults.take()); assertFalse(DebugStartupCleanupFaults.take())
+        DebugStartupCleanupFaults.arm()
+        assertEquals(DebugStartupCleanupFaultResult.CLEARED, DebugStartupCleanupFaults.clear())
+        assertFalse(DebugStartupCleanupFaults.take())
     }
 
     @Test fun allRetirementsForOneInstanceMustConfirmBeforeAnotherStartupCanPass() {

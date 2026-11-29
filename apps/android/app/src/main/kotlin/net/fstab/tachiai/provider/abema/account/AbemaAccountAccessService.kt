@@ -19,7 +19,21 @@ import net.fstab.tachiai.presentation.validProviderInstanceId
 internal object AbemaAccountAccessIpc {
     const val OPEN = 1; const val ACQUIRE = 2; const val CHECK = 3; const val CLOSE = 4
     const val READY = 5; const val RESULT = 6; const val CHECKED = 7; const val CLOSED = 8; const val REVOKED = 9
+    // Service to client: the acquired lease now expires later (same account).
+    const val RENEWED = 10
     const val IPC_MS = 5000L
+    // A durable CHECK reads protected owner and account storage that renewal
+    // and other playback contend for (#729). The service bounds that work by
+    // CHECK_MS; the client waits CHECK_REPLY_MS from dispatch for its verdict.
+    const val CHECK_MS = 10_000L
+    const val CHECK_REPLY_MS = CHECK_MS + 2_000L
+    // A session's end waits up to END_MS for its work and owner attachment to
+    // confirm cleanup, such as a cancelled validation finishing a store read or
+    // route teardown (#783). The client waits CLOSE_REPLY_MS for that CLOSED,
+    // so an end confirmed within the service's bound is never lost to the
+    // client's own timer. Both stay inside the viewer's 20 s cleanup deadline.
+    const val END_MS = 10_000L
+    const val CLOSE_REPLY_MS = END_MS + 2_000L
     enum class Status { ACCOUNT, GUEST, FAILURE }
     class Request(val nonce: String, val instance: String, val proof: String, val source: String,
         val deadline: Long, val playback: Boolean, val continuousPlayback: Boolean = false) {
@@ -95,6 +109,14 @@ internal object AbemaAccountAccessIpc {
             }
         }
     }.getOrNull()
+    // One closed line naming why an account lease stopped (#729): fixed event
+    // and cause tokens plus flags and a bounded age. Never account values.
+    fun lossLine(event: String, cause: String, playback: Boolean, continuous: Boolean, acquired: Boolean,
+        ageMs: Long? = null): String {
+        fun token(value: String) = value.takeIf { it.matches(Regex("[a-z]{1,16}=[A-Z_]{1,32}|[A-Z_]{1,32}")) } ?: "UNKNOWN"
+        val age = ageMs?.takeIf { it >= 0 }?.let { " ageMs=${minOf(it, 86_400_000L)}" } ?: ""
+        return "${token(event)} cause=${token(cause)} playback=$playback continuous=$continuous acquired=$acquired$age"
+    }
     fun bundle(fields: Map<String, Any>) = Bundle().apply {
         for ((key, value) in fields) when (value) {
             is String -> putString(key, value); is Long -> putLong(key, value); is Boolean -> putBoolean(key, value)
@@ -123,7 +145,7 @@ internal class AbemaAccountAccessOwnerRegistry {
                 if (!existing.retired.get() && runCatching(existing.routeCurrent).getOrDefault(false)) return existing.owner
                 if (existing.retired.compareAndSet(false, true)) {
                     retired.add(existing.owner)
-                    existing.owner.close() // Revoke old cheap leases before allowing replacement.
+                    existing.owner.retire() // Revoke old cheap leases before allowing replacement.
                     existing.revoked = true
                     existing.owner.whenRetiredIdle {
                         retired.remove(existing.owner); shared.remove(key, existing)
@@ -139,7 +161,6 @@ internal class AbemaAccountAccessOwnerRegistry {
             created.owner.close() // Unattached factory allocation owns no transport.
         }
     }
-    fun invalidate(instanceId: String, ownerProof: String) { shared["$instanceId|$ownerProof"]?.owner?.invalidate() }
 }
 
 // Only the ordinary process constructs stores/route owners. Cleanup poison is
@@ -147,19 +168,19 @@ internal class AbemaAccountAccessOwnerRegistry {
 internal object AndroidAbemaAccountAccessOwners {
     private val owners = AbemaAccountAccessOwnerRegistry()
     private val blocked = ConcurrentHashMap.newKeySet<String>()
-    fun invalidate(instanceId: String, ownerProof: String) {
-        // A durably renewed account needs a fresh profile proof for surviving
-        // consumers. Retain the owner and any cleanup poison; never replace it.
-        owners.invalidate(instanceId, ownerProof)
-    }
     fun poison(request: AbemaAccountAccessIpc.Request) {
+        runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=SESSION_END") }
         blocked.add(request.instance)
         AbemaAccountWorkers.poisoned(request.instance).set(true)
     }
     fun attach(service: Service, request: AbemaAccountAccessIpc.Request): AbemaAccountAccessOwner.Attachment {
-        return attach(service, request.instance, request.proof)
+        return attach(service, request.instance, request.proof, refresh = true)
     }
-    fun attach(context: Context, instanceId: String, ownerProof: String): AbemaAccountAccessOwner.Attachment {
+    // refresh: an expired saved grant waits for the main process's renewal
+    // (#635 step 6). Callers on the account worker, which renewal itself uses,
+    // keep the default.
+    fun attach(context: Context, instanceId: String, ownerProof: String,
+        refresh: Boolean = false): AbemaAccountAccessOwner.Attachment {
         if (instanceId in blocked || AbemaAccountWorkers.poisoned(instanceId).get())
             throw AbemaAccountException(AbemaAccountFailure.CLEANUP_FAILED)
         val binding = androidAbemaAccountConnectionBinding(context, instanceId, ownerProof)
@@ -172,24 +193,32 @@ internal object AndroidAbemaAccountAccessOwners {
                 SystemClock::elapsedRealtime, { binding.sameOwner(captured) },
                 { gate -> binding.transport(captured, gate) },
                 { transport -> ((transport as? OwnedAbemaAccountTransport)?.cleanupConfirmed == true).also { confirmed ->
-                    if (!confirmed) { blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true) }
-                } })
+                    if (!confirmed) {
+                        runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=TRANSPORT_CLEANUP") }
+                        blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true)
+                    }
+                } }, { marker -> android.util.Log.d("TachiaiAbemaAccount", "owner=$marker") },
+                routeRefusal = { binding.routeRefusal })
         }
         // A reused registry owner does not replace the fresh caller's scope
         // check. Durable acquire/lease checks still validate the shared grant
         // revision and exact stored record against the captured route owner.
         return attachAbemaAccountAccessOwner(owner,
             freshScopeCurrent = { binding.sameOwner(captured) && instanceId !in blocked && !AbemaAccountWorkers.poisoned(instanceId).get() },
-            cleanupFailed = { blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true) })
+            cleanupFailed = {
+                runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=ATTACH_ROLLBACK") }
+                blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true)
+            },
+            refresh = if (refresh) androidAbemaAccountAccessRefresh(context, AbemaReadinessTarget(instanceId, ownerProof)) else null)
     }
 }
 
 // Worker-only seam: cached owners must not substitute their original caller's
 // scope for the current attach request. No protected work occurs under a lock.
 internal fun attachAbemaAccountAccessOwner(owner: AbemaAccountAccessOwner, freshScopeCurrent: () -> Boolean,
-    cleanupFailed: () -> Unit): AbemaAccountAccessOwner.Attachment {
+    cleanupFailed: () -> Unit, refresh: AbemaAccountAccessRefresh? = null): AbemaAccountAccessOwner.Attachment {
     if (!runCatching(freshScopeCurrent).getOrDefault(false)) accountRefused()
-    val attachment = owner.attach()
+    val attachment = owner.attach(refresh)
     if (!runCatching(freshScopeCurrent).getOrDefault(false)) {
         attachment.close()
         if (!attachment.cleanupConfirmed) cleanupFailed()
@@ -204,10 +233,14 @@ class AbemaAccountAccessService : Service() {
         // account mutation executor remains separately serialized.
         private val workers = ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS,
             ArrayBlockingQueue<Runnable>(32), { task -> Thread(task, "abema-account-access").apply { isDaemon = true } })
+        // #770: sessions, their messages and replies run on this one thread
+        // instead of the main process's main looper, which settings screens
+        // also use. Its single thread keeps the former main-owned ordering.
+        private val looper: Looper by lazy { HandlerThread("abema-account-service").apply { start() }.looper }
     }
-    private val main = Handler(Looper.getMainLooper())
-    private val sessions = mutableMapOf<String, Session>() // Main-owned.
-    private val messenger = Messenger(object : Handler(Looper.getMainLooper()) {
+    private val lane = Handler(looper)
+    private val sessions = mutableMapOf<String, Session>() // Lane-owned.
+    private val messenger = Messenger(object : Handler(looper) {
         override fun handleMessage(message: Message) {
             if (message.sendingUid != Process.myUid()) return
             val reply = message.replyTo ?: return
@@ -230,7 +263,12 @@ class AbemaAccountAccessService : Service() {
             session.sequence = sequence
             when (message.what) {
                 AbemaAccountAccessIpc.ACQUIRE -> session.acquire(sequence)
-                AbemaAccountAccessIpc.CHECK -> session.check(sequence)
+                AbemaAccountAccessIpc.CHECK -> {
+                    // How long the check waited for this lane (#752, #770).
+                    runCatching { AbemaAccountCheckStats.owner.time("receiveHop",
+                        SystemClock.uptimeMillis() - message.`when`, SystemClock.elapsedRealtime()) }
+                    session.check(sequence)
+                }
                 AbemaAccountAccessIpc.CLOSE -> session.end(sequence)
             }
         }
@@ -244,10 +282,22 @@ class AbemaAccountAccessService : Service() {
         @Volatile private var attachment: AbemaAccountAccessOwner.Attachment? = null
         @Volatile private var lease: AbemaAccountAccessLease? = null
         private var acquireStarted = false
-        private val death = IBinder.DeathRecipient { main.post { end(sequence) } }
+        private var announcedExpiry: Long? = null // Lane-owned.
+        private val death = IBinder.DeathRecipient { lane.post { end(sequence) } }
         private fun current(): Boolean {
             val now = SystemClock.elapsedRealtime()
             return !ended.get() && AbemaAccountAccessIpc.sessionCurrent(request, began, now, lease != null) && lease?.current() != false
+        }
+        // Why this session stopped being current, as one closed line (#729).
+        private fun lost(event: String, cause: String? = null) = runCatching {
+            val reason = cause ?: when {
+                ended.get() -> "ENDED"
+                !AbemaAccountAccessIpc.sessionCurrent(request, began, SystemClock.elapsedRealtime(), lease != null) -> "SESSION_EXPIRED"
+                lease?.current() == false -> "LEASE_LOST"
+                else -> "NONE"
+            }
+            android.util.Log.d("TachiaiAbemaAccount", AbemaAccountAccessIpc.lossLine("service=$event", reason,
+                request.playback, request.continuousPlayback, lease != null))
         }
         fun open() {
             try { reply.binder.linkToDeath(death, 0) }
@@ -256,15 +306,21 @@ class AbemaAccountAccessService : Service() {
             pulse()
         }
         private fun pulse() {
-            if (!current()) { send(AbemaAccountAccessIpc.REVOKED, sequence); end(sequence); return }
-            main.postAtTime({ pulse() }, this, SystemClock.uptimeMillis() + 100)
+            if (!current()) { lost("LEASE_REVOKED"); send(AbemaAccountAccessIpc.REVOKED, sequence); end(sequence); return }
+            val announced = announcedExpiry
+            val expiry = if (announced == null) null else runCatching { lease?.expiresAtMs() }.getOrNull()
+            if (announced != null && expiry != null && expiry > announced) {
+                announcedExpiry = expiry
+                send(AbemaAccountAccessIpc.RENEWED, sequence, mapOf("expiry" to expiry))
+            }
+            lane.postAtTime({ pulse() }, this, SystemClock.uptimeMillis() + 100)
         }
         private fun worker(action: () -> Unit) {
             jobs.incrementAndGet()
             try { workers.execute {
-                try { action() } catch (_: Throwable) { main.post { end(sequence) } }
+                try { action() } catch (_: Throwable) { lane.post { end(sequence) } }
                 finally { jobs.decrementAndGet() }
-            } } catch (_: Throwable) { jobs.decrementAndGet(); busy.set(false); main.post { end(sequence) } }
+            } } catch (_: Throwable) { jobs.decrementAndGet(); busy.set(false); lane.post { end(sequence) } }
         }
         fun acquire(seq: Long) {
             if (acquireStarted || !current() || !busy.compareAndSet(false, true)) { end(seq); return }
@@ -274,11 +330,16 @@ class AbemaAccountAccessService : Service() {
                 ?: run { busy.set(false); end(seq); return }
             worker {
                 var result = AbemaAccountAccessIpc.Result(AbemaAccountAccessIpc.Status.FAILURE, failure = AbemaAccountFailure.CANCELLED)
+                // Which step a failure came from (#633), as a closed marker.
+                var stage = "SCOPE"
                 try {
                     if (!current()) accountRefused()
+                    stage = "ATTACH"
                     val attached = AndroidAbemaAccountAccessOwners.attach(this@AbemaAccountAccessService, request)
                     attachment = attached
+                    stage = "ATTACHED_SCOPE"
                     if (!current()) { attached.close(); accountRefused() }
+                    stage = "ACQUIRE"
                     when (val access = attached.acquire(began, deadline)) {
                         is AbemaAccountAccessResult.Account -> {
                             val grant = access.lease.grant ?: accountRefused()
@@ -299,7 +360,8 @@ class AbemaAccountAccessService : Service() {
                 } catch (_: Throwable) { result = AbemaAccountAccessIpc.Result(
                     AbemaAccountAccessIpc.Status.FAILURE, failure = AbemaAccountFailure.TEMPORARY) }
                 val observed = result
-                main.post {
+                observed.failure?.let { android.util.Log.d("TachiaiAbemaAccount", "owner=ACQUIRE_FAILED stage=$stage category=${it.name}") }
+                lane.post {
                     busy.set(false)
                     if (ended.get()) return@post
                     val values = mutableMapOf<String, Any>("status" to observed.status.name)
@@ -308,22 +370,41 @@ class AbemaAccountAccessService : Service() {
                     observed.failure?.let { values["failure"] = it.name }
                     if (observed.status != AbemaAccountAccessIpc.Status.FAILURE && !current()) { end(seq); return@post }
                     send(AbemaAccountAccessIpc.RESULT, seq, values)
+                    announcedExpiry = observed.grant?.expiresAtMs
                 }
             }
         }
         fun check(seq: Long) {
-            if (!current() || lease == null || !busy.compareAndSet(false, true)) { end(seq); return }
+            if (!current() || lease == null || !busy.compareAndSet(false, true)) {
+                lost("CHECK_REFUSED", if (current() && lease != null) "BUSY" else null); end(seq); return
+            }
             val began = SystemClock.elapsedRealtime()
             val deadline = AbemaAccountAccessIpc.operationDeadline(request, began, acquired = true,
-                limitMs = AbemaAccountAccessIpc.IPC_MS) ?: run { busy.set(false); end(seq); return }
+                limitMs = AbemaAccountAccessIpc.CHECK_MS) ?: run { lost("CHECK_REFUSED", "TIME_LIMIT"); busy.set(false); end(seq); return }
             fun inTime() = SystemClock.elapsedRealtime().let { it >= began && it < deadline }
             worker {
-                val okay = inTime() && current() && runCatching { lease?.checkWorker() == true }.getOrDefault(false) &&
-                    current() && inTime()
-                main.post {
+                val started = SystemClock.elapsedRealtime()
+                // The first refused step, as a closed cause (#729).
+                val refusal = when {
+                    !inTime() -> "TIME_LIMIT"
+                    !current() -> null
+                    !runCatching { lease?.checkWorker() == true }.getOrDefault(false) -> "DURABLE_REFUSED"
+                    !current() -> null
+                    !inTime() -> "TIME_LIMIT"
+                    else -> "ADMITTED"
+                }
+                runCatching { AbemaAccountCheckStats.owner.time("queued", started - began, started) }
+                AbemaAccountCheckStats.record(AbemaAccountCheckStats.owner, "check", started,
+                    SystemClock.elapsedRealtime(), refusal == "ADMITTED")
+                logAbemaCheckStats(AbemaAccountCheckStats.owner)
+                val checked = SystemClock.elapsedRealtime()
+                lane.post {
+                    runCatching { SystemClock.elapsedRealtime().let { AbemaAccountCheckStats.owner.time("replyHop", it - checked, it) } }
                     busy.set(false)
                     if (ended.get()) return@post
-                    val admitted = okay && current() && inTime()
+                    val admitted = refusal == "ADMITTED" && current() && inTime()
+                    if (!admitted) lost("CHECK_REFUSED", refusal.takeIf { it != "ADMITTED" } ?:
+                        if (current()) "TIME_LIMIT" else null)
                     send(AbemaAccountAccessIpc.CHECKED, seq, mapOf("current" to admitted))
                     if (!admitted) end(seq)
                 }
@@ -332,25 +413,26 @@ class AbemaAccountAccessService : Service() {
         private fun send(what: Int, seq: Long, extra: Map<String, Any> = emptyMap()) {
             val data = AbemaAccountAccessIpc.bundle(AbemaAccountAccessIpc.base(request, seq) + extra)
             try { reply.send(Message.obtain().apply { this.what = what; this.data = data }) }
-            catch (_: Throwable) { main.post { end(sequence) } }
+            catch (_: Throwable) { lane.post { end(sequence) } }
             finally { data.clear() }
         }
         fun end(seq: Long) {
             if (!ended.compareAndSet(false, true)) return
-            main.removeCallbacksAndMessages(this)
+            lane.removeCallbacksAndMessages(this)
             attachment?.close(); lease = null
-            try { AbemaAccountWorkers.cancellation.execute {
+            try { AbemaSessionEndWorkers.executor.execute {
                 val began = SystemClock.elapsedRealtime()
-                var confirmed = false
-                while (SystemClock.elapsedRealtime() - began in 0 until AbemaAccountAccessIpc.IPC_MS) {
-                    // Creation can finish after cancellation; close that exact attachment too.
-                    attachment?.close()
-                    if (jobs.get() == 0 && (attachment?.cleanupConfirmed != false)) { confirmed = true; break }
-                    try { Thread.sleep(10) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
-                }
-                val receipt = confirmed
+                // Creation can finish after cancellation; close that exact attachment too.
+                val waited = awaitAbemaSessionEnd(AbemaAccountAccessIpc.END_MS, SystemClock::elapsedRealtime,
+                    { Thread.sleep(10) }, { attachment?.close() }, { jobs.get() == 0 },
+                    { attachment?.cleanupConfirmed != false })
+                // Debug builds can force this outcome (#783); the cleanup above still ran.
+                val result = if (DebugAbemaAccountCleanupFaults.take()) AbemaSessionEnd.DEBUG_FAULT else waited
+                val receipt = result == AbemaSessionEnd.CONFIRMED
+                runCatching { android.util.Log.d("TachiaiAbemaAccount",
+                    abemaSessionEndLine(result, SystemClock.elapsedRealtime() - began)) }
                 if (!receipt) AndroidAbemaAccountAccessOwners.poison(request)
-                main.post {
+                lane.post {
                     send(AbemaAccountAccessIpc.CLOSED, seq, mapOf("confirmed" to receipt))
                     if (receipt) {
                         runCatching { reply.binder.unlinkToDeath(death, 0) }
@@ -359,6 +441,7 @@ class AbemaAccountAccessService : Service() {
                     } // Uncertainty retains the exact session/owner until process restart.
                 }
             } } catch (_: Throwable) {
+                runCatching { android.util.Log.d("TachiaiAbemaAccount", abemaSessionEndLine(AbemaSessionEnd.REJECTED, -1)) }
                 AndroidAbemaAccountAccessOwners.poison(request)
                 send(AbemaAccountAccessIpc.CLOSED, seq, mapOf("confirmed" to false))
             }
@@ -366,5 +449,6 @@ class AbemaAccountAccessService : Service() {
     }
     override fun onBind(intent: Intent): IBinder? = if (Build.VERSION.SDK_INT >= 28 &&
         Application.getProcessName() == packageName) messenger.binder else null
-    override fun onDestroy() { sessions.values.toList().forEach { it.end(it.sequence) }; super.onDestroy() }
+    // Sessions are lane-owned, so they end there.
+    override fun onDestroy() { lane.post { sessions.values.toList().forEach { it.end(it.sequence) } }; super.onDestroy() }
 }

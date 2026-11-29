@@ -15,13 +15,22 @@
   let lastModule = 0;
   let http = 0;
   let failure = 'NONE';
+  // A future slot's start, in epoch seconds (#587). A bounded number only; it
+  // survives stop() so the native side can wait for the broadcast.
+  let slotStartAt;
   let selected;
   let selectedEpisode;
   let selectedChannel;
   let selectedSlot;
+  // Scrub thumbnails (#673): the selected replay's public timeline sprite
+  // prefix. Not playback eligibility; published only beside a READY source.
+  let timeline;
   let expectedGateway;
   let license;
   let user;
+  // Resolves the saved-account result for a host started beside the
+  // account check (#603). Taken once; cleared by stop.
+  let offerAccount;
   let accountExpiry;
   let accountWall;
   let slotPremiumExpiry;
@@ -36,6 +45,8 @@
   let operation;
   let response;
   let modernContext = false;
+  // #598: an isolate outside this page runs the helper on the opaque response.
+  let isolateHelper = false;
   let ramClear;
   let deviceRequests = 0;
   let deviceStatus;
@@ -52,7 +63,7 @@
     for (const controller of controllers) controller.abort();
     controllers.clear();
     response?.fill(0);
-    response = selected = selectedEpisode = selectedChannel = selectedSlot = expectedGateway = license = user = operation = undefined;
+    response = selected = selectedEpisode = selectedChannel = selectedSlot = timeline = expectedGateway = license = user = operation = offerAccount = undefined;
     accountExpiry = accountWall = slotPremiumExpiry = slotPremiumCandidate = slotChaseCandidate = slotChaseExpiry = undefined;
     sourceExpiry = sourceWall = undefined;
     selectedChase = selectedLinear = false;
@@ -376,6 +387,16 @@
           headers: { 'Content-Type': 'application/json' }, body: new TextEncoder().encode(raw) }, 65536);
         alive();
         const serialized = stringify(fresh);
+        if (isolateHelper) {
+          // Opaque pass-through only: the native owner hands these bytes and
+          // this identity to the isolate helper for the same fresh CDM.
+          const opaque = new TextEncoder().encode(serialized);
+          try { response = new TextEncoder().encode(stringify({ input: base64(opaque), userId: user.userId })); }
+          finally { opaque.fill(0); }
+          if (response.byteLength > 98304) throw new Error();
+          state = 'RESPONSE';
+          return;
+        }
         const input = new TextEncoder().encode(serialized);
         let processed;
         try { processed = operation(input.buffer, user.userId); }
@@ -406,7 +427,7 @@
     })();
     return 'WORKING';
   };
-  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback) => {
+  window.__tachiaiStartNativeBootstrap = (nonce, replay, requestedEpisode, requestedChannel, requestedSlot, requestedAccount, requestedChannelDiagnostic, requestedModernChannelContext, requestedContinuousSlotPlayback, requestedIsolateHelper, requestedAccountDeferred) => {
     const configured = requestedEpisode !== undefined;
     const configuredChannel = requestedChannel !== undefined;
     const configuredSlot = requestedSlot !== undefined;
@@ -414,6 +435,13 @@
     const continuous = requestedContinuousSlotPlayback === true;
     if (continuous && (!configuredSlot || !replay || requestedChannelDiagnostic === true || requestedModernChannelContext === true)) return;
     if (requestedChannelDiagnostic !== undefined && typeof requestedChannelDiagnostic !== 'boolean') return;
+    if (requestedIsolateHelper !== undefined && typeof requestedIsolateHelper !== 'boolean') return;
+    if (requestedAccountDeferred !== undefined && typeof requestedAccountDeferred !== 'boolean') return;
+    // A deferred host receives its saved-account result, or GUEST, once via
+    // account(). Diagnostic channel modes still require it at start.
+    const deferred = requestedAccountDeferred === true;
+    if (deferred && (requestedAccount !== undefined || requestedChannelDiagnostic === true ||
+      requestedModernChannelContext === true)) return;
     const channelDiagnostic = requestedChannelDiagnostic === true;
     if (channelDiagnostic && (!configuredChannel || replay || requestedAccount == null)) return;
     if (requestedModernChannelContext !== undefined && typeof requestedModernChannelContext !== 'boolean') return;
@@ -430,23 +458,43 @@
     if (!/^[a-f0-9]{32}$/.test(nonce) || typeof replay !== 'boolean' || stopped || initialized) { stop(true); return; }
     initialized = true;
     continuousSlotPlayback = continuous;
+    isolateHelper = requestedIsolateHelper === true;
     modernContext = requestedModernChannelContext === true;
     const name = '__tachiaiNative_' + nonce;
+    const accountOffer = deferred ? new Promise(resolve => { offerAccount = resolve; }) : undefined;
     Object.defineProperty(window, name, { configurable: true, value: Object.freeze({
       status: () => { usable(); return state; },
-      metadata: () => stringify({ phase, modules: count, lastModule, http, failure }),
+      metadata: () => stringify(phase === 'SLOT_NOT_STARTED' && slotStartAt !== undefined ?
+        { phase, modules: count, lastModule, http, failure, startAt: slotStartAt } :
+        { phase, modules: count, lastModule, http, failure }),
       selectedSource: () => usable() && state === 'READY' ? selected : null,
       playbackAvailability: () => {
         if (!usable() || state !== 'READY') return null;
-        const expiries = [sourceExpiry, accountExpiry, slotPremiumExpiry, slotChaseExpiry]
+        // The native account lease enforces account expiry and follows a
+        // same-account renewal, so the selected window excludes it.
+        const expiries = [sourceExpiry, slotPremiumExpiry, slotChaseExpiry]
           .filter(value => value !== undefined);
         return stringify({ uri: selected, expiresAtMs: expiries.length ? Math.min(...expiries) : null });
       },
       sourceBinding: () => usable() && state === 'READY' && replay && !configuredSlot ? stringify({ episodeId: selectedEpisode, uri: selected }) : null,
       channelBinding: () => usable() && state === 'READY' && !replay ? stringify({ channelId: selectedChannel, uri: selected }) : null,
+      timelineThumbnails: () => usable() && state === 'READY' && replay && timeline !== undefined ? timeline : null,
       slotBinding: () => usable() && state === 'READY' && configuredSlot ?
         stringify({ channelId: selectedChannel, slotId: selectedSlot, uri: selected,
           ...(selectedChase ? { chase: true } : selectedLinear ? { linear: true } : {}) }) : null,
+      account: encoded => {
+        if (!usable() || !offerAccount) return 'REFUSED';
+        const offer = offerAccount;
+        offerAccount = undefined;
+        if (encoded === 'GUEST') { offer(null); return 'ACCEPTED'; }
+        try {
+          if (typeof encoded !== 'string' || encoded.length > 16384 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error();
+          const value = parse(atob(encoded));
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+          offer(value);
+          return 'ACCEPTED';
+        } catch { remember('RESPONSE_VALIDATION_REFUSED'); stop(true); return 'REFUSED'; }
+      },
       begin,
       take: () => { if (!usable() || state !== 'RESPONSE' || !response) return null;
         const encoded = base64(response); stop(); return encoded; },
@@ -461,6 +509,13 @@
         operation = (helper.__esModule ? helper.default : helper)(utilities.__esModule ? utilities.default : utilities);
         if (typeof operation !== 'function') throw new Error();
         let deviceId;
+        if (deferred) {
+          state = 'WAITING_ACCOUNT'; phase = 'ACCOUNT';
+          const offered = await accountOffer;
+          alive();
+          state = 'WAITING_SESSION';
+          requestedAccount = offered === null ? undefined : offered;
+        }
         if (requestedAccount !== undefined) {
           phase = 'ACCOUNT';
           if (!requestedAccount || typeof requestedAccount !== 'object' || Array.isArray(requestedAccount)) refuseResponse();
@@ -523,7 +578,7 @@
         phase = 'MEDIA_TOKEN';
         const tokenURL = new URL('https://api.p-c3-e.abema-tv.com/v1/media/token');
         for (const [key, value] of Object.entries({ osName: 'pc', osVersion: '1.0.0', osLang: navigator.language,
-          osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1001.1' })) tokenURL.searchParams.set(key, value);
+          osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1119.1' })) tokenURL.searchParams.set(key, value);
         const token = await json(tokenURL, { credentials: 'omit', headers: { Authorization: 'Bearer ' + user.accessToken } }, 65536);
         if (typeof token.token !== 'string' || !token.token || token.token.length > 8192) throw new Error();
         user.mediaToken = token.token;
@@ -539,7 +594,7 @@
   async function prepareSource(load, identity, replay, deviceId, configured, episodeId, configuredChannel, channelId, slotRequest, channelDiagnostic, modernChannelContext) {
     const browser = load(60506).N;
     const clientInfo = {
-      app: { type: load(87328).xl() ? 'web' : 'webmobile', version: 'v26.1001.1', environment: 'production' },
+      app: { type: load(87328).xl() ? 'web' : 'webmobile', version: 'v26.1119.1', environment: 'production' },
       appEngine: { name: browser.browser.name, version: browser.browser.version },
       os: { name: browser.os.name, version: browser.os.version },
       device: { id: deviceId, mode: 'normal' },
@@ -547,7 +602,7 @@
     };
     // Invoke the provider's uninitialized/default feature adapter unchanged.
     // Current remote flag evaluation is not established by this prototype.
-    const flags = { getValue: (name, fallback) => load(91966).sD().stringVariation(name, fallback) };
+    const flags = { getValue: (name, fallback) => load(17453).sD().stringVariation(name, fallback) };
     if (slotRequest) {
       await prepareSlotSource(load, identity, browser, slotRequest);
       return;
@@ -639,6 +694,7 @@
         !/^[A-Za-z0-9_:.~-]{1,256}$/.test(program.playback.arin) ||
         program.playback.arin === '.' || program.playback.arin === '..') throw new Error();
       content = { source: { type: 'program', programId: episodeId, arin: program.playback.arin } };
+      timeline = timelineThumbnailPrefix(metadata.timelineThumbComponent, 'programs', episodeId);
       if (configured) expectedGateway = 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + program.playback.arin;
     }
     const useCase = replay ? 'vod' : 'live';
@@ -749,7 +805,10 @@
         typeof channel.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(channel.id)))) refuseChannel('CHANNEL_ENVELOPE_REFUSED');
     const channels = metadata.channels?.filter(channel => channel.id === channelId);
     if (!Array.isArray(channels) || channels.length !== 1) refuseChannel('CHANNEL_SELECTION_REFUSED');
-    if (!modernChannelContext && channels[0].viewingOpened !== true) refuseChannel('CHANNEL_UNAVAILABLE');
+    // A channel ABEMA isn't opening for viewing (between broadcasts, #632) is
+    // still refused; this one closed phase is always reported so the viewer
+    // can wait for it instead of showing a preparation failure.
+    if (!modernChannelContext && channels[0].viewingOpened !== true) { phase = 'CHANNEL_UNAVAILABLE'; throw new Error(); }
     if (typeof channels[0].playback?.dash !== 'string') refuseChannel('CHANNEL_PLAYLIST_REFUSED');
     if (channels[0].status?.drm !== undefined && typeof channels[0].status.drm !== 'boolean') refuseChannel('CHANNEL_DRM_REFUSED');
     const channel = channels[0];
@@ -840,7 +899,7 @@
     if (!seconds(slot.startAt) || !seconds(slot.endAt) || slot.startAt >= slot.endAt) throw new Error();
     const now = Date.now();
     const chase = slot.startAt * 1000 <= now && now < slot.endAt * 1000;
-    if (slot.startAt * 1000 > now) throw new Error();
+    if (slot.startAt * 1000 > now) { phase = 'SLOT_NOT_STARTED'; slotStartAt = slot.startAt; throw new Error(); }
     if (chase && continuousSlotPlayback) {
       phase = 'SLOT_RESTRICTIONS';
       if ((slot.flags !== undefined && (!record(slot.flags) ||
@@ -931,6 +990,18 @@
     selectedChannel = channelId;
     selectedSlot = slotId;
     selectedChase = chase;
+    if (!chase) timeline = timelineThumbnailPrefix(slot.timelineThumbComponent, 'slots', slotId);
+  }
+  // Public timeline sprites on ABEMA's image host (#673), bound to the
+  // selected slot or program. Anything else means no thumbnails, never a failure.
+  function timelineThumbnailPrefix(component, kind, id) {
+    if (!component || typeof component !== 'object' || Array.isArray(component) ||
+      component.extension !== 'png' || typeof component.urlPrefix !== 'string') return undefined;
+    const prefix = component.urlPrefix;
+    const expected = 'https://image.p-c2-x.abema-tv.com/media/' + kind + '/' + id + '/';
+    if (prefix.length > 512 || !prefix.startsWith(expected) ||
+      !/^[A-Za-z0-9_-]{1,64}\/timeline$/.test(prefix.slice(expected.length))) return undefined;
+    return prefix;
   }
   function boundedAuthorityIds(value) {
     return Array.isArray(value) && value.length >= 1 && value.length <= 1000 &&

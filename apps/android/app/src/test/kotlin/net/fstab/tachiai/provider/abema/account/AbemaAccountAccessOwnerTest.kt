@@ -5,6 +5,16 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.feature.connections.ProviderInstanceStore
+import net.fstab.tachiai.platform.network.ConnectionProfileStore
+import net.fstab.tachiai.platform.network.ProviderRouteAdmission
+import net.fstab.tachiai.platform.network.ProviderRouteOwnerReads
+import net.fstab.tachiai.platform.network.parseConnectionProfile
+import net.fstab.tachiai.platform.storage.EnvelopeSecretStore
+import net.fstab.tachiai.presentation.*
+import net.fstab.tachiai.provider.abema.abemaCatalogRouteOwnerRead
+import net.fstab.tachiai.provider.abema.captureAbemaCatalogRouteOwner
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,9 +24,12 @@ class AbemaAccountAccessOwnerTest {
         val instance = UUID.randomUUID().toString()
         val store = AbemaAccountGrantStore(instance, storage)
         @Volatile var wall = 1000000L
+        var wallHook: () -> Long = { wall }
         @Volatile var elapsed = 0L
         var elapsedHook: () -> Long = { elapsed }
         @Volatile var ownerCurrent = true
+        // The route owner's protected store check, when a test wires one (#745).
+        @Volatile var ownerRead: () -> Boolean = { true }
         var ownerChecks = 0
         var ownerHook: () -> Unit = {}
         val profiles = AtomicInteger()
@@ -30,6 +43,8 @@ class AbemaAccountAccessOwnerTest {
         var closeAction: () -> Unit = {}
         var cleanupAction: () -> Unit = {}
         var profileAction: () -> Unit = {}
+        val marks = java.util.Collections.synchronizedList(mutableListOf<String>())
+        @Volatile var routeRefusal: Any? = null
         val owner: AbemaAccountAccessOwner
         fun awaitCleanup() {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
@@ -38,8 +53,8 @@ class AbemaAccountAccessOwnerTest {
         }
         init {
             if (saved) store.replace(decodedAbemaGrant(fixtureAccountToken(), "intended-account", wall), wall, store.revision()) { true }
-            owner = AbemaAccountAccessOwner(instance, "fixture-owner", store, { wall }, { elapsedHook() },
-                { ownerChecks++; ownerHook(); ownerCurrent }, { gate -> object : AbemaAccountTransport {
+            owner = AbemaAccountAccessOwner(instance, "fixture-owner", store, { wallHook() }, { elapsedHook() },
+                { ownerChecks++; ownerHook(); ownerCurrent && ownerRead() }, { gate -> object : AbemaAccountTransport {
                     override fun profile(id: String, bearer: String): AbemaAccountProfileResult {
                         assertTrue(gate()); profiles.incrementAndGet(); profileAction(); return profile
                     }
@@ -49,7 +64,7 @@ class AbemaAccountAccessOwnerTest {
                     override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("NO TOKEN EXCHANGE")
                     override fun cancelActiveRequest() { cancels.incrementAndGet() }
                     override fun close() { closes.incrementAndGet(); closeAction(); if (closeThrows) error("PRIVATE CLOSE ERROR") }
-                } }, { cleanupAction(); cleanup })
+                } }, { cleanupAction(); cleanup }, mark = { marks += it }, routeRefusal = { routeRefusal })
         }
     }
     @Test fun sameRecordProofIsSharedUntilLastForegroundAttachmentClosesWithoutWrites() {
@@ -69,6 +84,42 @@ class AbemaAccountAccessOwnerTest {
         assertTrue(resumed.acquire() is AbemaAccountAccessResult.Account)
         assertEquals(2, f.profiles.get()); assertArrayEquals(before, f.storage.bytes)
         resumed.close(); f.owner.close()
+    }
+    // #783: a Stop during acquisition detaches both feeds' consumers at
+    // whatever stage the shared validation has reached. Every stage must end
+    // with confirmed cleanup, no poison, and an owner the next Watch can use.
+    @Test fun cancellationAtEachAcquisitionStageConfirmsCleanupAndReleasesTheOwner() {
+        val calibration = Fixture()
+        calibration.owner.attach().use { assertTrue(it.acquire() is AbemaAccountAccessResult.Account) }
+        val checks = calibration.ownerChecks
+        assertTrue(checks >= 3)
+        val stages = (1..checks).map { "ownerCheck$it" } + listOf("profile", "transportClose", "transportCleanup")
+        for (stage in stages) {
+            val f = Fixture(); val entered = CountDownLatch(1); val release = CountDownLatch(1)
+            val calls = AtomicInteger()
+            val block = { entered.countDown(); assertTrue(release.await(3, TimeUnit.SECONDS)) }
+            when (stage) {
+                "profile" -> f.profileAction = block
+                "transportClose" -> f.closeAction = block
+                "transportCleanup" -> f.cleanupAction = block
+                else -> { val k = stage.removePrefix("ownerCheck").toInt(); f.ownerHook = { if (calls.incrementAndGet() == k) block() } }
+            }
+            val a = f.owner.attach(); val b = f.owner.attach()
+            val pool = Executors.newFixedThreadPool(2)
+            try {
+                val first = pool.submit<AbemaAccountAccessResult> { a.acquire() }
+                val second = pool.submit<AbemaAccountAccessResult> { b.acquire() }
+                assertTrue("$stage was not reached", entered.await(3, TimeUnit.SECONDS))
+                a.close(); b.close()
+                release.countDown()
+                first.get(3, TimeUnit.SECONDS); second.get(3, TimeUnit.SECONDS)
+                f.awaitCleanup()
+                assertTrue("$stage left the owner busy", f.owner.isIdle)
+                assertTrue("$stage left an attachment unconfirmed", a.cleanupConfirmed && b.cleanupConfirmed)
+                f.ownerHook = {}; f.profileAction = {}; f.closeAction = {}; f.cleanupAction = {}
+                f.owner.attach().use { assertTrue("$stage poisoned the owner", it.acquire() is AbemaAccountAccessResult.Account) }
+            } finally { release.countDown(); a.close(); b.close(); pool.shutdownNow() }
+        }
     }
     @Test fun onlyGenuineMissingUsableRecordPermitsPinnedGuestAndLaterGrantClosesIt() {
         val f = Fixture(false); val attachment = f.owner.attach()
@@ -117,6 +168,113 @@ class AbemaAccountAccessOwnerTest {
             assertFalse(lease.checkWorker()); assertFalse(lease.current())
             if (loss <= 1) { f.wall = 1000000; assertFalse(lease.current()) }
             attachment.close()
+        }
+    }
+    @Test fun sameAccountRenewalCarriesExistingLeasesPastThePreviousExpiry() {
+        val f = Fixture(); val attachment = f.owner.attach()
+        val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+        assertEquals(2_000_000L, lease.expiresAtMs())
+        f.wall = 1_500_000
+        val renewed = decodedAbemaGrant(fixtureAccountToken("intended-account", "3000"), "intended-account", f.wall)
+        f.store.replace(renewed, f.wall, f.store.revision()) { true }
+        assertTrue(lease.current()); assertTrue(lease.checkWorker())
+        assertEquals(3_000_000L, lease.expiresAtMs())
+        f.wall = 2_500_000
+        assertTrue(lease.current()); assertTrue(lease.checkWorker())
+        // A new consumer reuses the renewed proof and receives the renewed grant.
+        val second = f.owner.attach()
+        val next = (second.acquire() as AbemaAccountAccessResult.Account).lease
+        assertEquals(renewed.bearer, next.grant!!.bearer); assertEquals(1, f.profiles.get())
+        f.wall = 3_000_000
+        assertFalse(lease.current()); assertFalse(next.current())
+        second.close(); attachment.close()
+    }
+    @Test fun aNewConsumerAfterAnUnobservedRenewalReceivesTheRenewedGrant() {
+        val f = Fixture(); val first = f.owner.attach()
+        assertTrue(first.acquire() is AbemaAccountAccessResult.Account)
+        f.wall = 1_500_000
+        val renewed = decodedAbemaGrant(fixtureAccountToken("intended-account", "3000"), "intended-account", f.wall)
+        f.store.replace(renewed, f.wall, f.store.revision()) { true }
+        val second = f.owner.attach()
+        val lease = (second.acquire() as AbemaAccountAccessResult.Account).lease
+        assertEquals(renewed.bearer, lease.grant!!.bearer); assertEquals(3_000_000L, lease.expiresAtMs())
+        second.close(); first.close()
+    }
+    @Test fun aDurableCheckWaitingOnARenewalPublicationKeepsTheLease() {
+        val f = Fixture(); val attachment = f.owner.attach()
+        val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+        f.wall = 1_500_000
+        val renewed = decodedAbemaGrant(fixtureAccountToken("intended-account", "3000"), "intended-account", f.wall)
+        val writing = CountDownLatch(1); val release = CountDownLatch(1); val checking = CountDownLatch(1)
+        f.storage.writeHook = { writing.countDown(); check(release.await(3, TimeUnit.SECONDS)) }
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val published = executor.submit { f.store.replace(renewed, f.wall, f.store.revision()) { true } }
+            assertTrue(writing.await(3, TimeUnit.SECONDS))
+            f.ownerHook = { checking.countDown() }
+            val checked = executor.submit<Boolean> { lease.checkWorker() }
+            assertTrue(checking.await(3, TimeUnit.SECONDS))
+            Thread.sleep(100) // Let the check reach the store read that waits for the write.
+            release.countDown(); published.get(3, TimeUnit.SECONDS)
+            assertTrue(checked.get(3, TimeUnit.SECONDS))
+            assertTrue(lease.current()); assertEquals(3_000_000L, lease.expiresAtMs())
+        } finally { release.countDown(); executor.shutdownNow() }
+        attachment.close()
+    }
+    @Test fun onlyADirectLaterSameAccountReplacementIsASuccessor() {
+        for (change in 0..3) {
+            val f = Fixture(); val attachment = f.owner.attach()
+            val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+            fun replace(user: String, expiry: String) = f.store.replaceSnapshot(
+                decodedAbemaGrant(fixtureAccountToken(user, expiry), user, f.wall), f.wall, f.store.revision()) { true }
+            when (change) {
+                0 -> replace("intended-account", "2000") // Not later.
+                1 -> { replace("intended-account", "3000"); replace("intended-account", "4000") } // Unobserved step.
+                2 -> f.store.rollbackPublished(replace("intended-account", "3000"))
+                3 -> { replace("intended-account", "3000"); f.store.invalidateForget() }
+            }
+            assertFalse(lease.current()); assertFalse(lease.checkWorker())
+            attachment.close()
+        }
+    }
+    @Test fun concurrentIncreasingWallSamplesCannotRevokeAValidSharedLease() {
+        val f = Fixture(); val attachment = f.owner.attach()
+        val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+        val base = f.wall
+        val enteredA = CountDownLatch(1); val attemptedB = CountDownLatch(1); val completedB = CountDownLatch(1)
+        val firstThread = AtomicReference<Thread?>()
+        f.wallHook = {
+            if (Thread.currentThread() === firstThread.get()) {
+                val captured = base
+                enteredA.countDown()
+                check(attemptedB.await(3, TimeUnit.SECONDS))
+                // A bounded wait forces the old outside-monitor sampler to
+                // commit B's newer clock first. With sampling under the owner
+                // monitor, B waits and both genuine forward samples succeed.
+                completedB.await(500, TimeUnit.MILLISECONDS)
+                captured
+            } else base + 1
+        }
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val a = executor.submit<Boolean> { firstThread.set(Thread.currentThread()); lease.current() }
+            assertTrue(enteredA.await(3, TimeUnit.SECONDS))
+            val b = executor.submit<Boolean> {
+                attemptedB.countDown()
+                try { lease.current() } finally { completedB.countDown() }
+            }
+            assertTrue(a.get(3, TimeUnit.SECONDS))
+            assertTrue(b.get(3, TimeUnit.SECONDS))
+            f.wall = base + 1; f.wallHook = { f.wall }
+            assertTrue(lease.current()); assertTrue(lease.checkWorker())
+        } finally {
+            attemptedB.countDown(); completedB.countDown()
+            executor.shutdownNow()
+            try { assertTrue(executor.awaitTermination(3, TimeUnit.SECONDS)) }
+            finally {
+                f.wallHook = { f.wall }
+                attachment.close(); f.owner.close()
+            }
         }
     }
     @Test fun durableCheckRejectsChangedRecordEvenWhenExternalChangeDidNotAdvanceRevision() {
@@ -316,4 +474,215 @@ class AbemaAccountAccessOwnerTest {
             assertFalse(checking.get(3, TimeUnit.SECONDS)); assertTrue(fresh.current()); assertTrue(fresh.checkWorker())
         } finally { release.countDown(); first.close(); second?.close(); executor.shutdownNow() }
     }
+    // #729: a playing feed's recovery acquired while a renewal was adopted.
+    @Test fun aSameAccountRenewalDuringValidationValidatesTheRenewedRecordInsteadOfFailing() {
+        val f = Fixture()
+        val renewed = decodedAbemaGrant(fixtureAccountToken("intended-account", "3000"), "intended-account", f.wall)
+        f.profileAction = { if (f.profiles.get() == 1) f.store.replace(renewed, f.wall, f.store.revision()) { true } }
+        val attachment = f.owner.attach()
+        val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+        assertEquals(renewed.bearer, lease.grant!!.bearer); assertEquals(3_000_000L, lease.expiresAtMs())
+        assertEquals(2, f.profiles.get()); assertEquals(1, f.emails.get())
+        assertTrue(lease.current()); assertTrue(lease.checkWorker())
+        assertTrue("VALIDATION_RENEWED" in f.marks)
+        attachment.close(); f.awaitCleanup()
+    }
+    @Test fun onlyADirectSameAccountRenewalDuringValidationIsRetriedAndOnlyOnce() {
+        for (change in 0..3) {
+            val f = Fixture()
+            fun replace(user: String, expiry: String) = f.store.replaceSnapshot(
+                decodedAbemaGrant(fixtureAccountToken(user, expiry), user, f.wall), f.wall, f.store.revision()) { true }
+            f.profileAction = { when (change) {
+                0 -> if (f.profiles.get() == 1) replace("different-account", "3000")
+                1 -> if (f.profiles.get() == 1) f.store.rollbackPublished(replace("intended-account", "3000"))
+                2 -> if (f.profiles.get() == 1) { replace("intended-account", "3000"); f.store.invalidateForget() }
+                // Every validation sees another renewal: one retry, then the failure stands.
+                else -> replace("intended-account", (3000 + f.profiles.get()).toString())
+            } }
+            val attachment = f.owner.attach()
+            val result = attachment.acquire() as AbemaAccountAccessResult.Failed
+            assertEquals(AbemaAccountFailure.CANCELLED, result.category)
+            assertEquals(if (change == 3) 2 else 1, f.profiles.get()); assertEquals(0, f.emails.get())
+            assertEquals(change == 3, "VALIDATION_RENEWED" in f.marks)
+            attachment.close(); f.awaitCleanup()
+        }
+    }
+    @Test fun aLostSharedProofNamesItsClosedCause() {
+        val expected = listOf("GRANT_EXPIRED", "CLOCK_ROLLBACK", "STORE_CHANGED store=FORGET", "STORE_CHANGED store=REPLACED",
+            "DURABLE_OWNER_MISMATCH route=NONE", "DURABLE_OWNER_MISMATCH route=READ_FAILED",
+            "DURABLE_READ_FAILED store=STORAGE_FAILED", "OWNER_RETIRED route=POOL_CHANGED", "OWNER_CLOSED")
+        for ((loss, cause) in expected.withIndex()) {
+            val f = Fixture(); val attachment = f.owner.attach(); val peer = f.owner.attach()
+            val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+            when (loss) {
+                0 -> f.wall = 2000000
+                1 -> f.wall--
+                2 -> f.store.invalidateForget()
+                3 -> f.store.replace(decodedAbemaGrant(fixtureAccountToken("replacement"), "replacement", f.wall), f.wall, f.store.revision()) { true }
+                4 -> f.ownerCurrent = false
+                5 -> { f.ownerCurrent = false; f.routeRefusal = net.fstab.tachiai.platform.network.ProviderRouteRefusal.READ_FAILED }
+                6 -> f.storage.readHook = { error("PRIVATE STORAGE ERROR") }
+                7 -> { f.routeRefusal = net.fstab.tachiai.platform.network.ProviderRouteRefusal.POOL_CHANGED; f.owner.retire() }
+                8 -> f.owner.close()
+            }
+            assertFalse(lease.checkWorker()); assertFalse(lease.current())
+            assertEquals(listOf("PROOF_REVOKED cause=$cause attachments=2"), f.marks.filter { it.startsWith("PROOF_REVOKED") })
+            peer.close(); attachment.close()
+            // Detaching the last consumer is ordinary teardown, not a lost proof.
+            assertEquals(1, f.marks.count { it.startsWith("PROOF_REVOKED") })
+            f.storage.readHook = {}
+        }
+    }
+    @Test fun aLostProofMarkerCarriesOnlyClosedTokens() {
+        val f = Fixture(); val attachment = f.owner.attach()
+        assertTrue(attachment.acquire() is AbemaAccountAccessResult.Account)
+        f.routeRefusal = "not a closed token: https://example.test/?token=secret"
+        f.owner.retire()
+        assertEquals(listOf("PROOF_REVOKED cause=OWNER_RETIRED route=NONE attachments=1"),
+            f.marks.filter { it.startsWith("PROOF_REVOKED") })
+        attachment.close()
+    }
+    // #729: a held lease's durable check that read the store just before an adoption.
+    private fun durableCheckAcrossAdoption(change: Int): Pair<Fixture, Boolean> {
+        val f = Fixture(); val attachment = f.owner.attach(); val peer = f.owner.attach()
+        val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+        assertTrue((peer.acquire() as AbemaAccountAccessResult.Account).lease.current())
+        f.wall = 1_500_000
+        fun replace(user: String, expiry: String) = f.store.replaceSnapshot(
+            decodedAbemaGrant(fixtureAccountToken(user, expiry), user, f.wall), f.wall, f.store.revision()) { true }
+        val base = f.ownerChecks
+        // The second owner read of a durable check follows its store read.
+        f.ownerHook = { when (f.ownerChecks - base) {
+            2 -> when (change) {
+                1 -> replace("different-account", "3000")
+                2 -> f.store.rollbackPublished(replace("intended-account", "3000"))
+                3 -> { replace("intended-account", "3000"); f.store.invalidateForget() }
+                else -> replace("intended-account", "3000")
+            }
+            4 -> if (change == 4) replace("intended-account", "4000") // A second renewal during the repeat.
+        } }
+        val checked = lease.checkWorker()
+        f.ownerHook = {}
+        assertEquals(checked, lease.current())
+        peer.close(); attachment.close()
+        return f to checked
+    }
+    @Test fun aHeldLeaseCheckThatReadBeforeAnAdoptionFollowsTheRenewedGrant() {
+        val (f, checked) = durableCheckAcrossAdoption(0)
+        assertTrue(checked)
+        assertTrue("DURABLE_RENEWED" in f.marks)
+        assertTrue(f.marks.none { it.startsWith("PROOF_REVOKED") })
+        assertEquals(1, f.profiles.get())
+    }
+    @Test fun aHeldLeaseCheckStillFailsClosedForAnyOtherChangeOrASecondRenewal() {
+        for (change in 1..4) {
+            val (f, checked) = durableCheckAcrossAdoption(change)
+            assertFalse("change $change", checked)
+            assertEquals("change $change", change == 4, "DURABLE_RENEWED" in f.marks)
+            assertEquals("change $change", 1, f.marks.count { it.startsWith("PROOF_REVOKED") })
+        }
+    }
+
+    // #745: the provider-instance and connection-profile stores behind the
+    // route owner check, with the Android binding's verdict reads.
+    private class RouteStores(decryptMs: Long = 0, maxAgeMs: Long = ProviderRouteOwnerReads.VERDICT_MAX_AGE_MS) {
+        val instanceSecrets = EnvelopeSecretStore(decryptMs)
+        val profileSecrets = EnvelopeSecretStore(decryptMs)
+        val instances = ProviderInstanceStore(instanceSecrets)
+        val profiles = ConnectionProfileStore(profileSecrets)
+        val abema = defaultProviderInstanceId(PrototypeService.ABEMA)
+        val routeId: String = profiles.add("Japan", routeProfile("first")).single().id
+        init { instances.saveRoutes(abema, null, listOf(routeChoice(routeId, "Japan")), ::routeDefaults) }
+        val captured = captureAbemaCatalogRouteOwner(abema, { instances.read(::routeDefaults) }, profiles::snapshot)
+        private val admission = ProviderRouteAdmission(captured.proof())
+        private val reads = ProviderRouteOwnerReads(instances, profiles, ::routeDefaults, maxAgeMs = maxAgeMs)
+        // The shape of the Android binding's sameOwner.
+        fun sameOwner() = admission.check { expected ->
+            abemaCatalogRouteOwnerRead(reads, captured, abema, expected).takeIf(captured::sameOwnership)?.proof()
+        }
+        fun decrypts() = instanceSecrets.decrypts.get() + profileSecrets.decrypts.get()
+    }
+    private fun routedLease(r: RouteStores = RouteStores()): Triple<Fixture, AbemaAccountAccessOwner.Attachment, AbemaAccountAccessLease> {
+        val f = Fixture(); f.ownerRead = r::sameOwner
+        val attachment = f.owner.attach()
+        val lease = (attachment.acquire() as AbemaAccountAccessResult.Account).lease
+        return Triple(f, attachment, lease)
+    }
+
+    @Test fun routedDurableChecksDecryptNoOwnerStoreWhileItIsUnchanged() {
+        val r = RouteStores()
+        val (_, attachment, lease) = routedLease(r)
+        assertTrue(lease.checkWorker())
+        val decrypts = r.decrypts()
+        repeat(10) { assertTrue(lease.checkWorker()) }
+        assertEquals(decrypts, r.decrypts())
+        attachment.close()
+    }
+
+    @Test fun everyStoreChangeStillTakesEffectForTheNextRoutedDurableCheck() {
+        for (change in listOf("FORGET", "ROLLBACK", "ACCOUNT_REPLACEMENT", "PROFILE_REMOVED", "ROUTE_CHANGED", "RENEWAL")) {
+            val r = RouteStores()
+            val (f, attachment, lease) = routedLease(r)
+            repeat(3) { assertTrue(change, lease.checkWorker()) }
+            f.wall = 1_500_000
+            fun replace(user: String, expiry: String) = f.store.replaceSnapshot(
+                decodedAbemaGrant(fixtureAccountToken(user, expiry), user, f.wall), f.wall, f.store.revision()) { true }
+            when (change) {
+                "FORGET" -> f.store.forget()
+                "ROLLBACK" -> {
+                    val renewed = replace("intended-account", "3000")
+                    assertTrue(change, lease.checkWorker())
+                    f.store.rollbackPublished(renewed)
+                }
+                "ACCOUNT_REPLACEMENT" -> replace("different-account", "3000")
+                "PROFILE_REMOVED" -> ConnectionProfileStore(r.profileSecrets).remove(r.routeId)
+                "ROUTE_CHANGED" -> {
+                    val other = ConnectionProfileStore(r.profileSecrets).add("Osaka", routeProfile("second")).last().id
+                    ProviderInstanceStore(r.instanceSecrets).saveRoutes(r.abema, null,
+                        listOf(routeChoice(other, "Osaka")), ::routeDefaults)
+                }
+                "RENEWAL" -> replace("intended-account", "3000")
+            }
+            val renewal = change == "RENEWAL"
+            assertEquals(change, renewal, lease.checkWorker())
+            assertEquals(change, renewal, lease.current())
+            if (renewal) assertEquals(3_000_000L, lease.expiresAtMs())
+            attachment.close()
+        }
+    }
+
+    // Before/after harness for the PR: the same durable checks with every
+    // owner check reading fully (maxAgeMs = 0, the previous behavior) and
+    // with revision verdicts, while each store decrypt costs decryptMs. Two
+    // threads stand in for two playing feeds sharing the store locks.
+    @Test fun routedDurableCheckCostBeforeAndAfterRevisionVerdicts() {
+        fun measure(maxAgeMs: Long): Pair<Double, Double> {
+            val r = RouteStores(decryptMs = 10, maxAgeMs = maxAgeMs)
+            val (_, attachment, lease) = routedLease(r)
+            assertTrue(lease.checkWorker())
+            val checks = 10
+            val decrypts = r.decrypts()
+            val pool = Executors.newFixedThreadPool(2)
+            val began = System.nanoTime()
+            try {
+                val runs = List(2) { pool.submit<Boolean> { (1..checks).all { lease.checkWorker() } } }
+                runs.forEach { assertTrue(it.get(30, TimeUnit.SECONDS)) }
+            } finally { pool.shutdownNow() }
+            val elapsedMs = (System.nanoTime() - began) / 1_000_000.0
+            attachment.close()
+            return (r.decrypts() - decrypts).toDouble() / (2 * checks) to elapsedMs / (2 * checks)
+        }
+        val (beforeDecrypts, beforeMs) = measure(0)
+        val (afterDecrypts, afterMs) = measure(ProviderRouteOwnerReads.VERDICT_MAX_AGE_MS)
+        println("routedDurableCheck before decryptsPerCheck=$beforeDecrypts msPerCheck=$beforeMs " +
+            "after decryptsPerCheck=$afterDecrypts msPerCheck=$afterMs")
+        assertEquals(8.0, beforeDecrypts, 0.0)
+        assertEquals(0.0, afterDecrypts, 0.0)
+        // Times are reported for comparison only; the decryption counts are the assertion.
+        assertTrue(afterMs >= 0 && beforeMs >= 0)
+    }
 }
+
+private fun routeDefaults() = legacyProviderSetups(defaultSourceSetups())
+private fun routeProfile(secret: String) = parseConnectionProfile("http://user:$secret@proxy.example.test:3128".toByteArray())
+private fun routeChoice(id: String, name: String) = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, id, name)

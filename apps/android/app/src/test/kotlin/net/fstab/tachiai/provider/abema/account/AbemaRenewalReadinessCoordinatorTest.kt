@@ -8,7 +8,7 @@ class AbemaRenewalReadinessCoordinatorTest {
         var now = 100L
         var nonce = 0
         val coordinator = AbemaRenewalReadinessCoordinator<String>({ now }, { (++nonce).toString(16).padStart(32, '0') },
-            lifetimeMs = 1000, cooldownMs = 500)
+            lifetimeMs = 1000, cooldownMs = 500, temporaryCooldownMs = 100)
     }
     @Test fun sameRecordConsumersJoinOneFlightAndOnlyOneClaimObtainsPrivateWork() {
         val f = Fixture()
@@ -20,6 +20,21 @@ class AbemaRenewalReadinessCoordinatorTest {
         assertEquals(1, f.nonce)
         f.coordinator.finish(checkNotNull(first.ticket), true)
         assertEquals(AbemaRenewalReadinessCoordinator.Status.READY, f.coordinator.check("instance", "owner-record", "other").status)
+    }
+    @Test fun busyWhileWorkIsInFlightOrUnconfirmedCleanupHoldsTheSlot() {
+        val f = Fixture()
+        assertFalse(f.coordinator.busy())
+        val first = checkNotNull(f.coordinator.check("a", "record", "private").ticket)
+        assertTrue(f.coordinator.busy())
+        assertEquals("private", f.coordinator.claim(first))
+        f.coordinator.finish(first, true)
+        assertFalse(f.coordinator.busy())
+        f.now += 5000
+        val second = checkNotNull(f.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", f.coordinator.claim(second))
+        f.coordinator.finish(second, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, cleanupConfirmed = false)
+        f.now += 5000
+        assertTrue(f.coordinator.busy())
     }
     @Test fun sharedBrowserSerializesDifferentInstancesWithoutDiscardingOriginalFlight() {
         val f = Fixture()
@@ -82,7 +97,9 @@ class AbemaRenewalReadinessCoordinatorTest {
         f.coordinator.finish(old, true)
         assertEquals("new-record", f.coordinator.claim(fresh)); assertTrue(f.coordinator.current(fresh))
     }
-    @Test fun selectedCandidateChangeCannotAdoptAnotherRoutesReadyResultOrClaimedTicket() {
+    // Production scopes are route pools (#635 step 2): another candidate of the
+    // same pool joins, so distinct scopes here model a changed pool.
+    @Test fun changedRoutePoolCannotAdoptAnotherRoutesReadyResultOrClaimedTicket() {
         val f = Fixture()
         val instance = "00000000-0000-0000-0000-000000000001"
         val firstOwner = AbemaReadinessTarget(instance, "a".repeat(64))
@@ -229,5 +246,88 @@ class AbemaRenewalReadinessCoordinatorTest {
         assertEquals(AbemaRenewalDiagnostic.Cleanup.CONFIRMED, evidence.producerDiagnostic!!.cleanup)
         assertEquals(AbemaRenewalReadinessCoordinator.Completion.CLEANUP_UNCONFIRMED, evidence.completion)
         assertNull(f.coordinator.evidence("instance") { it == "foreign-predecessor" }.producerDiagnostic)
+    }
+    // #635: a temporary failure is replayed only briefly, so a deliberate Retry
+    // starts a fresh renewal; other results keep the full cooldown.
+    @Test fun aTemporaryFailureRelaunchesAfterItsShortCooldownOnly() {
+        val f = Fixture(); val first = checkNotNull(f.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", f.coordinator.claim(first))
+        f.coordinator.finish(first, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+        f.now += 99
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, f.coordinator.check("a", "record", "private").status)
+        f.now += 1
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, f.coordinator.check("a", "record", "private").status)
+        assertEquals(2, f.nonce)
+        for (status in listOf(AbemaRenewalReadinessCoordinator.Status.FAILURE,
+            AbemaRenewalReadinessCoordinator.Status.INTERACTION_REQUIRED, AbemaRenewalReadinessCoordinator.Status.STORAGE_FAILURE)) {
+            val g = Fixture(); val ticket = checkNotNull(g.coordinator.check("a", "record", "private").ticket)
+            assertEquals("private", g.coordinator.claim(ticket))
+            g.coordinator.finish(ticket, status)
+            g.now += 100
+            assertEquals(status, g.coordinator.check("a", "record", "private").status)
+        }
+    }
+    // Unconfirmed cleanup still blocks a relaunch after the short cooldown.
+    @Test fun anUnconfirmedTemporaryFailureNeverRelaunchesEarly() {
+        val f = Fixture(); val first = checkNotNull(f.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", f.coordinator.claim(first))
+        f.coordinator.finish(first, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, cleanupConfirmed = false)
+        f.now += 1000
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, f.coordinator.check("a", "record", "private").status)
+        assertEquals(1, f.nonce)
+    }
+    // #635 step 1: only the readiness retry loop relaunches a confirmed
+    // temporary failure early; ordinary callers keep its replay.
+    @Test fun retryLoopRelaunchesAConfirmedTemporaryFailureEarlyWhileOrdinaryCallersKeepTheReplay() {
+        val f = Fixture(); val first = checkNotNull(f.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", f.coordinator.claim(first))
+        f.coordinator.finish(first, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+        f.now += 1
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, f.coordinator.check("a", "record", "private").status)
+        val retry = f.coordinator.relaunch("a", "record", "retry")
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, retry.status)
+        assertEquals(2, f.nonce)
+        // The relaunched flight is joined, not replaced, by ordinary callers and another retry.
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, f.coordinator.check("a", "record", "other").status)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, f.coordinator.relaunch("a", "record", "other").status)
+        assertEquals("retry", f.coordinator.claim(checkNotNull(retry.ticket)))
+        f.coordinator.finish(checkNotNull(retry.ticket), AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, f.coordinator.check("a", "record", "private").status)
+        assertEquals(2, f.nonce)
+    }
+    @Test fun relaunchNeverReplacesFinalUnconfirmedOrRefusedResultsOrOtherDeviceWork() {
+        for (status in listOf(AbemaRenewalReadinessCoordinator.Status.FAILURE, AbemaRenewalReadinessCoordinator.Status.READY,
+            AbemaRenewalReadinessCoordinator.Status.INTERACTION_REQUIRED, AbemaRenewalReadinessCoordinator.Status.STORAGE_FAILURE)) {
+            val f = Fixture(); val ticket = checkNotNull(f.coordinator.check("a", "record", "private").ticket)
+            assertEquals("private", f.coordinator.claim(ticket))
+            f.coordinator.finish(ticket, status)
+            assertEquals(status, f.coordinator.relaunch("a", "record", "private").status)
+            assertEquals(1, f.nonce)
+        }
+        val unconfirmed = Fixture(); val held = checkNotNull(unconfirmed.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", unconfirmed.coordinator.claim(held))
+        unconfirmed.coordinator.finish(held, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, cleanupConfirmed = false)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE,
+            unconfirmed.coordinator.relaunch("a", "record", "private").status)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, unconfirmed.coordinator.relaunch("b", "other", "other").status)
+        assertEquals(1, unconfirmed.nonce)
+
+        // A retry waits for another instance's flight and does not supersede
+        // a different scope of its own instance either.
+        val busy = Fixture(); val failed = checkNotNull(busy.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", busy.coordinator.claim(failed))
+        busy.coordinator.finish(failed, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+        val other = checkNotNull(busy.coordinator.check("b", "other", "other").ticket)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.WAIT, busy.coordinator.relaunch("a", "record", "private").status)
+        assertTrue(busy.coordinator.current(other))
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE, busy.coordinator.check("a", "record", "private").status)
+        busy.coordinator.finish(other, true)
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.LAUNCH, busy.coordinator.relaunch("a", "record", "private").status)
+
+        val rollback = Fixture(); val ticket = checkNotNull(rollback.coordinator.check("a", "record", "private").ticket)
+        assertEquals("private", rollback.coordinator.claim(ticket))
+        rollback.coordinator.finish(ticket, AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE)
+        rollback.now--
+        assertEquals(AbemaRenewalReadinessCoordinator.Status.FAILURE, rollback.coordinator.relaunch("a", "record", "private").status)
     }
 }

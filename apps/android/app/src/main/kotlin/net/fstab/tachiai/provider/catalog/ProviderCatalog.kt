@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.catalog
 
+import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
@@ -27,11 +28,34 @@ internal data class CatalogEntry(
     val title: String,
     val availability: CatalogAvailability = CatalogAvailability.UNKNOWN,
     val scheduledStartEpochMs: Long? = null,
+    // Display length only (#608), from provider metadata already fetched;
+    // never used for playback, alignment or seeking. Unknown stays null.
+    val durationSeconds: Long? = null,
 ) {
     init {
         require(title == title.trim() && title.length in 1..160 &&
             title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
         require(scheduledStartEpochMs == null || scheduledStartEpochMs >= 0)
+        require(durationSeconds == null || durationSeconds in 1..MAX_CATALOG_DURATION_SECONDS)
+    }
+}
+
+// A week bounds every listed item; longer values are not display metadata.
+internal const val MAX_CATALOG_DURATION_SECONDS = 7L * 24 * 60 * 60
+// Broadcasts per ProviderCatalog.replayLengths call: one listing page.
+internal const val REPLAY_LENGTH_LIMIT = 20
+
+// `1h 58m`, `45m`, or `40s` under a minute; minutes round to the nearest.
+internal fun formatCatalogDuration(seconds: Long): String {
+    require(seconds in 1..MAX_CATALOG_DURATION_SECONDS)
+    if (seconds < 60) return "${seconds}s"
+    val minutes = (seconds + 30) / 60
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours == 0L -> "${rest}m"
+        rest == 0L -> "${hours}h"
+        else -> "${hours}h ${rest}m"
     }
 }
 
@@ -94,17 +118,39 @@ internal data class CatalogCapabilities(
 
 // Cursors are transient and adapter-owned. Never serialize them as item IDs or
 // diagnostics; adapters must bind them to query/account/session revision.
+// newest asks for a parent's children in the provider's own newest-first order.
+// group selects one of the parent's provider-defined child groups (tabs) that a
+// previous page listed; null asks for the provider's default (first) group.
 internal data class CatalogQuery(val collectionId: String? = null, val search: String? = null,
-    val cursor: String? = null, val parent: CatalogResource? = null) {
+    val cursor: String? = null, val parent: CatalogResource? = null, val newest: Boolean = false,
+    val group: String? = null) {
     init {
         require(collectionId == null || parent == null)
+        require(!newest || parent != null)
+        require(group == null || parent != null && validCatalogChildGroupId(group))
         require(collectionId == null || collectionId.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
         require(search == null || search.length in 1..160 && search.none { it.isISOControl() })
         require(cursor == null || cursor.length in 1..2048 && cursor.none { it.isISOControl() })
     }
 }
-internal data class CatalogPage(val entries: List<CatalogEntry>, val nextCursor: String? = null) {
-    init { require(entries.size <= 100); CatalogQuery(cursor = nextCursor) }
+internal fun validCatalogChildGroupId(id: String) = id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}"))
+// A parent's child group as the provider names it, in the provider's order.
+internal data class CatalogChildGroup(val id: String, val title: String) {
+    init {
+        require(validCatalogChildGroupId(id))
+        require(title == title.trim() && title.length in 1..64 &&
+            title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+    }
+}
+// groups/group describe a children page's provider groups and which one it
+// lists; both stay empty/null for parents without groups.
+internal data class CatalogPage(val entries: List<CatalogEntry>, val nextCursor: String? = null,
+    val groups: List<CatalogChildGroup> = emptyList(), val group: String? = null) {
+    init {
+        require(entries.size <= 100); CatalogQuery(cursor = nextCursor)
+        require(groups.size <= 16 && groups.map { it.id }.distinct().size == groups.size)
+        require(group == null || groups.any { it.id == group })
+    }
 }
 internal enum class CatalogFailure { ACCESS_REQUIRED, UNSUPPORTED, NOT_VERIFIED, NOT_FOUND, RATE_LIMITED, TEMPORARY, INVALID_INPUT }
 internal sealed interface CatalogResult<out T> {
@@ -121,6 +167,22 @@ internal data class CatalogPlaybackResource(val resource: CatalogResource) {
     init { require(resource.intent != CatalogIntent.COLLECTION) }
 }
 
+// A channel's scheduled program now and the next one (#560), from provider
+// schedule metadata. Display text only: never playback, alignment, seeking or
+// proof that the channel is live. Either may be unknown.
+internal data class CatalogScheduledProgram(val title: String, val startEpochMs: Long, val endEpochMs: Long) {
+    init {
+        require(title == title.trim() && title.length in 1..160 &&
+            title.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
+        require(startEpochMs in 1..MAX_SCHEDULED_START_EPOCH_MS && endEpochMs > startEpochMs &&
+            endEpochMs - startEpochMs <= MAX_CATALOG_DURATION_SECONDS * 1000)
+    }
+    override fun toString() = "CatalogScheduledProgram(redacted)"
+}
+internal data class CatalogAiring(val current: CatalogScheduledProgram? = null, val next: CatalogScheduledProgram? = null) {
+    init { require(current == null || next == null || next.startEpochMs > current.startEpochMs) }
+}
+
 // Bound to one instance by construction. Implementations own its selected-route
 // transport and account lifecycle. Calls run on a worker, not the UI thread.
 internal interface ProviderCatalog : AutoCloseable {
@@ -131,6 +193,18 @@ internal interface ProviderCatalog : AutoCloseable {
     fun lookup(input: String): CatalogResult<CatalogEntry>
     fun refresh(resource: CatalogResource): CatalogResult<CatalogEntry>
     fun resolve(resource: CatalogResource): CatalogResult<CatalogPlaybackResource>
+    // Optional: a channel's scheduled program around nowEpochMs (#560).
+    fun airing(resource: CatalogResource, nowEpochMs: Long): CatalogResult<CatalogAiring> =
+        CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
+    // Optional (#672): the actual length, in seconds, of listed broadcasts whose
+    // listed duration is only their scheduled span. Display only, like
+    // durationSeconds. A resource without a known length is omitted; at most
+    // REPLAY_LENGTH_LIMIT per call. canContinue false before the provider is
+    // asked, or cancelReplayLengths, ends the call early.
+    fun replayLengths(resources: List<CatalogResource>, canContinue: () -> Boolean = { true }): CatalogResult<Map<CatalogResource, Long>> =
+        CatalogResult.Failure(CatalogFailure.UNSUPPORTED)
+    // Thread-safe: ends a running replayLengths call early, so a listing can proceed.
+    fun cancelReplayLengths() {}
     override fun close() {}
 }
 

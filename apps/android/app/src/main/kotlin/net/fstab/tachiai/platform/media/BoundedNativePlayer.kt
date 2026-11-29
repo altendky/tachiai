@@ -17,6 +17,7 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.hls.HlsDataSourceFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
@@ -42,6 +43,8 @@ internal class BoundedNativePlayer(
     allowedUri: (URI) -> Boolean,
     private val onEvent: (NativeMediaEvent, Int) -> Unit,
     onManifestRejection: (Int, String) -> Unit = { _, _ -> },
+    // Provider-supplied normalization of a media playlist's text before parsing.
+    private val playlistRewrite: (String) -> String = { it },
     private val onTimingDiscontinuity: (NativeTimingSnapshot, Int) -> Unit = { _, _ -> },
     handleAudioFocus: Boolean = true,
     canRequest: () -> Boolean = { true },
@@ -53,24 +56,49 @@ internal class BoundedNativePlayer(
     readCosts: NativeMediaReadCosts? = null,
     coalesceMediaReads: Boolean = false,
     transportObserver: NativeMediaTransportObserver? = null,
+    // #618: a live feed's in-memory rewind buffer. Its HLS recorder keeps
+    // segments the provider dropped in the playlist while they are cached.
+    private val liveCache: NativeLiveSegmentCache? = null,
 ) : NativePairMember {
     private val handler = Handler(Looper.getMainLooper())
     private val acceptedPlaylist = AtomicBoolean(false)
     private var released = false
+    private val diagnostics = NativePlayerDiagnostics()
+    private val observedFailure: NativeFailureObserver = { stage, error ->
+        diagnostics.recordFailure(stage, error)
+        onFailure(stage, error)
+    }
     private val cleanup = NativeCleanupReceipt(onCleanupUnconfirmed).also(onCleanupOwner)
     private val requests = BoundedMediaRequests(budget, allowedUri, onEvent,
         canRequest = { canRequest() && (acceptedPlaylist.get() || System.nanoTime() / 1_000_000 < acceptanceDeadlineMs) },
         onManifestRejection = onManifestRejection, openConnection = { url -> cleanup.allocate(20, { openConnection(url) }) { it.disconnect() } },
         openInput = { request -> cleanup.input { request.inputStream } },
         openErrorInput = { request -> cleanup.optionalInput { request.errorStream } },
+        onConnectionReleased = { request -> cleanup.released(request) },
         onFailure = { stage, error ->
             if (stage == NativeFailureStage.MEDIA_DISCONNECT) cleanup.failed()
-            onFailure(stage, error)
-        }, readCosts = readCosts, coalesceMediaReads = coalesceMediaReads, transportObserver = transportObserver)
+            observedFailure(stage, error)
+        }, readCosts = readCosts, coalesceMediaReads = coalesceMediaReads, transportObserver = transportObserver,
+        cache = liveCache)
         .also { owned -> cleanup.own(10) { owned.close() } }
+        .also { owned ->
+            liveCache?.let { cache ->
+                cleanup.own(5) { cache.close() }
+                // The cache records through this player's own bounded transport.
+                cache.attach { uri ->
+                    val source = owned.create(C.DATA_TYPE_MEDIA, recorder = true)
+                    try {
+                        source.openUri(uri)
+                        val buffer = ByteArray(64 * 1024)
+                        while (source.read(buffer, 0, buffer.size) != C.RESULT_END_OF_INPUT) Unit
+                    } finally { source.close() }
+                }
+            }
+        }
+    private val liveRecorder = liveCache?.let(::NativeHlsLiveRecorder)
     val player: ExoPlayer
     private val quality = NativePlayerQuality(context).also { owned -> cleanup.own(40, ownerThread = true) {
-        observeNativeFailure(NativeFailureStage.QUALITY_RELEASE, onFailure) { owned.close() }
+        observeNativeFailure(NativeFailureStage.QUALITY_RELEASE, observedFailure) { owned.close() }
     } }
 
     init {
@@ -80,15 +108,19 @@ internal class BoundedNativePlayer(
         Log.setLogLevel(Log.LOG_LEVEL_OFF)
         try {
         player = quality.configure(ExoPlayer.Builder(context.applicationContext))
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 30_000, 1_000, 2_000).build())
+            // Equal minimum and maximum keep loading continuously. With a 5 s
+            // minimum, a live feed held behind its window start stopped loading
+            // until 5 s remained, then asked for a segment already removed (1002).
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 30_000, 1_000, 2_000).build())
             .build().also { owned ->
                 cleanup.own(-10, ownerThread = true) {
-                    observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, onFailure) {
+                    observeNativeFailure(NativeFailureStage.BEFORE_PLAYER_RELEASE, observedFailure) {
                         owned.playWhenReady = false
                         owned.volume = 0f
                     }
                 }
-                cleanup.ownPlayer(owned, { released }, onFailure)
+                cleanup.ownPlayer(owned, { released }, observedFailure)
+                cleanup.stopPlayerAhead(owned)
             }
         quality.bind(player)
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
@@ -115,9 +147,10 @@ internal class BoundedNativePlayer(
                 timingSnapshot()?.let { onTimingDiscontinuity(it, reason) }
             }
             override fun onPlayerError(error: PlaybackException) {
-                if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, onFailure, error)
+                diagnostics.recordPlayerError(error.errorCode)
+                if (!released) reportNativeFailure(NativeFailureStage.PLAYER_ERROR, observedFailure, error)
                 // Never report error.message, cause, MediaItem or signed source.
-                if (!released) { onEvent(NativeMediaEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(onFailure, ::close) }
+                if (!released) { onEvent(NativeMediaEvent.PLAYER_FAILED, error.errorCode); cleanup.stopInternally(observedFailure, ::close) }
             }
         })
         } catch (error: Throwable) {
@@ -133,20 +166,60 @@ internal class BoundedNativePlayer(
             if (released) return
             if (!budget.active || (!acceptedPlaylist.get() && System.nanoTime() / 1_000_000 >= acceptanceDeadlineMs)) {
                 onEvent(NativeMediaEvent.LIMIT_REACHED, 0)
-                cleanup.stopInternally(onFailure, ::close)
-            } else handler.postDelayed(this, 250)
+                cleanup.stopInternally(observedFailure, ::close)
+            } else { reportBehindLive(); handler.postDelayed(this, 250) }
         }
     }
 
-    fun start(uri: URI, playWhenReady: Boolean = true) {
+    // #618: the rewind buffer follows how far this feed is behind live,
+    // including while it is paused.
+    private fun reportBehindLive() {
+        val cache = liveCache ?: return
+        if (!player.isCurrentMediaItemDynamic) return
+        nativeBehindLiveMs(player.currentLiveOffset.takeIf { it != C.TIME_UNSET },
+            player.duration.takeIf { it != C.TIME_UNSET }, player.currentPosition)?.let(cache::setBehindLiveMs)
+        // A playing feed whose loaded media all lies before its window start
+        // needs history that is no longer listed: resume it from the oldest
+        // listed point, as Play does, instead of failing behind live.
+        val position = player.currentPosition
+        val buffered = player.bufferedPosition
+        val duration = player.duration
+        if (player.playWhenReady && !player.isPlayingAd && duration != C.TIME_UNSET && duration > 0 &&
+            position < 0 && buffered != C.TIME_UNSET && buffered <= 0) {
+            val target = minOf(LIVE_OLDEST_RESUME_MARGIN_MS, duration / 2)
+            android.util.Log.d("TachiaiLiveRewind", "oldestResume playing positionMs=$position bufferedMs=$buffered " +
+                "durationMs=$duration targetMs=$target")
+            player.seekTo(target)
+        }
+    }
+
+    // liveTargetOffsetMs: for live HLS, how far behind the live edge to play,
+    // reached with small (±3 %) speed adjustments instead of Media3's default.
+    fun start(uri: URI, playWhenReady: Boolean = true, progressive: Boolean = false, liveTargetOffsetMs: Long? = null) {
         check(!released)
         budget.check()
-        val source = HlsMediaSource.Factory(HlsDataSourceFactory { requests.create(it) })
+        val source = if (progressive) ProgressiveMediaSource.Factory {
+            // Stream long progressive resources without buffering the complete
+            // response. HLS requests retain their smaller segment bound.
+            requests.create(C.DATA_TYPE_MEDIA, 4L * 1024 * 1024 * 1024, allowIcyMetadata = true)
+        }
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+            .createMediaSource(MediaItem.fromUri(uri.toString()))
+        else HlsMediaSource.Factory(HlsDataSourceFactory { requests.create(it) })
             .setPlaylistParserFactory(UnencryptedPlaylistParserFactory())
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
             .createMediaSource(MediaItem.Builder().setUri(uri.toString())
-                .setMimeType(MimeTypes.APPLICATION_M3U8).build())
+                .setMimeType(MimeTypes.APPLICATION_M3U8)
+                .apply { liveTargetOffsetMs?.let { target ->
+                    require(target in 1_000..60_000)
+                    setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(target)
+                        .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
+                } }
+                .build())
         player.setMediaSource(source)
+        // Progressive resources have no playlist callback. Their requests still
+        // pass through the same origin, lifetime and byte-budget checks.
+        if (progressive) acceptedPlaylist.set(true)
         player.prepare()
         player.playWhenReady = playWhenReady
         handler.post(ticker)
@@ -161,12 +234,27 @@ internal class BoundedNativePlayer(
         if (!timingActive() || player.currentTimeline.isEmpty) return null
         val window = player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
         fun known(value: Long): Long? = value.takeIf { it != C.TIME_UNSET && it >= 0 }
+        // Both positions are relative to a sliding live window; retained
+        // buffered footage can have a negative current and buffered endpoint.
         return NativeTimingSnapshot(player.currentPosition.takeIf { it != C.TIME_UNSET }, known(player.duration),
-            known(player.bufferedPosition), player.currentLiveOffset.takeIf { it != C.TIME_UNSET }, known(window.windowStartTimeMs),
+            player.bufferedPosition.takeIf { it != C.TIME_UNSET && it != C.TIME_END_OF_SOURCE },
+            player.currentLiveOffset.takeIf { it != C.TIME_UNSET }, known(window.windowStartTimeMs),
             known(window.defaultPositionMs), player.isCurrentMediaItemLive, player.isCurrentMediaItemDynamic,
             player.isCurrentMediaItemSeekable && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
             player.isCommandAvailable(Player.COMMAND_SEEK_TO_DEFAULT_POSITION), player.isPlayingAd,
-            player.isPlaying, player.playWhenReady, player.playbackState, player.playbackParameters.speed)
+            player.isPlaying, player.playWhenReady, player.playbackState, player.playbackParameters.speed,
+            window.liveConfiguration?.targetOffsetMs?.let(::known))
+    }
+
+    override fun diagnosticSnapshot(): NativePlaybackDiagnosticSnapshot? {
+        if (released || !budget.active || Looper.myLooper() != player.applicationLooper)
+            return diagnostics.snapshot(released)
+        return diagnostics.capture(player, runCatching { timingSnapshot() }.getOrNull())
+    }
+
+    override fun timelineEvidence(): NativeTimelineEvidence? {
+        if (released || !budget.active || Looper.myLooper() != player.applicationLooper) return null
+        return nativePlayerTimelineEvidence(player)
     }
 
     fun shiftByMs(deltaMs: Long): NativeSeekPlan = applySeek(nativeRelativeSeekPlan(timingSnapshot(), deltaMs))
@@ -202,11 +290,13 @@ internal class BoundedNativePlayer(
 
     override fun close() {
         if (released) { if (!cleanup.pending) cleanup.close(); return }
+        if (Looper.myLooper() == player.applicationLooper)
+            diagnostics.capture(player, runCatching { timingSnapshot() }.getOrNull())
         released = true
         budget.stop()
         cleanup.seal()
         handler.removeCallbacks(ticker)
-        cleanup.closePlayer(handler, onFailure, onCleanupChanged)
+        cleanup.closePlayer(handler, observedFailure, onCleanupChanged)
         onEvent(NativeMediaEvent.STOPPED, 0)
     }
 
@@ -231,7 +321,17 @@ internal class BoundedNativePlayer(
                         requests.report(NativeMediaEvent.ENCRYPTION_UNSUPPORTED)
                         throw IOException()
                     }
-                    val playlist = parser.parse(uri, ByteArrayInputStream(bytes))
+                    // A provider adapter may normalize its own playlist tags;
+                    // a live feed's recorder then keeps its retained segments.
+                    val rewritten = playlistRewrite(text).let { normalized ->
+                        liveRecorder?.rewrite(uri.toString(), normalized) ?: normalized
+                    }
+                    if (rewritten !== text && (rewritten.length > 512 * 1024 || !unencryptedHls(rewritten))) {
+                        requests.report(NativeMediaEvent.PLAYLIST_UNSUPPORTED)
+                        throw IOException()
+                    }
+                    val playlist = parser.parse(uri, ByteArrayInputStream(
+                        if (rewritten === text) bytes else rewritten.toByteArray(Charsets.UTF_8)))
                     budget.check()
                     if (!acceptedPlaylist.get() && System.nanoTime() / 1_000_000 >= acceptanceDeadlineMs) throw IOException()
                     acceptedPlaylist.set(true)

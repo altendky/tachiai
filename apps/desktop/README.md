@@ -1,23 +1,23 @@
 # Tachiai desktop
 
-An Electron shell for Windows, macOS and Linux around the
-[web application](../web/README.md#app-work-in-progress). The UI is the
-same build as the web app. The shell exists for what an ordinary web page
-cannot do: talk to provider servers that refuse cross-origin pages, and
-later carry imported routes and keep secrets in OS storage.
+The Tachiai desktop app for Windows, macOS and Linux, built on Electron.
+Its interface code is shared with [`apps/web`](../web/README.md) and built
+from there, but it is its own application: the main process talks to
+provider servers directly, and will carry imported routes and keep secrets in
+OS storage.
 
 This is a first slice. It is not packaged or signed, and it has not been
 run against real providers yet.
 
-## What the shell does
+## What it does
 
-- **Serves the web build from `tachiai://app/harness/`.** A standard, secure
+- **Serves its interface from `tachiai://app/harness/`.** A standard, secure
   custom scheme gives one stable origin, so IndexedDB setup and saved accounts
   survive restarts. Media keys and same-origin workers and frames work. Only
-  files under the built web root are served, and only for GET/HEAD.
+  files under the built interface root are served, and only for GET/HEAD.
 - **Twitch media header rule.** Twitch media servers do not allow this
   origin. For GET/HEAD fetches from the app to `ttvnw.net`, `twitchcdn.net`
-  (and subdomains) and the replay CloudFront host, the shell removes the
+  (and subdomains) and the replay CloudFront host, the app removes the
   request `Origin` and sets `Access-Control-Allow-Origin` to the app origin on
   responses below 400. This is the same rule the browser trials used through
   Headerly and the trial driver. OAuth, Helix, GraphQL and other hosts are
@@ -34,9 +34,9 @@ run against real providers yet.
 - **ABEMA setup.** ABEMA refuses the guest login and media-token requests from
   any origin but its own. The planned fix is a small set of exact ABEMA
   operations run by the main process, not a general request broker. Until
-  then ABEMA replay is expected to fail here as it does in a browser.
+  then ABEMA replay is expected to fail.
 - **Routes.** The route engine's `route-trial` command already starts an
-  authenticated loopback proxy for WireGuard. The shell would start one per
+  authenticated loopback proxy for WireGuard. The app would start one per
   route and assign it to the session. HTTP CONNECT and SOCKS5 are pure Go too;
   OpenVPN and OpenConnect need native builds per desktop OS.
 - **OS secret storage** for Twitch grants and route profiles (Electron
@@ -44,8 +44,8 @@ run against real providers yet.
 
 ## Running it
 
-Build the web app first (see [its README](../web/README.md)); the shell loads
-`apps/web/build/dist`.
+The interface is built from `apps/web` (see [its README](../web/README.md)),
+and the app loads `apps/web/build/dist`.
 
 ```sh
 npm ci --prefix apps/desktop
@@ -58,7 +58,7 @@ falls back to its setuid helper, which refuses to start unless
 `node_modules/electron/dist/chrome-sandbox` is owned by root with mode 4755.
 Do not work around this with `--no-sandbox`.
 
-Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another web build) and
+Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another interface build) and
 `TACHIAI_DESKTOP_USER_DATA` (another profile directory). Packaged builds
 ignore both.
 

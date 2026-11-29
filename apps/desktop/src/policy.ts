@@ -1,4 +1,4 @@
-// Pure desktop shell policy. Nothing here imports Electron, so the same rules
+// Pure desktop app policy. Nothing here imports Electron, so the same rules
 // are unit-tested directly and the Electron wiring stays thin.
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 

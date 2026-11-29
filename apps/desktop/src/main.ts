@@ -80,7 +80,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
   void app.whenReady().then(() => {
     if (!existsSync(join(webRoot, 'app.html'))) {
-      dialog.showErrorBox('Tachiai', `The web application build was not found at ${webRoot}. Build apps/web first.`);
+      dialog.showErrorBox('Tachiai', `The interface build was not found at ${webRoot}. Build apps/web first.`);
       app.quit();
       return;
     }

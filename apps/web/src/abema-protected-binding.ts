@@ -1,5 +1,5 @@
 import type { AbemaProtectedBinding } from './abema-protected-dash-policy';
-import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
+import type { AbemaAppReplayScope } from './abema-app-scope';
 
 const episode = '394-72_s10_p8529';
 const keys = (value: unknown, names: string[]): value is Record<string, unknown> => {
@@ -9,6 +9,18 @@ const keys = (value: unknown, names: string[]): value is Record<string, unknown>
     Object.values(Object.getOwnPropertyDescriptors(value)).every((descriptor) => 'value' in descriptor);
 };
 const refused = (): never => { throw new Error('Protected source binding refused'); };
+
+// Same contract as abemaAppReplayScope. This module keeps no runtime imports:
+// the playback protocol tests load it directly with plain Node, which cannot
+// resolve the extensionless imports Vite allows.
+const scopeId = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+function replayScope(value: unknown): Readonly<AbemaAppReplayScope> {
+  if (!keys(value, ['mode', 'sourceId', 'episodeId'])) refused();
+  const scope = value as Record<string, unknown>;
+  if (scope.mode !== 'app' || typeof scope.sourceId !== 'string' || !new RegExp('^' + scopeId + ':' + scopeId + '$').test(scope.sourceId) ||
+    typeof scope.episodeId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/.test(scope.episodeId)) refused();
+  return Object.freeze({ mode: 'app', sourceId: scope.sourceId as string, episodeId: scope.episodeId as string });
+}
 
 function playlist(value: unknown, expectedEpisode: string): URL {
   if (typeof value !== 'string' || !value.length || value.length > 2048 || /[\x00-\x20\\#]/.test(value)) refused();
@@ -38,7 +50,7 @@ function pairs(uri: URL): Map<string, string> {
 // Independent renderer binding. The parent/Node owners also validate the
 // original fresh source/session/configuration packet before launching this page.
 export function protectedReplayBinding(value: unknown, now = performance.now(), wall = Date.now(), expectedScope?: AbemaAppReplayScope): AbemaProtectedBinding {
-  const scope = expectedScope ? abemaAppReplayScope(expectedScope) : undefined, expectedEpisode = scope?.episodeId ?? episode;
+  const scope = expectedScope ? replayScope(expectedScope) : undefined, expectedEpisode = scope?.episodeId ?? episode;
   if (!keys(value, ['request', 'userId', 'licenseUri', 'deadlineMs'])) refused();
   const packet = value as Record<string, unknown>, request = packet.request;
   if (!keys(request, ['episodeId', 'nonce', 'uri', 'advertisement', 'mediaToken', 'protection', 'adMode', 'clockSampleNs', 'deadlineNs', 'expiresAtMs'])) refused();

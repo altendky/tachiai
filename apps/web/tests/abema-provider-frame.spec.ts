@@ -12,7 +12,7 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
     const owner = { signal: new AbortController(), current: true }; (window as any).frameOwner = owner;
     const fresh = async (signal?: AbortSignal) => {
       (window as any).freshCalls++; signal?.addEventListener('abort', () => { (window as any).freshAborted = true; });
-      const started = performance.now(), start = BigInt(Math.ceil(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
+      const started = performance.now(), start = BigInt(Math.floor(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
       if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
       const id = options.packetEpisode ?? options.app?.episodeId ?? '394-72_s10_p8529';
       const packet = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
@@ -22,7 +22,7 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
           advertisement: { uri: 'https://ds-vod-abematv.akamaized.net/program/' + id + '/manifest.mpd',
             systemId: '81376844-f976-481e-a84e-cc25d39b0b33', adMode: 4 },
           mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', protection: 'CUSTOM', adMode: 'CSAI',
-          clockSampleNs: (start + BigInt(Math.ceil((performance.now() - started) * 1000000))).toString(),
+          clockSampleNs: (start + BigInt(Math.floor((performance.now() - started) * 1000000))).toString(),
           deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: wall + (options.expiryMs ?? budget) } };
       (window as any).lastSyntheticFresh = packet;
       if (options.mutateAfterBinding) setTimeout(() => {
@@ -107,6 +107,16 @@ test('fresh preparation consumes the original parent budget; late packets cannot
     frames: document.querySelectorAll('iframe').length }))).toEqual({ count: 1, state: 'disposed', frames: 0 });
 });
 
+// One large fake-clock jump also fires Shaka's connection and stall timeouts
+// inside the child, aborting a segment request that is simply in flight.
+// Advance in small steps with real time between them so local requests finish.
+async function advance(page: Page, ms: number) {
+  for (let left = ms; left > 0; left -= 1000) {
+    await page.clock.fastForward(Math.min(1000, left));
+    await page.waitForTimeout(20);
+  }
+}
+
 const configured = (episodeId: string, item = 1) => ({ episodeId,
   sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000' + item });
 
@@ -115,7 +125,7 @@ test('normal selected frame keeps its actual temporary CDM after the setup limit
   const app = configured('394-72_s10_p8530');
   await create(page, { app, expiryMs: 600000, lifetimeMs: 15000 }); expect(await ready(page)).toBe('completed');
   await page.evaluate(() => { (window as any).retiredProviderNative = (window as any).providerFrame.surface.contentWindow.providerNative; });
-  await page.clock.fastForward(121000);
+  await advance(page, 121000);
   const value = await observation(page);
   expect(value.id).toBe(app.sourceId); expect(value.state).toBe('ready');
   expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 0, updates: 1 });

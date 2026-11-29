@@ -7,7 +7,7 @@ require (
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
-	gvisor.dev/gvisor v0.0.0-20261128135024-a0498273ca01
+	gvisor.dev/gvisor v0.0.0-20261129004324-e8f9388240c9
 )
 
 require (

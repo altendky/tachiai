@@ -12,6 +12,7 @@ class FeedEndedTest {
     private val sources = mapOf(
         "ABEMA episode or slot replay (static DASH)" to (snapshot(4) to PrototypePlaybackKind.REPLAY),
         "Twitch video (finished HLS)" to (snapshot(4) to PrototypePlaybackKind.REPLAY),
+        "YouTube video" to (snapshot(4) to PrototypePlaybackKind.REPLAY),
         "Twitch broadcaster after its stream closed" to (snapshot(4, live = true) to PrototypePlaybackKind.LIVE),
         "ABEMA live slot whose dynamic manifest ended" to (snapshot(4, live = true, dynamic = true) to PrototypePlaybackKind.LIVE),
     )

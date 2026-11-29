@@ -962,8 +962,8 @@ Replays and on-demand items remember where you were
 ([#655](https://github.com/altendky/tachiai/issues/655), decisions on
 [#655](https://github.com/altendky/tachiai/issues/655#issuecomment-7109865042)):
 
-- **Resume.** Opening an ABEMA slot or episode or a Twitch video that was
-  watched before resumes it **automatically** at its saved
+- **Resume.** Opening an ABEMA slot or episode, a Twitch video or a YouTube
+  video that was watched before resumes it **automatically** at its saved
   position, alone or in a pair. While it seeks, its pane reads "Resuming at
   2:14:05…". Once the resumed feeds play, a brief notice says where:
   "Resumed at 2:14:05. Start over is in ⋯ More." or, in a pair, "Resumed A at
@@ -2172,6 +2172,7 @@ mid-session, both while the other feed kept playing.
   - ABEMA episode and slot replays: the last segment of a static DASH manifest.
   - ABEMA live slots: a dynamic manifest the provider closed.
   - Twitch videos and broadcasters: an HLS playlist the provider ended.
+  - YouTube videos.
 
   Elapsed time, buffering and paused states never count as an end. A stream
   that disappears or errors instead keeps its existing failure, for example
@@ -2330,7 +2331,7 @@ Only the engine differs; see the
   Tachiai's own labels, tab names and messages are never translated. Neither
   are titles Tachiai makes itself: link placeholders such as "ABEMA broadcast ·
   sumo/…" before provider metadata, "Unavailable Twitch video …", unchecked
-  Twitch links, and legacy built-in labels. Each is recognized by
+  YouTube and Twitch links, and legacy built-in labels. Each is recognized by
   the function that builds it, for that exact resource.
 - **Display.** The original shows at once. When a translation is ready it
   replaces the original in place; the two are not shown together. Nothing waits
@@ -2350,7 +2351,7 @@ Only the engine differs; see the
     screen. The old global value is not carried over: after the update every
     provider starts off.
   - Each provider's details have a **Source language**: **Auto** or a fixed
-    language. ABEMA defaults to **Japanese**; Twitch and later
+    language. ABEMA defaults to **Japanese**; Twitch, YouTube and later
     providers default to **Auto**. **Auto** detects each string's language on
     the device. Text already in the device's language, or whose language is
     unclear, stays original. Its status says "Translation is off" while both of
@@ -2408,7 +2409,7 @@ tablet and TV have the same setting, control and display.
   secure-decoder (Widevine) feed, shows the item as "Translate text in video
   (unavailable for this feed)" and, when its default is on, a brief "Text in
   video: unavailable for this feed" notice. Tachiai never works around an
-  unreadable picture. Today's native feeds are readable: Twitch is
+  unreadable picture. Today's native feeds are readable: Twitch and YouTube are
   clear and ABEMA uses ClearKey with a software CDM.
 - **Stable text only.** About every 2 s the main feed's picture is sampled at
   960 × 540 (keeping its aspect). Text counts only when the same recognized

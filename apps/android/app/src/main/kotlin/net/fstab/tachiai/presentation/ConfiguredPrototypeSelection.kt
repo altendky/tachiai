@@ -87,6 +87,8 @@ internal fun resolveConfiguredPrototypeSelection(
         } else if (supportedConfiguredAbemaSlot(source.entry.resource)) {
             if (!allowConfiguredAbemaSlots) return failure(ConfiguredPrototypeSelectionFailure.UNSUPPORTED)
             ConfiguredPlaybackFeed(source.choice, source.entry.resource, PrototypeService.ABEMA, PrototypePlaybackKind.REPLAY)
+        } else if (net.fstab.tachiai.provider.youtube.supportedYouTubeResource(source.entry.resource)) {
+            ConfiguredPlaybackFeed(source.choice, source.entry.resource, PrototypeService.YOUTUBE, PrototypePlaybackKind.REPLAY)
         } else if (supportedConfiguredTwitchVideo(source.entry.resource)) {
             ConfiguredPlaybackFeed(source.choice, source.entry.resource, PrototypeService.TWITCH, PrototypePlaybackKind.REPLAY)
         } else if (broadcaster) {

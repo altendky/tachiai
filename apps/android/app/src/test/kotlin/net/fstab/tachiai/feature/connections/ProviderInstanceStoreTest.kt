@@ -329,40 +329,6 @@ class ProviderInstanceStoreTest {
         assertArrayEquals(original, memory.bytes)
     }
 
-    @Test fun retiredServiceInstancesAreDroppedOnReadAndRewrittenOnlyOnExplicitMutation() {
-        val japanTwitch = "12345678-1234-1234-1234-123456789abe"
-        val original = ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
-            data.writeInt(3); data.writeInt(3)
-            fun entry(id: String, service: String, name: String) {
-                data.writeUTF(id); data.writeUTF(service); data.writeUTF(name); data.writeBoolean(false)
-                data.writeInt(1); data.writeUTF("SAVED_CONNECTION")
-                data.writeUTF("12345678-1234-1234-1234-123456789abc"); data.writeUTF("Japan")
-                data.writeInt(1); data.writeUTF("SYSTEM")
-            }
-            entry("00000000-0000-0000-0000-000000000001", "ABEMA", "ABEMA")
-            entry("00000000-0000-0000-0000-000000000003", "YOUTUBE", "YouTube")
-            entry(japanTwitch, "TWITCH", "Twitch")
-        } }.toByteArray()
-        val memory = Memory().apply { bytes = original.copyOf() }
-        val store = ProviderInstanceStore(memory)
-        val entries = store.read { error("A committed registry never falls back to legacy settings") }
-        assertEquals(listOf(PrototypeService.ABEMA, PrototypeService.TWITCH), entries.map { it.service })
-        assertEquals(japanTwitch, entries.last().id)
-        assertEquals(listOf(japan), entries.last().setup.routes)
-        assertEquals(listOf(SourceRouteChoice.system), entries.last().setup.previousRoutes)
-        assertEquals(0, memory.writes)
-        assertArrayEquals(original, memory.bytes)
-
-        store.reorder(entries.map { it.id }.reversed()) { error("Do not consult legacy settings") }
-        assertEquals(1, memory.writes)
-        assertEquals(entries.reversed(), store.read { error("Do not consult legacy settings") })
-        // Only a retired name is dropped; any other unknown service still fails closed.
-        memory.bytes = original.copyOf().also { bytes ->
-            val at = String(bytes, Charsets.ISO_8859_1).indexOf("YOUTUBE"); "UNKNOWN".toByteArray().copyInto(bytes, at)
-        }
-        assertThrows(Exception::class.java) { store.read(::defaults) }
-    }
-
     @Test fun unknownVersionsTruncationDuplicatesAndInvalidCountsFailClosedWithoutMutation() {
         val v2 = registryFixture(2)
         val fixtures = listOf(registryFixture(0), registryFixture(4), registryFixture(2, -1),

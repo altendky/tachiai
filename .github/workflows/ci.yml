@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
           install_args: --locked --dry-run
           cache: false
@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -55,7 +55,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
           cache: true
 
@@ -306,7 +306,7 @@ jobs:
         with:
           cache-key: core
 
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
           cache: true
 
@@ -354,7 +354,7 @@ jobs:
           cache-shared-key: web
           cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.part == 'harness' }}
 
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
           cache: true
 

@@ -75,7 +75,10 @@ make install-libLTLIBRARIES install-includeHEADERS > install.log 2>&1
   -o "$task_prefix/lib/libtachiai_openconnect.so"
 for task_library in "$task_prefix/lib/"*.so*; do
   [[ -L "$task_library" ]] && continue
-  "$task_tools/llvm-readelf" --program-headers --dynamic --dyn-syms --wide "$task_library" > "$task_library.elf.txt"
+  # Report names never contain ".so": Go validates such files in -L directories.
+  task_name="${task_library##*/}"
+  "$task_tools/llvm-readelf" --program-headers --dynamic --dyn-syms --wide "$task_library" > \
+    "${task_library%/*}/${task_name/.so/}.elf.txt"
   "$task_tools/llvm-readelf" --program-headers --wide "$task_library" | \
     awk '/LOAD/ { seen=1; if ($NF != "0x4000") exit 1 } END { if (!seen) exit 1 }'
 done

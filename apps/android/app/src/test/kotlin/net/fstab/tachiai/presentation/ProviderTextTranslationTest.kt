@@ -84,7 +84,6 @@ class ProviderTextTranslationTest {
     @Test fun sourceLanguageDefaultsAndExplicitChoices() {
         assertEquals(ProviderSourceLanguage("ja"), on.sourceLanguage(abema))
         assertEquals(ProviderSourceLanguage.AUTO, on.sourceLanguage(twitch))
-        assertEquals(ProviderSourceLanguage.AUTO, on.sourceLanguage(ProviderTextSource(PrototypeService.YOUTUBE)))
         val instance = ProviderInstance(defaultProviderInstanceId(PrototypeService.ABEMA), PrototypeService.ABEMA, "ABEMA")
         val other = "12345678-1234-1234-1234-123456789abc"
         val stale = "12345678-1234-1234-1234-123456789abd"
@@ -143,9 +142,6 @@ class ProviderTextTranslationTest {
         assertTrue(tachiaiCatalogTitle(video, net.fstab.tachiai.provider.twitch.catalog.twitchUnavailableTitle(video)))
         assertTrue(tachiaiCatalogTitle(video, "Public Twitch video 2080217716 (metadata not checked)"))
         assertFalse(tachiaiCatalogTitle(video, "Public Twitch video 1 (metadata not checked)"))
-        val youtube = net.fstab.tachiai.provider.catalog.CatalogResource(ProviderId("youtube"), "video", "dQw4w9WgXcQ",
-            net.fstab.tachiai.provider.catalog.CatalogIntent.VIDEO)
-        assertTrue(tachiaiCatalogTitle(youtube, "YouTube video dQw4w9WgXcQ (metadata not checked)"))
         // A configured link saved before metadata keeps its placeholder untranslated.
         val configured = ConfiguredSource("12345678-1234-1234-1234-123456789abd", abema.instanceId!!, slot)
         assertNull(configuredSourceTextSource(configured))

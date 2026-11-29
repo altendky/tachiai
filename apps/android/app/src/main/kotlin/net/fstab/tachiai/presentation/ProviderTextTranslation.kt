@@ -39,7 +39,7 @@ internal fun providerSourceLanguageLabel(language: ProviderSourceLanguage): Stri
 /** ABEMA text is Japanese; kanji-only strings would otherwise be detected as Chinese. */
 internal fun defaultProviderSourceLanguage(service: PrototypeService): ProviderSourceLanguage = when (service) {
     PrototypeService.ABEMA -> ProviderSourceLanguage("ja")
-    PrototypeService.TWITCH, PrototypeService.YOUTUBE -> ProviderSourceLanguage.AUTO
+    PrototypeService.TWITCH -> ProviderSourceLanguage.AUTO
 }
 
 /** Which provider supplied a string; the instance ID selects its Source language setting. */
@@ -58,7 +58,6 @@ internal fun tachiaiCatalogTitle(resource: CatalogResource, title: String): Bool
     "abema" -> title == net.fstab.tachiai.provider.abema.abemaPublicResourceTitle(resource)
     "twitch" -> title == net.fstab.tachiai.provider.twitch.catalog.twitchUnavailableTitle(resource) ||
         title == net.fstab.tachiai.provider.twitch.catalog.twitchUncheckedVideoTitle(resource.identity)
-    "youtube" -> title == net.fstab.tachiai.provider.youtube.youTubeUncheckedTitle(resource)
     else -> false
 } || PrototypeSource.entries.any { prototypeCatalogResource(it) == resource && (title == it.title || title == it.optionTitle) }
 

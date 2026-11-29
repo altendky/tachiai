@@ -34,14 +34,11 @@ internal data class ConfiguredPlaybackFeed(
                 kind == PrototypePlaybackKind.LIVE && supportedConfiguredAbemaChannel(resource)) ||
             service == PrototypeService.TWITCH &&
                 (kind == PrototypePlaybackKind.REPLAY && supportedConfiguredTwitchVideo(resource) ||
-                    kind == PrototypePlaybackKind.LIVE && supportedConfiguredTwitchBroadcaster(resource)) ||
-            service == PrototypeService.YOUTUBE && kind == PrototypePlaybackKind.REPLAY &&
-                net.fstab.tachiai.provider.youtube.supportedYouTubeResource(resource))
+                    kind == PrototypePlaybackKind.LIVE && supportedConfiguredTwitchBroadcaster(resource)))
     }
 
     val instanceId: String get() = choice.instanceId
     val diagnosticName: String get() = when {
-        service == PrototypeService.YOUTUBE -> "YOUTUBE_CONFIGURED_VIDEO"
         service == PrototypeService.ABEMA && resource.kind == "slot" -> "ABEMA_CONFIGURED_SLOT"
         service == PrototypeService.ABEMA -> if (kind == PrototypePlaybackKind.LIVE) "ABEMA_CONFIGURED_CHANNEL" else "ABEMA_CONFIGURED_EPISODE"
         kind == PrototypePlaybackKind.LIVE -> "TWITCH_CONFIGURED_BROADCASTER"

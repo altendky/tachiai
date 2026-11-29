@@ -34,7 +34,6 @@ import net.fstab.tachiai.provider.twitch.catalog.androidTwitchProviderCatalog
 import net.fstab.tachiai.provider.twitch.catalog.prepareAndroidTwitchCatalogStartup
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogConnectionWrites
 import net.fstab.tachiai.provider.twitch.catalog.hasPendingAndroidTwitchCatalogForget
-import net.fstab.tachiai.provider.youtube.YouTubeCatalog
 
 class ManageStreamsActivity : ComponentActivity() {
     companion object {
@@ -171,7 +170,6 @@ class ManageStreamsActivity : ComponentActivity() {
                                 (accountActionPending || ProviderStartupScopeCleanup.isReady(preferenceState.instance.id)) &&
                                 routeStartup?.progress?.phase != ProviderStartupPhase.CLEANUP_UNCONFIRMED,
                             onExitCheck = { accountExitCheck = it }, expectedOwnerProof = detailOwnerProof) { page(it) }
-                        PrototypeService.YOUTUBE -> page({ YouTubeAccountSettings(enabled = !reading && !savingWhileLeaving) })
                     }
                 }
             else page(null)
@@ -282,10 +280,6 @@ class ManageStreamsActivity : ComponentActivity() {
                             canUse = { resumed && revision == current })
                         PrototypeService.TWITCH -> prepareAndroidTwitchCatalogStartup(this@ManageStreamsActivity, id, startup,
                             canUse = { resumed && revision == current })
-                        // Public-link import is local and does not validate a network route or account.
-                        PrototypeService.YOUTUBE -> startup.runReadOnly { _, attempt ->
-                            ProviderStartupAttempt.Admitted(YouTubeCatalog(id) { resumed && revision == current && attempt.canContinue() })
-                        }
                     }
                 }
                 if (!resumed || revision != current) return@launch
@@ -335,7 +329,6 @@ class ManageStreamsActivity : ComponentActivity() {
                             canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
                         PrototypeService.TWITCH -> androidTwitchProviderCatalog(this@ManageStreamsActivity, owner.id,
                             canUse = { resumed && revision == current && prepared !is ProviderStartupResult.Failed }, expectedOwnerProof = ownerProof)
-                        PrototypeService.YOUTUBE -> YouTubeCatalog(owner.id) { resumed && revision == current }
                         }
                     Triple(owner, catalog, configuredSourceStore(this@ManageStreamsActivity, owner))
                 }
@@ -347,7 +340,6 @@ class ManageStreamsActivity : ComponentActivity() {
                     notice = when (parts.first.service) {
                     PrototypeService.ABEMA -> "Browse channels and Schedule, search ABEMA, or paste a public link. Open a series or season to choose an episode. Add saves the item to Tachiai, including offline or future content. Playback depends on current provider access. My List and History require a connected ABEMA account."
                     PrototypeService.TWITCH -> "Connect Twitch account in Providers for Following, channel search, published replays and playback. Live channels is a live listing; search and exact lookup also find offline channels. Without available account access, only bare public Twitch video links can be imported; their metadata and playback are not checked. Adding saves only to Tachiai. Playback availability is checked when opening the viewer."
-                    PrototypeService.YOUTUBE -> "Paste a public YouTube video or live-stream link to add it. Titles and availability are not checked during import. Playback availability is checked when opening the viewer. YouTube account connection and subscriptions are not yet available in Tachiai."
                     }).also { it.load() }
                 reading = false
                 val handoff = pendingPreview

@@ -11,7 +11,7 @@ for task_abi in aarch64 x86_64; do
   "$task_tools/$task_abi-linux-android26-clang" -std=c11 \
     -Wall -Wextra -Werror -Wpedantic -fPIC -shared \
     -Wl,-z,max-page-size=16384 "$task_fixture/memory_file.c" -o "$task_library"
-  "$task_tools/llvm-readelf" --program-headers --dyn-syms --wide "$task_library" > "$task_library.elf.txt"
+  "$task_tools/llvm-readelf" --program-headers --dyn-syms --wide "$task_library" > "${task_library%.so}.elf.txt"
   # The named bionic memfd_create API30 symbol must never be required.
   if "$task_tools/llvm-nm" --undefined-only "$task_library" | rg -q 'memfd_create'; then exit 1; fi
   "$task_tools/llvm-readelf" --program-headers --wide "$task_library" | \

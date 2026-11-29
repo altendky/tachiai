@@ -66,49 +66,136 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export const contentType = (file: string) => CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
 
-// Twitch media servers do not grant this app's origin. This mirrors the
-// scoped rule used in the browser trials: only GET/HEAD fetches of Twitch
-// media from the app itself lose their Origin and get an exact allow-origin
-// on the response. OAuth, Helix, GraphQL and every other host are untouched.
+// Cross-origin relief for exact provider requests. Several provider servers
+// refuse or do not grant this app's origin, as earlier browser trials showed.
+// The app is not a browser tab, so the main process removes the request
+// Origin for the exact requests below (and their preflights) and grants the
+// app origin on the response, as a native client would never be limited by
+// CORS. Every other request keeps ordinary CORS.
+export interface CorsRule {
+  name: string;
+  // Electron request filter patterns covering this rule's URLs.
+  patterns: readonly string[];
+  // Request methods admitted; a preflight must ask for one of these.
+  methods: readonly string[];
+  // Non-safelisted request headers a preflight may ask for (lowercase).
+  headers: readonly string[];
+  // The exact URL shape, checked after the generic https/userinfo/port checks.
+  matches(url: URL): boolean;
+}
+
+const host = (url: URL, name: string) => url.hostname === name;
+const path = (url: URL, pattern: RegExp, query = false) => pattern.test(url.pathname) && (query || url.search === '');
+
+// Twitch media: the same scoped rule the browser trials used through Headerly
+// and the trial driver. OAuth, Helix and GraphQL are untouched.
 const TWITCH_MEDIA_SUFFIXES = ['ttvnw.net', 'twitchcdn.net'] as const;
 const TWITCH_MEDIA_HOSTS = ['dgeft87wbj63p.cloudfront.net'] as const;
 
-export const TWITCH_MEDIA_URL_PATTERNS: readonly string[] = [
-  ...TWITCH_MEDIA_SUFFIXES.map(suffix => `https://*.${suffix}/*`),
-  ...TWITCH_MEDIA_HOSTS.map(host => `https://${host}/*`),
+export const TWITCH_MEDIA_RULE: CorsRule = {
+  name: 'twitch-media',
+  patterns: [...TWITCH_MEDIA_SUFFIXES.map(suffix => `https://*.${suffix}/*`), ...TWITCH_MEDIA_HOSTS.map(name => `https://${name}/*`)],
+  methods: ['GET', 'HEAD'],
+  headers: [],
+  matches: url => TWITCH_MEDIA_SUFFIXES.some(suffix => url.hostname === suffix || url.hostname.endsWith(`.${suffix}`)) ||
+    (TWITCH_MEDIA_HOSTS as readonly string[]).includes(url.hostname),
+};
+
+// ABEMA setup and metadata: the requests the app's ABEMA adapter makes from
+// the page. ABEMA refused the guest login and media-token preflights from
+// localhost and hosted origins. Media segments and the license endpoint
+// already answered foreign origins, so they are not listed.
+const ABEMA_SERVICE_HOST = 'api.p-c3-e.abema-tv.com';
+const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
+export const ABEMA_API_RULES: readonly CorsRule[] = [
+  { name: 'abema-guest', patterns: ['https://abema.tv/api/auth/login/guest'], methods: ['POST'], headers: ['content-type'],
+    matches: url => host(url, 'abema.tv') && path(url, /^\/api\/auth\/login\/guest$/) },
+  { name: 'abema-profile', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/users/*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/users\/[A-Za-z0-9_-]{1,256}$/) },
+  { name: 'abema-media-token', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/media/token*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/media\/token$/, true) },
+  { name: 'abema-program', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/video/programs/*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/video\/programs\/[A-Za-z0-9][A-Za-z0-9_-]{0,255}$/) },
+  { name: 'abema-playback-resources', patterns: [`https://${ABEMA_PLAYBACK_HOST}/v1/playbackResources/*`], methods: ['GET'], headers: [],
+    matches: url => host(url, ABEMA_PLAYBACK_HOST) && path(url, /^\/v1\/playbackResources\/[A-Za-z0-9_:.~-]{1,256}$/) },
+  { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [],
+    matches: url => host(url, 'api.abema.io') && path(url, /^\/v1\/channels$/) },
 ];
 
-export function isTwitchMediaUrl(value: string): boolean {
-  const url = parse(value);
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) return false;
-  const host = url.hostname;
-  return TWITCH_MEDIA_SUFFIXES.some(suffix => host === suffix || host.endsWith(`.${suffix}`)) ||
-    (TWITCH_MEDIA_HOSTS as readonly string[]).includes(host);
-}
+export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES];
 
-export interface MediaRequest {
+export interface ProviderRequest {
   url: string;
   method: string;
   resourceType: string;
   requestHeaders: Record<string, string>;
 }
 
+export interface CorsAdmission {
+  rule: string;
+  preflight: boolean;
+  // For a preflight: the method and headers it asked for, already admitted.
+  method: string;
+  headers: readonly string[];
+}
+
 const headerValues = (headers: Record<string, string>, name: string) =>
   Object.entries(headers).filter(([key]) => key.toLowerCase() === name).map(([, value]) => value);
 
-export function admitTwitchMedia(request: MediaRequest, origin = APP_ORIGIN): boolean {
-  if (!['GET', 'HEAD'].includes(request.method) || request.resourceType !== 'xhr') return false;
+const providerUrl = (value: string) => {
+  const url = parse(value);
+  return url && url.protocol === 'https:' && !url.username && !url.password && !url.port && !url.hash ? url : undefined;
+};
+
+// Admits only fetch/XHR requests from the app itself (exactly one Origin equal
+// to the app origin) whose URL and method match one rule. A preflight is
+// admitted only when its requested method and headers fit that rule.
+export function admitCors(request: ProviderRequest, rules: readonly CorsRule[] = PROVIDER_CORS_RULES,
+  origin = APP_ORIGIN): CorsAdmission | undefined {
+  if (request.resourceType !== 'xhr') return undefined;
   const origins = headerValues(request.requestHeaders, 'origin');
-  return origins.length === 1 && origins[0] === origin && isTwitchMediaUrl(request.url);
+  if (origins.length !== 1 || origins[0] !== origin) return undefined;
+  const url = providerUrl(request.url);
+  if (!url) return undefined;
+  if (request.method === 'OPTIONS') {
+    const methods = headerValues(request.requestHeaders, 'access-control-request-method');
+    const asked = headerValues(request.requestHeaders, 'access-control-request-headers');
+    if (methods.length !== 1 || asked.length > 1) return undefined;
+    const headers = (asked[0] ?? '').split(',').map(name => name.trim().toLowerCase()).filter(name => name !== '');
+    const rule = rules.find(candidate => candidate.methods.includes(methods[0]) && candidate.matches(url));
+    if (!rule || headers.some(name => !rule.headers.includes(name))) return undefined;
+    return { rule: rule.name, preflight: true, method: methods[0], headers };
+  }
+  const rule = rules.find(candidate => candidate.methods.includes(request.method) && candidate.matches(url));
+  return rule ? { rule: rule.name, preflight: false, method: request.method, headers: [] } : undefined;
 }
+
+export function admitTwitchMedia(request: ProviderRequest, origin = APP_ORIGIN): boolean {
+  const admission = admitCors(request, [TWITCH_MEDIA_RULE], origin);
+  return admission !== undefined && !admission.preflight;
+}
+
+export function isTwitchMediaUrl(value: string): boolean {
+  const url = providerUrl(value);
+  return url !== undefined && TWITCH_MEDIA_RULE.matches(url);
+}
+
+export const corsUrlPatterns = (rules: readonly CorsRule[]) => [...new Set(rules.flatMap(rule => rule.patterns))];
 
 export function withoutOrigin(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(headers).filter(([key]) => key.toLowerCase() !== 'origin'));
 }
 
-export function withAllowedOrigin(headers: Record<string, string[]>, origin = APP_ORIGIN): Record<string, string[]> {
-  const kept = Object.entries(headers).filter(([key]) => key.toLowerCase() !== 'access-control-allow-origin');
-  return { ...Object.fromEntries(kept), 'Access-Control-Allow-Origin': [origin] };
+// Replaces every response CORS header with exact grants for this admission.
+export function withAllowedOrigin(headers: Record<string, string[]>, origin = APP_ORIGIN,
+  admission?: CorsAdmission): Record<string, string[]> {
+  const kept = Object.entries(headers).filter(([key]) => !key.toLowerCase().startsWith('access-control-'));
+  const granted: Record<string, string[]> = { 'Access-Control-Allow-Origin': [origin] };
+  if (admission?.preflight) {
+    granted['Access-Control-Allow-Methods'] = [admission.method];
+    if (admission.headers.length) granted['Access-Control-Allow-Headers'] = [admission.headers.join(', ')];
+  }
+  return { ...Object.fromEntries(kept), ...granted };
 }
 
 // Links the app deliberately opens outside itself: provider activation and

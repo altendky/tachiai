@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  APP_ENTRY, APP_ORIGIN, admitTwitchMedia, contentType, externalOpenAllowed, isAppUrl, isTwitchMediaUrl,
-  permissionAllowed, resolveAppAsset, withAllowedOrigin, withoutOrigin,
+  APP_ENTRY, APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, admitTwitchMedia, contentType, corsUrlPatterns,
+  externalOpenAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, resolveAppAsset, withAllowedOrigin, withoutOrigin,
 } from '../dist/policy.js';
 
 const root = join('/', 'srv', 'web');
@@ -56,10 +56,57 @@ test('only GET/HEAD fetches from the app with one exact Origin are admitted', ()
   assert.ok(!admitTwitchMedia({ ...base, url: 'https://gql.twitch.tv/gql' }));
 });
 
-test('header edits remove Origin and set one exact allow-origin', () => {
+test('header edits remove Origin and replace every CORS response header with exact grants', () => {
   assert.deepEqual(withoutOrigin({ Origin: APP_ORIGIN, Range: 'bytes=0-1', Accept: '*/*' }), { Range: 'bytes=0-1', Accept: '*/*' });
-  assert.deepEqual(withAllowedOrigin({ 'access-control-allow-origin': ['*'], 'Content-Type': ['video/mp2t'] }),
+  assert.deepEqual(withAllowedOrigin({ 'access-control-allow-origin': ['*'], 'Access-Control-Allow-Credentials': ['true'], 'Content-Type': ['video/mp2t'] }),
     { 'Content-Type': ['video/mp2t'], 'Access-Control-Allow-Origin': [APP_ORIGIN] });
+  assert.deepEqual(withAllowedOrigin({}, APP_ORIGIN, { rule: 'x', preflight: true, method: 'GET', headers: ['authorization'] }),
+    { 'Access-Control-Allow-Origin': [APP_ORIGIN], 'Access-Control-Allow-Methods': ['GET'], 'Access-Control-Allow-Headers': ['authorization'] });
+});
+
+const request = (url, method = 'GET', headers = {}) =>
+  ({ url, method, resourceType: 'xhr', requestHeaders: { Origin: APP_ORIGIN, ...headers } });
+const preflight = (url, method, headers) => request(url, 'OPTIONS',
+  { 'Access-Control-Request-Method': method, ...(headers ? { 'Access-Control-Request-Headers': headers } : {}) });
+const ruleOf = value => admitCors(value)?.rule;
+
+test('ABEMA setup and metadata requests are admitted only in their exact shapes', () => {
+  const api = 'https://api.p-c3-e.abema-tv.com';
+  assert.equal(ruleOf(request('https://abema.tv/api/auth/login/guest', 'POST')), 'abema-guest');
+  assert.equal(ruleOf(request(`${api}/v1/users/USER_1-a`)), 'abema-profile');
+  assert.equal(ruleOf(request(`${api}/v1/media/token?osName=pc&appVersion=v1`)), 'abema-media-token');
+  assert.equal(ruleOf(request(`${api}/v1/video/programs/394-72_s10_p8529`)), 'abema-program');
+  assert.equal(ruleOf(request('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/a:b.c~d-1')), 'abema-playback-resources');
+  assert.equal(ruleOf(request('https://api.abema.io/v1/channels')), 'abema-channels');
+  for (const value of [
+    request('https://abema.tv/api/auth/login/guest'), request('https://abema.tv/api/auth/login/guest?x=1', 'POST'),
+    request('https://abema.tv/api/auth/login/other', 'POST'), request(`${api}/v1/users/a/b`), request(`${api}/v1/users/a?x=1`),
+    request(`${api}/v1/users/a`, 'POST'), request(`${api}/v1/media/tokens`), request(`${api}/v1/video/programs/-x`),
+    request('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/..'), request('https://api.abema.io/v1/channels/x'),
+    request('https://license.p-c3-e.abema-tv.com/abematv-dash', 'POST'), request('https://abema.tv:444/api/auth/login/guest', 'POST'),
+    { ...request(`${api}/v1/users/a`), resourceType: 'mainFrame' }, request(`${api}/v1/users/a`, 'GET', { Origin: 'https://abema.tv' }),
+  ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
+});
+
+test('preflights are admitted only for a rule method and its listed headers', () => {
+  const api = 'https://api.p-c3-e.abema-tv.com';
+  assert.deepEqual(admitCors(preflight('https://abema.tv/api/auth/login/guest', 'POST', 'content-type')),
+    { rule: 'abema-guest', preflight: true, method: 'POST', headers: ['content-type'] });
+  assert.deepEqual(admitCors(preflight(`${api}/v1/media/token?osName=pc`, 'GET', 'Authorization')),
+    { rule: 'abema-media-token', preflight: true, method: 'GET', headers: ['authorization'] });
+  for (const value of [
+    preflight('https://abema.tv/api/auth/login/guest', 'PUT', 'content-type'),
+    preflight(`${api}/v1/users/a`, 'GET', 'authorization, x-extra'),
+    preflight('https://usher.ttvnw.net/api/x.m3u8', 'GET', 'authorization'),
+    request(`${api}/v1/users/a`, 'OPTIONS'),
+  ]) assert.equal(admitCors(value), undefined, JSON.stringify(value.requestHeaders));
+});
+
+test('filter patterns cover every rule', () => {
+  const patterns = corsUrlPatterns(PROVIDER_CORS_RULES);
+  assert.ok(patterns.includes('https://*.ttvnw.net/*'));
+  assert.ok(patterns.includes('https://abema.tv/api/auth/login/guest'));
+  assert.equal(new Set(patterns).size, patterns.length);
 });
 
 test('external opens are limited to https provider pages', () => {

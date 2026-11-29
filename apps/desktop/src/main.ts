@@ -3,9 +3,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, protocol, session, shell, type Session, type WebContents } from 'electron';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
-import { installMediaCors } from './media-cors.js';
+import { installProviderCors } from './provider-cors.js';
 import {
-  APP_ENTRY, APP_ORIGIN, APP_PARTITION, TWITCH_MEDIA_URL_PATTERNS, admitTwitchMedia, externalOpenAllowed, isAppUrl,
+  APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed, isAppUrl,
   permissionAllowed,
 } from './policy.js';
 
@@ -88,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
     const appSession = session.fromPartition(APP_PARTITION);
     hardenSession(appSession);
     installAppProtocol(appSession, webRoot);
-    installMediaCors(appSession, APP_ORIGIN, TWITCH_MEDIA_URL_PATTERNS, request => admitTwitchMedia(request));
+    installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     createWindow(appSession);
   });
 }

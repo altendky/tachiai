@@ -79,15 +79,18 @@ test.describe('product shell', () => {
   });
 });
 
-test('the media header rule strips Origin and grants only admitted requests', async () => {
+test('the provider header rule strips Origin and grants only admitted requests and their preflights', async () => {
   const root = await mkdtemp(join(tmpdir(), 'tachiai-cors-root-'));
   const userData = await mkdtemp(join(tmpdir(), 'tachiai-cors-data-'));
-  await mkdir(join(root), { recursive: true });
   await writeFile(join(root, 'index.html'), '<!doctype html><title>fixture</title>');
-  const seen: { path: string; headers: IncomingHttpHeaders }[] = [];
+  const seen: { method: string; path: string; headers: IncomingHttpHeaders }[] = [];
+  // Like ABEMA: refuse any request that carries a foreign Origin. Plain
+  // OPTIONS (no Origin) is also refused, so the preflight answer is exercised.
   const server = createServer((request, response) => {
-    seen.push({ path: request.url ?? '', headers: request.headers });
-    response.writeHead(200, { 'Content-Type': 'text/plain' }); response.end('media');
+    seen.push({ method: request.method ?? '', path: request.url ?? '', headers: request.headers });
+    if (request.headers.origin) { response.writeHead(403); response.end(); return; }
+    if (request.method === 'OPTIONS') { response.writeHead(405); response.end(); return; }
+    response.writeHead(200, { 'Content-Type': 'text/plain' }); response.end(`ok ${request.method}`);
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as { port: number }).port;
@@ -97,15 +100,23 @@ test('the media header rule strips Origin and grants only admitted requests', as
     const page = await app.firstWindow();
     await expect(page).toHaveURL('tachiai://app/harness/index.html');
     const result = await page.evaluate(async (base) => {
-      const read = async (path: string) => {
-        try { const response = await fetch(base + path, { credentials: 'omit' }); return await response.text(); }
+      const read = async (path: string, init: RequestInit = {}) => {
+        try { const response = await fetch(base + path, { credentials: 'omit', ...init }); return await response.text(); }
         catch { return 'blocked'; }
       };
-      return { admitted: await read('/admitted/segment.ts'), other: await read('/other/segment.ts') };
+      const bearer = { headers: { Authorization: 'Bearer fixture' } };
+      const json = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
+      return {
+        simple: await read('/admitted/segment.ts'), bearer: await read('/admitted/token', bearer), json: await read('/admitted/guest', json),
+        otherSimple: await read('/other/segment.ts'), otherBearer: await read('/other/token', bearer),
+      };
     }, `http://127.0.0.1:${port}`);
-    expect(result).toEqual({ admitted: 'media', other: 'blocked' });
-    expect(seen.find(entry => entry.path === '/admitted/segment.ts')?.headers.origin).toBeUndefined();
+    expect(result).toEqual({ simple: 'ok GET', bearer: 'ok GET', json: 'ok POST', otherSimple: 'blocked', otherBearer: 'blocked' });
+    for (const entry of seen.filter(entry => entry.path.startsWith('/admitted/'))) expect(entry.headers.origin).toBeUndefined();
+    expect(seen.filter(entry => entry.path.startsWith('/admitted/')).map(entry => `${entry.method} ${entry.path}`)).toEqual([
+      'GET /admitted/segment.ts', 'OPTIONS /admitted/token', 'GET /admitted/token', 'OPTIONS /admitted/guest', 'POST /admitted/guest']);
     expect(seen.find(entry => entry.path === '/other/segment.ts')?.headers.origin).toBe('tachiai://app');
+    expect(seen.some(entry => entry.method === 'GET' && entry.path === '/other/token')).toBe(false);
   } finally {
     await app.close();
     server.close();

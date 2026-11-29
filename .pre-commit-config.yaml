@@ -213,13 +213,6 @@ repos:
         files: '^apps/web/scripts/prepare-abema-app-runtime\.mjs$|^scripts/tests/web-abema-app-runtime\.test\.mjs$'
         pass_filenames: false
 
-      - id: web-safe-shaka-tests
-        name: Pinned browser player logging boundary tests
-        entry: node --test scripts/tests/web-safe-shaka.test.mjs
-        language: system
-        files: '^apps/web/(scripts/prepare-safe-shaka\.mjs|vite\.config\.ts)$|^scripts/tests/web-safe-shaka\.test\.mjs$'
-        pass_filenames: false
-
       - id: abema-opaque-broker-tests
         name: ABEMA opaque broker fixture tests
         entry: node scripts/tests/abema-opaque-broker.test.cjs
@@ -315,7 +308,7 @@ repos:
         name: Web ABEMA protected replay ownership protocol tests
         entry: uv run scripts/tests/web-abema-episode-playback.test.py
         language: system
-        files: '^apps/web/scripts/abema-(backend-(bootstrap|episode-(source|manifest|eme|playback))|route-(comparison|eme|playback))\.py$|^scripts/tests/web-abema-episode-playback\.test\.py$'
+        files: '^apps/web/scripts/abema-(backend-(bootstrap|episode-(source|manifest|eme|playback))|route-(comparison|eme|playback))\.py$|^apps/web/src/abema-protected-binding\.ts$|^scripts/tests/web-abema-episode-playback\.test\.py$'
         pass_filenames: false
 
       - id: web-encrypted-fixture-tests

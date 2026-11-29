@@ -3,8 +3,72 @@
 This local diagnostic host is the first web implementation slice, tracked by
 [#364](https://github.com/altendky/tachiai/issues/364). It plays controlled,
 unprotected fixtures through Tachiai-owned video elements and Shaka Player,
-with the production Rust/Wasm timing facade. It is not the product source picker,
-provider/account implementation or a provider playback acceptance result.
+with the production Rust/Wasm timing facade. A separate normal-app entry is
+being built alongside the diagnostic pages; neither establishes provider support.
+
+## App work in progress
+
+`/harness/app.html` is the separate normal-app entry. Sources, Providers and
+Routes follow the current phone flow. Public provider instances, stream
+ordering, route references and A/B choices save in versioned IndexedDB;
+explicitly empty setup remains empty. No grants, cookies or route secrets are
+stored there.
+
+The target is static hosting with data stored in the user's browser, without a
+Tachiai runtime backend. Twitch's normal entry now has instance-bound saved
+accounts, validated restoration, device activation/QR, reconnect, cancellation,
+Check/Forget, public resource lookup, Following/live/search/video discovery and
+independent feed players in the common viewer. It uses the native seven-day
+local retention policy alongside any finite provider expiry. Returning to Sources
+closes players and keeps the remembered account. Automatic grant refresh is not
+implemented; expired authorization requires reconnecting.
+
+Routes imports all five native configuration formats with preview and explicit
+Save, an encrypted separate IndexedDB inventory, ordered provider assignment and
+retained missing references after deletion. Import is not certificate, connection
+or tunnel validation. **Full route transport remains required and unresolved**:
+an ordinary page cannot directly run the imported raw-socket protocols. No
+System-only product scope, local companion or installed browser application has
+been selected. The app refuses an unavailable selected route.
+
+ABEMA's selected-replay adapter now prepares a fresh browser guest/source and
+uses verified static runtime files for the original opaque licensing caller.
+Setup is bounded separately from viewing, which follows provider eligibility
+expiry and owner retirement. Independent source identity, native CDM cleanup,
+longer viewing and per-feed invalidation have owned regressions. Live playback,
+ABEMA account connection, renewal and real provider API/media/DRM CORS remain
+unverified or unavailable in the normal app. Route transport remains unresolved.
+The existing Twitch Headerly media rules are tied to their configured origin;
+they do not establish arbitrary-origin or ABEMA permission. The review app port
+does not silently modify or extend those rules.
+
+The trial coordinator, helper processes, fixed diagnostic catalogue and viewing
+cutoff are not the app runtime. The
+[account and route assessment](../../docs/src/project/web-accounts-and-routes.md#current-direction-static-hosting-and-browser-local-data)
+records this direction separately from historical helper-based experiments.
+
+After the asset setup below, run the development app with
+`npm run dev --prefix apps/web -- --port 4204 --strictPort` and open
+`http://127.0.0.1:4204/harness/app.html`. Run its owned UI regressions with
+`npm run test:app --prefix apps/web`. Tests normally start their own server;
+`TACHIAI_APP_EXISTING_SERVER=1` reuses a server already known to be this app.
+They make no real provider requests or account connections. Account/API
+responses are synthetic; the normal playback integration test intercepts every
+provider-shaped media request and supplies repository-owned fixture bytes.
+This tests app ownership/control wiring, not real provider CORS or support.
+
+To prepare the unchanged ABEMA runtime from an explicitly supplied directory of
+the five previously verified public files, run
+`node apps/web/scripts/prepare-abema-app-runtime.mjs --from /path/to/public-runtime`.
+It performs no download, refuses changed pins and publishes only generated
+static assets plus a public capability manifest. Without those assets the app
+does not offer ABEMA replay playback. Both source preparation and the child
+player recheck the actual bytes before executing the pinned factories.
+
+Vite resolves release Shaka imports to a generated logger-only derivative of
+the pinned 5.3.3 distribution. The dependency hash and exact logging binding are
+checked; SDK warnings cannot print signed playlist URLs. Parser, transport, DRM,
+license notices and the isolated protected player's debug variant are retained.
 
 ## Build and run
 

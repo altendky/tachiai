@@ -1,30 +1,41 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const origin = 'http://127.0.0.1:4201';
-async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number } = {}) {
-  await page.goto('./');
+async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
+  app?: { episodeId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number; ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean } = {}) {
+  if (options.navigate !== false) await page.goto('./');
   await page.evaluate(async options => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const host = document.createElement('div'); host.style.cssText = 'width:640px;height:360px'; document.body.append(host);
     (window as any).freshCalls = 0; (window as any).freshAborted = false; (window as any).providerChanges = 0;
+    const owner = { signal: new AbortController(), current: true }; (window as any).frameOwner = owner;
     const fresh = async (signal?: AbortSignal) => {
       (window as any).freshCalls++; signal?.addEventListener('abort', () => { (window as any).freshAborted = true; });
       const started = performance.now(), start = BigInt(Math.ceil(started * 1000000)), wall = Date.now(), budget = options.hostBudgetMs ?? 120000;
       if (options.delayMs) await new Promise(resolve => setTimeout(resolve, options.delayMs));
+      const id = options.packetEpisode ?? options.app?.episodeId ?? '394-72_s10_p8529';
       const packet = { requestStartedNs: start.toString(), userId: 'PUBLIC_SYNTHETIC_USER',
-        licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=394-72_s10_p8529',
-        request: { episodeId: '394-72_s10_p8529', nonce: crypto.randomUUID().replaceAll('-', ''),
-          uri: 'https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=PUBLIC_SYNTHETIC_TOKEN&enc=clear',
-          advertisement: { uri: 'https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd',
+        licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_SYNTHETIC_TOKEN&ct=program&cid=' + id,
+        request: { episodeId: id, nonce: crypto.randomUUID().replaceAll('-', ''),
+          uri: 'https://ds-vod-abematv.akamaized.net/program/' + id + '/manifest.mpd?t=PUBLIC_SYNTHETIC_TOKEN&enc=clear',
+          advertisement: { uri: 'https://ds-vod-abematv.akamaized.net/program/' + id + '/manifest.mpd',
             systemId: '81376844-f976-481e-a84e-cc25d39b0b33', adMode: 4 },
           mediaToken: 'PUBLIC_SYNTHETIC_TOKEN', protection: 'CUSTOM', adMode: 'CSAI',
           clockSampleNs: (start + BigInt(Math.ceil((performance.now() - started) * 1000000))).toString(),
-          deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: wall + budget } };
-      (window as any).lastSyntheticFresh = packet; return packet;
+          deadlineNs: (start + BigInt(budget) * 1000000n).toString(), expiresAtMs: wall + (options.expiryMs ?? budget) } };
+      (window as any).lastSyntheticFresh = packet;
+      if (options.mutateAfterBinding) setTimeout(() => {
+        packet.request.uri = packet.request.uri.replace('/manifest.mpd', '/other.mpd');
+        packet.request.advertisement.uri = packet.request.advertisement.uri.replace('/manifest.mpd', '/other.mpd');
+        (window as any).freshMutated = true;
+      }, 0);
+      return packet;
     };
-    const own = (window as any).providerFrame = new AbemaProviderFrame({ id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
-      core, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000, ...(options.owned === false ? {} : { ownedFixture: true }) });
+    const own = (window as any).providerFrame = new AbemaProviderFrame(options.app ? { id: options.app.sourceId, kind: 'provider' } : { id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
+      core, () => { (window as any).providerChanges++; }, fresh, { lifetimeMs: options.lifetimeMs ?? 15000,
+        ...(options.owned === false ? {} : { ownedFixture: true }), ...(options.app ? { scope: { mode: 'app', ...options.app } } : {}),
+        ...(options.ownership ? { signal: owner.signal.signal, current: () => owner.current } : {}) });
     host.append(own.surface); (window as any).providerLoading = own.load();
   }, options);
 }
@@ -94,6 +105,87 @@ test('fresh preparation consumes the original parent budget; late packets cannot
   await page.waitForTimeout(450);
   expect(await page.evaluate(() => ({ count: (window as any).freshCalls, state: (window as any).providerFrame.observe().state,
     frames: document.querySelectorAll('iframe').length }))).toEqual({ count: 1, state: 'disposed', frames: 0 });
+});
+
+const configured = (episodeId: string, item = 1) => ({ episodeId,
+  sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000' + item });
+
+test('normal selected frame keeps its actual temporary CDM after the setup limit and closes at provider expiry', async ({ page }) => {
+  await page.clock.install();
+  const app = configured('394-72_s10_p8530');
+  await create(page, { app, expiryMs: 600000, lifetimeMs: 15000 }); expect(await ready(page)).toBe('completed');
+  await page.evaluate(() => { (window as any).retiredProviderNative = (window as any).providerFrame.surface.contentWindow.providerNative; });
+  await page.clock.fastForward(121000);
+  const value = await observation(page);
+  expect(value.id).toBe(app.sourceId); expect(value.state).toBe('ready');
+  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await page.clock.fastForward(480000);
+  expect((await observation(page)).state).toBe('failed');
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
+    updateAccepted: true, sessionClosed: true, mediaKeysDetached: true });
+  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+});
+
+test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8530'), packetEpisode: '394-72_s10_p8529', expiryMs: 600000 });
+  expect(await ready(page)).toBe('failed');
+  expect(await page.evaluate(() => (window as any).providerNative.sessions)).toBe(0);
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  await create(page, { app: configured('394-72_s10_p8530'), lifetimeMs: 100, delayMs: 300, expiryMs: 600000 });
+  expect(await ready(page)).toBe('failed'); await page.waitForTimeout(350);
+  expect(await page.evaluate(() => (window as any).providerNative.sessions)).toBe(0);
+});
+
+test('a normal completed packet cannot be adopted again by a later source attempt', async ({ page }) => {
+  const app = configured('394-72_s10_p8530');
+  await create(page, { app, expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  const result = await page.evaluate(async app => {
+    const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
+    const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
+    const previous = (window as any).providerFrame, cached = (window as any).lastSyntheticFresh;
+    const native = previous.surface.contentWindow.providerNative; await previous.dispose();
+    const own = (window as any).providerFrame = new AbemaProviderFrame({ id: app.sourceId, kind: 'provider' }, core, () => {},
+      async () => cached, { scope: { mode: 'app', ...app }, ownedFixture: true });
+    document.body.append(own.surface); const loaded = await own.load(); await own.dispose();
+    return { loaded, original: native, freshParentSessions: (window as any).providerNative.sessions };
+  }, app);
+  expect(result).toEqual({ loaded: 'failed', original: { sessions: 1, closed: 1, updates: 1 }, freshParentSessions: 0 });
+});
+
+test('normal child receives the original validated source even if a retained caller object changes during document load', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => {
+    (window as any).freshMutated = false;
+    const stringify = JSON.stringify;
+    JSON.stringify = function(value: any, ...rest: any[]) {
+      if (value?.source?.kind === 'provider' && value?.packet?.request?.mediaToken === 'PUBLIC_SYNTHETIC_TOKEN')
+        (window as any).originalPacketSent = (window as any).freshMutated && value.packet.request.uri.includes('/manifest.mpd?') &&
+          value.packet.request.advertisement.uri.endsWith('/manifest.mpd');
+      return (stringify as any).call(this, value, ...rest);
+    } as typeof JSON.stringify;
+  });
+  await page.route('**/harness/abema-app-player.html?*', async route => {
+    await page.waitForFunction(() => (window as any).freshMutated === true); await route.continue();
+  });
+  await create(page, { app: configured('394-72_s10_p8530'), expiryMs: 600000, navigate: false, mutateAfterBinding: true });
+  expect(await ready(page)).toBe('completed');
+  expect(await page.evaluate(() => (window as any).originalPacketSent)).toBe(true);
+});
+
+for (const reason of ['abort', 'current']) test('normal ' + reason + ' retires only its own loaded feed and confirms actual CDM closure', async ({ page }) => {
+  await create(page, { app: configured('394-72_s10_p8529'), expiryMs: 600000, ownership: true }); expect(await ready(page)).toBe('completed');
+  await page.evaluate(() => { (window as any).secondaryProviderFrame = (window as any).providerFrame; });
+  await create(page, { app: configured('394-72_s10_p8530', 2), expiryMs: 600000, ownership: true, navigate: false }); expect(await ready(page)).toBe('completed');
+  await page.evaluate(kind => {
+    (window as any).retiredProviderNative = (window as any).providerFrame.surface.contentWindow.providerNative;
+    if (kind === 'abort') (window as any).frameOwner.signal.abort(); else (window as any).frameOwner.current = false;
+  }, reason);
+  expect((await observation(page)).state).toBe('failed');
+  expect(await page.evaluate(() => (window as any).secondaryProviderFrame.observe().state)).toBe('ready');
+  await page.evaluate(() => (window as any).providerFrame.dispose());
+  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+  expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
 test('host original source cap tightens parent budget and expires a blocked session without a second exchange', async ({ page }) => {

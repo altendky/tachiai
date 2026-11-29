@@ -1,18 +1,21 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { AbemaDashPolicy, abemaMediaUri, type AbemaBoundary } from './abema-dash-policy';
+import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
 
 export type AbemaProtectedBinding = {
   uri: string; nonce: string; episodeId: string; mediaToken: string;
   licenseUri: string; userId: string; deadlineMs: number; expiresAtMs: number;
+  scope?: Readonly<AbemaAppReplayScope>;
 };
 export interface AbemaProtectedCdmGate {
   bindInitialization(kids: readonly string[], commonPssh: Uint8Array): void;
   admitInitialRequest(request: shaka.extern.Request): void;
   expectResponse(data: ArrayBuffer): void;
 }
-export type AbemaProtectedFixture = { manifest: string; licenseUri: string; media: (uri: string) => boolean };
+export type AbemaProtectedFixture = { manifest: string; licenseUri: string; media: (uri: string) => boolean;
+  clock?: { now(): number; wall(): number } };
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
-  cdm: AbemaProtectedCdmGate; fixture?: AbemaProtectedFixture };
+  cdm: AbemaProtectedCdmGate; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppReplayScope> };
 type LicenseReceipt = { request: shaka.extern.Request; body: Uint8Array; headers: string;
   response?: shaka.extern.Response; raw?: ArrayBuffer; dispatched: boolean; consumed: boolean };
 const dash = 'urn:mpeg:dash:schema:mpd:2011', cenc = 'urn:mpeg:cenc:2013';
@@ -36,12 +39,14 @@ function query(raw: string): Map<string, string> {
   return result;
 }
 
-function validate(binding: AbemaProtectedBinding, fixture?: AbemaProtectedFixture): number {
-  if (!binding || binding.episodeId !== '394-72_s10_p8529' || !/^[a-f0-9]{32}$/.test(binding.nonce) ||
+function validate(binding: AbemaProtectedBinding, fixture?: AbemaProtectedFixture, expected?: AbemaAppReplayScope): number {
+  const scope = expected ? abemaAppReplayScope(expected) : undefined;
+  if (!binding || binding.episodeId !== (scope?.episodeId ?? '394-72_s10_p8529') ||
+      (scope ? !binding.scope || binding.scope.mode !== 'app' || binding.scope.sourceId !== scope.sourceId || binding.scope.episodeId !== scope.episodeId : binding.scope !== undefined) || !/^[a-f0-9]{32}$/.test(binding.nonce) ||
       !/^[A-Za-z0-9_-]{1,256}$/.test(binding.userId) || !/^[\x21-\x7e]{1,8192}$/.test(binding.mediaToken) ||
       !Number.isFinite(binding.deadlineMs) || !Number.isSafeInteger(binding.expiresAtMs)) throw new Error('Binding refused');
-  const remaining = Math.floor(Math.min(binding.deadlineMs - performance.now(), binding.expiresAtMs - Date.now()));
-  if (remaining < 1 || remaining > 120000) throw new Error('Binding refused');
+  const remaining = Math.floor(Math.min(binding.deadlineMs - (fixture?.clock?.now() ?? performance.now()), binding.expiresAtMs - (fixture?.clock?.wall() ?? Date.now())));
+  if (!Number.isSafeInteger(remaining) || remaining < 1 || !scope && remaining > 120000) throw new Error('Binding refused');
   const manifest = new URL(binding.uri), license = new URL(binding.licenseUri);
   for (const [raw, uri] of [[binding.uri, manifest], [binding.licenseUri, license]] as const) {
     if (typeof raw !== 'string' || raw.length > 4096 || uri.href !== raw || uri.username || uri.password || uri.hash || /[\x00-\x20\\#]/.test(raw)) throw new Error('Binding refused');
@@ -77,17 +82,22 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
   private responses = 0;
   private status?: number;
   private transformed = false;
+  private readonly clockNow: () => number;
+  private readonly clockWall: () => number;
 
   constructor(binding: AbemaProtectedBinding, options: Options) {
-    const remaining = validate(binding, options.fixture);
-    super(binding.uri, binding.nonce, remaining, options.fixture?.media);
+    const scope = options.scope ? abemaAppReplayScope(options.scope) : undefined;
+    const remaining = validate(binding, options.fixture, scope);
+    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope);
     if (typeof options.fetch !== 'function' || typeof options.transform !== 'function' || !options.cdm) throw new Error('Dependency refused');
-    this.binding = Object.freeze({ ...binding }); this.options = { ...options };
+    this.binding = Object.freeze({ ...binding, ...(scope ? { scope } : {}) }); this.options = { ...options, ...(scope ? { scope } : {}) };
+    this.clockNow = options.fixture?.clock?.now ?? (() => performance.now()); this.clockWall = options.fixture?.clock?.wall ?? (() => Date.now());
+    this.lastClock = this.clockNow(); this.lastWall = this.clockWall();
   }
 
   override active(): void {
     if (this.lifetime.signal.aborted) return super.active();
-    const clock = performance.now(), wall = Date.now();
+    const clock = this.clockNow(), wall = this.clockWall();
     if (clock < this.lastClock || wall < this.lastWall || clock >= this.binding.deadlineMs || wall >= this.binding.expiresAtMs) this.fail('EXPIRED');
     this.lastClock = clock; this.lastWall = wall;
     super.active();

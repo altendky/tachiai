@@ -1,5 +1,42 @@
 # Web client implementation
 
+The application target is static hosting with browser-local application data
+and no Tachiai runtime backend. The [app work in progress](../../../apps/web/README.md#app-work-in-progress)
+stores public setup and separate instance-bound Twitch accounts in IndexedDB.
+Its normal entry integrates Twitch authorization, catalogue and the common
+viewer; route import/storage are implemented separately from unresolved route
+transport. ABEMA selected replay uses a fresh browser-native guest/source and
+verified static runtime; real provider request/DRM/CORS acceptance remains open.
+Local helper-based experiments are not proof of the static deployment. The [current hosting direction](web-accounts-and-routes.md#current-direction-static-hosting-and-browser-local-data)
+supersedes the historical backend candidates below.
+
+The normal application is `/harness/app.html`, separate from the proof pages.
+It retains public provider/item identities, ordering, A/B selections and numeric
+quality defaults across reloads. Restoring settings never starts playback.
+Native-style route import previews all five formats and saves private encrypted
+profiles only after explicit Save. Deletion leaves missing selected references
+for repair. Twitch grants remain in a different private origin-local store;
+ordinary Sources/Stop does not revoke them. Explicit Forget clears the local
+account and attempts provider revocation only through an available configured
+transport. Local-only clearing reports unconfirmed remote revocation.
+
+Owned Chrome tests cover app management, actual controlled-video playback through
+the normal Twitch adapter, independent duplicates, account persistence/expiry/
+reconnect/Forget races, route parsing/encryption/conflicts, browser Back/Forward,
+and cleanup blocking. Their provider-shaped responses and media are synthetic
+or repository-owned. They do not add a fresh real-provider playback, acoustic,
+route-egress or extension-free acceptance result.
+
+ABEMA replay scope binds the configured provider/item ID and expected episode
+through independent metadata, source, parent-frame and child-CDM checks.
+The normal mode retains a bounded setup deadline, then derives viewing lifetime
+from verified provider eligibility and its owner. Per-response/concurrency bounds
+remain, while the diagnostic cumulative request/byte quotas and two-minute
+viewing cap do not apply. The unchanged opaque response caller executes only
+after static byte/SRI verification in the owned child. This currently admits the
+free CUSTOM/CSAI replay contract, not live playback, paid/account handoff,
+advertisement equivalence, renewal or established browser support.
+
 The first implemented slice is a local browser playback harness in `apps/web`,
 tracked by [#364](https://github.com/altendky/tachiai/issues/364) under the
 [web client tracker, #363](https://github.com/altendky/tachiai/issues/363).

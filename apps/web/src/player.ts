@@ -19,7 +19,11 @@ export interface DiagnosticProviderSource {
   readonly id: string;
   readonly kind: 'provider-diagnostic';
 }
-export type Source = FixtureSource | DiagnosticProviderSource;
+export interface ConfiguredProviderSource {
+  readonly id: string;
+  readonly kind: 'provider';
+}
+export type Source = FixtureSource | DiagnosticProviderSource | ConfiguredProviderSource;
 
 export interface Observation {
   id: string;

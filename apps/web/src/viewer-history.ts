@@ -56,6 +56,14 @@ export class ViewerHistory {
   private failed = false;
   private notifying = false;
   private queuedBack = 0;
+  private disposed = false;
+
+  // The caller retires playback first. Disposal removes only UI observation.
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    window.removeEventListener('popstate', this.popped);
+  }
 
   constructor(private readonly callbacks: Callbacks) {
     try {
@@ -86,7 +94,7 @@ export class ViewerHistory {
   private notify(): void {
     if (this.notifying) return;
     this.notifying = true;
-    queueMicrotask(() => {this.notifying = false; this.callbacks.changed();});
+    queueMicrotask(() => {this.notifying = false; if (!this.disposed) this.callbacks.changed();});
   }
 
   private persist(): void {
@@ -193,6 +201,7 @@ export class ViewerHistory {
   }
 
   update(value: ViewerHistorySnapshot): void {
+    if (this.disposed) return;
     const previous = this.snapshot;
     this.snapshot = {...value};
     if (this.internal || this.suspended) return;

@@ -4,9 +4,12 @@ import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { ProviderDefaultQuality } from './provider-quality';
 import type { AbemaProviderFrameBridge } from './abema-provider-frame';
 import type { Observation, PlayerSession } from './player';
+import { abemaAppReplayScope, abemaAppTimer } from './abema-app-scope';
+import { loadAbemaAppOpaqueRuntime } from './abema-app-opaque';
 
 for (const name of ['log', 'debug', 'info', 'warn', 'error', 'assert'] as const) console[name] = () => {};
 const nativeFetch = fetch.bind(window), base = import.meta.env.BASE_URL;
+const app = location.pathname.endsWith('/abema-app-player.html');
 const query = new URL(location.href).searchParams, mediaOrigin = query.get('mediaOrigin');
 const owned = location.origin === 'http://127.0.0.1:4201' && query.get('owned') === '1';
 const validLocation = (() => {
@@ -18,6 +21,12 @@ const validLocation = (() => {
       /^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(url.hostname);
   } catch { return false; }
 })();
+if (app && validLocation) {
+  // The static document's CDN family ceiling is narrowed to this exact source
+  // before any pinned chunk runs. Runtime request policy remains narrower still.
+  const policy = document.createElement('meta'); policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = "connect-src 'self' " + mediaOrigin + ' https://license.p-c3-e.abema-tv.com'; document.head.append(policy);
+}
 const pins = [
   ['application.js', 1801458, 'd342d230d1f24a90a576597b673990a412a94bb5465cfa9b7567a9dc04e85b81'],
   ['support.js', 326667, '4dc7e3f6d08af278d1b7077d79c3bf5a381e5ff6934189a7d8b0f1219e8190cf'],
@@ -29,7 +38,9 @@ type Runtime = Window & { __episodeTakeFetch?: () => typeof fetch; __episodeOpaq
 let used = false, retired = false, failed = false, session: PlayerSession | undefined, owner: AbemaProtectedPlayback | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined, closure: Promise<'confirmed' | 'unconfirmed'> | undefined;
 let changed = () => {};
-const empty = (): Observation => ({ id: ABEMA_SOURCE_ID, state: failed ? 'failed' : retired ? 'disposed' : 'loading',
+let sourceId = ABEMA_SOURCE_ID;
+const lifetime = new AbortController();
+const empty = (): Observation => ({ id: sourceId, state: failed ? 'failed' : retired ? 'disposed' : 'loading',
   paused: true, seeking: false, width: 0, height: 0, volume: 1, muted: true, seekable: false, qualities: [],
   quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' }, decodedFrames: 0, mediaAdvanceMs: 0 });
 const parse = (wire: string) => {
@@ -85,9 +96,12 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, ['source', 'packet']) || !exact(input.source, ['id', 'kind']) ||
+      if (!exact(input, app ? ['source', 'packet', 'scope'] : ['source', 'packet']) || !exact(input.source, ['id', 'kind'])) throw Error();
+      const scope = app ? abemaAppReplayScope(input.scope) : undefined;
+      if (scope ? input.source.id !== scope.sourceId || input.source.kind !== 'provider' :
         input.source.id !== ABEMA_SOURCE_ID || input.source.kind !== 'provider-diagnostic') throw Error();
-      const binding = protectedReplayBinding(input.packet);
+      const binding = protectedReplayBinding(input.packet, performance.now(), Date.now(), scope);
+      sourceId = input.source.id as string;
       if (new URL(binding.uri).origin !== mediaOrigin) throw Error();
       changed = callback;
       let lastClock = performance.now(), lastWall = Date.now();
@@ -97,8 +111,9 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
         lastClock = clock; lastWall = wall;
         if (!valid && !retired) { failed = true; void api.close(); } return valid;
       };
-      timer = setTimeout(() => { failed = true; void api.close(); }, Math.max(1, Math.floor(Math.min(
-        binding.deadlineMs - performance.now(), binding.expiresAtMs - Date.now()))));
+      const arm = () => { timer = abemaAppTimer(Math.min(binding.deadlineMs - performance.now(), binding.expiresAtMs - Date.now()), () => {
+        if (current()) arm();
+      }); }; arm();
       let options: { fetch: typeof fetch; transform: (value: unknown, user: string) => ArrayBuffer };
       if (owned) {
         const directory = new URL(binding.uri); directory.search = ''; directory.pathname = directory.pathname.slice(0, directory.pathname.lastIndexOf('/') + 1);
@@ -115,10 +130,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
             }
             return nativeFetch(target, init);
           } };
-      } else options = await runtime(current);
+      } else options = app ? await loadAbemaAppOpaqueRuntime(current, lifetime.signal) : await runtime(current);
       if (!current()) return 'cancelled';
-      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, options);
-      session = owner.providerViewer({ id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
+      owner = new AbemaProtectedPlayback(document.getElementById('surface')!, binding, { ...options, ...(scope ? { scope } : {}) });
+      session = owner.providerViewer(scope ? { id: scope.sourceId, kind: 'provider' } : { id: ABEMA_SOURCE_ID, kind: 'provider-diagnostic' }, input.packet, notify);
       const result = await session.load();
       if (!current()) return 'cancelled'; notify(); return result;
     } catch { failed = true; await api.close(); return 'failed'; }
@@ -139,7 +154,7 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     try { return session.setQualityPreferences(parse(wire)); } catch { return 'invalid'; }
   },
   close: () => closure ??= (() => {
-    retired = true; clearTimeout(timer);
+    retired = true; lifetime.abort(); clearTimeout(timer);
     return (async () => {
       try { if (session) { await session.dispose(); return 'confirmed'; } return owner ? owner.close() : 'confirmed'; }
       catch { return 'unconfirmed'; }

@@ -377,7 +377,7 @@ export async function main(dependencies = {}) {
     const options = mixedRouteBrowserOptions(config.route, origin, { twitchCase: config.twitchCase });
     ({ browser, browserServer } = await (dependencies.launch ?? launch)(runtime, options.launchOptions));
     if (!/^156\.[0-9.]{1,32}$/.test(browser.version())) throw refused();
-    context = await browser.newContext({ serviceWorkers: 'block', ...options.contextOptions });
+    context = await browser.newContext({ serviceWorkers: 'block', ...options.contextOptions, viewport: null });
     page = await context.newPage();
     auth = await installMixedRouteHeaders(context, page, config.route, mixedTwitchHeaderPolicy(origin, config.twitchCase));
     await page.goto(origin + '/harness/provider-pair-proof.html', { waitUntil: 'load', timeout: 15000 });

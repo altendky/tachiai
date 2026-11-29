@@ -99,7 +99,18 @@ export class PairFixture {
   private readonly store: QualityStore;
   private presentationActive = false;
   private retirement?: Promise<void>;
+  private released = false;
+  private readonly unsubscribe: void | (() => void);
   get revision(): number { return this.generation; }
+  get cleanupConfirmed(): boolean { return this.mode === 'sources' && !this.stopping && !this.cleanupFailed; }
+
+  // Detach a retired controller; actual media cleanup is acknowledged separately.
+  release(): void {
+    if (this.mode !== 'sources' || this.stopping) throw new Error('Viewer still owns playback.');
+    if (this.released) return;
+    this.released = true; ++this.readGeneration;
+    if (typeof this.unsubscribe === 'function') this.unsubscribe();
+  }
 
   constructor(core: TimingCore, mounts: Record<Side, HTMLElement>, sources: readonly Source[],
     private readonly changed: () => void,
@@ -112,11 +123,12 @@ export class PairFixture {
       A: new Harness(core, mounts.A, () => this.publish(), factory),
       B: new Harness(core, mounts.B, () => this.publish(), factory),
     };
-    this.store.subscribe(() => { void this.reloadDefaults(); });
+    this.unsubscribe = this.store.subscribe(() => { if (!this.released) void this.reloadDefaults(); });
     void this.reloadDefaults();
   }
 
   private async reloadDefaults(): Promise<void> {
+    if (this.released) return;
     const read = ++this.readGeneration;
     try {
       const values = await this.store.read();
@@ -189,6 +201,7 @@ export class PairFixture {
   }
 
   private publish(): void {
+    if (this.released) return;
     for (const side of SIDES) {
       const observation = this.slots[side].current?.observe();
       if (observation?.state === 'ready' && observation.positionMs !== undefined) this.positions[side] = observation.positionMs;
@@ -199,7 +212,7 @@ export class PairFixture {
   refresh(): void { this.publish(); }
 
   private watchAvailable(): boolean {
-    if (this.stopping || this.cleanupFailed || this.qualityStore !== 'ready' || this.qualitySave || !this.selected.A || !this.selected.B) return false;
+    if (this.released || this.stopping || this.cleanupFailed || this.qualityStore !== 'ready' || this.qualitySave || !this.selected.A || !this.selected.B) return false;
     try { return this.lifecycle?.canWatch({ ...this.selected }) ?? true; } catch { return false; }
   }
 

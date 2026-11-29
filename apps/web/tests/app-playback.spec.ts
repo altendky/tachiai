@@ -1,0 +1,111 @@
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+test('normal app prepares duplicate configured Twitch feeds, plays owned bytes and keeps the account on Sources', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const calls = window.ownedNormalPlayback = { requests: [], retained: 0, released: 0, invalidations: new Set(), owners: new Map() };
+    const createAccount = () => { const owner = { valid: true, invalidations: new Set() }; return { owner,
+      current: () => owner.valid, onInvalidated(cb) { calls.invalidations.add(cb); owner.invalidations.add(cb); return () => { calls.invalidations.delete(cb); owner.invalidations.delete(cb); }; },
+      async request(raw) {
+        const url = new URL(raw); calls.requests.push(url.pathname);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      }
+    }; };
+    const accounts = { get(id) { if (!calls.owners.has(id)) calls.owners.set(id, createAccount()); return calls.owners.get(id); },
+      subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
+    calls.invalidate = id => { const owner = calls.owners.get(id).owner; owner.valid = false; for (const cb of owner.invalidations) cb(); };
+    const store = new AppConfigStore();
+    await store.change(config => { const provider = config.providers[1], stream = provider.streams[2];
+      config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#chip-A')).toHaveText('A · Twitch · Virtual Japan · Live');
+  await expect(page.locator('.app-header')).toBeHidden();
+  if (!await page.locator('#audio').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#audio').click();
+  await page.locator('#mute-B').click();
+  expect(await page.locator('video').evaluateAll(videos => videos.map(video => (video as HTMLVideoElement).muted))).toEqual([false, true]);
+  await page.locator('#sources').click();
+  await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
+  expect(await page.evaluate(() => { const value = (window as any).ownedNormalPlayback; return { retained: value.retained, released: value.released, invalidations: value.invalidations.size, requests: value.requests.sort() }; }))
+    .toEqual({ retained: 1, released: 1, invalidations: 0, requests: Array(2).fill(['/helix/users', '/helix/streams', '/gql', '/helix/users']).flat().sort() });
+  const accountA = await page.evaluate(async () => {
+    const { AppConfigStore, createProvider } = await import('/harness/src/app-config.ts');
+    const config = await new AppConfigStore().change(value => {
+      const next = createProvider(value, 'twitch'), provider = next.providers.at(-1)!;
+      next.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return next;
+    }); return config.assignments.A!.instanceId;
+  });
+  await expect(page.locator('#app-source-list input')).toHaveCount(20);
+  await expect(page.getByRole('checkbox', { name: 'Assign Twitch · Virtual Japan · Live using Twitch 2 to feed B', exact: true })).toBeChecked();
+  await page.locator('#watch').click();
+  await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#chip-B')).toHaveText('B · Twitch 2 · Virtual Japan · Live');
+  await page.evaluate(id => (window as any).ownedNormalPlayback.invalidate(id), accountA);
+  await expect(page.locator('#retry-A')).toBeVisible(); await expect(page.locator('#viewer')).toBeVisible();
+  await expect(page.locator('#pane-B video')).toHaveCount(1);
+  const position = await page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime);
+  await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
+  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+});
+
+test('removing a provider preserves its saved account and captured viewer until release; route changes invalidate it', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts');
+    const { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    let disposed = 0, forgotten = 0, valid = true;
+    const fake = { subscribe: () => () => {}, current: () => valid, restore: async () => 'connected', readLocal: async () => 'disconnected', check: async () => 'connected',
+      observe: () => ({ state: 'connected', connected: valid, hasSavedGrant: true }),
+      dispose: async () => { disposed++; valid = false; }, forget: async () => { forgotten++; }, cancel: async () => {} };
+    const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
+    accounts.sync([provider]); const release = accounts.retain(provider.id); accounts.sync([]);
+    const before = { disposed, forgotten, current: fake.current(), newAdmission: accounts.get(provider.id) !== undefined };
+    release(); await Promise.resolve(); const after = { disposed, forgotten, current: fake.current() };
+    valid = true; accounts.sync([provider]); accounts.retain(provider.id);
+    accounts.sync([{ ...provider, routes: [] }]);
+    return { before, after, routeChange: { disposed, forgotten, current: fake.current() } };
+  });
+  expect(result).toEqual({ before: { disposed: 0, forgotten: 0, current: true, newAdmission: false },
+    after: { disposed: 1, forgotten: 0, current: false }, routeChange: { disposed: 2, forgotten: 0, current: false } });
+});
+
+test('unknown public setup suspends background account validation and new admission without forgetting records', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts');
+    const { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    let checks = 0, forgot = 0, disposed = 0;
+    const fake = { subscribe: () => () => {}, current: () => true, restore: async () => 'connected', check: async () => { checks++; return 'connected'; },
+      observe: () => ({ state: 'connected', connected: true, hasSavedGrant: true }), dispose: async () => { disposed++; }, forget: async () => { forgot++; } };
+    const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
+    accounts.sync([provider]); await Promise.resolve(); accounts.suspend(); window.dispatchEvent(new Event('focus')); await Promise.resolve();
+    let refused = false; try { await accounts.validate(provider); } catch { refused = true; }
+    return { checks, forgot, disposed, refused, admitted: accounts.get(provider.id) !== undefined };
+  });
+  expect(result).toEqual({ checks: 0, forgot: 0, disposed: 1, refused: true, admitted: false });
+});

@@ -1,0 +1,173 @@
+import { abemaAppBody, AbemaAppRuntime } from './abema-app-runtime';
+import { abemaAppExact, abemaAppJson, abemaAppToken } from './abema-app-json';
+import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } from './abema-app-replay';
+import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
+
+export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch }
+export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' | 'selection' | 'source' | 'closed';
+export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccepted: boolean; profileMatched: boolean; tokenAccepted: boolean }
+export interface AbemaAppBrowserContext { userAgent: string; platform: string; vendor: string; maxTouchPoints: number; osLang: string; osTimezone: string }
+interface Context { userId: string; bearer: string; deviceId: string; mediaToken: string }
+export interface AbemaAppReplayPacket {
+  request: { episodeId: string; nonce: string; uri: string; advertisement: { uri: string; systemId: string; adMode: number | string };
+    mediaToken: string; protection: 'CUSTOM' | 'WIDEVINE'; adMode: string; clockSampleNs: string; deadlineNs: string; expiresAtMs: number };
+  userId: string; licenseUri: string; requestStartedNs: string;
+}
+const refused = () => Error('ABEMA preparation unavailable.');
+const user = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
+const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+
+export function validateAbemaAppBrowser(value: unknown): AbemaAppBrowserContext {
+  if (!abemaAppExact(value, ['userAgent', 'platform', 'vendor', 'maxTouchPoints', 'osLang', 'osTimezone']) ||
+      ['userAgent', 'platform', 'vendor'].some(key => typeof value[key] !== 'string' || (value[key] as string).length > 1024) ||
+      !Number.isSafeInteger(value.maxTouchPoints) || (value.maxTouchPoints as number) < 0 || (value.maxTouchPoints as number) > 64 ||
+      typeof value.osLang !== 'string' || value.osLang.length > 128 || !/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(value.osLang) ||
+      typeof value.osTimezone !== 'string' || value.osTimezone.length > 128 || !/^[A-Za-z0-9_+-]{1,64}(?:\/[A-Za-z0-9_+-]{1,64}){0,3}$/.test(value.osTimezone)) throw refused();
+  return Object.freeze({ ...value }) as unknown as AbemaAppBrowserContext;
+}
+export function captureAbemaAppBrowser(): AbemaAppBrowserContext {
+  return validateAbemaAppBrowser({ userAgent: navigator.userAgent, platform: navigator.platform, vendor: navigator.vendor,
+    maxTouchPoints: navigator.maxTouchPoints, osLang: navigator.language, osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+}
+
+// Browser-only, anonymous guest scope. The setup bearer is private even from
+// diagnostic object enumeration; caller-owned abort and fixed expiry retire it.
+export class AbemaAppGuest {
+  #context?: Context;
+  #runtime?: AbemaAppRuntime;
+  private readonly life = new AbortController();
+  private readonly signal: AbortSignal;
+  private readonly fetch: typeof fetch;
+  private readonly browser = captureAbemaAppBrowser();
+  private readonly deadline: number;
+  private readonly expiry: number;
+  private readonly started: number;
+  private resourceDeadline = Infinity;
+  private resourceExpiry = Infinity;
+  private sourceUsed = false;
+  private lastClock = performance.now();
+  private lastWall = Date.now();
+  private timer: ReturnType<typeof setTimeout>;
+  private state: AbemaAppGuestDiagnostic = { phase: 'runtime', guestAccepted: false, profileMatched: false, tokenAccepted: false };
+  private readonly externalAbort = () => this.close();
+  private constructor(private readonly options: AbemaAppGuestOptions) {
+    const budget = options.lifetimeMs ?? 120000;
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal.aborted) throw refused();
+    this.started = this.lastClock; this.deadline = this.lastClock + budget; this.expiry = this.lastWall + budget;
+    this.signal = AbortSignal.any([options.signal, this.life.signal]); this.fetch = options.fetch ?? fetch.bind(window);
+    this.timer = setTimeout(() => this.close(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
+  }
+  static async prepare(options: AbemaAppGuestOptions): Promise<AbemaAppGuest> {
+    const owner = new AbemaAppGuest(options);
+    try { await owner.prepare(); owner.active(); return owner; } catch { owner.close(); throw refused(); }
+  }
+  private active(): void {
+    const clock = performance.now(), wall = Date.now();
+    if (this.signal.aborted || this.state.phase === 'closed' || clock < this.lastClock || wall < this.lastWall ||
+      clock >= Math.min(this.deadline, this.resourceDeadline) || wall >= Math.min(this.expiry, this.resourceExpiry)) { this.close(); throw refused(); }
+    this.lastClock = clock; this.lastWall = wall;
+  }
+  private async json(uri: string, init: RequestInit, maximum = 65536): Promise<Record<string, unknown>> {
+    this.active();
+    const response = await this.fetch(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+    this.active(); if (response.status !== 200 || response.redirected) throw refused();
+    const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum); this.active();
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
+  }
+  private async prepare(): Promise<void> {
+    this.#runtime = await AbemaAppRuntime.create({ signal: this.signal, deadlineMs: this.deadline, fetch: this.fetch });
+    const prepared = await this.#runtime.run('guest', {}); this.active();
+    if (!abemaAppExact(prepared, ['body', 'deviceId']) || typeof prepared.body !== 'string' || !uuid(prepared.deviceId)) throw refused();
+    const dto = abemaAppJson(prepared.body, 16384);
+    if (!abemaAppExact(dto, ['application_key_secret', 'device_id', 'device_type']) || dto.device_type !== 3 ||
+      dto.device_id !== prepared.deviceId || !abemaAppToken(dto.application_key_secret)) throw refused();
+    this.state.phase = 'guest';
+    const guest = await this.json('https://abema.tv/api/auth/login/guest', { method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: prepared.body });
+    if (Object.keys(guest).some(key => !['user_id', 'access_token', 'refresh_token'].includes(key)) ||
+      !user(guest.user_id) || !abemaAppToken(guest.access_token) || 'refresh_token' in guest && !abemaAppToken(guest.refresh_token)) throw refused();
+    const context: Context = { userId: guest.user_id, bearer: guest.access_token, deviceId: prepared.deviceId, mediaToken: '' };
+    this.#context = context; this.state.guestAccepted = true; this.state.phase = 'profile';
+    const profile = await this.json('https://api.p-c3-e.abema-tv.com/v1/users/' + context.userId, {
+      method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
+    if (!profile.profile || typeof profile.profile !== 'object' || (profile.profile as Record<string, unknown>).userId !== context.userId) throw refused();
+    this.state.profileMatched = true; this.state.phase = 'token';
+    const query = new URLSearchParams({ osName: 'pc', osVersion: '1.0.0', osLang: this.browser.osLang,
+      osTimezone: this.browser.osTimezone, appVersion: 'v26.1001.1' });
+    const token = await this.json('https://api.p-c3-e.abema-tv.com/v1/media/token?' + query, {
+      method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
+    if (!abemaAppToken(token.token)) throw refused(); context.mediaToken = token.token;
+    this.state.tokenAccepted = true; this.state.phase = 'ready';
+  }
+  async replay(episodeId: string, expected?: AbemaAppReplayScope): Promise<AbemaAppReplayPacket> {
+    this.active();
+    const scope = expected ? abemaAppReplayScope(expected) : undefined;
+    if (episodeId !== (scope?.episodeId ?? ABEMA_APP_REPLAY) || this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime) throw refused();
+    this.sourceUsed = true;
+    try {
+      this.state.phase = 'program';
+      const context = this.#context, clock = performance.now(), wall = Date.now();
+      const metadata = await this.json('https://api.p-c3-e.abema-tv.com/v1/video/programs/' + episodeId, {
+        method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } }, 512 * 1024);
+      const eligibility = eligibleAbemaAppReplay(metadata, Date.now(), episodeId);
+      this.resourceDeadline = Math.min(this.deadline, clock + (eligibility.expiresAtMs - wall));
+      this.resourceExpiry = Math.min(this.expiry, eligibility.expiresAtMs); this.active();
+      clearTimeout(this.timer); this.timer = setTimeout(() => this.close(), Math.max(1, this.resourceDeadline - performance.now()));
+      const nonce = crypto.randomUUID().replaceAll('-', '');
+      const { userAgent, platform, vendor, maxTouchPoints } = this.browser;
+      const input = { episodeId, metadata, gateway: null as unknown, nonce, expiresAtMs: eligibility.expiresAtMs,
+        navigator: { userAgent, platform, vendor, maxTouchPoints },
+        context: { userId: context.userId, deviceId: context.deviceId, mediaToken: context.mediaToken } };
+      const dto = await this.#runtime.run('metadata', input); this.active();
+      if (!abemaAppExact(dto, ['nonce', 'episodeId', 'arin', 'expiresAtMs', 'browser']) ||
+        dto.nonce !== nonce || dto.episodeId !== episodeId || dto.arin !== eligibility.arin || dto.expiresAtMs !== eligibility.expiresAtMs ||
+        !abemaAppExact(dto.browser, ['name', 'major', 'os', 'engine'])) throw refused();
+      let expectedBrowser: { name: string; major: string; os: string; engine: string };
+      if (scope) {
+        // Use the unchanged verified classifier on the actual captured
+        // navigator, then require the separate selection worker to reproduce
+        // it. Do not recreate its algorithms or invent a browser identity.
+        if (Object.values(dto.browser).some(value => typeof value !== 'string' || !/^[\x20-\x7e]{1,128}$/.test(value)) ||
+          typeof dto.browser.major !== 'string' || !/^[1-9][0-9]{0,5}$/.test(dto.browser.major)) throw refused();
+        expectedBrowser = { ...dto.browser } as typeof expectedBrowser;
+      } else {
+        // The original bounded diagnostic keeps its proven desktop contract.
+        const major = /(?:^|\s)Chrome\/([0-9]+)\./.exec(userAgent)?.[1];
+        if (!major || !platform.startsWith('Linux')) throw refused();
+        expectedBrowser = { name: 'Chrome', major, os: 'Linux', engine: 'Blink' };
+        if (Object.entries(expectedBrowser).some(([key, value]) => (dto.browser as Record<string, unknown>)[key] !== value)) throw refused();
+      }
+      this.state.phase = 'gateway';
+      const gateway = await this.json('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + eligibility.arin,
+        { method: 'GET', headers: { Accept: 'application/json' } }, 512 * 1024);
+      if (!Array.isArray(gateway.streams) || !gateway.streams.length || gateway.streams.length > 128) throw refused();
+      input.gateway = gateway; this.state.phase = 'selection';
+      const selected = validateAbemaAppSelection(await this.#runtime.run('selection', input), eligibility, nonce, gateway,
+        context.mediaToken, expectedBrowser, episodeId); this.active();
+      const stream = (gateway.streams as Array<Record<string, any>>)[selected.streamIndex], manifest = stream.manifests[selected.manifestIndex];
+      const sample = performance.now(), end = Math.min(this.deadline, this.resourceDeadline);
+      const ns = (value: number) => BigInt(Math.floor(value * 1_000_000)).toString();
+      const result: AbemaAppReplayPacket = { request: { episodeId, nonce, uri: selected.uri,
+        advertisement: { uri: manifest.url, systemId: stream.drm.systemId, adMode: manifest.adInsertion.mode },
+        mediaToken: context.mediaToken, protection: selected.drm, adMode: selected.adMode,
+        clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs: eligibility.expiresAtMs },
+      userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
+      if (JSON.stringify(result).length > 32768) throw refused();
+      this.state.phase = 'source'; return result;
+    } catch { this.close(); throw refused(); }
+  }
+  diagnostic(): AbemaAppGuestDiagnostic { return { ...this.state }; }
+  close(): void {
+    if (this.state.phase === 'closed') return;
+    this.state.phase = 'closed'; this.life.abort(); clearTimeout(this.timer);
+    this.options.signal.removeEventListener('abort', this.externalAbort); this.#runtime?.close(); this.#runtime = undefined;
+    if (this.#context) Object.assign(this.#context, { userId: '', bearer: '', deviceId: '', mediaToken: '' }); this.#context = undefined;
+  }
+}
+
+// One fresh, bounded anonymous setup attempt for an immutable configured replay.
+// Closing its computation owner does not retire the independent media owner.
+export async function prepareAbemaAppReplay(expected: AbemaAppReplayScope, options: AbemaAppGuestOptions): Promise<AbemaAppReplayPacket> {
+  const scope = abemaAppReplayScope(expected), guest = await AbemaAppGuest.prepare(options);
+  try { return await guest.replay(scope.episodeId, scope); } finally { guest.close(); }
+}

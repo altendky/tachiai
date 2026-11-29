@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { terminalCleanup, validateObservation } from '../scripts/provider-pair-browser.mjs';
 
 const origin = 'http://127.0.0.1:4201';
 const abema = 'abema-replay-394-72_s10_p8529', twitch = 'twitch-live-virtualjapan';
@@ -72,6 +73,37 @@ test('common viewer plays an actual encrypted and clear pair, mixes independentl
   expect(await page.evaluate(() => (window as any).providerOwned)).toMatchObject({ fresh: 1, source: 1, revoked: 1 });
   await expect(page.locator('iframe,video')).toHaveCount(0);
   await expect(page.locator('#watch')).toBeDisabled();
+});
+
+test('permanent presentation observation failure preserves actual cleanup and one reentrant Stop', async ({ page }) => {
+  await page.goto('provider-pair-owned.html'); await configure(page); await prepare(page);
+  await page.locator('#watch').click(); await playing(page);
+  const result = await page.evaluate(async () => {
+    const api = (window as any).providerPairProof;
+    let first: Promise<unknown> | undefined, reentrant: Promise<unknown> | undefined, activeRefused = false;
+    window.pair.observe = () => {
+      if (first) reentrant = api.stop();
+      throw Error('Owned permanent presentation refusal');
+    };
+    try { api.observe(); } catch { activeRefused = true; }
+    first = api.stop();
+    const repeated = api.stop();
+    const receipt = await first;
+    return { activeRefused, shared: first === repeated && first === reentrant,
+      receipt, after: api.observe(), repeated: await api.stop(), retry: await window.pair.watch() };
+  });
+  expect(result.activeRefused).toBe(true); expect(result.shared).toBe(true);
+  const receipt = validateObservation(result.receipt, 'live:virtualjapan');
+  expect(receipt).toMatchObject({ state: 'failed', ready: false, cleanup: { media: ['destroyed', 'destroyed'],
+    grant: 'revoked', cleanupConfirmed: true, abema: [{ cleanup: 'confirmed', sessionCreated: true,
+      updateAccepted: true, sessionClosed: true, mediaKeysDetached: true }] } });
+  expect(receipt).not.toHaveProperty('pair');
+  expect(terminalCleanup(receipt)).toMatchObject({ mediaCleanupConfirmed: true, cdmCleanupConfirmed: true,
+    grantCleanup: 'revoked', rendererCleanupConfirmed: true });
+  expect(result.after).toEqual(receipt); expect(result.repeated).toEqual(receipt);
+  expect(result.retry).toBe('unavailable');
+  expect(await page.evaluate(() => (window as any).providerOwned)).toMatchObject({ fresh: 1, source: 1, revoked: 1 });
+  await expect(page.locator('iframe,video')).toHaveCount(0);
 });
 
 test('blocked Watch retains both owners and a native user Play resumes them without a new exchange', async ({ page }) => {

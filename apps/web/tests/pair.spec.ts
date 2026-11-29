@@ -7,13 +7,23 @@ async function watch(page: Page, a = 'a-dash', b = 'b-hls') {
 }
 
 async function playing(page: Page) {
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.pair.observe();
-    return ['A', 'B'].every((side) => {
-      const feed = state.feeds[side as 'A' | 'B'];
-      return feed?.state === 'ready' && !feed.paused && (feed.positionMs ?? 0) > 200;
-    });
-  })).toBe(true);
+  let last: unknown;
+  try {
+    await expect.poll(async () => {
+      const feeds = await page.evaluate(() => {
+        const state = window.pair.observe();
+        return (['A', 'B'] as const).map(side => {
+          const feed = state.feeds[side];
+          return { state: feed?.state, paused: feed?.paused, positionMs: feed?.positionMs };
+        });
+      });
+      last = feeds;
+      return feeds.every(feed => feed.state === 'ready' && feed.paused === false && (feed.positionMs ?? 0) > 200);
+    }).toBe(true);
+  } catch (error) {
+    // Only closed state/numeric fixture observations, never SDK errors or URLs.
+    throw new Error(`Controlled fixture did not advance both feeds: ${JSON.stringify(last)}`, { cause: error });
+  }
 }
 
 async function pause(page: Page) {

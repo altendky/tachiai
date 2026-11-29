@@ -8,6 +8,9 @@
 key.properties
 *.aab
 /apps/web/node_modules/
+/apps/desktop/node_modules/
+/apps/desktop/dist/
+/apps/desktop/test-results/
 
 # Local environment files may contain credentials. Keep examples trackable.
 .env

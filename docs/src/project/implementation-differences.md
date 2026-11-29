@@ -400,6 +400,18 @@ debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
 
+### Desktop shell around the web application
+
+`apps/desktop` runs the same web build in Electron instead of a browser tab.
+It serves the build from a secure `tachiai://app` scheme rather than an HTTPS
+or loopback origin, so origin-local storage stays stable across restarts. The
+main process applies the browser trials' scoped Twitch media header rule
+(remove the request Origin, set an exact allow-origin) instead of a browser
+extension or DevTools interception. Activation and provider links open in the
+default browser. Pages get no preload script or Node access. The visible UI is
+unchanged. ABEMA setup operations, route transport and OS secret storage are
+not implemented in this shell yet; see [its README](../../../apps/desktop/README.md).
+
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33
 [detection]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/TelevisionPresentation.kt#L23-L26

@@ -1,0 +1,21 @@
+{
+  "name": "@tachiai/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop shell for the Tachiai web application",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "start": "npm run build && electron .",
+    "test:unit": "npm run build && node --test tests/*.test.mjs",
+    "test:electron": "npm run build && playwright test",
+    "test": "npm run test:unit && npm run test:electron"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "electron": "45.3.3",
+    "typescript": "7.0.2"
+  }
+}

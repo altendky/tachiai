@@ -1,9 +1,10 @@
 # Setup sync design
 
-Status: **proposal**, tracked by
+Status: **design accepted as a starting point** (2026-11-29), tracked by
 [#794](https://github.com/altendky/tachiai/issues/794). This page turns the
-decisions recorded there into a design. Items marked **Decision needed** are
-open for the user. Nothing here is implemented.
+decisions recorded there into a design. The user accepted the proposals for
+D1 to D6 as a starting point; see [Decisions](#decisions). The schema and merge
+engine are implemented in `packages/sync`; nothing else is implemented yet.
 
 Sync keeps a user's Tachiai setup in step across their own devices: providers,
 saved streams and route shells. It is opt-in, has no Tachiai server, and never
@@ -37,10 +38,10 @@ Every synced record has a type, a stable ID and named fields.
 | `stream` | Saved stream UUID | `provider` (instance ID), `resource` (`kind`, `identity`, `intent`), `title`, `quality` (video and audio requests) | `availability`, `scheduledStart` and duration are cached snapshots and stay local |
 | `providerOrder` | Singleton | `order`: provider IDs in the user's order | |
 | `streamOrder` | Provider instance UUID | `order`: that provider's stream IDs | |
-| `route` | Route UUID | `name`, `protocol`, `lead` (optional `server`, optional `note`) | A shell only; the configuration and secrets never sync |
+| `route` | Route UUID | `name`, `protocol`, `lead` (optional `note`) | A shell only; the configuration and secrets never sync. No server-host lead for now (D5) |
 | `device` | Device UUID | `name` | Lets the review screen name each side |
 
-**Decision needed (D1):** whether these also sync. The proposal is in bold.
+Decided in D1. The bold choice applies:
 
 | Data | Proposal | Reason |
 | --- | --- | --- |
@@ -149,14 +150,18 @@ UTF-8 JSON, with a size limit of a few hundred KB. Example:
         "routes":     { "value": [{ "route": "r-3f9c…" }], "vv": { "d-02bf…": 2 } }
       }
     },
-    { "type": "stream", "id": "s-19d0…", "deleted": { "vv": { "d-02bf…": 4 } } }
+    { "type": "stream", "id": "s-19d0…", "deleted": { "value": true, "vv": { "d-02bf…": 4 } } }
   ]
 }
 ```
 
 - **Version vectors per field** (`vv`) map device IDs to change counters. With a
   handful of paired devices they stay small.
-- A **tombstone** (`deleted`) has its own version vector.
+- **Deletion** (`deleted`) is a tracked true/false value with its own version
+  vector, so deleting and restoring merge by the same rules as any field. A
+  record is deleted when that value is true and its version vector covers every
+  field's. When it doesn't, one device deleted while another edited, and the
+  record is kept until the user chooses.
 - **Lists that need ordering**, such as route pools and order records, are a
   single field: the whole list is one value.
 - The same envelope is used for a live session and, later, for a file in cloud
@@ -175,10 +180,10 @@ versions.
 | A field a newer app no longer writes | It stays in older devices' records. A `minor` change never removes a field's meaning |
 | Different `major` | Sync is refused, and both devices say which one to update, for example "Update Tachiai on Living room TV" |
 
-- **Major versions:** a breaking change bumps `major`. **Decision needed (D2):**
-  the proposal is that each app supports its own `major` and the previous one,
-  with the Rust core converting between them, so updating one device never
-  blocks syncing with a device that hasn't updated yet.
+- **Major versions:** a breaking change bumps `major`. Each app supports its
+  own `major` and the previous one (D2), with the Rust core converting between
+  them, so updating one device never blocks syncing with a device that hasn't
+  updated yet.
 - **Local storage across app versions:** local storage keeps its own versions,
   as now. Adapters map whatever the local version holds to canonical records.
   A field this version of the app doesn't store locally is still kept in the
@@ -241,13 +246,12 @@ testable with fixtures and identical on every platform.
 
 - **Typed-code pairing:** for devices without cameras, the typed short code
   needs a password-authenticated key exchange (for example SPAKE2 or CPace). A
-  plain short code could be guessed by someone on the network. **Decision
-  needed (D3):** include it in the first pass, or start with QR only?
+  plain short code could be guessed by someone on the network. The first pass
+  is QR only (D3).
 - **When sessions happen:** only when the user opens Settings → Sync on both
   devices. There is no background listening in the first pass.
 - **During playback:** if the viewer is open on a device, applying waits until
-  it returns to Sources, and the screen says so. **Decision needed (D4):**
-  confirm this behavior.
+  it returns to Sources, and the screen says so (D4).
 
 ## Platforms
 
@@ -301,13 +305,21 @@ app (#818).
 5. **Other implementations:** desktop and web adapters, then the Apple apps when
    they exist.
 
-## Decisions needed
+## Decisions
 
-- **D1:** which extra state syncs (the table above).
-- **D2:** support for the current and the previous `major` schema version.
-- **D3:** typed-code pairing in the first pass, or QR only.
-- **D4:** applying waits while the viewer is open.
-- **D5:** whether route shells carry the server-host lead (the file isn't
-  encrypted).
-- **D6:** whether the canonical model and merge engine go into the shared Rust
-  core, which would be its first non-timing module.
+The user accepted these proposals as a starting point on 2026-11-29:
+
+- **D1:** sync providers, saved streams, provider and stream order, route
+  shells, per-stream quality and per-provider source language. A/B selections,
+  the global translation switch, pair offsets and replay positions stay local.
+- **D2:** each app supports its own `major` schema version and the previous
+  one.
+- **D3:** QR pairing only in the first pass. Typed-code pairing comes later,
+  with a password-authenticated key exchange.
+- **D4:** applying a sync waits while the viewer is open.
+- **D5:** route shells don't carry the server-host lead for now; `lead` holds
+  only an optional `note`. A server field can be added later as a `minor`
+  change.
+- **D6:** the canonical model and merge engine live in the shared Rust
+  workspace, as the separate `tachiai-sync` crate, so `tachiai-core` stays
+  dependency-free.

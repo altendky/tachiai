@@ -29,20 +29,38 @@ and the platform reviews in the documentation are groundwork for those.
 
 Start with the [project overview](docs/src/project/index.md).
 
+## Install
+
+Tachiai isn't in an app store yet. Install the latest pre-release build
+directly (Android 8.0 or newer; one APK covers phones, tablets and TV):
+
+1. Download the newest build:
+   <https://github.com/altendky/tachiai/releases/latest/download/tachiai.apk>.
+   Each push to `main` publishes one on the
+   [releases page](https://github.com/altendky/tachiai/releases).
+2. Open the link on the device itself (on a TV, a browser or downloader app
+   works), or copy the APK over, for example with a USB drive. Open the APK, and
+   allow the app you opened it with to install unknown apps
+   when Android asks
+   ([Google's instructions](https://support.google.com/android/answer/7391672)).
+   On devices that require verified developers, Android first asks you to
+   [allow apps from unverified developers](https://support.google.com/android/answer/17588095),
+   which includes a one-day wait.
+3. Or install from a computer with [ADB](https://developer.android.com/tools/adb):
+   `adb install -r tachiai.apk`. This works for phones, tablets and TV, and
+   isn't affected by the verified-developer requirement.
+
+To update, install a newer pre-release over the existing one; your providers,
+accounts and routes are kept. Uninstalling deletes them.
+
 ## Android builds
 
 For local persistent emulator setup, see the
 [Android development device guide](docs/src/project/android-development.md).
 
-Successful pushes to `main` and manual
-[CI runs](https://github.com/altendky/tachiai/actions/workflows/ci.yml) publish a
-`tachiai-debug-<commit>` artifact containing `app-debug.apk`. Sign in to GitHub,
-open the run and download its artifact, then unzip it and install the APK on
-an Android 8.0/API 26 or newer device. Downloads expire after 30 days.
-
-One APK covers phones, tablets and TV. Builds use the stable shared debug
-certificate so they can replace existing installations signed with that key.
-Pull-request runs test and lint without publishing an APK or receiving the key.
+Pre-release builds are signed with the stable shared debug certificate, so
+they install over existing installations signed with that key. Pull-request
+runs test and lint without publishing an APK or receiving the key.
 
 ## License
 

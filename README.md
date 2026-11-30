@@ -31,13 +31,16 @@ Start with the [project overview](docs/src/project/index.md).
 
 ## Install
 
-Tachiai isn't in an app store yet. Install the latest pre-release build
-directly (Android 8.0 or newer; one APK covers phones, tablets and TV):
+Tachiai isn't in an app store yet. Each push to `main` publishes a pre-release
+on the [releases page](https://github.com/altendky/tachiai/releases) with the
+Android and desktop builds of the same commit.
+
+### Android
+
+Android 8.0 or newer; one APK covers phones, tablets and TV.
 
 1. Download the newest build:
    <https://github.com/altendky/tachiai/releases/latest/download/tachiai.apk>.
-   Each push to `main` publishes one on the
-   [releases page](https://github.com/altendky/tachiai/releases).
 2. Open the link on the device itself (on a TV, a browser or downloader app
    works), or copy the APK over, for example with a USB drive. Open the APK, and
    allow the app you opened it with to install unknown apps
@@ -52,6 +55,28 @@ directly (Android 8.0 or newer; one APK covers phones, tablets and TV):
 
 To update, install a newer pre-release over the existing one; your providers,
 accounts and routes are kept. Uninstalling deletes them.
+
+### Desktop
+
+Desktop builds aren't signed yet, so each OS warns before the first launch.
+
+- **Windows** (x64): download
+  <https://github.com/altendky/tachiai/releases/latest/download/tachiai-win-x64.exe>
+  and run it. If SmartScreen says Windows protected your PC, choose
+  **More info**, then **Run anyway**. It installs for the current user.
+- **macOS** (Apple silicon): download
+  <https://github.com/altendky/tachiai/releases/latest/download/tachiai-mac-arm64.dmg>
+  and drag Tachiai to Applications. The first time you open it, macOS blocks
+  it; open **System Settings › Privacy & Security** and choose **Open Anyway**.
+- **Linux** (x64): download
+  <https://github.com/altendky/tachiai/releases/latest/download/tachiai-linux-x86_64.AppImage>,
+  make it executable (`chmod +x`) and run it. AppImages need FUSE 2 (`libfuse2`
+  on Debian and Ubuntu). If it stops with a sandbox error, see the
+  [desktop README](apps/desktop/README.md#running-it).
+
+To update, choose **Check for updates** in the ⋮ menu on the streams screen.
+On Windows and Linux it installs the newer build; on macOS it opens the
+download page. Your providers, accounts and routes are kept.
 
 ## Android builds
 

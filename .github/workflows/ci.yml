@@ -325,24 +325,31 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-  # Publishes the verified APK from android-debug as a GitHub Release. Not
-  # flagged as a GitHub pre-release, so releases/latest always serves the
-  # newest build; the version, title and notes say it is a pre-release.
+  # Publishes the verified APK from android-debug and the desktop installers
+  # from the same commit as one GitHub Release. Not flagged as a GitHub
+  # pre-release, so releases/latest always serves the newest build; the
+  # version, title and notes say it is a pre-release.
   prerelease:
-    name: Android / Publish pre-release
+    name: Publish pre-release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: android-debug
+    needs: [android-debug, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: android-prerelease
+      group: prerelease
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tachiai-prerelease-${{ github.sha }}
           path: prerelease
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-installer-*-${{ github.sha }}
+          path: prerelease
+          merge-multiple: true
 
       - name: Publish the pre-release and prune old ones
         working-directory: prerelease
@@ -356,7 +363,18 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
-          sha256sum tachiai.apk routebridge-native-source.tar.xz > SHA256SUMS
+          # Every platform's build, or no release at all.
+          for file in tachiai.apk routebridge-native-source.tar.xz \
+            tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip latest-mac.yml \
+            tachiai-linux-x86_64.AppImage latest-linux.yml; do
+            test -f "$file"
+          done
+          # The desktop metadata names this build's version.
+          for metadata in latest.yml latest-mac.yml latest-linux.yml; do
+            grep -qx "version: 0.1.0-pre.$VERSION_CODE" "$metadata"
+          done
+          files=(tachiai.apk routebridge-native-source.tar.xz tachiai-* latest.yml latest-mac.yml latest-linux.yml)
+          sha256sum "${files[@]}" > SHA256SUMS
           published() {
             gh release list --limit 200 --json tagName \
               --jq '[.[].tagName | select(test("^prerelease-[0-9]+$")) | ltrimstr("prerelease-") | tonumber] | sort | reverse | .[]'
@@ -369,14 +387,15 @@ jobs:
           {
             printf 'Pre-release build %s of \140main\140 (%s).\n\n' "$VERSION_NAME" "$COMMIT"
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
-            printf 'Signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
-            printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK. \140SHA256SUMS\140 lists both files.\n'
+            printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
+            printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
             notes+=(--generate-notes --notes-start-tag "prerelease-$newest")
           fi
-          gh release create "prerelease-$VERSION_CODE" tachiai.apk routebridge-native-source.tar.xz SHA256SUMS \
+          gh release create "prerelease-$VERSION_CODE" "${files[@]}" SHA256SUMS \
             --target "$COMMIT" --title "Pre-release $VERSION_CODE" "${notes[@]}" --latest="$latest"
           mapfile -t after < <(published)
           for old in "${after[@]:KEEP}"; do
@@ -614,6 +633,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Full history: the version counts commits, as Android's does.
+          fetch-depth: 0
 
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
@@ -649,6 +670,24 @@ jobs:
           npm ci
           npm run build:sidecar
           npm test
+
+      # Every run packages this OS's installer, so packaging breakage shows on
+      # pull requests. Only pushes to main publish it, beside the APK, under
+      # the same pre-release version.
+      - name: Package the desktop installer
+        working-directory: apps/desktop
+        run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
+
+      - name: Upload the desktop installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-installer-${{ runner.os }}-${{ github.sha }}
+          path: |
+            apps/desktop/build/installers/tachiai-*
+            apps/desktop/build/installers/latest*.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
   all:
     name: all

@@ -7,6 +7,7 @@ import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
 import { desktopAppRoutes } from './app-route-desktop';
+import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
@@ -38,7 +39,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   const store = new AppConfigStore(), owner = crypto.randomUUID();
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
   let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined, settingsRequest: AbortController | undefined;
-  let refreshing: string | undefined;
+  let refreshing: string | undefined, updatesSupported = false, updateDialog: object | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render());
   const busy = () => writes > 0 || watching || routes.pending;
@@ -395,7 +396,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     element('app-back').hidden = screen === 'sources'; element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' : 'Back to streams');
     element<HTMLButtonElement>('app-back').disabled = routes.pending;
     element('app-edit-name').hidden = !detail; element<HTMLButtonElement>('app-edit-name').onclick = () => { if (detail) editName(detail); };
-    element('app-more').hidden = !import.meta.env.DEV || screen !== 'sources';
+    element('app-more').hidden = !(import.meta.env.DEV || updatesSupported) || screen !== 'sources';
     for (const id of ['app-routes', 'app-providers']) element<HTMLButtonElement>(id).disabled = busy();
     renderSources();
     const settings = element('app-settings'); settings.replaceChildren();
@@ -428,9 +429,47 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
         screen === 'routes' ? 'Import and save routes here, then choose their order in each provider’s Connection section. No route is activated by saving configuration.' :
           'Names and route choices save automatically. Each instance owns its configured streams, connection choices and account. Use Add link to preview a public resource before saving it.');
   const developer = element('app-menu');
-  for (const [title, href] of [['Playback harness', './'], ['Controlled pair', './pair.html'], ['Owned mixed pair', './pair-owned-mixed.html']] as const) {
+  if (import.meta.env.DEV) for (const [title, href] of [['Playback harness', './'], ['Controlled pair', './pair.html'], ['Owned mixed pair', './pair-owned-mixed.html']] as const) {
     const link = node('a', title); link.href = href; developer.append(link);
   }
+  // Installed desktop builds: Check for updates, only when the user asks. Each
+  // step shows only while its dialog is still the one open.
+  const checkForUpdates = (updates: DesktopAppUpdates) => {
+    const flow = {}; updateDialog = flow;
+    dialog.addEventListener('close', () => { if (updateDialog === flow) updateDialog = undefined; }, { once: true });
+    const current = () => updateDialog === flow && dialog.open;
+    const actions = (...items: HTMLButtonElement[]) => { const row = node('div', undefined, 'dialog-actions'); row.append(...items); content.append(row); };
+    openDialog('Check for updates', 'Checking for a newer version…');
+    void updates.check().then(result => {
+      if (!current()) return;
+      if (!result) { info('Check for updates', 'Updates could not be checked. Try again later.'); return; }
+      if (result.status === 'current') { info('Check for updates', `Tachiai is up to date (${result.version}).`); return; }
+      openDialog('Update available', `Version ${result.version} is available. You have ${result.current}.`);
+      actions(button('Later', () => dialog.close()), button('Update', () => {
+        if (result.install === 'download-page') {
+          void updates.download().then(ok => { if (current()) info('Update available', ok
+            ? 'The download page opened in your browser. Install the new version from there.'
+            : 'The download page could not be opened. Try again later.'); });
+          return;
+        }
+        openDialog('Updating', `Downloading version ${result.version}…`);
+        void updates.download().then(ok => {
+          if (!current()) return;
+          if (!ok) { info('Updating', 'The update could not be downloaded. Try again later.'); return; }
+          openDialog('Update ready', `Version ${result.version} installs when Tachiai restarts.`);
+          actions(button('On next launch', () => dialog.close()), button('Restart now', () => {
+            void updates.restart().then(ok => { if (!ok && current()) info('Update ready', 'Tachiai could not restart. The update installs when you next quit.'); });
+          }));
+        });
+      }));
+    });
+  };
+  const desktopUpdates = desktopAppUpdates();
+  if (desktopUpdates) void desktopUpdates.supported().then(supported => {
+    if (!supported) return;
+    const item = button('Check for updates', () => { closeMenus(); checkForUpdates(desktopUpdates); }); item.setAttribute('role', 'menuitem');
+    developer.append(item); updatesSupported = true; render();
+  });
   element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
   element('watch').onclick = () => {
     if (!config || !playback || busy()) return;

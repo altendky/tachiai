@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
-// (nodeIntegrationInSubFrames stays false), and exposes nothing unless that
-// frame is the app page itself. Provider frames load from their own origins and
+// (nodeIntegrationInSubFrames stays false), and exposes the routes and updates
+// bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -23,6 +23,13 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         listeners.add(call);
         return () => { listeners.delete(call); };
       },
+    },
+    // Check for updates, only when the user asks (updates.ts).
+    updates: {
+      supported: () => ipcRenderer.invoke('tachiai:updates:supported'),
+      check: () => ipcRenderer.invoke('tachiai:updates:check'),
+      download: () => ipcRenderer.invoke('tachiai:updates:download'),
+      restart: () => ipcRenderer.invoke('tachiai:updates:restart'),
     },
   });
 }

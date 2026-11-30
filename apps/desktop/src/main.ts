@@ -7,6 +7,8 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installUpdateIpc } from './update-ipc.js';
+import { Updates } from './updates.js';
 import {
   APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed,
   ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, frameNavigationAllowed, isAppUrl, permissionAllowed, routeCiphertextUsable, routeEncryptionUsable,
@@ -134,6 +136,7 @@ if (!app.requestSingleInstanceLock()) {
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
+    installUpdateIpc(ipcMain, appWindows, new Updates());
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     app.on('login', (event, contents, _details, authInfo, callback) => {
       const credentials = !contents || contents.session === appSession ? routes.credentials(authInfo) : undefined;

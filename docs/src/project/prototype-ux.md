@@ -21,7 +21,7 @@ keyboard; Select starts editing, and Back (closing the keyboard), Up, Down or
 leaving the field ends it ([#624](https://github.com/altendky/tachiai/issues/624)).
 Provider reordering uses the existing handle menu without requiring a drag.
 Twitch's device flow presents its activation QR and code on TV, without the
-phone-specific Brave/Chrome launch buttons. Credential entry remains on the
+phone's Open Twitch activation button. Credential entry remains on the
 provider's pages; no grants or browser sessions are transferred between devices.
 
 Bounded API 36 Android TV emulator checks cover duplicate-source A/B selection,

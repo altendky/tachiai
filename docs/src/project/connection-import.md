@@ -415,7 +415,7 @@ use separate protected slots as described above.
 
 Protected reads and writes run on a worker. Rotation, editor departure and
 explicit Cancel cancel pending network operations and close their transports.
-Connect pauses during the existing package-targeted Brave/Chrome handoff and resumes
+Connect pauses during the browser handoff and resumes
 after returning, subject to the original challenge and validation deadlines.
 Revalidation cancels when backgrounded. Forget cancels pending network work;
 once accepted, its bounded local clear runs independently of the editor

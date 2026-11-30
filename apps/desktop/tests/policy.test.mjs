@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   APP_ENTRY, APP_ORIGIN, PROVIDER_CORS_RULES, admitCors, admitTwitchMedia, contentType, corsUrlPatterns,
-  externalOpenAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, resolveAppAsset, withAllowedOrigin, withoutOrigin,
+  externalOpenAllowed, frameNavigationAllowed, isAppUrl, isTwitchMediaUrl, permissionAllowed, providerFrameOf, providerFrameOrigin,
+  resolveAppAsset, withAllowedOrigin, withoutOrigin,
 } from '../dist/policy.js';
 
 const root = join('/', 'srv', 'web');
@@ -19,6 +20,29 @@ test('app assets resolve only inside the web root', () => {
     `${APP_ORIGIN}/other/app.html`, 'tachiai://elsewhere/harness/app.html', 'tachiai://app:1/harness/app.html',
     'https://app/harness/app.html', 'not a url',
   ]) assert.equal(resolveAppAsset(root, url), undefined, url);
+});
+
+test('a provider frame origin serves only its frame pages and their files', () => {
+  const abema = providerFrameOrigin('abema');
+  assert.equal(abema, 'tachiai://abema');
+  assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-player.html?mediaOrigin=x`), join(root, 'abema-app-player.html'));
+  assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-worker-host.html`), join(root, 'abema-app-worker-host.html'));
+  assert.equal(resolveAppAsset(root, `${abema}/harness/assets/app-1.js`), join(root, 'assets', 'app-1.js'));
+  assert.equal(resolveAppAsset(root, `${abema}/harness/abema-app-runtime/application.js`), join(root, 'abema-app-runtime', 'application.js'));
+  for (const url of [`${abema}/harness/app.html`, `${abema}/harness/`, `${abema}/harness/index.html`, `${abema}/harness/core/core.wasm`,
+    `${abema}/harness/abema-provider-frame.html`, `${abema}/harness/assets`, `${abema}/harness/%2e%2e/secret`, `${abema}/harness/assets/%2e%2e/app.html`,
+    'tachiai://abema:1/harness/abema-app-player.html', 'tachiai://u@abema/harness/abema-app-player.html', 'tachiai://twitch/harness/assets/app-1.js'])
+    assert.equal(resolveAppAsset(root, url), undefined, url);
+  assert.equal(providerFrameOf(`${abema}/harness/abema-app-player.html`), 'abema');
+  assert.equal(providerFrameOf(APP_ENTRY), undefined);
+  assert.ok(!isAppUrl(`${abema}/harness/abema-app-player.html`));
+});
+
+test('subframes navigate only to provider frame origins', () => {
+  for (const url of ['about:blank', 'tachiai://abema/harness/abema-app-player.html'])
+    assert.ok(frameNavigationAllowed(url), url);
+  for (const url of [APP_ENTRY, 'https://abema.tv/', 'tachiai://elsewhere/harness/app.html', 'about:srcdoc', 'data:text/html,x', 'not a url'])
+    assert.ok(!frameNavigationAllowed(url), url);
 });
 
 test('content types cover the built app and fixture media', () => {
@@ -121,6 +145,10 @@ test('only fullscreen and media keys are granted, and only to the app', () => {
   assert.ok(permissionAllowed('fullscreen', APP_ENTRY));
   assert.ok(permissionAllowed('mediaKeySystem', APP_ORIGIN));
   for (const [permission, url] of [['media', APP_ENTRY], ['notifications', APP_ENTRY], ['geolocation', APP_ENTRY],
-    ['fullscreen', 'https://www.twitch.tv/'], ['mediaKeySystem', undefined]])
+    ['fullscreen', 'https://www.twitch.tv/'], ['mediaKeySystem', undefined],
+    ['fullscreen', 'tachiai://abema/harness/abema-app-player.html'], ['media', 'tachiai://abema/harness/abema-app-player.html'],
+    ['mediaKeySystem', 'tachiai://elsewhere/harness/abema-app-player.html']])
     assert.ok(!permissionAllowed(permission, url), `${permission} ${url}`);
+  // A provider frame may use media keys and nothing else.
+  assert.ok(permissionAllowed('mediaKeySystem', 'tachiai://abema/harness/abema-app-player.html'));
 });

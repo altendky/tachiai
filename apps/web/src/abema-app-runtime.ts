@@ -1,5 +1,5 @@
 import { abemaAppExact, abemaAppJson } from './abema-app-json';
-import type { AbemaAppWorkerHost } from './abema-app-worker-host';
+import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
 
 export const ABEMA_APP_PINS = [
   ['application.js', 1801875, '1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73'],
@@ -41,7 +41,7 @@ export async function abemaAppRuntimeAvailable(options: { signal: AbortSignal; f
   const life = new AbortController(), signal = AbortSignal.any([options.signal, life.signal]);
   const deadline = performance.now() + 15000, timer = setTimeout(() => life.abort(), 15000);
   try {
-    if (!isSecureContext || !APP_PROTOCOLS.includes(location.protocol)) throw refused();
+    if (!isSecureContext || !APP_PROTOCOLS.includes(location.protocol) || !providerFrameOrigin('abema')) throw refused();
     const active = () => { if (signal.aborted || performance.now() >= deadline) throw refused(); }; active();
     const root = new URL(import.meta.env.BASE_URL + 'abema-app-runtime/', location.origin), fetcher = options.fetch ?? fetch.bind(window);
     const response = await fetcher(new URL('manifest.json', root), { credentials: 'omit', redirect: 'error', cache: 'no-store', signal });
@@ -71,6 +71,8 @@ export async function abemaAppBody(response: Response, maximum: number, signal: 
 
 // One source-attempt lifetime. Public chunk bytes may be reused across its
 // fresh computation workers; no guest/user/license value enters persistent data.
+// The workers run inside a host frame at ABEMA's own origin, reached only
+// through its port, so provider code never shares the app origin.
 export class AbemaAppRuntime {
   readonly signal: AbortSignal;
   private readonly life = new AbortController();
@@ -79,8 +81,8 @@ export class AbemaAppRuntime {
   private readonly artifacts: Array<{ name: string; bytes: ArrayBuffer }> = [];
   private readonly jobs = new Set<{ stop(): void }>();
   private readonly timer: ReturnType<typeof setTimeout>;
-  private host?: AbemaAppWorkerHost;
-  private hostDocument?: Document;
+  private readonly origin: string;
+  private port?: ProviderFramePort;
   private closed = false;
   private readonly deadline: number;
   private readonly externalAbort = () => this.close();
@@ -89,6 +91,7 @@ export class AbemaAppRuntime {
     const now = performance.now();
     if (!Number.isFinite(options.deadlineMs) || options.deadlineMs <= now || options.deadlineMs > now + 120000 ||
         options.signal.aborted || !isSecureContext || !APP_PROTOCOLS.includes(location.protocol)) throw refused();
+    const origin = providerFrameOrigin('abema'); if (!origin) throw refused(); this.origin = origin;
     this.deadline = options.deadlineMs; this.fetch = options.fetch ?? fetch.bind(window);
     this.signal = AbortSignal.any([this.life.signal, options.signal]);
     this.frame = document.createElement('iframe'); this.frame.hidden = true; this.frame.title = 'ABEMA computation owner';
@@ -101,8 +104,7 @@ export class AbemaAppRuntime {
   }
   private active(): void {
     if (this.closed || this.signal.aborted || performance.now() >= this.deadline) throw refused();
-    if (this.host && (!this.frame.isConnected || this.frame.contentDocument !== this.hostDocument ||
-      this.frame.contentWindow?.abemaAppWorkerHost !== this.host)) throw refused();
+    if (this.port && (!this.frame.isConnected || !this.port.open)) throw refused();
   }
   private async prepare(): Promise<void> {
     const root = new URL(import.meta.env.BASE_URL, location.origin);
@@ -111,46 +113,30 @@ export class AbemaAppRuntime {
       const bytes = await readPinned(this.fetch, new URL('abema-app-runtime/', root), pin, this.signal, () => this.active());
       this.artifacts.push({ name: pin[0], bytes });
     }
-    const url = new URL('abema-app-worker-host.html', root).href;
-    await new Promise<void>((resolve, reject) => {
-      const finish = (error?: Error) => {
-        this.signal.removeEventListener('abort', aborted); this.frame.removeEventListener('load', loaded);
-        this.frame.removeEventListener('error', failed); error ? reject(error) : resolve();
-      };
-      const aborted = () => finish(refused()), failed = () => finish(refused());
-      const loaded = () => {
-        try {
-          const host = this.frame.contentWindow?.abemaAppWorkerHost, doc = this.frame.contentDocument;
-          if (!doc || doc.URL !== url || !host || !Object.isFrozen(host) || typeof host.createWorker !== 'function') throw refused();
-          this.host = host; this.hostDocument = doc; finish();
-        } catch { finish(refused()); }
-      };
-      this.signal.addEventListener('abort', aborted, { once: true }); this.frame.addEventListener('load', loaded);
-      this.frame.addEventListener('error', failed); this.frame.src = url; document.body.append(this.frame);
-    });
+    const url = new URL('abema-app-worker-host.html', new URL(import.meta.env.BASE_URL, this.origin)).href;
+    const connected = awaitProviderFrame(this.frame, this.origin, this.signal);
+    this.frame.src = url; document.body.append(this.frame);
+    this.port = await connected;
   }
   async run(phase: 'guest' | 'metadata' | 'selection', input: unknown): Promise<unknown> {
-    this.active(); if (!this.host || this.jobs.size) throw refused();
+    this.active(); const port = this.port; if (!port || this.jobs.size) throw refused();
     if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 2 * 1024 * 1024) throw refused();
-    const worker = this.host.createWorker(), id = crypto.randomUUID();
+    const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (value?: unknown, error?: Error) => {
         if (settled) return; settled = true;
-        worker.terminate(); worker.onmessage = worker.onerror = worker.onmessageerror = null;
         this.signal.removeEventListener('abort', job.stop); this.jobs.delete(job);
         error ? reject(error) : resolve(value);
       };
-      const job = { stop: () => finish(undefined, refused()) }; this.jobs.add(job);
-      worker.onerror = event => { event.preventDefault(); finish(undefined, refused()); };
-      worker.onmessageerror = () => finish(undefined, refused());
-      worker.onmessage = event => {
+      const job = { stop: () => { port.send('cancel'); finish(undefined, refused()); } }; this.jobs.add(job);
+      const received = (data: unknown) => {
         try {
           this.active();
-          if (typeof event.data !== 'string') throw refused();
-          // This worker belongs to the child host realm. A bounded JSON wire
-          // avoids adopting that realm's object prototypes or raw payloads.
-          const value = abemaAppJson(event.data, 65536);
+          if (typeof data !== 'string') throw refused();
+          // The reply crosses from ABEMA's frame origin. A bounded JSON wire
+          // avoids adopting that realm's objects or raw payloads.
+          const value = abemaAppJson(data, 65536);
           if (abemaAppExact(value, ['id', 'outcome', 'reason']) && value.id === id && value.outcome === 'REFUSED' &&
             ['INPUT', 'INTEGRITY', 'GLOBALS', 'REGISTRATION', 'FACTORY', 'GUEST_DTO', 'SOURCE'].includes(value.reason as string)) {
             finish(undefined, Object.assign(refused(), { abemaStage: value.reason })); return;
@@ -160,8 +146,9 @@ export class AbemaAppRuntime {
         } catch { finish(undefined, refused()); }
       };
       this.signal.addEventListener('abort', job.stop, { once: true });
-      try { worker.postMessage({ id, phase, input, artifacts: this.artifacts.map(item => ({ name: item.name, bytes: item.bytes.slice(0) })) }); }
-      catch { finish(undefined, refused()); }
+      const artifacts = this.artifacts.map(item => ({ name: item.name, bytes: item.bytes.slice(0) }));
+      port.call('run', { id, phase, input, artifacts }, artifacts.map(item => item.bytes))
+        .then(received, () => finish(undefined, refused()));
     });
   }
   close(): void {
@@ -169,6 +156,6 @@ export class AbemaAppRuntime {
     this.options.signal.removeEventListener('abort', this.externalAbort);
     for (const job of [...this.jobs]) job.stop(); this.jobs.clear();
     for (const artifact of this.artifacts) new Uint8Array(artifact.bytes).fill(0); this.artifacts.length = 0;
-    this.frame.remove(); this.host = undefined; this.hostDocument = undefined;
+    this.port?.close(); this.port = undefined; this.frame.remove();
   }
 }

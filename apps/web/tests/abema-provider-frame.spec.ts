@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const origin = 'http://127.0.0.1:4201';
+const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
   app?: { episodeId: string; sourceId: string }; packetEpisode?: string; expiryMs?: number; ownership?: boolean; navigate?: boolean; mutateAfterBinding?: boolean } = {}) {
   if (options.navigate !== false) await page.goto('./');
@@ -41,6 +41,16 @@ async function create(page: Page, options: { lifetimeMs?: number; delayMs?: numb
 }
 const ready = (page: Page) => page.evaluate(() => (window as any).providerLoading);
 const observation = (page: Page) => page.evaluate(() => (window as any).providerFrame.observe());
+// The provider frame runs at ABEMA's own origin, so tests reach it through
+// Playwright's frame handle rather than the parent's (refused) object access.
+async function child(page: Page, owner = 'providerFrame') {
+  const handle = await page.evaluateHandle(name => (window as any)[name].surface, owner);
+  try { return (await handle.asElement()!.contentFrame())!; } finally { await handle.dispose(); }
+}
+// Native counts the frame reports by message, kept per frame window by the parent.
+const retain = (page: Page, owner = 'providerFrame') => page.evaluate(name => {
+  (window as any).retiredProviderWindow = (window as any)[name].surface.contentWindow; }, owner);
+const retained = (page: Page) => page.evaluate(() => (window as any).ownedNative.get((window as any).retiredProviderWindow));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -50,12 +60,22 @@ test.beforeEach(async ({ page }) => {
       void session.closed.then(() => { counts.closed++; }); return session; };
     MediaKeySession.prototype.update = function(data) { counts.updates++; return update.call(this, data); };
     HTMLMediaElement.prototype.play = function() {
-      if (window !== parent) { (parent as any).playOrder?.push('native');
+      if (window !== parent) { (window as any).nativePlays = ((window as any).nativePlays ?? 0) + 1;
         if ((window as any).blocked) return Promise.reject(new DOMException('Owned blocked', 'NotAllowedError')); }
       return play.call(this);
     };
+    if (window === parent) {
+      const owned = (window as any).ownedNative = new Map();
+      addEventListener('message', event => { if (event.data?.type === 'owned-native') owned.set(event.source, event.data.counts); });
+    } else {
+      const report = () => parent.postMessage({ type: 'owned-native', counts: { ...counts } }, '*');
+      for (const key of ['sessions', 'closed', 'updates'] as const) {
+        let value = counts[key];
+        Object.defineProperty(counts, key, { enumerable: true, get: () => value, set: next => { value = next; report(); } });
+      }
+    }
   });
-  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('**/*', route => [origin, frameOrigin].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
 });
 test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.evaluate(async () => {
   for (const own of [(window as any).providerFrame, (window as any).secondaryProviderFrame]) try { await own?.dispose(); } catch {}
@@ -63,39 +83,61 @@ test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.evaluate(a
 
 test('a fresh provider-bound encrypted fixture retains blocked Play, exposes honest unsupported commands and closes the actual CDM', async ({ page }) => {
   await create(page); expect(await ready(page)).toBe('completed');
+  const frame = await child(page); await frame.evaluate(() => { (window as any).blocked = true; }); await retain(page);
   await page.evaluate(() => {
-    const own = (window as any).providerFrame, child = own.surface.contentWindow; child.blocked = true;
-    (window as any).retiredProviderNative = child.providerNative;
+    const own = (window as any).providerFrame;
     const button = document.createElement('button'); button.textContent = 'Play provider fixture'; button.onclick = () => {
-      (window as any).playOrder = ['before']; (window as any).providerPlay = own.play(); (window as any).playOrder.push('after');
+      (window as any).providerPlay = own.play();
     }; document.body.prepend(button);
   });
   await page.getByRole('button', { name: 'Play provider fixture' }).click();
   expect(await page.evaluate(() => (window as any).providerPlay)).toBe('blocked');
-  expect(await page.evaluate(() => (window as any).playOrder)).toEqual(['before', 'native', 'after']);
-  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 0, updates: 1 });
-  await page.evaluate(() => { (window as any).providerFrame.surface.contentWindow.blocked = false; });
+  expect(await frame.evaluate(() => (window as any).nativePlays)).toBe(1);
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  await frame.evaluate(() => { (window as any).blocked = false; });
   await page.getByRole('button', { name: 'Play provider fixture' }).click(); expect(await page.evaluate(() => (window as any).providerPlay)).toBe('completed');
   await expect.poll(async () => (await observation(page)).mediaAdvanceMs).toBeGreaterThan(200);
-  const result = await page.evaluate(async () => {
+  // Commands cross to the frame asynchronously; its next snapshot reflects them.
+  const commands = await page.evaluate(async () => {
     const own = (window as any).providerFrame; own.pause(); own.setGain(0.4, false);
-    const before = own.observe(), plan = own.relativePlan(1000n), seek = await own.seekRelative(1000n);
+    const plan = own.relativePlan(1000n), seek = await own.seekRelative(1000n);
     const manual = own.setQualityPreferences({ video: { kind: 'video', codec: 'AVC', width: 640, height: 360 }, audio: null });
-    const unsupported = own.observe(), auto = own.setQualityPreferences({ video: null, audio: null });
-    return { before, plan, seek, manual, unsupported, auto, after: own.observe(), freshCalls: (window as any).freshCalls,
-      frameOnly: document.querySelectorAll('video').length === 0 && own.surface.contentDocument.querySelectorAll('video').length === 1 };
+    return { plan, seek, manual };
   });
+  await expect.poll(async () => (await observation(page)).quality.video.outcome).toBe('UNAVAILABLE');
+  // The frame itself applied the commands, not just the app's pending view.
+  await expect.poll(() => frame.evaluate(() => { const video = document.querySelector('video')!;
+    return { volume: video.volume, muted: video.muted, paused: video.paused }; })).toEqual({ volume: 0.4, muted: false, paused: true });
+  await expect.poll(() => page.evaluate(() => Object.keys((window as any).providerFrame.pending).length)).toBe(0);
+  const unsupported = await observation(page);
+  const auto = await page.evaluate(() => (window as any).providerFrame.setQualityPreferences({ video: null, audio: null }));
+  await expect.poll(async () => (await observation(page)).quality.video.outcome).toBe('AUTO');
+  await expect.poll(() => page.evaluate(() => Object.keys((window as any).providerFrame.pending).length)).toBe(0);
+  const result = { ...commands, unsupported, auto, before: unsupported, after: await observation(page),
+    freshCalls: await page.evaluate(() => (window as any).freshCalls),
+    frameOnly: await page.evaluate(() => document.querySelectorAll('video').length === 0) &&
+      await frame.evaluate(() => document.querySelectorAll('video').length === 1),
+    // The provider origin cannot reach the app document or its globals.
+    isolated: await frame.evaluate(() => [() => parent.document, () => (parent as any).providerFrame].every(read => {
+      try { read(); return false; } catch { return true; } })) };
   expect(result.plan.outcome).toBe('unsupported'); expect(result.seek).toBe('unsupported'); expect(result.manual).toBe('unsupported');
   expect(result.before.seekable).toBe(false); expect(result.before.qualities).toEqual([]); expect(result.auto).toBe('completed');
   expect(result.unsupported.quality.video.outcome).toBe('UNAVAILABLE'); expect(result.after.quality.video.selectionPolicy).toBe('sdk-default-only');
   expect(result.after.volume).toBe(0.4); expect(result.after.muted).toBe(false); expect(result.after.paused).toBe(true);
-  expect(result.freshCalls).toBe(1); expect(result.frameOnly).toBe(true);
+  expect(result.freshCalls).toBe(1); expect(result.frameOnly).toBe(true); expect(result.isolated).toBe(true);
   expect(JSON.stringify(result)).not.toContain('PUBLIC_SYNTHETIC'); expect(JSON.stringify(result)).not.toContain('https://');
   await page.evaluate(() => (window as any).providerFrame.dispose());
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
     updateAccepted: true, sessionClosed: true, mediaKeysDetached: true, violation: false });
-  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
   await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('a frame document that never announces itself is refused soon after it loads', async ({ page }) => {
+  await page.route('**/harness/abema-provider-frame.html?*', route => route.fulfill({ status: 404, contentType: 'text/html', body: '' }));
+  const started = Date.now(); await create(page, { lifetimeMs: 60000 }); expect(await ready(page)).toBe('failed');
+  expect(Date.now() - started).toBeLessThan(15000);
+  expect(await page.evaluate(() => (window as any).providerNative.sessions)).toBe(0);
 });
 
 test('fresh preparation consumes the original parent budget; late packets cannot initialize a retired child', async ({ page }) => {
@@ -124,17 +166,17 @@ test('normal selected frame keeps its actual temporary CDM after the setup limit
   await page.clock.install();
   const app = configured('394-72_s10_p8530');
   await create(page, { app, expiryMs: 600000, lifetimeMs: 15000 }); expect(await ready(page)).toBe('completed');
-  await page.evaluate(() => { (window as any).retiredProviderNative = (window as any).providerFrame.surface.contentWindow.providerNative; });
+  await retain(page);
   await advance(page, 121000);
   const value = await observation(page);
   expect(value.id).toBe(app.sourceId); expect(value.state).toBe('ready');
-  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 0, updates: 1 });
+  expect(await retained(page)).toEqual({ sessions: 1, closed: 0, updates: 1 });
   await page.clock.fastForward(480000);
-  expect((await observation(page)).state).toBe('failed');
+  await expect.poll(async () => (await observation(page)).state).toBe('failed');
   await page.evaluate(() => (window as any).providerFrame.dispose());
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic())).toMatchObject({ cleanup: 'confirmed', sessionCreated: true,
     updateAccepted: true, sessionClosed: true, mediaKeysDetached: true });
-  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
 test('normal expected episode rejects a substituted or late fresh source before a child/CDM can exist', async ({ page }) => {
@@ -154,11 +196,12 @@ test('a normal completed packet cannot be adopted again by a later source attemp
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const previous = (window as any).providerFrame, cached = (window as any).lastSyntheticFresh;
-    const native = previous.surface.contentWindow.providerNative; await previous.dispose();
+    const native = previous.surface.contentWindow; await previous.dispose();
+    await new Promise(resolve => setTimeout(resolve, 100));
     const own = (window as any).providerFrame = new AbemaProviderFrame({ id: app.sourceId, kind: 'provider' }, core, () => {},
       async () => cached, { scope: { mode: 'app', ...app }, ownedFixture: true });
     document.body.append(own.surface); const loaded = await own.load(); await own.dispose();
-    return { loaded, original: native, freshParentSessions: (window as any).providerNative.sessions };
+    return { loaded, original: (window as any).ownedNative.get(native), freshParentSessions: (window as any).providerNative.sessions };
   }, app);
   expect(result).toEqual({ loaded: 'failed', original: { sessions: 1, closed: 1, updates: 1 }, freshParentSessions: 0 });
 });
@@ -187,32 +230,31 @@ for (const reason of ['abort', 'current']) test('normal ' + reason + ' retires o
   await create(page, { app: configured('394-72_s10_p8529'), expiryMs: 600000, ownership: true }); expect(await ready(page)).toBe('completed');
   await page.evaluate(() => { (window as any).secondaryProviderFrame = (window as any).providerFrame; });
   await create(page, { app: configured('394-72_s10_p8530', 2), expiryMs: 600000, ownership: true, navigate: false }); expect(await ready(page)).toBe('completed');
+  await retain(page);
   await page.evaluate(kind => {
-    (window as any).retiredProviderNative = (window as any).providerFrame.surface.contentWindow.providerNative;
     if (kind === 'abort') (window as any).frameOwner.signal.abort(); else (window as any).frameOwner.current = false;
   }, reason);
   expect((await observation(page)).state).toBe('failed');
   expect(await page.evaluate(() => (window as any).secondaryProviderFrame.observe().state)).toBe('ready');
   await page.evaluate(() => (window as any).providerFrame.dispose());
-  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
   expect(await page.evaluate(() => (window as any).providerFrame.diagnostic().cleanup)).toBe('confirmed');
 });
 
 test('host original source cap tightens parent budget and expires a blocked session without a second exchange', async ({ page }) => {
   await create(page, { lifetimeMs: 15000, hostBudgetMs: 2500, delayMs: 150 }); expect(await ready(page)).toBe('completed');
-  await page.evaluate(() => { const child = (window as any).providerFrame.surface.contentWindow; child.blocked = true;
-    (window as any).retiredProviderNative = child.providerNative; });
+  await (await child(page)).evaluate(() => { (window as any).blocked = true; }); await retain(page);
   expect(await page.evaluate(() => (window as any).providerFrame.play())).toBe('blocked');
   await expect.poll(async () => (await observation(page)).state).toBe('failed');
   await page.evaluate(() => (window as any).providerFrame.dispose());
-  expect(await page.evaluate(() => (window as any).retiredProviderNative)).toEqual({ sessions: 1, closed: 1, updates: 1 });
+  await expect.poll(() => retained(page)).toEqual({ sessions: 1, closed: 1, updates: 1 });
   expect(await page.evaluate(() => (window as any).freshCalls)).toBe(1);
 });
 
 test('initial blank replacement adds no Back layer or private query fields', async ({ page }) => {
   await page.goto('./?prior=one'); await create(page); expect(await ready(page)).toBe('completed');
-  const url = await page.locator('iframe').evaluate(node => (node as HTMLIFrameElement).contentDocument!.URL);
-  const parsed = new URL(url); expect([...parsed.searchParams.keys()].sort()).toEqual(['mediaOrigin', 'owned']);
+  const url = (await child(page)).url();
+  const parsed = new URL(url); expect(parsed.origin).toBe(frameOrigin); expect([...parsed.searchParams.keys()].sort()).toEqual(['mediaOrigin', 'owned']);
   expect(parsed.searchParams.get('mediaOrigin')).toBe('https://ds-vod-abematv.akamaized.net'); expect(url).not.toContain('TOKEN');
   await page.goBack({ waitUntil: 'commit' }); await expect(page).toHaveURL(/prior=one$/);
 });
@@ -223,8 +265,8 @@ for (const mode of ['close', 'detach'] as const) test(`uncertain native ${mode} 
     MediaKeySession.prototype.close = function() { return close.call(this).then(() => { throw Error('Owned close refusal'); }); };
   });
   await create(page); expect(await ready(page)).toBe('completed');
-  if (mode === 'detach') await page.evaluate(() => {
-    const video = (window as any).providerFrame.surface.contentDocument.querySelector('video'), set = video.setMediaKeys.bind(video);
+  if (mode === 'detach') await (await child(page)).evaluate(() => {
+    const video = document.querySelector('video') as any, set = video.setMediaKeys.bind(video);
     video.setMediaKeys = (keys: MediaKeys | null) => keys === null ? Promise.reject(Error('Owned detach refusal')) : set(keys);
   });
   const result = await page.evaluate(async () => {
@@ -255,12 +297,12 @@ test('a nonce cannot be reused across independent provider frames and fixture gu
 
 test('actual pinned loader verifies all five assets, skips entry/autocreate and exposes only the unchanged synthetic interface proof', async ({ page }) => {
   test.skip(!process.env.TACHIAI_ABEMA_PUBLIC_RUNTIME, 'Requires already verified public runtime assets; never downloads them.');
-  await create(page, { owned: false }); expect(await ready(page)).toBe('failed');
-  const result = await page.evaluate(() => {
-    const child = (window as any).providerFrame.surface.contentWindow;
+  await create(page, { owned: false }); expect(await ready(page)).toBe('failed'); const frame = await child(page);
+  const result = { ...await frame.evaluate(() => {
+    const child = window as any;
     return { interfaces: child.__ownedPinnedInspection, chunks: child.__LOADABLE_LOADED_CHUNKS__?.length,
-      skipAutoCreate: child.dashjs?.skipAutoCreate, frames: child.providerNative, diagnostic: (window as any).providerFrame.diagnostic() };
-  });
+      skipAutoCreate: child.dashjs?.skipAutoCreate, frames: child.providerNative };
+  }), diagnostic: await page.evaluate(() => (window as any).providerFrame.diagnostic()) };
   expect(result.interfaces).toEqual({ helper: true, utilities: true, factory: true, serializer: true });
   expect(result.chunks).toBe(5); expect(result.skipAutoCreate).toBe(true); expect(result.frames.sessions).toBe(0);
   expect(result.diagnostic.violation).toBe(false);
@@ -278,10 +320,12 @@ test('independent fresh leases admit duplicate ABEMA selections in separate CDM 
         value.request.nonce = crypto.randomUUID().replaceAll('-', ''); return value;
       }, { lifetimeMs: 15000, ownedFixture: true });
     document.body.append(second.surface); const load = await second.load();
-    const first = (window as any).providerFrame, firstCounts = first.surface.contentWindow.providerNative, secondCounts = second.surface.contentWindow.providerNative;
+    const first = (window as any).providerFrame, firstWindow = first.surface.contentWindow, secondWindow = second.surface.contentWindow;
     await first.dispose();
     const retained = second.observe().state; await second.dispose();
-    return { load, retained, firstCounts, secondCounts };
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const owned = (window as any).ownedNative;
+    return { load, retained, firstCounts: owned.get(firstWindow), secondCounts: owned.get(secondWindow) };
   });
   expect(result).toEqual({ load: 'completed', retained: 'ready', firstCounts: { sessions: 1, closed: 1, updates: 1 },
     secondCounts: { sessions: 1, closed: 1, updates: 1 } });
@@ -296,9 +340,11 @@ test('canceling a held license closes its actual session and ignores the late re
   });
   await create(page); await request;
   const result = await page.evaluate(async () => {
-    const own = (window as any).providerFrame, counts = own.surface.contentWindow.providerNative;
+    const own = (window as any).providerFrame, frame = own.surface.contentWindow;
     const closing = own.dispose(), retainedUntilClose = own.surface.isConnected;
-    await closing; return { retainedUntilClose, removed: !own.surface.isConnected, counts, changes: (window as any).providerChanges, diagnostic: own.diagnostic() };
+    await closing; await new Promise(resolve => setTimeout(resolve, 100));
+    return { retainedUntilClose, removed: !own.surface.isConnected, counts: (window as any).ownedNative.get(frame),
+      changes: (window as any).providerChanges, diagnostic: own.diagnostic() };
   });
   await release(); expect(await ready(page)).toBe('cancelled');
   expect(result.retainedUntilClose).toBe(true); expect(result.removed).toBe(true);
@@ -331,9 +377,9 @@ test('lost child document is never adopted or upgraded to confirmed cleanup', as
 test('a changed public runtime member is refused before any downloaded factory or CDM executes', async ({ page }) => {
   test.skip(!process.env.TACHIAI_ABEMA_PUBLIC_RUNTIME, 'Requires already verified public runtime assets; never downloads them.');
   await page.route('**/runtime/dash.js', route => route.fulfill({ body: Buffer.alloc(617926), contentType: 'text/javascript' }));
-  await create(page, { owned: false }); expect(await ready(page)).toBe('failed');
-  const result = await page.evaluate(() => {
-    const child = (window as any).providerFrame.surface.contentWindow;
+  await create(page, { owned: false }); expect(await ready(page)).toBe('failed'); const frame = await child(page);
+  const result = await frame.evaluate(() => {
+    const child = window as any;
     return { chunks: child.__LOADABLE_LOADED_CHUNKS__?.length ?? 0, sessions: child.providerNative.sessions,
       transform: typeof child.__episodeOpaqueTransform };
   });

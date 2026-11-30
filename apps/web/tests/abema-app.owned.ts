@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const origin = 'http://127.0.0.1:4211';
+const origin = 'http://127.0.0.1:4211', frameOrigin = 'http://abema.localhost:4211';
 const publicDirectory = process.env.TACHIAI_ABEMA_PUBLIC_ASSETS;
 test.beforeEach(async ({ page }) => {
-  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await page.route('**/harness/abema-app-test.html', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Owned ABEMA app boundary</title>' }));
-  await page.goto('abema-app-test.html');
+  await page.route('**/*', route => [origin, frameOrigin].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
+  // A served page keeps its loopback address space, so it may frame the
+  // provider origin; a page fulfilled by the test would count as public.
+  await page.goto('tests/abema-app-test.html');
 });
 
 test('strict JSON and measured browser context refuse corruption without invented defaults', async ({ page }) => {
@@ -106,7 +107,7 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
   test('static child loads only verified unchanged registration chunks and retains captured Fetch behind its adapter', async ({ page }) => {
     await page.evaluate(() => {
       const frame = document.createElement('iframe'); frame.id = 'owned-opaque';
-      frame.src = '/harness/abema-app-player.html?mediaOrigin=https%3A%2F%2Fvod-abematv.akamaized.net'; document.body.append(frame);
+      frame.src = 'http://abema.localhost:4211/harness/abema-app-player.html?mediaOrigin=https%3A%2F%2Fvod-abematv.akamaized.net'; document.body.append(frame);
     });
     const child = page.frameLocator('#owned-opaque'); await expect(child.locator('#surface')).toBeAttached();
     const frame = page.frames().find(frame => frame.url().includes('/abema-app-player.html'))!;
@@ -189,20 +190,22 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
     expect(result).toEqual({ requests: 2, refused: true, framesRemoved: true });
   });
 
-  test('worker inherits network-denying CSP even though its parent permits same-origin requests', async ({ page }) => {
-    const result = await page.evaluate(async () => {
+  test('worker host runs at the ABEMA frame origin and its worker inherits network-denying CSP', async ({ page }) => {
+    await page.evaluate(async () => {
       const { AbemaAppRuntime } = await import('/harness/src/abema-app-runtime.ts');
-      const controller = new AbortController(), runtime = await AbemaAppRuntime.create({ signal: controller.signal, deadlineMs: performance.now() + 15000 });
-      const frame = [...document.querySelectorAll('iframe')].find(frame => frame.src.endsWith('/abema-app-worker-host.html'))!;
-      const host = frame.contentWindow!.abemaAppWorkerHost!;
-      const create = frame.contentWindow!.URL.createObjectURL.bind(frame.contentWindow!.URL);
-      const url = create(new Blob(['fetch("' + location.origin + '/must-not-run").then(()=>postMessage(false),()=>postMessage(true))'], { type: 'text/javascript' }));
-      const worker = new frame.contentWindow!.Worker(url);
-      const denied = await new Promise<boolean>(resolve => { worker.onmessage = event => resolve(event.data === true); worker.onerror = () => resolve(false); });
-      worker.terminate(); frame.contentWindow!.URL.revokeObjectURL(url); runtime.close();
-      return { denied, hostFrozen: Object.isFrozen(host), removed: document.querySelectorAll('iframe').length === 0 };
+      (window as any).ownedRuntime = await AbemaAppRuntime.create({ signal: new AbortController().signal, deadlineMs: performance.now() + 15000 });
     });
-    expect(result).toEqual({ denied: true, hostFrozen: true, removed: true });
+    const host = page.frames().find(frame => frame.url().endsWith('/abema-app-worker-host.html'))!;
+    const result = await host.evaluate(async appOrigin => {
+      const url = URL.createObjectURL(new Blob(['fetch("' + location.origin + '/must-not-run").then(()=>postMessage(false),()=>postMessage(true))'], { type: 'text/javascript' }));
+      const worker = new Worker(url);
+      const denied = await new Promise<boolean>(resolve => { worker.onmessage = event => resolve(event.data === true); worker.onerror = () => resolve(false); });
+      worker.terminate(); URL.revokeObjectURL(url);
+      const isolated = [() => parent.document, () => (parent as any).ownedRuntime].every(read => { try { read(); return false; } catch { return true; } });
+      return { denied, hostFrozen: Object.isFrozen(window.abemaAppWorkerHost), isolated, origin: location.origin, parent: location.ancestorOrigins[0] === appOrigin };
+    }, origin);
+    const removed = await page.evaluate(() => { (window as any).ownedRuntime.close(); return document.querySelectorAll('iframe').length === 0; });
+    expect({ ...result, removed }).toEqual({ denied: true, hostFrozen: true, isolated: true, origin: frameOrigin, parent: true, removed: true });
   });
 
   test('a corrupted public chunk refuses before any guest operation', async ({ page }) => {

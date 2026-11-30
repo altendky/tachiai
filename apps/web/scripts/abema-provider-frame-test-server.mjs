@@ -38,7 +38,7 @@ const server = await createServer({
           response.writeHead(400); response.end(); return;
         }
         response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' " +
-          origin + " https://license.p-c3-e.abema-tv.com; media-src blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+          origin + " https://license.p-c3-e.abema-tv.com; media-src blob:; frame-ancestors http://127.0.0.1:4201; base-uri 'none'; form-action 'none'");
       }
       if (runtime.has(url.pathname) && !url.search && request.method === 'GET') {
         response.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); response.end(runtime.get(url.pathname)); return;
@@ -61,6 +61,6 @@ const server = await createServer({
       });
     });
   } }],
-  server: { host: '127.0.0.1', port: 4201, strictPort: true, headers: { 'Permissions-Policy': 'encrypted-media=(self)' } },
+  server: { host: '127.0.0.1', port: 4201, strictPort: true, headers: { 'Permissions-Policy': 'encrypted-media=(self "http://abema.localhost:4201")' } },
 });
 await server.listen();

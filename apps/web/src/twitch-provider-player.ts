@@ -1,5 +1,5 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import type { CommandResult, DiagnosticProviderSource, Observation, PlayerSession, RelativePlan, TimingCore } from './player';
+import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, RelativePlan, TimingCore } from './player';
 import { milliseconds } from './timing';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { ProviderDefaultQuality } from './provider-quality';
@@ -18,6 +18,9 @@ export interface TwitchProviderPlayerOptions {
   signal: AbortSignal;
   createPlayer?: () => shaka.Player;
   createVideo?: () => HTMLVideoElement;
+}
+export interface ConfiguredTwitchPlayerOptions extends Omit<TwitchProviderPlayerOptions, 'twitchCase'> {
+  resource: { kind: 'live' | 'replay'; identity: string };
 }
 const refused = () => new Error('Provider media unavailable');
 
@@ -44,13 +47,22 @@ export class TwitchProviderPlayer implements PlayerSession {
   private playIntent = 0;
   private wantsPlaying = false;
   private frozen?: Observation;
+  private readonly replay: boolean;
   private readonly externalAbort = () => this.fail();
 
-  constructor(readonly source: DiagnosticProviderSource, _core: TimingCore, private readonly changed: () => void,
-    private readonly options: TwitchProviderPlayerOptions) {
-    const expected = options.twitchCase === 'live:virtualjapan' ? 'twitch-live-virtualjapan' :
-      options.twitchCase === 'replay:2080217716' ? 'twitch-replay-2080217716' : undefined;
-    if (source.kind !== 'provider-diagnostic' || source.id !== expected) throw refused();
+  constructor(readonly source: DiagnosticProviderSource | ConfiguredProviderSource, _core: TimingCore, private readonly changed: () => void,
+    private readonly options: TwitchProviderPlayerOptions | ConfiguredTwitchPlayerOptions) {
+    if ('twitchCase' in options) {
+      const expected = options.twitchCase === 'live:virtualjapan' ? 'twitch-live-virtualjapan' :
+        options.twitchCase === 'replay:2080217716' ? 'twitch-replay-2080217716' : undefined;
+      if (source.kind !== 'provider-diagnostic' || source.id !== expected) throw refused();
+      this.replay = TWITCH_CASES[options.twitchCase].kind === 'replay';
+    } else {
+      const { kind, identity } = options.resource;
+      if (source.kind !== 'provider' || !/^[-a-f0-9]{36}:[-a-f0-9]{36}$/.test(source.id) ||
+          !(kind === 'live' && /^[a-z0-9_]{1,64}$/.test(identity) || kind === 'replay' && /^[1-9][0-9]{0,31}$/.test(identity))) throw refused();
+      this.replay = kind === 'replay';
+    }
     this.source = Object.freeze({ id: source.id, kind: source.kind });
     this.options = Object.freeze({ ...options });
     this.surface = options.createVideo?.() ?? document.createElement('video');
@@ -58,10 +70,11 @@ export class TwitchProviderPlayer implements PlayerSession {
     // unused surface without creating an SDK player or requesting a source.
     if (!this.ownership.acquire()) throw refused();
     this.surface.playsInline = true; this.surface.muted = true;
-    this.surface.setAttribute('aria-label', 'Owned Twitch provider diagnostic media');
+    this.surface.setAttribute('aria-label', source.kind === 'provider' ? 'Twitch media' : 'Owned Twitch provider diagnostic media');
     for (const name of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
       this.surface.addEventListener(name, () => { if (this.state === 'ready' && this.current()) this.changed(); }, { signal: this.lifetime.signal });
     options.signal.addEventListener('abort', this.externalAbort, { once: true });
+    if (options.signal.aborted) queueMicrotask(() => this.fail());
   }
 
   private current(): boolean { return this.state !== 'disposed' && this.state !== 'failed' && !this.lifetime.signal.aborted && this.options.current(); }
@@ -77,14 +90,14 @@ export class TwitchProviderPlayer implements PlayerSession {
 
   load(): Promise<CommandResult> {
     if (this.loading) return this.loading;
-    if (!this.current()) return Promise.resolve('unavailable');
+    if (!this.current()) { this.fail(); return Promise.resolve('unavailable'); }
     this.loading = (async () => {
       try {
         const remaining = Math.floor(Math.min(30000, this.options.remainingMs()));
         if (remaining < 1) throw refused();
         this.prepareTimer = setTimeout(() => { this.evidence.loadTimeout(); this.fail(); }, remaining);
         const uri = await this.wait(this.options.freshSource(this.lifetime.signal));
-        const replay = TWITCH_CASES[this.options.twitchCase].kind === 'replay';
+        const replay = this.replay;
         if (!this.current() || !allowedTwitchMedia(uri, replay)) throw refused();
         shaka.polyfill.installAll(); installTwitchMediaRouter();
         if (typeof MediaSource === 'undefined' || !shaka.Player.isBrowserSupported()) throw refused();
@@ -153,7 +166,8 @@ export class TwitchProviderPlayer implements PlayerSession {
       volume: this.surface.volume, muted: this.surface.muted, seekable: false, qualities: [],
       quality: this.quality.snapshot(), playheadFormats: { basis: this.formats.basis,
         video: this.formats.video ? { ...this.formats.video } : undefined, audio: this.formats.audio ? { ...this.formats.audio } : undefined },
-      decodedFrames: this.frames, mediaAdvanceMs: Number.isSafeInteger(advance) && advance >= 0 && advance <= 120000 ? advance : 0 };
+      decodedFrames: this.frames, mediaAdvanceMs: Number.isSafeInteger(advance) && advance >= 0 &&
+        (this.source.kind === 'provider' || advance <= 120000) ? advance : 0 };
   }
   observe(): Observation {
     if (this.state === 'ready' && !this.current()) this.fail();

@@ -1,0 +1,171 @@
+import type { AppProvider, AppResource } from './app-config';
+import type { AppAccounts, AppAccountView, AppCatalogQuery } from './app-services';
+import { TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
+import { TwitchAppAccountStore } from './twitch-app-account-store';
+import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
+import { AbemaAppCatalog, type AbemaAppChannelQuery } from './abema-app-catalog';
+import { localPublicLink } from './app-public-links';
+
+const messages = {
+  disconnected: 'Not connected', restoring: 'Reading saved Twitch account…', requesting: 'Requesting Twitch activation…',
+  challenge: 'Waiting for Twitch approval.', polling: 'Waiting for Twitch approval.', checking: 'Validating Twitch authorization…',
+  connected: 'Twitch authorization validated.', forgetting: 'Forgetting Twitch account…', failed: 'Twitch connection could not be verified. Validate account or reconnect to retry.',
+} as const;
+function status(value: TwitchAppAccountObservation) {
+  if (value.reason === 'cleanup-unconfirmed') return value.hasSavedGrant ? 'Twitch revocation could not be confirmed. Validate account or Forget account to retry.' :
+    'Account cleared locally; Twitch revocation could not be confirmed.';
+  if (value.reason === 'storage-failed') return 'Saved Twitch account could not be read or changed. Nothing was replaced.';
+  if (value.reason === 'expired') return 'Saved authorization expired. Reconnect Twitch to continue.';
+  if (value.reason === 'denied') return 'Twitch authorization declined.';
+  if (value.reason === 'network') return 'Twitch could not be reached. Check the connection and retry.';
+  return value.connected && value.displayName ? `Connected · ${value.displayName}` : messages[value.state];
+}
+
+// One controller per configured provider instance. No grants pass through the
+// public settings model, DOM, history, source URLs or playback observations.
+export class BrowserAppAccounts implements AppAccounts {
+  private readonly store = new TwitchAppAccountStore();
+  private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string }>();
+  private readonly providers = new Map<string, AppProvider>();
+  private readonly abema = new Map<string, { catalog: AbemaAppCatalog; routes: string; verified: boolean }>();
+  private readonly listeners = new Set<() => void>();
+  private readonly retained = new Map<TwitchAppAccount, number>();
+  private readonly detached = new Set<TwitchAppAccount>();
+  private poll?: ReturnType<typeof setTimeout>;
+  private admitted = false;
+  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore) => TwitchAppAccount } = {}) {
+    document.addEventListener('visibilitychange', this.schedule);
+    window.addEventListener('pageshow', this.schedule);
+    window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
+    window.addEventListener('focus', () => { for (const { account } of this.entries.values()) if (account.current()) void account.check(); });
+  }
+  private changed = () => { for (const listener of this.listeners) { try { listener(); } catch {} } this.schedule(); };
+  private schedule = () => {
+    clearTimeout(this.poll);
+    if (document.visibilityState === 'hidden') return;
+    const waiting = [...this.entries.values()].filter(({ account }) => account.observe().challenge);
+    if (waiting.length) this.poll = setTimeout(() => {
+      void Promise.all(waiting.map(async ({ account }) => {
+        const provider = this.providers.get(account.instanceId);
+        if (provider?.routes[0] === 'system') await account.poll(); else await account.cancel();
+      })).finally(this.schedule);
+    }, 1000);
+  };
+  subscribe(changed: () => void) { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
+  suspend() {
+    this.admitted = false; clearTimeout(this.poll); this.providers.clear();
+    for (const entry of this.entries.values()) { entry.off(); void entry.account.dispose(); }
+    this.entries.clear();
+    for (const entry of this.abema.values()) entry.catalog.close(); this.abema.clear();
+  }
+  sync(providers: readonly AppProvider[]) {
+    this.admitted = true;
+    this.providers.clear(); for (const provider of providers) this.providers.set(provider.id, structuredClone(provider));
+    for (const [id, entry] of this.abema) {
+      const provider = this.providers.get(id);
+      if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); this.abema.delete(id); }
+    }
+    for (const provider of this.providers.values()) if (provider.service === 'abema' && provider.routes[0] === 'system' && !this.abema.has(provider.id))
+      this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), routes: JSON.stringify(provider.routes), verified: false });
+    const prior = new Map<string, Promise<void>>();
+    for (const [id, entry] of this.entries) {
+      if (!this.providers.has(id)) {
+        entry.off(); this.entries.delete(id);
+        // Native deletion removes public setup, without signing out or revoking
+        // a running presentation. Its captured account lives until that viewer
+        // releases it; orphaned browser account records remain private.
+        if (this.retained.get(entry.account)) this.detached.add(entry.account); else void entry.account.dispose();
+      }
+      else if (entry.routes !== JSON.stringify(this.providers.get(id)!.routes)) {
+        entry.off(); this.entries.delete(id); prior.set(id, entry.account.dispose());
+      }
+    }
+    for (const provider of this.providers.values()) {
+      if (provider.service !== 'twitch') continue;
+      if (this.entries.has(provider.id)) continue;
+      const account = this.dependencies.createAccount?.(provider.id, this.store) ?? new TwitchAppAccount(provider.id, { store: this.store });
+      this.entries.set(provider.id, { account, off: account.subscribe(this.changed), routes: JSON.stringify(provider.routes) });
+      void (prior.get(provider.id) ?? Promise.resolve()).then(() => {
+        if (this.entries.get(provider.id)?.account === account) return provider.routes[0] === 'system' ? account.restore() : account.readLocal();
+      });
+    }
+  }
+  get(instanceId: string) {
+    return this.admitted && this.providers.get(instanceId)?.routes[0] === 'system' ? this.entries.get(instanceId)?.account : undefined;
+  }
+  retain(instanceId: string): () => void {
+    const account = this.get(instanceId); if (!account) throw Error('Provider connection unavailable.');
+    this.retained.set(account, (this.retained.get(account) ?? 0) + 1); let released = false;
+    return () => {
+      if (released) return; released = true;
+      const count = (this.retained.get(account) ?? 1) - 1;
+      if (count) this.retained.set(account, count); else {
+        this.retained.delete(account); if (this.detached.delete(account)) void account.dispose();
+      }
+    };
+  }
+  observe(provider: AppProvider): AppAccountView | undefined {
+    if (provider.service !== 'twitch') return;
+    const account = this.entries.get(provider.id)?.account;
+    if (!account) return { status: 'Reading saved Twitch account…', busy: true, connected: false, canForget: false };
+    const value = account.observe(), route = provider.routes[0] === 'system';
+    return { status: route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value) :
+      `${value.hasSavedGrant ? 'Saved Twitch account.' : 'Not connected.'} The selected route is unavailable in this browser.`,
+      busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,
+      saved: value.hasSavedGrant, canForget: (value.hasSavedGrant || value.localRecordUncertain === true) && value.state !== 'forgetting',
+      canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
+      ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
+  }
+  connectionStatus(provider: AppProvider) {
+    return provider.service === 'abema' ? this.abema.get(provider.id)?.verified ? 'Connected · System network' : 'Not verified' :
+      this.observe(provider)?.connected ? 'Connected · System network' : 'Not verified';
+  }
+  private owned(provider: AppProvider) {
+    const account = this.get(provider.id);
+    const current = this.providers.get(provider.id);
+    if (!this.admitted || provider.service !== 'twitch' || !account || current?.service !== provider.service || JSON.stringify(current.routes) !== JSON.stringify(provider.routes)) throw Error('Provider connection unavailable.');
+    return account;
+  }
+  async connect(provider: AppProvider) { const account = this.owned(provider); if (account.observe().hasSavedGrant) await account.reconnect(); else await account.connect(); this.schedule(); }
+  async validate(provider: AppProvider) { await this.owned(provider).check(); }
+  cancel(provider: AppProvider) { void this.entries.get(provider.id)?.account.cancel(); }
+  async forget(provider: AppProvider) {
+    const current = this.providers.get(provider.id), account = this.entries.get(provider.id)?.account;
+    if (!this.admitted || provider.service !== 'twitch' || !account || current?.service !== provider.service || JSON.stringify(current.routes) !== JSON.stringify(provider.routes)) throw Error('Provider connection unavailable.');
+    await account.forget({ localOnly: current.routes[0] !== 'system' });
+  }
+  private async publicAbema<T>(provider: AppProvider, run: (catalog: AbemaAppCatalog) => Promise<T>): Promise<T> {
+    const current = this.providers.get(provider.id), entry = this.abema.get(provider.id);
+    if (provider.service !== 'abema' || !entry || current?.service !== 'abema' || JSON.stringify(current.routes) !== JSON.stringify(provider.routes)) throw Error('Provider connection unavailable.');
+    try {
+      const result = await run(entry.catalog);
+      if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
+      entry.verified = true; this.changed(); return result;
+    } catch (error) { entry.verified = false; this.changed(); throw error; }
+  }
+  async lookup(provider: AppProvider, input: string, signal: AbortSignal) {
+    if (provider.service === 'abema') {
+      const local = localPublicLink('abema', input);
+      if (local && local.resource.intent !== 'CHANNEL') return local;
+      return this.publicAbema(provider, catalog => catalog.lookup(input, signal));
+    }
+    return new TwitchAppCatalog(this.owned(provider)).lookup(input, signal);
+  }
+  refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
+    return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
+  }
+  canDiscover(provider: AppProvider) { return provider.service === 'abema' ? this.abema.has(provider.id) : this.get(provider.id)?.current() === true; }
+  catalog(provider: AppProvider) {
+    return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true } :
+      { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }], initial: 'following', search: true,
+        children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
+  }
+  browse(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal) {
+    if (provider.service === 'abema') {
+      if ('parent' in query || 'collection' in query && query.collection !== 'channels') throw Error('Catalogue unavailable.');
+      return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal));
+    }
+    if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
+    const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
+  }
+}

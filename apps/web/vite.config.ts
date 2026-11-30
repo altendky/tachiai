@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { safeShakaAliases } from './scripts/prepare-safe-shaka.mjs';
 
 export default defineConfig({
+  resolve: { alias: safeShakaAliases() },
   // Exercise a non-root production deployment, including the generated Wasm.
   base: '/harness/',
   publicDir: 'build/public',
@@ -9,6 +11,9 @@ export default defineConfig({
     outDir: 'build/dist', emptyOutDir: true,
     rollupOptions: {
       input: {
+        app: fileURLToPath(new URL('app.html', import.meta.url)),
+        abemaAppWorker: fileURLToPath(new URL('abema-app-worker-host.html', import.meta.url)),
+        abemaAppPlayer: fileURLToPath(new URL('abema-app-player.html', import.meta.url)),
         harness: fileURLToPath(new URL('index.html', import.meta.url)),
         pair: fileURLToPath(new URL('pair.html', import.meta.url)),
         ownedMixedPair: fileURLToPath(new URL('pair-owned-mixed.html', import.meta.url)),

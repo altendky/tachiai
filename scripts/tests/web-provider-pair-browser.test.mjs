@@ -323,7 +323,12 @@ async function wholeHostFixture(late = false, transportFailure = false, canceled
       assets: async () => ({ assets: new Map(), rootHtml: Buffer.from('owned'), childHtml: Buffer.from('owned') }),
       launch: async (_root, options) => {
         assert.equal(options.proxy.server, 'http://127.0.0.1:1234'); assert(!JSON.stringify(options).includes(route.password));
-        return { browser: { version: () => '156.0.1', newContext: async () => context, close: async () => { commands.push('browserClose'); } },
+        return { browser: { version: () => '156.0.1', newContext: async options => {
+          assert.equal(options.viewport, null);
+          assert.equal(options.serviceWorkers, 'block');
+          assert.equal(options.proxy.server, 'http://127.0.0.1:1234');
+          return context;
+        }, close: async () => { commands.push('browserClose'); } },
           browserServer: { close: async () => { commands.push('browserServerClose'); } } };
       }, pause: async () => { if (events.some(value => value.event === 'decodeObserved')) pausedAfterDecode++; } });
   } finally {

@@ -1,0 +1,80 @@
+@import './pair-style.css';
+
+.tachiai-app { --gold: #e6b866; --on-primary: #302200; --background: #171a1c; --surface: #30383a; --text: #e8ecee; --muted: #bac7c4; --outline: #83938f; min-height: 100dvh; font-size: 16px; background: var(--background); color: var(--text); }
+@media (prefers-color-scheme: light) {
+  :root:has(.tachiai-app) { color-scheme: light; background: #faf8f3; }
+  .tachiai-app { --gold: #795900; --on-primary: #fff; --background: #faf8f3; --surface: #eee8dd; --text: #202628; --muted: #54615d; --outline: #7b8580; }
+}
+.tachiai-app button { background: transparent; border: 1px solid var(--outline); border-radius: 10px; color: inherit; cursor: pointer; }
+.tachiai-app button:hover:not(:disabled) { background: var(--surface); }
+.tachiai-app button:disabled { opacity: .42; cursor: default; }
+.tachiai-app button.primary, .tachiai-app .picker-actions button, .tachiai-app .button-stack > button, .tachiai-app .button-stack > a, .tachiai-app .account-actions button:first-child { background: var(--gold); color: var(--on-primary); border-color: var(--gold); border-radius: 999px; font-weight: 650; }
+.tachiai-app :is(button.primary, .picker-actions button, .button-stack > button, .button-stack > a, .account-actions button:first-child):hover:not(:disabled) { background: var(--gold); filter: brightness(.94); }
+.tachiai-app .button-stack > a { padding: .55rem 1rem; text-decoration: none; }
+.tachiai-app .account-actions button:not(:first-child) { border-color: transparent; color: var(--gold); }
+.tachiai-app a { color: var(--gold); }
+.tachiai-app :is(button, input, select):focus-visible { outline-color: var(--gold); }
+.tachiai-app input { accent-color: var(--gold); }
+.tachiai-app .app-header { margin: 0; padding: 16px 16px 8px; gap: 8px; flex-wrap: nowrap; }
+.app-heading { flex: 1; min-width: 0; }
+.app-heading h1 { color: var(--gold); font-size: 1.65rem; font-weight: 620; margin: 0; overflow-wrap: anywhere; }
+.app-heading p { margin: 2px 0 0; color: var(--muted); font-size: .8rem; }
+.tachiai-app .icon-button { width: 48px; height: 48px; min-width: 48px; padding: 0; border-color: transparent; border-radius: 50%; font-size: 1.3rem; }
+.tachiai-app .icon-button:focus-visible { outline-offset: -2px; }
+.app-screen { margin: 0; padding: 8px 16px 24px; }
+.tachiai-app #picker { max-width: none; padding: 8px 16px 24px; }
+.app-screen h2 { font-size: 1.15rem; font-weight: 580; margin: 28px 0 16px; }
+.app-screen h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+.app-screen p { line-height: 1.5; }
+.picker-actions { display: flex; align-items: center; gap: 10px; }
+.picker-actions #watch { margin-left: auto; min-width: 92px; }
+.provider-source-group { margin: 24px 0; }
+.source-group-heading, .source-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px; align-items: center; gap: 4px; }
+.source-group-heading { padding: 0 12px 8px; }
+.source-group-heading { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px 48px; min-height: 48px; }
+.source-group-heading .group-description { color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-heading { text-align: center; color: var(--muted); font-size: .85rem; }
+.selected-slot { display: inline-flex; width: 18px; height: 18px; border: 1px solid var(--outline); border-radius: 4px; align-items: center; justify-content: center; }
+.source-row { background: var(--surface); border-radius: 12px; margin: 6px 0 6px 12px; padding: 4px 8px 4px 16px; min-height: 56px; }
+.source-copy { min-width: 0; padding: 8px 0; }
+.source-copy small, .row-copy small { display: block; color: var(--muted); font-size: .8rem; margin-top: 3px; }
+.source-row label { display: flex; width: 48px; height: 48px; justify-content: center; padding: 0; }
+.source-row input { margin: 0; }
+.muted, #app-selection-status { color: var(--muted); font-size: .9rem; }
+.settings-section { border-bottom: 1px solid var(--outline); padding: 20px 0; }
+.settings-section:first-child { padding-top: 12px; }
+.settings-section:last-child { border-bottom: 0; }
+.section-heading { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.section-heading h2 { flex: 1; margin: 0; }
+.section-heading .compact-action { min-height: 40px; }
+.settings-row { display: flex; align-items: center; gap: 8px; min-height: 64px; }
+.row-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row-open { flex: 1; border: 0 !important; padding: 12px 4px !important; text-align: left; min-width: 0; }
+.row-open strong { display: block; font-weight: 550; }
+.row-open small { display: block; color: var(--muted); margin-top: 4px; }
+.reorder-handle { touch-action: none; color: var(--muted) !important; cursor: grab !important; }
+.settings-row.dragging { background: var(--surface); border-radius: 10px; }
+.button-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 24px; }
+.menu-anchor { position: relative; }
+.app-menu { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); min-width: 200px; max-width: calc(100vw - 48px); padding: 6px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px #0008; }
+.app-menu button, .app-menu a { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 12px; }
+.notice { margin: 8px 16px; padding: 12px 16px; border-radius: 10px; background: var(--surface); }
+.error { color: var(--text); }
+.tachiai-app dialog { color: inherit; background: var(--surface); border: 1px solid var(--outline); border-radius: 18px; width: min(480px, calc(100vw - 32px)); padding: 24px; }
+.tachiai-app dialog::backdrop { background: #0009; }
+.tachiai-app dialog h2 { margin: 0 0 16px; font-size: 1.25rem; }
+.tachiai-app dialog p { line-height: 1.5; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.name-field { display: flex; flex-direction: column; align-items: stretch; padding: 0; }
+.name-field input { background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; min-height: 52px; padding: 12px; font: inherit; width: 100%; }
+.name-field input:focus-visible { outline: 2px solid var(--gold); }
+.name-hint { font-size: .85rem; min-height: 2.5em; color: var(--muted); }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.activation-qr { display: block; max-width: 100%; height: auto; margin: 16px 0; }
+.discovery-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 12px 0; }
+.discovery-controls [role="tablist"] { flex-basis: 100%; display: flex; gap: 8px; }
+.discovery-controls [aria-selected="true"] { color: var(--gold); border-color: var(--gold); }
+.discovery-controls label { display: flex; flex: 1; flex-direction: column; align-items: stretch; padding: 0; gap: 4px; }
+.discovery-controls input { min-height: 48px; font: inherit; padding: 8px; background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; }
+.tachiai-app #dock, .tachiai-app #more-menu { background: var(--surface); }
+.tachiai-app :is(.chip, .message) { color: #e8ecee; }

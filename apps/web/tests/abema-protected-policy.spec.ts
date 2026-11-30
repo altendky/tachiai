@@ -24,15 +24,15 @@ test.beforeEach(async ({ page }) => {
       });
       const cdm = options.cdm ?? { bindInitialization: (kids: string[], pssh: Uint8Array) => { gate.binds++; gate.kids = [...kids]; gate.pssh = [...pssh]; },
         admitInitialRequest: () => { gate.requests++; }, expectResponse: () => { gate.responses++; } };
-      const policy = new AbemaProtectedDashPolicy(binding, { fetch: nativeFetch,
+      const policy = new AbemaProtectedDashPolicy(binding, { fetch: nativeFetch, scope: options.scope,
         transform: options.transform ?? (() => new TextEncoder().encode('{"owned":"transformed"}').buffer), cdm,
-        fixture: options.production ? undefined : { manifest, licenseUri, media: (uri: string) => uri.startsWith(location.origin + '/owned/') && !new URL(uri).search } });
+        fixture: options.production ? undefined : { manifest, licenseUri, media: (uri: string) => uri.startsWith(location.origin + '/owned/') && !new URL(uri).search, clock: options.clock } });
       let file = 'one', indexing = async () => {};
       const media = (name: string) => location.origin + '/owned/' + name;
       const stream = { originalId: 'v', encrypted: true, drmInfos: [], keyIds: new Set([kid.replaceAll('-', '')]),
         createSegmentIndex: () => indexing(), segmentIndex: { getIteratorForTime: () => { let done = false; return { next: () => {
           if (done) return { done: true }; done = true;
-          return { done: false, value: { getUris: () => [media(file)], getStartByte: () => 10, getEndByte: () => 19,
+          return { done: false, value: { getUris: () => [media(file)], getStartByte: () => options.segmentBytes ? 0 : 10, getEndByte: () => options.segmentBytes ? options.segmentBytes - 1 : 19,
             getStartTime: () => 0, getEndTime: () => 2, initSegmentReference: { getUris: () => [media('init')], getStartByte: () => 0, getEndByte: () => null } } };
         } }; } } };
       const model = { variants: [{ video: stream }], presentationTimeline: { getSegmentAvailabilityStart: () => 0, getSegmentAvailabilityEnd: () => 2 } };
@@ -143,6 +143,53 @@ test('protected media retains exact reference/range/stream ownership and only cu
     return { previousRetired: f.policy.boundary, denied };
   });
   expect(result).toEqual({ previousRetired: 'UNDECLARED', denied: ['UNDECLARED', 'UNDECLARED', 'UNDECLARED'] });
+});
+
+test('normal selected replay keeps bounded requests past 120 seconds, 64 segments and 64 MiB until provider expiry', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { make, shaka } = (window as any).protectedPolicyTest;
+    const results = [];
+    for (const [index, episodeId] of ['394-72_s10_p8529', '394-72_s10_p8530'].entries()) {
+      let now = 100, wall = 100000, fetches = 0;
+      const size = 1024 * 1024, scope = { mode: 'app', episodeId,
+        sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000' + (index + 1) };
+      const f = make({ scope, clock: { now: () => now, wall: () => wall }, segmentBytes: size,
+        binding: { episodeId, scope, deadlineMs: 600100, expiresAtMs: 700000 },
+        fetch: async () => { fetches++; return new Response(new Uint8Array(size), { status: 206,
+          headers: { 'Content-Range': 'bytes 0-' + (size - 1) + '/' + size, 'Content-Length': String(size) } }); } });
+      f.audit(); await f.policy.publish(f.model); const plugin = f.plugin();
+      for (let count = 0; count < 65; count++) {
+        const request = { uris: [f.media('one')], method: 'GET', body: null, headers: { Range: 'bytes=0-' + (size - 1) } };
+        await f.policy.admitPlayback(shaka.net.NetworkingEngine.RequestType.SEGMENT, request,
+          { stream: f.stream, type: shaka.net.NetworkingEngine.AdvancedRequestType.MEDIA_SEGMENT });
+        const response = await plugin(request.uris[0], request, shaka.net.NetworkingEngine.RequestType.SEGMENT, () => {}, () => {}).promise;
+        if (response.data.byteLength !== size) throw Error('Owned size mismatch');
+        now += 2000; wall += 2000;
+      }
+      f.policy.active(); const advanced = now > 120000 && f.policy.counts.segment === 65 && f.policy.boundary === 'NONE';
+      now = 600099; wall = 699999; f.policy.active();
+      now++; wall++; let expired = false; try { f.policy.active(); } catch { expired = true; }
+      results.push({ advanced, fetches, expired, boundary: f.policy.boundary }); f.policy.close();
+    }
+    return results;
+  });
+  expect(result).toEqual(Array(2).fill({ advanced: true, fetches: 65, expired: true, boundary: 'EXPIRED' }));
+});
+
+test('normal lifetime requires an independent matching scope and retires on original clock rollback', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const { make } = (window as any).protectedPolicyTest;
+    const scope = { mode: 'app', episodeId: '394-72_s10_p8530',
+      sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000002' };
+    let now = 100, wall = 100000, mismatched = false, unscoped = false;
+    const options = { scope, binding: { episodeId: scope.episodeId, scope, deadlineMs: 600100, expiresAtMs: 700000 }, clock: { now: () => now, wall: () => wall } };
+    try { make({ ...options, scope: { ...scope, episodeId: 'foreign' } }); } catch { mismatched = true; }
+    try { make({ ...options, scope: undefined }); } catch { unscoped = true; }
+    const f = make(options); now++; wall++; f.policy.active(); now--;
+    let rolledBack = false; try { f.policy.active(); } catch { rolledBack = true; }
+    return { mismatched, unscoped, rolledBack, boundary: f.policy.boundary, fetches: f.calls.length };
+  });
+  expect(result).toEqual({ mismatched: true, unscoped: true, rolledBack: true, boundary: 'EXPIRED', fetches: 0 });
 });
 
 test('SDK filtering cannot replace protection metadata and index construction cannot dispatch media', async ({ page }) => {

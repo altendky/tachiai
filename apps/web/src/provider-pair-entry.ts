@@ -68,18 +68,28 @@ export async function bootProviderPair(dependencies: EntryDependencies = {}): Pr
 
   const observe = () => {
     const state = runtime?.observe();
+    let pair: ReturnType<typeof projectPair>;
+    if (uiReady) {
+      try { pair = projectPair(window.pair.observe()); }
+      catch {
+        failed = true;
+        // A presentation failure cannot supply evidence of resource closure.
+        // Only the independent runtime receipt permits a terminal projection.
+        if (!state?.cleanup) throw refused();
+      }
+    }
     const remaining = Math.floor(Math.max(0, Math.min(state?.remainingMs ?? 0,
       state?.state === 'challenge' && activationDeadline !== undefined ? activationDeadline - performance.now() : Infinity)));
-    return { schema: 1, state: failed ? 'failed' : state?.state ?? 'waiting-configuration', ready: state?.ready ?? false,
+    return { schema: 1, state: failed ? 'failed' : state?.state ?? 'waiting-configuration', ready: !failed && (state?.ready ?? false),
       remainingMs: integer(remaining, 0, 480000) ? remaining : 0,
       ...(state?.challenge ? { challenge: { ...state.challenge,
         expiresInSeconds: Math.max(0, Math.min(state.challenge.expiresInSeconds, Math.ceil(remaining / 1000))) } } : {}),
       ...(state ? { attempts: { ...state.attempts } } : {}),
-      ...(uiReady ? { pair: projectPair(window.pair.observe()) } : {}),
+      ...(pair ? { pair } : {}),
       ...(state?.cleanup ? { cleanup: { media: [...state.cleanup.media], grant: state.cleanup.grant,
         cleanupConfirmed: state.cleanup.cleanupConfirmed, abema: state.cleanup.abema.map(value => value ? { ...value } : null) } } : {}) };
   };
-  const render = () => {
+  const renderPresentation = () => {
     const state = observe(), pair = uiReady ? window.pair.observe() : undefined;
     const chosen = pair && publicSource(pair.selected.A) && publicSource(pair.selected.B);
     element<HTMLButtonElement>('prepare-trial').disabled = !chosen || pair.qualityStore !== 'ready' || state.state !== 'new';
@@ -98,10 +108,18 @@ export async function bootProviderPair(dependencies: EntryDependencies = {}): Pr
       state.state === 'failed' ? 'Trial unavailable. Cleanup is required before any replacement.' :
       uiReady ? 'Choose both feeds, then prepare the trial.' : 'Preparing the common viewer…';
   };
+  const render = () => {
+    try { renderPresentation(); }
+    catch { failed = true; void stop(); }
+  };
   const stop = (): Promise<unknown> => {
     if (!stopping) {
       clearTimeout(pollTimer); clearTimeout(activationTimer); clearInterval(refreshTimer);
-      stopping = Promise.allSettled([...(uiReady ? [window.pair.stop()] : []), ...(runtime ? [runtime.retire()] : [])])
+      // Publish the barrier before either owner can synchronously reenter Stop.
+      stopping = Promise.resolve().then(() => Promise.allSettled([
+        ...(uiReady ? [Promise.resolve().then(() => window.pair.stop())] : []),
+        ...(runtime ? [Promise.resolve().then(() => runtime!.retire())] : []),
+      ]))
         .then(results => { if (results.some(value => value.status === 'rejected')) failed = true; render(); return observe(); });
     }
     return stopping;
@@ -164,7 +182,10 @@ export async function bootProviderPair(dependencies: EntryDependencies = {}): Pr
     });
     runtime = new ProviderPairRuntime({ twitchCase: input.twitchCase, expiresAtMs: input.expiresAtMs, freshAbema,
       makeAbemaPlayer: dependencies.makeAbemaPlayer ?? ((source, core, changed, fresh, options) => new AbemaProviderFrame(source, core, changed, fresh, options)),
-      changed: () => { if (uiReady) window.pair.refresh(); render(); }, requestStop: () => { void stop(); }, dependencies: dependencies.runtimeDependencies });
+      changed: () => {
+        try { if (uiReady) window.pair.refresh(); render(); }
+        catch { failed = true; void stop(); }
+      }, requestStop: () => { void stop(); }, dependencies: dependencies.runtimeDependencies });
     configurePairBootstrap({ sources: providerCatalogue(input.twitchCase), qualityStore: new ProviderDiagnosticQualityStore(),
       factory: runtime.factory, lifecycle: runtime.lifecycle });
     await import('./pair-main'); uiReady = true;

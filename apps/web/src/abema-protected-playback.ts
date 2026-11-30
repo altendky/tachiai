@@ -3,7 +3,7 @@ import { guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
 import { AbemaProtectedDashPolicy, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
-import type { CommandResult, DiagnosticProviderSource, Observation, PlayerSession, Source, TimingCore } from './player';
+import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, Source, TimingCore } from './player';
 import { relativePlan, dispatchRelativeSeek, seekTo } from './player-commands';
 import { milliseconds } from './timing';
 import { playheadFormat, type PlayheadFormats } from './formats';
@@ -12,11 +12,13 @@ import type QualityShaka from 'shaka-player/dist/shaka-player.compiled';
 import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { protectedReplayBinding } from './abema-protected-binding';
+import { abemaAppReplayScope, abemaAppTimer, type AbemaAppReplayScope } from './abema-app-scope';
 
 export type AbemaProtectedPlaybackOptions = {
   fetch: typeof fetch;
   transform: (freshJSON: unknown, userId: string) => ArrayBuffer;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
+  scope?: Readonly<AbemaAppReplayScope>;
 };
 
 // Diagnostic only: original source deadline, one initial exchange, muted decode.
@@ -42,12 +44,12 @@ export class AbemaProtectedPlayback {
   private lastWall = Date.now();
   private viewer?: { source: Source; core: TimingCore; changed: () => void; quality: PlayerQuality; formats: PlayheadFormats;
     lifetime: AbortController; disposed: boolean; disposal?: Promise<void>; playIntent: number; wantsPlaying: boolean };
-  private provider?: { changed: () => void; quality: ProviderDefaultQuality; formats: PlayheadFormats;
+  private provider?: { source: ConfiguredProviderSource | DiagnosticProviderSource; changed: () => void; quality: ProviderDefaultQuality; formats: PlayheadFormats;
     lifetime: AbortController; disposed: boolean; disposal?: Promise<void>; playIntent: number; wantsPlaying: boolean };
 
   constructor(private readonly mount: HTMLElement, private readonly binding: AbemaProtectedBinding, private readonly options: AbemaProtectedPlaybackOptions) {
-    this.binding = Object.freeze({ ...binding });
-    this.options = { ...options, ...(options.fixture ? { fixture: { ...options.fixture } } : {}) };
+    this.binding = Object.freeze({ ...binding, ...(binding.scope ? { scope: abemaAppReplayScope(binding.scope) } : {}) });
+    this.options = { ...options, ...(options.scope ? { scope: abemaAppReplayScope(options.scope) } : {}), ...(options.fixture ? { fixture: { ...options.fixture } } : {}) };
   }
 
   private active(): void {
@@ -58,12 +60,19 @@ export class AbemaProtectedPlayback {
     if (this.ended) throw new Error('Protected playback retired');
   }
 
+  private armExpiry(): void {
+    clearTimeout(this.timer);
+    this.timer = abemaAppTimer(Math.min(this.binding.deadlineMs - performance.now(), this.binding.expiresAtMs - Date.now()), () => {
+      try { this.active(); this.armExpiry(); } catch { void this.close(); }
+    });
+  }
+
   async prepare(): Promise<'ready' | 'refused'> {
     if (this.ended || this.used || !this.ownership.acquire()) return 'refused';
     this.used = true; this.stage = 'prepare';
     try {
       const remaining = Math.floor(Math.min(this.binding.deadlineMs - performance.now(), this.binding.expiresAtMs - Date.now()));
-      if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 120000 || typeof this.options.fetch !== 'function' || typeof this.options.transform !== 'function') throw new Error();
+      if (!Number.isSafeInteger(remaining) || remaining < 1 || !this.options.scope && remaining > 120000 || typeof this.options.fetch !== 'function' || typeof this.options.transform !== 'function') throw new Error();
       const cdm = this.cdm = new AbemaCdmOwner(() => {
         try { this.policy?.fail('PROTECTION'); } catch {}
         if (!this.ended) void this.close();
@@ -76,7 +85,7 @@ export class AbemaProtectedPlayback {
       log.setLevel(log.Level.NONE);
       shaka.polyfill.installAll(); cdm.install(); policy.install();
       shaka.media.ManifestParser.registerParserByMime('application/dash+xml', guardedDashFactory(policy));
-      this.timer = setTimeout(() => { try { policy.fail('EXPIRED'); } catch {} void this.close(); }, remaining);
+      this.armExpiry();
       this.preparationTimer = setTimeout(() => { try { policy.fail('LIMIT'); } catch {} void this.close(); }, Math.min(30000, remaining));
       const video = this.video = document.createElement('video');
       video.playsInline = true; video.muted = true; video.setAttribute('aria-label', 'Owned protected replay diagnostic media');
@@ -224,13 +233,14 @@ export class AbemaProtectedPlayback {
 
   // Separate source-bound provider facade. An observed seek range/SDK track is
   // not permission to use the fixture's ad-free planner or manual ABR policy.
-  providerViewer(source: DiagnosticProviderSource, packet: unknown, changed: () => void): PlayerSession {
-    const admitted = protectedReplayBinding(packet);
+  providerViewer(source: DiagnosticProviderSource | ConfiguredProviderSource, packet: unknown, changed: () => void): PlayerSession {
+    const scope = this.options.scope, admitted = protectedReplayBinding(packet, performance.now(), Date.now(), scope);
     if (this.used || this.ended || this.viewer || this.provider || this.options.fixture ||
-        source.kind !== 'provider-diagnostic' || source.id !== ABEMA_SOURCE_ID ||
-        Object.keys(admitted).some(key => admitted[key as keyof typeof admitted] !== this.binding[key as keyof typeof admitted]))
+        (scope ? source.kind !== 'provider' || source.id !== scope.sourceId : source.kind !== 'provider-diagnostic' || source.id !== ABEMA_SOURCE_ID) ||
+        Object.keys(admitted).some(key => key === 'scope' ? admitted.scope?.sourceId !== this.binding.scope?.sourceId || admitted.scope?.episodeId !== this.binding.scope?.episodeId :
+          admitted[key as keyof typeof admitted] !== this.binding[key as keyof typeof admitted]))
       throw new Error('Protected provider viewer refused');
-    const provider: NonNullable<AbemaProtectedPlayback['provider']> = { changed, quality: new ProviderDefaultQuality(),
+    const provider: NonNullable<AbemaProtectedPlayback['provider']> = { source: Object.freeze({ ...source }), changed, quality: new ProviderDefaultQuality(),
       formats: { basis: 'last-sdk-buffered-playhead' }, lifetime: new AbortController(), disposed: false, playIntent: 0, wantsPlaying: false };
     this.provider = provider;
     const ready = () => {
@@ -241,7 +251,7 @@ export class AbemaProtectedPlayback {
       const loaded = ready(), video = this.video, range = loaded ? this.player!.seekRange() : undefined;
       const live = loaded ? this.player!.isLive() : undefined, origin = live ? range!.start : 0;
       const evidence = this.evidence();
-      return { id: ABEMA_SOURCE_ID, state: provider.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
+      return { id: provider.source.id, state: provider.disposed ? 'disposed' : this.ended ? 'failed' : loaded ? 'ready' : 'loading', live,
         positionMs: loaded ? milliseconds(video!.currentTime - origin) : undefined,
         durationMs: range ? milliseconds(range.end - origin) : undefined, windowStartMs: loaded ? milliseconds(origin) : undefined,
         paused: video?.paused ?? true, seeking: video?.seeking ?? false, width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0,
@@ -304,7 +314,7 @@ export class AbemaProtectedPlayback {
     const advance = this.lastDecoded && this.firstMs !== undefined ? this.lastDecoded.positionMs - this.firstMs : 0;
     return { stage: this.stage, boundary: this.policy?.boundary ?? this.refusedBoundary ?? 'NONE' as AbemaBoundary, http: this.policy?.http,
       publicationStage: this.policy?.publicationStage ?? 'IDLE', auxiliaryReason: this.policy?.auxiliaryReason, utcScheme: this.policy?.utcScheme,
-      sdkCode: this.sdkCode, frames: this.frames, advancedMs: Number.isSafeInteger(advance) && advance >= 0 && advance <= 120000 ? advance : 0,
+      sdkCode: this.sdkCode, frames: this.frames, advancedMs: Number.isSafeInteger(advance) && advance >= 0 ? this.options.scope ? advance : advance <= 120000 ? advance : 0 : 0,
       width: this.lastDecoded?.width ?? 0, height: this.lastDecoded?.height ?? 0, counts: { ...this.policy?.counts },
       ...this.policy?.licenseEvidence(), cdm: this.cdm?.evidence() ?? { accesses: 0, mediaKeys: 0, sessions: 0, messages: 0,
         initialRequests: 0, responses: 0, updates: 0, updateAccepted: false, sessionClosed: false, violation: false } };

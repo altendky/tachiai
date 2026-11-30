@@ -64,8 +64,9 @@ export class AbemaDashPolicy {
 
   constructor(readonly manifest: string, readonly nonce: string, remainingMs: number,
     private readonly admitMedia = (uri: string) => abemaMediaUri(uri) && new URL(uri).origin === new URL(manifest).origin,
-    private readonly now = () => performance.now()) {
-    if (!/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) || remainingMs < 1 || remainingMs > 120000) throw new Error('Input refused');
+    private readonly now = () => performance.now(), private readonly providerLifetime = false) {
+    if (typeof providerLifetime !== 'boolean' || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||
+      remainingMs < 1 || !providerLifetime && remainingMs > 120000) throw new Error('Input refused');
     this.deadline = this.now() + remainingMs;
   }
 
@@ -302,7 +303,7 @@ export class AbemaDashPolicy {
           if (receipt.kind !== 'manifest') await this.settled();
           this.unchanged(request, receipt, uri);
           if (_type !== (receipt.kind === 'manifest' ? shaka.net.NetworkingEngine.RequestType.MANIFEST : shaka.net.NetworkingEngine.RequestType.SEGMENT)) this.auxiliary('DISPATCH_TYPE');
-          if (++this.requests > 64) this.fail('LIMIT');
+          if (!this.providerLifetime && ++this.requests > 64) this.fail('LIMIT');
           owned = true;
           if (++this.activeRequests > 4) this.fail('LIMIT');
           this.inflight.add(receipt);
@@ -338,8 +339,9 @@ export class AbemaDashPolicy {
             for (;;) {
               const next = await reader.read(); this.unchanged(request, receipt, uri);
               if (next.done) break;
-              size += next.value.byteLength; this.bytes += next.value.byteLength;
-              if (size > maximum || this.bytes > 64 * 1024 * 1024) this.fail('LIMIT');
+              size += next.value.byteLength;
+              if (!this.providerLifetime) this.bytes += next.value.byteLength;
+              if (size > maximum || this.providerLifetime && chunks.length >= 4096 || !this.providerLifetime && this.bytes > 64 * 1024 * 1024) this.fail('LIMIT');
               chunks.push(next.value); progress(0, next.value.byteLength, 0);
             }
           } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }

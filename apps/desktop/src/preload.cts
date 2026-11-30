@@ -1,11 +1,11 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes nothing unless that
-// frame is the app itself. Provider frames load from their own origins and
+// frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
-if (window.top === window && location.origin === 'tachiai://app') {
+if (window.top === window && location.origin === 'tachiai://app' && location.pathname === '/harness/app.html') {
   const listeners = new Set<() => void>();
   ipcRenderer.on('tachiai:routes:changed', () => {
     for (const listener of listeners) { try { listener(); } catch {} }

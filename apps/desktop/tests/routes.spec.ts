@@ -16,7 +16,7 @@ const SECRET = 'PRIVATE_route_secret_1';
 interface Options { storage?: boolean; fixture?: boolean }
 // Never touches the user's keyring: Chromium's fixed-key store stands in,
 // which only the unpackaged test override accepts. The routing fixture uses
-// provider hosts under .test and sends loopback through the dispatcher.
+// provider hosts under .localhost and sends loopback through the dispatcher.
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
   return electron.launch({ args: ['--password-store=basic', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
     TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
@@ -182,16 +182,16 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      // The page reports its own (system) routes once its setup is read.
-      await expect.poll(() => existsSync(join(userData, 'route-assignments.json'))).toBe(true);
+      // The page reports its own (system) routes before it shows its setup.
+      await expect(page.locator('#app-source-list input').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       expect(await bridge(page, 'assign', { abema: id, twitch: 'system' })).toEqual({ ok: true });
       expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
       expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: false });
 
-      expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
-      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.test:443 HTTP/1.1']);
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1']);
       expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
       expect(direct.state.connections).toBe(0);
       // An unrouted host goes direct through the dispatcher, never through the route.
@@ -208,10 +208,10 @@ test.describe('desktop routes', () => {
         process.kill(pid, signal);
         await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
         const seen = proxy.seen.length;
-        expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+        expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
         expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
         expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
-        expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+        expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
         expect(proxy.seen.length).toBe(seen + 1);
       }
 
@@ -220,7 +220,7 @@ test.describe('desktop routes', () => {
       expect(await bridge(page, 'remove', id)).toEqual({ ok: true, value: [] });
       await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
       const seen = proxy.seen.length;
-      expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
       expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
       expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
 

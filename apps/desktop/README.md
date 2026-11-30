@@ -49,8 +49,9 @@ run against real providers yet.
   Provider traffic is routed as on Android: whenever a provider's first
   route is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its
   hosts (discovery, accounts and playback) go only through that route. The
-  page reports each provider's first route; main keeps the last report in
-  `route-assignments.json`, so routing is in place before the page loads.
+  page reports each provider's first route, and waits for main to apply it,
+  before it makes any provider request. Until the page has reported, every
+  provider is refused; nothing is persisted.
   - The app session's only proxy (`session.setProxy` fixed rules) is one
     `route-dispatcher` process, started with the app, with fresh random
     Basic credentials. Main answers its 407 from the `login` event only for
@@ -58,15 +59,26 @@ run against real providers yet.
   - Main keeps the dispatcher's table over stdin: for each routed provider,
     its hosts and either its `route-sidecar` (loopback port and that
     sidecar's own fresh credentials, CONNECT-chained) or `starting` /
-    `failed`, which refuse. The dispatcher sends every other host direct,
-    refuses plain HTTP to routed hosts, and acknowledges each table before
-    main relies on it.
+    `failed`, which refuse. A name under a provider's patterns that the
+    host grammar refuses (such as `a_b.ttvnw.net`) is refused too, never sent
+    direct. The dispatcher sends every other host direct, refuses plain HTTP
+    to routed hosts, and acknowledges each table before main relies on it.
+  - A table change closes, in the dispatcher, every tunnel whose host it now
+    classifies differently (including one being opened against the old
+    table), and main then closes the session's connections, so a connection
+    opened direct or through an earlier route is never reused.
+  - The dispatcher gives unauthenticated connections a separate budget of
+    16 and 5 s to send their headers; plain-HTTP bodies are capped at
+    1 MiB and must be sent within 30 s.
   - A routed provider never falls back to the system network: while its
-    route is starting, failed, removed or of a kind the desktop cannot run,
-    or while the dispatcher is down, its requests are refused, and main's
-    request guard cancels them too (every request, while the dispatcher is
-    down). A dead sidecar is retried when a watch next needs it; a dead
-    dispatcher is replaced up to three times.
+    route is unknown, starting, failed, removed or of a kind the desktop
+    cannot run, its requests are refused, and main's request guard cancels
+    them too. A dead sidecar is retried when a watch next needs it. A dead
+    dispatcher is replaced up to three times; meanwhile the session points
+    at its closed port. Without a dispatcher, the session uses the system
+    network and the guard cancels every provider that is not on it (a
+    Chromium preconnect is not seen by that guard).
+  - Route processes get no environment except `SYSTEMROOT`/`WINDIR`.
   - Route processes stop (`stop`, then stdin closes, then a kill after 7 s)
     when the provider goes back to the system network, its route is removed,
     or the app quits. QUIC is off and WebRTC may not send non-proxied UDP.
@@ -78,10 +90,14 @@ run against real providers yet.
     (`apps/android/routebridge/internal/hostmatch`).
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the
-  routes bridge, and only when it is the app itself; preloads do not run in
-  subframes, so provider frames never see it. Main checks every bridge call's
-  sender (the main frame of an app window at `tachiai://app`) and the shape
-  and size of its arguments. Navigation away from the app,
+  routes bridge, and only when it shows the app page
+  (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
+  provider frames never see it. Main checks every bridge call's sender (the
+  main frame of an app window showing the app page) and the shape and size
+  of its arguments. ABEMA's frames are sandboxed (`allow-scripts
+  allow-same-origin`: they keep their own `tachiai://abema` origin, which is
+  already separate from the app's, and cannot navigate, open windows or
+  submit forms). Navigation away from the app,
   `<webview>`, downloads and new windows are refused. Provider links on
   `www.twitch.tv`, `twitch.tv` and `abema.tv` (such as Twitch activation)
   open in the default browser. Only fullscreen and media-key permissions are
@@ -137,13 +153,16 @@ npm test --prefix apps/desktop
 
 - `tests/policy.test.mjs` checks the pure rules: path resolution, Twitch
   media admission and header edits, external links and permissions.
-- `tests/routes.test.mjs` checks the route rules: host sets (against the
-  engine's grammar), process records, the bridge's sender and argument
-  checks, encryption admission and the route store.
+- `tests/routes.test.mjs` checks the route rules: host classification on
+  the fixture the route engine's own tests read
+  (`internal/hostmatch/testdata/provider-hosts.json`), process records and
+  environment, the bridge's sender and argument checks, encryption admission
+  and the route store.
 - `tests/route-manager.test.mjs` runs the route manager against the real
   dispatcher and sidecar: routed hosts reach only their route, others go
-  direct, and starting, failed, removed, conflicting and dead routes, and a
-  dead dispatcher, refuse.
+  direct, a route change closes the old direct tunnel and the session's
+  connections, unknown, failed, removed, conflicting and dead routes refuse,
+  and without a dispatcher only providers off the system network refuse.
 - `tests/shell.spec.ts` launches Electron through Playwright: the app loads
   from its scheme without Node access, navigation and out-of-root files are
   refused, storage survives a restart, and the header rule works end to end

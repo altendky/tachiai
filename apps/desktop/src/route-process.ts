@@ -15,6 +15,14 @@ export const routeCredential = () => {
   return value;
 };
 
+// Windows needs SYSTEMROOT (and WINDIR) for networking; nothing else is
+// passed, so no proxy, credential or debug variable reaches a route process.
+const ENVIRONMENT = ['SYSTEMROOT', 'WINDIR'];
+export function routeEnvironment(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  return Object.fromEntries(Object.entries(source).filter((entry): entry is [string, string] =>
+    ENVIRONMENT.includes(entry[0].toUpperCase()) && typeof entry[1] === 'string'));
+}
+
 export interface ProxyCredentials { username: string; password: string; realm: string }
 export const freshCredentials = (): ProxyCredentials => ({ username: routeCredential(), password: routeCredential(), realm: routeCredential() });
 
@@ -31,8 +39,8 @@ export class RouteProcess {
   private markExit!: () => void;
   private constructor(path: string, private readonly ended: () => void) {
     this.exit = new Promise(resolve => { this.markExit = resolve; });
-    // No inherited environment, and stderr is discarded.
-    this.child = spawn(path, [], { stdio: ['pipe', 'pipe', 'ignore'], env: {}, windowsHide: true });
+    // Only what the OS needs to start a process, and stderr is discarded.
+    this.child = spawn(path, [], { stdio: ['pipe', 'pipe', 'ignore'], env: routeEnvironment(), windowsHide: true });
   }
 
   // Starts the process and resolves once it reports ready, or undefined.

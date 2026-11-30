@@ -284,18 +284,32 @@ export function routeHostMatches(pattern: string, host: string): boolean {
   return ROUTE_SUFFIX_PATTERNS.includes(pattern) && host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;
 }
 
-// A trailing dot names the same host; it never moves a request off its route.
+// Mirrors routebridge hostmatch.Claims: whether host falls under pattern at
+// all, even when the grammar refuses the name (such as "a_b.ttvnw.net"). Case
+// and one trailing dot are ignored.
+export function routeHostClaims(pattern: string, host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '');
+  if (name === '' || /^[0-9.]+$/.test(name) || name.includes(':')) return false;
+  if (pattern === name) return true;
+  if (pattern === '*-abematv.akamaized.net') return name.endsWith('-abematv.akamaized.net');
+  if (pattern === 'd*.cloudfront.net') return name.endsWith('.cloudfront.net') && name.startsWith('d');
+  return ROUTE_SUFFIX_PATTERNS.includes(pattern) && name.endsWith(pattern.slice(1));
+}
+
+// The provider whose hosts include this one, by claim: a name under a
+// provider's pattern is that provider's even when the grammar refuses it, so
+// it is refused rather than sent elsewhere.
 export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
 export function routeProviderOf(host: string, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS): RouteProvider | undefined {
-  const name = host.toLowerCase().replace(/\.$/, '');
-  return ROUTE_PROVIDERS.find(provider => hosts[provider].some(pattern => routeHostMatches(pattern, name)));
+  return ROUTE_PROVIDERS.find(provider => hosts[provider].some(pattern => routeHostClaims(pattern, host)));
 }
 
 export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS) => hosts[provider].join(',');
 
-// Unpackaged test runs only: provider host sets under the reserved .test
-// domain, so a routing fixture never names a real provider.
-export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.test'], twitch: ['owned-twitch.test'] };
+// Unpackaged test runs only: provider host sets under .localhost, which
+// resolves to loopback, so a routing fixture never names or reaches a real
+// provider.
+export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.localhost'], twitch: ['owned-twitch.localhost'] };
 
 // The route processes' local proxy credential grammar (route-sidecar and
 // route-dispatcher).
@@ -322,10 +336,16 @@ export function parseSidecarRecord(line: string): SidecarRecord | undefined {
   return undefined;
 }
 
-// IPC from the app: only the main frame of an app window, at the app origin.
+// The app page itself, whatever its query or fragment.
+export function isAppEntry(value: string): boolean {
+  const url = parse(value);
+  return url !== undefined && sameAppOrigin(url) && url.pathname === `${APP_BASE}app.html`;
+}
+
+// IPC from the app: only the main frame of an app window, showing the app page.
 export interface IpcSenderFrame { url: string; origin: string; top: boolean }
 export const appFrameSender = (frame: IpcSenderFrame | undefined, appWindow: boolean) =>
-  appWindow && frame !== undefined && frame.top && frame.origin === APP_ORIGIN && isAppUrl(frame.url);
+  appWindow && frame !== undefined && frame.top && frame.origin === APP_ORIGIN && isAppEntry(frame.url);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const ROUTE_TEXT_LIMIT = 8192;

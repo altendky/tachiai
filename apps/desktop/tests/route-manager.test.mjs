@@ -1,12 +1,11 @@
 // Runs the route manager against the real route-dispatcher and route-sidecar
 // (npm run build:sidecar), with a stand-in for the Electron session. Provider
-// hosts are the .test fixture names, so no real provider is ever named.
+// hosts are the .localhost fixture names, so no real provider is ever named or
+// reached.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { connect as open, createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -46,19 +45,39 @@ function connect(port, target, auth) {
   });
 }
 
+// A CONNECT tunnel kept open; resolves to the socket, or undefined.
+function tunnel(port, target, auth) {
+  return new Promise(resolve => {
+    const client = open(port, '127.0.0.1', () => client.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\nProxy-Authorization: ${auth}\r\n\r\n`));
+    let head = '';
+    const onData = chunk => {
+      head += chunk.toString('latin1');
+      if (!head.includes('\r\n\r\n')) return;
+      client.off('data', onData);
+      resolve(/^HTTP\/1\.1 200/.test(head) ? client : (client.destroy(), undefined));
+    };
+    client.on('data', onData);
+    client.on('error', () => resolve(undefined));
+  });
+}
+const echoes = (socket, text) => new Promise(resolve => {
+  socket.once('data', chunk => resolve(chunk.toString() === text)); socket.write(text);
+});
+const ended = socket => new Promise(resolve => { if (socket.destroyed || socket.readableEnded) resolve(true); socket.once('close', () => resolve(true)); });
+
 // Child processes of this test by binary name (process names cut off at 15 characters).
 const children = name => { try { return execFileSync('pgrep', ['-P', String(process.pid), '-f', `/${name}$`], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); } catch { return []; } };
 const until = async (check, ms = 10000) => { const end = Date.now() + ms; while (!await check()) { if (Date.now() > end) throw Error('Timed out'); await new Promise(r => setTimeout(r, 50)); } };
 
 test('providers with an imported route go only through it, fail closed otherwise, and everything else goes direct', { skip: !built && 'npm run build:sidecar first' }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-manager-'));
-  const route = await upstream(), echo = createServer(socket => socket.pipe(socket)), echoPort = await listen(echo);
+  const route = await upstream(), echo = createServer(socket => { socket.on('error', () => {}); socket.pipe(socket); }), echoPort = await listen(echo);
   const proxies = [];
-  const session = { setProxy: async config => { proxies.push(config); }, closeAllConnections: async () => {} };
+  let closes = 0;
+  const session = { setProxy: async config => { proxies.push(config); }, closeAllConnections: async () => { closes++; } };
   let profiles = { [ROUTE]: { kind: 'http-connect', configuration: `http://route_user:PRIVATE_route_pass@127.0.0.1:${route.port}` },
     [NATIVE]: { kind: 'openvpn', configuration: 'x' } };
   const profile = async id => profiles[id] ? { ok: true, value: profiles[id] } : { ok: false, category: 'MISSING' };
-  const manager = new RouteManager(session, paths, profile, directory, ROUTE_FIXTURE_HOSTS, '<-loopback>');
+  const manager = new RouteManager(session, paths, profile, ROUTE_FIXTURE_HOSTS, '<-loopback>');
   try {
     await manager.open();
     const port = () => Number(/^127\.0\.0\.1:(\d+)$/.exec(proxies.at(-1).proxyRules)[1]);
@@ -75,70 +94,107 @@ test('providers with an imported route go only through it, fail closed otherwise
     const auth = () => `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
     const status = async target => (await connect(port(), target, auth())).status;
 
-    // System: unrouted and provider hosts alike go direct.
+    // Until the page reports its routes, providers are refused; other hosts work.
+    assert.equal(await status('owned-abema.localhost:443'), 503);
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), true);
+    assert.equal(manager.blocks('https://example.com/'), false);
     assert.equal(await status(`127.0.0.1:${echoPort}`), 200);
-    assert.equal(manager.blocks('https://owned-abema.test/'), false);
 
-    // An imported route carries its provider, and nothing else.
+    // On the system network a provider host goes direct, and its tunnel stays.
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), false);
+    const direct = await tunnel(port(), `owned-abema.localhost:${echoPort}`, auth());
+    assert.ok(direct && await echoes(direct, 'direct'));
+
+    // Moving it onto a route closes that direct tunnel (dispatcher) and the
+    // session's connections (main), and the next request uses the route.
+    const before = closes;
     await manager.assign({ abema: ROUTE, twitch: 'system' });
     assert.equal(await manager.ready('abema', ROUTE), true);
-    assert.equal(await status('owned-abema.test:443'), 200);
-    assert.deepEqual(route.seen, ['CONNECT owned-abema.test:443 HTTP/1.1']);
+    assert.equal(await ended(direct), true);
+    assert.ok(closes > before);
+    assert.equal(await status('owned-abema.localhost:443'), 200);
+    assert.deepEqual(route.seen, ['CONNECT owned-abema.localhost:443 HTTP/1.1']);
     assert.equal(await status(`127.0.0.1:${echoPort}`), 200);
     assert.equal(route.seen.length, 1);
-    assert.equal(manager.blocks('https://owned-abema.test/'), false);
-    assert.equal(manager.blocks('https://owned-twitch.test/'), false);
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), false);
+    assert.equal(manager.blocks('https://owned-twitch.localhost/'), false);
 
     // A dead sidecar refuses its provider until the route is retried.
     const [sidecar] = children('route-sidecar');
     process.kill(sidecar, 'SIGKILL');
-    await until(() => manager.blocks('https://owned-abema.test/'));
-    await until(async () => await status('owned-abema.test:443') === 503);
+    await until(() => manager.blocks('https://owned-abema.localhost/'));
+    await until(async () => await status('owned-abema.localhost:443') === 503);
     assert.equal(route.seen.length, 1);
     assert.equal(await manager.ready('abema', ROUTE), true);
-    assert.equal(await status('owned-abema.test:443'), 200);
+    assert.equal(await status('owned-abema.localhost:443'), 200);
 
     // Routes that cannot run, disagreeing instances and removed routes refuse.
     for (const assignment of [NATIVE, GONE, 'conflict']) {
       await manager.assign({ abema: assignment, twitch: 'system' });
-      assert.equal(await status('owned-abema.test:443'), 503, assignment);
-      assert.equal(manager.blocks('https://owned-abema.test/'), true);
+      assert.equal(await status('owned-abema.localhost:443'), 503, assignment);
+      assert.equal(manager.blocks('https://owned-abema.localhost/'), true);
     }
     assert.deepEqual(children('route-sidecar'), []);
-    await manager.assign({ abema: ROUTE, twitch: ROUTE });
+    // ready() waits for an assignment sent just before it.
+    void manager.assign({ abema: ROUTE, twitch: ROUTE });
     assert.equal(await manager.ready('twitch', ROUTE), true);
-    assert.equal(await status('owned-twitch.test:443'), 200);
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
     assert.equal(children('route-sidecar').length, 2);
     profiles = {};
     await manager.refresh();
-    assert.equal(await status('owned-abema.test:443'), 503);
-    assert.equal(await status('owned-twitch.test:443'), 503);
+    assert.equal(await status('owned-abema.localhost:443'), 503);
+    assert.equal(await status('owned-twitch.localhost:443'), 503);
     assert.deepEqual(children('route-sidecar'), []);
 
     // Back to the system network.
     await manager.assign({ abema: 'system', twitch: 'system' });
-    assert.equal(manager.blocks('https://owned-abema.test/'), false);
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), false);
 
-    // A dead dispatcher blocks everything until its replacement is in place.
-    // It is replaced a few times; after that it stays down, and every
-    // request is cancelled, until the page reports its routes again.
+    // A dead dispatcher is replaced a few times. After that the session goes
+    // back to the system network and only routed providers are refused.
+    await manager.assign({ abema: 'conflict', twitch: 'system' });
     for (let restart = 1; restart <= 3; restart++) {
-      const before = proxies.length;
+      const count = proxies.length;
       process.kill(children('route-dispatcher')[0], 'SIGKILL');
-      await until(() => proxies.length > before && !manager.blocks('https://example.com/'));
+      await until(() => proxies.length > count && !manager.blocks('https://owned-twitch.localhost/'));
     }
     assert.notEqual(port(), login.port);
     process.kill(children('route-dispatcher')[0], 'SIGKILL');
-    await until(() => manager.blocks('https://example.com/'));
-    await new Promise(resolve => setTimeout(resolve, 500));
-    assert.ok(manager.blocks('https://example.com/') && manager.blocks('https://owned-twitch.test/'));
+    await until(() => proxies.at(-1).mode === 'system');
     assert.deepEqual(children('route-dispatcher'), []);
-    await manager.assign({ abema: 'system', twitch: 'system' });
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), true);
+    assert.equal(manager.blocks('https://owned-twitch.localhost/'), false);
     assert.equal(manager.blocks('https://example.com/'), false);
+    // Reporting routes again starts a dispatcher.
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    assert.equal(proxies.at(-1).mode, 'fixed_servers');
   } finally {
     await manager.stopAll();
     assert.deepEqual([...children('route-dispatcher'), ...children('route-sidecar')], []);
     route.close(); echo.close();
-    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('without a dispatcher, only providers that are not on the system network are refused', { skip: !built && 'npm run build:sidecar first' }, async () => {
+  const route = await upstream();
+  const proxies = [];
+  const session = { setProxy: async config => { proxies.push(config); }, closeAllConnections: async () => {} };
+  const profile = async () => ({ ok: true, value: { kind: 'http-connect', configuration: `http://127.0.0.1:${route.port}` } });
+  const manager = new RouteManager(session, { ...paths, dispatcher: () => join(build, 'missing-route-dispatcher') }, profile, ROUTE_FIXTURE_HOSTS);
+  try {
+    await manager.open();
+    assert.deepEqual(proxies, []);
+    assert.equal(manager.blocks('https://example.com/'), false);
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), true);
+    await manager.assign({ abema: 'system', twitch: ROUTE });
+    assert.equal(manager.blocks('https://owned-abema.localhost/'), false);
+    assert.equal(manager.blocks('https://owned-twitch.localhost/'), true);
+    assert.equal(await manager.ready('twitch', ROUTE), false);
+    assert.equal(manager.credentials({ isProxy: true, scheme: 'basic', host: '127.0.0.1', port: 1, realm: 'x' }), undefined);
+  } finally {
+    await manager.stopAll();
+    assert.deepEqual(children('route-sidecar'), []);
+    route.close();
   }
 });

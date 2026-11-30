@@ -1416,12 +1416,14 @@ in main), removing, change notifications, reporting each provider's first
 route, and waiting for a provider's route to be ready. Private configuration
 never returns to the page. Preloads do not run in subframes, so provider frames never see the
 bridge; main also refuses any call that is not from the main frame of an app
-window at `tachiai://app`, or whose arguments are not the exact expected,
-bounded values. The app session's only proxy is the route dispatcher, whose
+window showing the app page, or whose arguments are not the exact expected,
+bounded values. Provider frames are also sandboxed: they may run scripts in
+their own origin but not navigate, open windows or submit forms. The app session's only proxy is the route dispatcher, whose
 fresh loopback credentials are answered only for its exact port and realm; it
 reaches each route's sidecar with that sidecar's own fresh credentials, and
-refuses a routed provider's hosts rather than send them direct. Nothing logs
-profiles or credentials.
+refuses a routed provider's hosts rather than send them direct. After any
+change to which route carries a provider, connections opened under the
+previous choice are closed. Nothing logs profiles or credentials.
 
 ## Media boundary
 

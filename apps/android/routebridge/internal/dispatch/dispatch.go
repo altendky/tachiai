@@ -26,9 +26,22 @@ import (
 
 const headerLimit = 8192
 
-// MaxConnections bounds concurrent client connections. Chromium opens at most
-// 32 sockets to one proxy; the rest is headroom.
+// MaxConnections bounds authenticated client connections. Chromium opens at
+// most 32 sockets to one proxy; the rest is headroom.
 var MaxConnections = 64
+
+// MaxPending bounds connections that have not yet authenticated, and
+// PendingTimeout how long one may take to send its request headers.
+var MaxPending = 16
+var PendingTimeout = 5 * time.Second
+
+// MaxBody bounds a forwarded plain-HTTP request body.
+const MaxBody = 1 << 20
+
+// dial opens direct connections. Tests replace it.
+var dial = func(ctx context.Context, address string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", address)
+}
 
 // TunnelIdleTimeout closes a tunnel after neither direction has made progress
 // for this long. Tests shorten it.
@@ -88,6 +101,7 @@ type Dispatcher struct {
 	auth     string
 	realm    string
 	slots    chan struct{}
+	pending  chan struct{}
 	workers  sync.WaitGroup
 	once     sync.Once
 
@@ -96,6 +110,16 @@ type Dispatcher struct {
 	revision int
 	closed   bool
 	sockets  map[net.Conn]struct{}
+	tunnels  map[*tunnel]struct{}
+}
+
+// A tunnel remembers how its host was classified. When a new table would
+// classify it differently, the tunnel is closed, so a connection opened
+// direct or through an earlier route is never reused.
+type tunnel struct {
+	host  string
+	class string
+	conns []net.Conn
 }
 
 // New listens on a fresh loopback port, requiring these Basic credentials.
@@ -111,7 +135,8 @@ func New(username, password, realm string) (*Dispatcher, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &Dispatcher{listener: listener, ctx: ctx, cancel: cancel, auth: basic(username, password), realm: realm,
-		slots: make(chan struct{}, MaxConnections), sockets: make(map[net.Conn]struct{})}
+		slots: make(chan struct{}, MaxConnections), pending: make(chan struct{}, MaxPending), sockets: make(map[net.Conn]struct{}),
+		tunnels: make(map[*tunnel]struct{})}
 	d.workers.Add(1)
 	go d.accept()
 	return d, nil
@@ -119,7 +144,8 @@ func New(username, password, realm string) (*Dispatcher, error) {
 
 func (d *Dispatcher) Port() int { return d.listener.Addr().(*net.TCPAddr).Port }
 
-// Apply replaces the table. Revisions only increase.
+// Apply replaces the table. Revisions only increase. Tunnels whose host the
+// new table classifies differently are closed before Apply returns.
 func (d *Dispatcher) Apply(revision int, rules []Rule) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -127,18 +153,65 @@ func (d *Dispatcher) Apply(revision int, rules []Rule) error {
 		return ErrConfig
 	}
 	d.revision, d.rules = revision, append([]Rule(nil), rules...)
+	for open := range d.tunnels {
+		if _, class := d.classify(open.host); class != open.class {
+			for _, conn := range open.conns {
+				conn.Close()
+			}
+			delete(d.tunnels, open)
+		}
+	}
 	return nil
 }
 
-func (d *Dispatcher) rule(host string) (Rule, bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+// Classes of a host under the current table.
+const (
+	classDirect  = "direct"
+	classRefused = "refused"
+)
+
+// classify returns the rule carrying host, if any, and its class: direct,
+// refused (a routed host whose route is not ready, or a name under a routed
+// pattern that the grammar refuses), or the ready route's identity. The
+// caller holds d.mu.
+func (d *Dispatcher) classify(host string) (Rule, string) {
+	name := routeName(host)
 	for _, rule := range d.rules {
-		if hostmatch.Permits(rule.Hosts, host) {
-			return rule, true
+		if hostmatch.Permits(rule.Hosts, name) {
+			if rule.State != Ready {
+				return rule, classRefused
+			}
+			return rule, "route:" + strconv.Itoa(rule.Port) + ":" + rule.Auth
+		}
+		if hostmatch.Claims(rule.Hosts, name) {
+			return Rule{}, classRefused
 		}
 	}
-	return Rule{}, false
+	return Rule{}, classDirect
+}
+
+func (d *Dispatcher) route(host string) (Rule, string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.classify(host)
+}
+
+// register records an open tunnel, unless the table changed its class while
+// it was being opened.
+func (d *Dispatcher) register(open *tunnel) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, class := d.classify(open.host); d.closed || class != open.class {
+		return false
+	}
+	d.tunnels[open] = struct{}{}
+	return true
+}
+
+func (d *Dispatcher) unregister(open *tunnel) {
+	d.mu.Lock()
+	delete(d.tunnels, open)
+	d.mu.Unlock()
 }
 
 func (d *Dispatcher) Close() error {
@@ -181,20 +254,20 @@ func (d *Dispatcher) accept() {
 		if err != nil {
 			return
 		}
+		// Until it authenticates, a connection holds only a pending slot.
 		select {
-		case d.slots <- struct{}{}:
+		case d.pending <- struct{}{}:
 		default:
 			client.Close()
 			continue
 		}
 		if !d.track(client) {
-			<-d.slots
+			<-d.pending
 			continue
 		}
 		d.workers.Add(1)
 		go func() {
 			defer d.workers.Done()
-			defer func() { <-d.slots }()
 			defer d.untrack(client)
 			d.serve(client)
 		}()
@@ -225,7 +298,15 @@ func reply(client net.Conn, status string) {
 func routeName(host string) string { return strings.TrimSuffix(strings.ToLower(host), ".") }
 
 func (d *Dispatcher) serve(client net.Conn) {
-	client.SetDeadline(time.Now().Add(15 * time.Second))
+	pending := true
+	release := func() {
+		if pending {
+			pending = false
+			<-d.pending
+		}
+	}
+	defer release()
+	client.SetDeadline(time.Now().Add(PendingTimeout))
 	reader := bufio.NewReaderSize(client, headerLimit+1)
 	if _, err := reader.Peek(1); err != nil {
 		return
@@ -241,6 +322,15 @@ func (d *Dispatcher) serve(client net.Conn) {
 			"\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
 		return
 	}
+	release()
+	select {
+	case d.slots <- struct{}{}:
+		defer func() { <-d.slots }()
+	default:
+		reply(client, "503 Service Unavailable")
+		return
+	}
+	client.SetDeadline(time.Now().Add(15 * time.Second))
 	if request.Method == http.MethodConnect {
 		d.connect(client, reader, request)
 		return
@@ -261,15 +351,16 @@ func (d *Dispatcher) connect(client net.Conn, reader *bufio.Reader, request *htt
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, 30*time.Second)
 	defer cancel()
+	rule, class := d.route(host)
 	var upstream net.Conn
-	if rule, routed := d.rule(routeName(host)); routed {
-		if rule.State != Ready {
-			reply(client, "503 Service Unavailable")
-			return
-		}
+	switch class {
+	case classRefused:
+		reply(client, "503 Service Unavailable")
+		return
+	case classDirect:
+		upstream, err = dial(ctx, net.JoinHostPort(host, port))
+	default:
 		upstream, err = chain(ctx, rule, net.JoinHostPort(routeName(host), port))
-	} else {
-		upstream, err = (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	}
 	if err != nil {
 		reply(client, "502 Bad Gateway")
@@ -279,6 +370,12 @@ func (d *Dispatcher) connect(client net.Conn, reader *bufio.Reader, request *htt
 		return
 	}
 	defer d.untrack(upstream)
+	open := &tunnel{host: host, class: class, conns: []net.Conn{client, upstream}}
+	if !d.register(open) {
+		reply(client, "503 Service Unavailable")
+		return
+	}
+	defer d.unregister(open)
 	if _, err := io.WriteString(client, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 		return
 	}
@@ -318,7 +415,7 @@ func (d *Dispatcher) forward(client net.Conn, reader *bufio.Reader, request *htt
 		return
 	}
 	host := request.URL.Hostname()
-	if _, routed := d.rule(routeName(host)); routed {
+	if _, class := d.route(host); class != classDirect {
 		reply(client, "403 Forbidden")
 		return
 	}
@@ -328,9 +425,12 @@ func (d *Dispatcher) forward(client net.Conn, reader *bufio.Reader, request *htt
 	}
 	switch {
 	case len(request.TransferEncoding) == 1 && request.TransferEncoding[0] == "chunked":
-		request.Body = io.NopCloser(httputil.NewChunkedReader(reader))
+		request.Body = io.NopCloser(&bounded{reader: httputil.NewChunkedReader(reader), left: MaxBody})
 	case len(request.TransferEncoding) != 0:
 		reply(client, "501 Not Implemented")
+		return
+	case request.ContentLength > MaxBody:
+		reply(client, "413 Content Too Large")
 		return
 	case request.ContentLength > 0:
 		request.Body = io.NopCloser(io.LimitReader(reader, request.ContentLength))
@@ -340,7 +440,7 @@ func (d *Dispatcher) forward(client net.Conn, reader *bufio.Reader, request *htt
 	request.RequestURI = ""
 	request.Close = true
 	ctx, cancel := context.WithTimeout(d.ctx, 30*time.Second)
-	upstream, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	upstream, err := dial(ctx, net.JoinHostPort(host, port))
 	cancel()
 	if err != nil {
 		reply(client, "502 Bad Gateway")
@@ -350,12 +450,45 @@ func (d *Dispatcher) forward(client net.Conn, reader *bufio.Reader, request *htt
 		return
 	}
 	defer d.untrack(upstream)
-	client.SetDeadline(time.Time{})
+	open := &tunnel{host: host, class: classDirect, conns: []net.Conn{client, upstream}}
+	if !d.register(open) {
+		reply(client, "503 Service Unavailable")
+		return
+	}
+	defer d.unregister(open)
+	// The request, body included, is sent within one bounded window; only the
+	// response then streams under the idle timeout. One request per
+	// connection: anything pipelined after it is never read.
+	deadline := time.Now().Add(30 * time.Second)
+	client.SetDeadline(deadline)
+	upstream.SetDeadline(deadline)
 	if request.Write(upstream) != nil {
 		return
 	}
 	idle := newIdle(client, upstream)
 	io.Copy(progress{client, idle}, upstream)
+}
+
+// bounded fails a body that exceeds its limit.
+type bounded struct {
+	reader io.Reader
+	left   int64
+}
+
+func (b *bounded) Read(p []byte) (int, error) {
+	if b.left <= 0 {
+		var one [1]byte
+		if n, err := b.reader.Read(one[:]); n == 0 && err == io.EOF {
+			return 0, io.EOF
+		}
+		return 0, errors.New("Body too large")
+	}
+	if int64(len(p)) > b.left {
+		p = p[:b.left]
+	}
+	n, err := b.reader.Read(p)
+	b.left -= int64(n)
+	return n, err
 }
 
 type idleTunnel struct {

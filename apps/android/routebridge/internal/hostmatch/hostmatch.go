@@ -78,3 +78,34 @@ func Permits(allowed []string, host string) bool {
 	}
 	return false
 }
+
+// Claims reports whether host falls under an entry of a parsed list at all:
+// an exact entry, or a name under one of its patterns, even if the name fails
+// the grammar (such as "a_b.ttvnw.net"). Case and one trailing dot are
+// ignored. A claimed host that Permits refuses must be refused, never sent
+// elsewhere.
+func Claims(allowed []string, host string) bool {
+	name := strings.TrimSuffix(strings.ToLower(host), ".")
+	if name == "" || net.ParseIP(name) != nil {
+		return false
+	}
+	for _, entry := range allowed {
+		switch {
+		case name == entry:
+			return true
+		case entry == "*-abematv.akamaized.net":
+			if strings.HasSuffix(name, "-abematv.akamaized.net") {
+				return true
+			}
+		case entry == twitchStoryboardHosts:
+			if label, ok := strings.CutSuffix(name, ".cloudfront.net"); ok && strings.HasPrefix(label, "d") {
+				return true
+			}
+		case subdomainPatterns[entry]:
+			if strings.HasSuffix(name, entry[1:]) {
+				return true
+			}
+		}
+	}
+	return false
+}

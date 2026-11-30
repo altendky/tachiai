@@ -129,7 +129,7 @@ if (!app.requestSingleInstanceLock()) {
       void routes.refresh();
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed);
     });
-    const routes = new RouteManager(appSession, routePaths, id => store.profile(id), app.getPath('userData'),
+    const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
@@ -146,7 +146,8 @@ if (!app.requestSingleInstanceLock()) {
       void routes.stopAll().finally(() => app.quit());
     });
     process.on('exit', () => routes.killAll());
-    // Every provider request goes through the dispatcher before a page loads.
+    // The dispatcher is the session's proxy before a page loads, and every
+    // provider is refused until the page reports its routes.
     await routes.open();
     createWindow(appSession);
   });

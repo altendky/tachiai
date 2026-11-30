@@ -37,7 +37,7 @@ function summaries(result: unknown): AppRouteSummary[] {
 // The route store and route starter used when the desktop bridge exists.
 export class DesktopAppRoutes {
   private known: AppRouteSummary[] = [];
-  private assigned?: string;
+  private assigned?: { key: string; sent: Promise<void> };
   private readonly listeners = new Set<() => void>();
   constructor(private readonly bridge: DesktopRouteBridge) {
     bridge.subscribe(() => { void this.summaries().catch(() => {}).finally(() => this.notify()); });
@@ -59,15 +59,17 @@ export class DesktopAppRoutes {
   usable(id: string): boolean { return this.known.some(route => route.id === id && RUNNABLE.includes(route.kind)); }
   // Reports each provider's first route, as Android routes it: the desktop
   // carries one route per provider, so instances that disagree refuse it.
-  assign(providers: readonly AppProvider[]): void {
+  // Resolves once main has applied it, before any request for those providers.
+  assign(providers: readonly AppProvider[]): Promise<void> {
     const choice = (service: AppService) => {
       const firsts = new Set(providers.filter(provider => provider.service === service && provider.routes.length).map(provider => provider.routes[0]));
       return firsts.size === 0 ? 'system' : firsts.size === 1 ? [...firsts][0] : 'conflict';
     };
     const assignments = { abema: choice('abema'), twitch: choice('twitch') }, key = JSON.stringify(assignments);
-    if (key === this.assigned) return;
-    this.assigned = key;
-    void this.bridge.assign(assignments).catch(() => { if (this.assigned === key) this.assigned = undefined; });
+    if (key === this.assigned?.key) return this.assigned.sent;
+    const sent = this.bridge.assign(assignments).then(() => {}, () => { if (this.assigned?.key === key) this.assigned = undefined; });
+    this.assigned = { key, sent };
+    return sent;
   }
   // Waits until main carries this provider's traffic through this route.
   async ready(service: AppService, routeId: string): Promise<boolean> {

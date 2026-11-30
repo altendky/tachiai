@@ -52,7 +52,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   const notice = () => { element('app-error').textContent = error; element('app-error').hidden = !error; };
   const perform = async (update: (current: AppConfig) => AppConfig): Promise<boolean> => {
     writes++; error = ''; render();
-    try { config = await store.change(update); desktopAppRoutes()?.assign(config.providers); accounts?.sync(config.providers); playback?.configChanged?.(configuredSources(config)); return true; }
+    try { config = await store.change(update); await desktopAppRoutes()?.assign(config.providers); accounts?.sync(config.providers); playback?.configChanged?.(configuredSources(config)); return true; }
     catch { error = 'Changes could not be saved. Your previous setup is kept. Try the action again.'; return false; }
     finally { writes--; render(); }
   };
@@ -63,7 +63,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   }), () => render()) : undefined;
   const read = async () => {
     const version = ++readVersion;
-    try { const value = await store.read(); if (version === readVersion) { config = value; desktopAppRoutes()?.assign(value.providers); accounts?.sync(value.providers); playback?.configChanged?.(configuredSources(value)); error = ''; render(); } }
+    try { const value = await store.read(); if (version === readVersion) await desktopAppRoutes()?.assign(value.providers);
+      if (version === readVersion) { config = value; accounts?.sync(value.providers); playback?.configChanged?.(configuredSources(value)); error = ''; render(); } }
     catch { if (version === readVersion) { config = undefined; playback?.configChanged?.(undefined); accounts?.suspend?.(); error = 'Provider setup could not be read. Nothing was replaced.'; render(); } }
   };
   const navigate = async (next: Screen, replace = false) => {

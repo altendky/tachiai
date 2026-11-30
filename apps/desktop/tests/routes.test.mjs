@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -10,38 +11,34 @@ import {
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
+import { routeEnvironment } from '../dist/route-process.js';
 
-const ABEMA_HOSTS = ['abema.tv', 'api.p-c3-e.abema-tv.com', 'api.abema.io', 'streaming-api-cf.p-c2-x.abema-tv.com',
-  'license.p-c3-e.abema-tv.com', 'vod-abematv.akamaized.net', 'ds-vod-abematv.akamaized.net', 'image.p-c2-x.abema-tv.com'];
-const TWITCH_HOSTS = ['id.twitch.tv', 'api.twitch.tv', 'gql.twitch.tv', 'usher.ttvnw.net', 'video-edge-1.abc.ttvnw.net', 'ttvnw.net',
-  'static.twitchcdn.net', 'twitchcdn.net', 'dgeft87wbj63p.cloudfront.net', 'd1m7jfoe9zdc1j.cloudfront.net'];
-const UNROUTED = ['example.com', 'www.twitch.tv', 'twitch.tv', 'auth.abema.tv', 'abema.tv.example', 'evilabema.tv', 'vod.abematv.akamaized.net',
-  'a.b-abematv.akamaized.net', '-abematv.akamaized.net', 'evilttvnw.net', 'ttvnw.net.example', 'other.cloudfront.net', 'd123.cloudfront.net',
-  'dx.dgeft87wbj63p.cloudfront.net', 'api.p-c3-e.abema-tv.com.example', '127.0.0.1', '192.0.2.1', 'localhost', ''];
+// The route engine's tests (internal/hostmatch) read the same cases, so main
+// and the dispatcher classify every host alike.
+const fixture = JSON.parse(readFileSync(new URL('../../android/routebridge/internal/hostmatch/testdata/provider-hosts.json', import.meta.url), 'utf8'));
 
-test('main assigns each host to the same provider as the route engine grammar', () => {
-  for (const host of ABEMA_HOSTS) assert.equal(routeProviderOf(host), 'abema', host);
-  for (const host of TWITCH_HOSTS) assert.equal(routeProviderOf(host), 'twitch', host);
-  for (const host of UNROUTED) assert.equal(routeProviderOf(host), undefined, host);
-  // Case and one trailing dot never move a request off its route.
-  assert.equal(routeProviderOf('ABEMA.TV'), 'abema');
-  assert.equal(routeProviderOf('Usher.TTVNW.net.'), 'twitch');
-  assert.ok(routeHostMatches('*.ttvnw.net', 'a.ttvnw.net'));
-  assert.ok(!routeHostMatches('*.ttvnw.net', 'ttvnw.net'));
-  assert.ok(!routeHostMatches('*.example.com', 'a.example.com'), 'only the engine suffix patterns are patterns');
-  assert.equal(routeProviderOf('owned-abema.test', ROUTE_FIXTURE_HOSTS), 'abema');
+test('main classifies hosts exactly as the route engine does, on one shared fixture', () => {
+  assert.deepEqual(ROUTE_PROVIDER_HOSTS, fixture.providers);
+  for (const { host, provider, permitted } of fixture.cases) {
+    assert.equal(routeProviderOf(host) ?? null, provider, host);
+    const name = host.toLowerCase().replace(/\.$/, '');
+    assert.equal(Object.values(ROUTE_PROVIDER_HOSTS).flat().some(pattern => routeHostMatches(pattern, name)), permitted, host);
+  }
+  assert.equal(routeProviderOf('owned-abema.localhost', ROUTE_FIXTURE_HOSTS), 'abema');
   assert.equal(routeProviderOf('abema.tv', ROUTE_FIXTURE_HOSTS), undefined);
 });
 
-test('provider host sets are the sidecar grammar, disjoint and within its limits', () => {
-  const token = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+|\*\.(?:ttvnw|twitchcdn)\.net|\*\.abema-tv\.com|\*-abematv\.akamaized\.net|d\*\.cloudfront\.net)$/;
-  for (const [provider, hosts] of Object.entries(ROUTE_PROVIDER_HOSTS)) {
-    for (const host of hosts) assert.match(host, token, `${provider} ${host}`);
+test('provider host sets fit the engine limits', () => {
+  for (const provider of Object.keys(ROUTE_PROVIDER_HOSTS)) {
     const allowed = routeAllowedHosts(provider);
-    assert.ok(allowed.length <= 4096 && allowed.split(',').length <= 64 && new Set(hosts).size === hosts.length);
+    assert.ok(allowed.length <= 4096 && allowed.split(',').length <= 64 && new Set(ROUTE_PROVIDER_HOSTS[provider]).size === ROUTE_PROVIDER_HOSTS[provider].length);
   }
-  for (const host of ABEMA_HOSTS) assert.equal(routeProviderOf(host), 'abema', host);
-  for (const host of TWITCH_HOSTS) assert.equal(routeProviderOf(host), 'twitch', host);
+});
+
+test('route processes get only the environment the OS needs', () => {
+  assert.deepEqual(routeEnvironment({ SystemRoot: 'C:\\Windows', WINDIR: 'C:\\Windows', PATH: '/bin', HTTPS_PROXY: 'http://x', HOME: '/h', GODEBUG: 'x' }),
+    { SystemRoot: 'C:\\Windows', WINDIR: 'C:\\Windows' });
+  assert.deepEqual(routeEnvironment({}), {});
 });
 
 test('sidecar records are accepted only in their exact shapes', () => {
@@ -104,7 +101,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
   installRouteIpc(ipc, windows, store, routes);
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => name !== ROUTE_CHANNELS.changed).sort());
   const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
-  const app = { sender, senderFrame: frame(APP_ENTRY) };
+  const app = { sender, senderFrame: frame(`${APP_ENTRY}?x=1#routes`) };
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.list)(app), { ok: true, value: [] });
   assert.equal(await handlers.get(ROUTE_CHANNELS.add)(app, 'Name', 'http://127.0.0.1:9'), 'added');
   assert.equal(await handlers.get(ROUTE_CHANNELS.remove)(app, id), 'removed');
@@ -119,6 +116,9 @@ test('the routes bridge answers only the app window top frame, with exact argume
     [ROUTE_CHANNELS.list, { sender, senderFrame: frame(APP_ENTRY, false, [1, 2]) }],
     [ROUTE_CHANNELS.list, { sender, senderFrame: frame(APP_ENTRY, true, [3, 3]) }],
     [ROUTE_CHANNELS.list, { sender, senderFrame: frame('https://abema.tv/') }],
+    // Other app pages (harness and developer pages) are not the app.
+    [ROUTE_CHANNELS.list, { sender, senderFrame: frame('tachiai://app/harness/index.html') }],
+    [ROUTE_CHANNELS.list, { sender, senderFrame: frame('tachiai://app/harness/pair.html') }],
     [ROUTE_CHANNELS.list, { sender, senderFrame: null }],
     [ROUTE_CHANNELS.list, { sender: { id: 8, mainFrame: { processId: 1, routingId: 1 } }, senderFrame: frame(APP_ENTRY) }],
     // Wrong arity, types or sizes.

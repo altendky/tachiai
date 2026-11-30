@@ -49,5 +49,6 @@ fi
 display=$(tr -d '[:space:]' <"$state/display")
 
 status=0
-env -u WAYLAND_DISPLAY DISPLAY=":$display" "$@" || status=$?
+# Electron picks Wayland from XDG_SESSION_TYPE even without WAYLAND_DISPLAY.
+env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE -u ELECTRON_OZONE_PLATFORM_HINT DISPLAY=":$display" "$@" || status=$?
 exit "$status"

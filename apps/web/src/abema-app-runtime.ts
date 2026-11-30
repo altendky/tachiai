@@ -32,13 +32,16 @@ async function readPinned(fetcher: typeof fetch, root: URL, pin: readonly [strin
   return bytes.buffer;
 }
 
+// The desktop shell serves the same build from its own secure app scheme.
+const APP_PROTOCOLS = ['https:', 'http:', 'tachiai:'];
+
 // Public static capability only. This performs no provider operation and does
 // not imply account, route, CORS, entitlement or playback availability.
 export async function abemaAppRuntimeAvailable(options: { signal: AbortSignal; fetch?: typeof fetch }): Promise<boolean> {
   const life = new AbortController(), signal = AbortSignal.any([options.signal, life.signal]);
   const deadline = performance.now() + 15000, timer = setTimeout(() => life.abort(), 15000);
   try {
-    if (!isSecureContext || !['https:', 'http:'].includes(location.protocol)) throw refused();
+    if (!isSecureContext || !APP_PROTOCOLS.includes(location.protocol)) throw refused();
     const active = () => { if (signal.aborted || performance.now() >= deadline) throw refused(); }; active();
     const root = new URL(import.meta.env.BASE_URL + 'abema-app-runtime/', location.origin), fetcher = options.fetch ?? fetch.bind(window);
     const response = await fetcher(new URL('manifest.json', root), { credentials: 'omit', redirect: 'error', cache: 'no-store', signal });
@@ -85,7 +88,7 @@ export class AbemaAppRuntime {
   private constructor(private readonly options: AbemaAppRuntimeOptions) {
     const now = performance.now();
     if (!Number.isFinite(options.deadlineMs) || options.deadlineMs <= now || options.deadlineMs > now + 120000 ||
-        options.signal.aborted || !isSecureContext || !['https:', 'http:'].includes(location.protocol)) throw refused();
+        options.signal.aborted || !isSecureContext || !APP_PROTOCOLS.includes(location.protocol)) throw refused();
     this.deadline = options.deadlineMs; this.fetch = options.fetch ?? fetch.bind(window);
     this.signal = AbortSignal.any([this.life.signal, options.signal]);
     this.frame = document.createElement('iframe'); this.frame.hidden = true; this.frame.title = 'ABEMA computation owner';

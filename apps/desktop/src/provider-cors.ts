@@ -1,0 +1,41 @@
+import type { Session } from 'electron';
+import { withAllowedOrigin, withoutOrigin, type CorsAdmission, type ProviderRequest } from './policy.js';
+
+// Bounded so a runaway page cannot grow this table. Past the bound a request
+// is left unchanged and fails its ordinary CORS check instead.
+const MAX_ADMITTED = 512;
+
+// A preflight only asks whether the browser may send the request. The server
+// still decides the request itself, so an admitted preflight that the server
+// answers outside 2xx (it no longer sees an Origin) is answered as allowed.
+const PREFLIGHT_ALLOWED = 'HTTP/1.1 204 No Content';
+
+// Installs the session's only header listeners; Electron allows one per event.
+// `admit` decides each request. An admitted request loses its Origin, and its
+// response (or its preflight's) gets exact grants for the app origin.
+export function installProviderCors(session: Session, origin: string, urls: readonly string[],
+  admit: (request: ProviderRequest) => CorsAdmission | undefined): void {
+  const admitted = new Map<number, CorsAdmission>();
+  const filter = { urls: [...urls] };
+  session.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
+    const admission = admitted.size >= MAX_ADMITTED ? undefined : admit({ url: details.url, method: details.method,
+      resourceType: details.resourceType, requestHeaders: details.requestHeaders });
+    if (!admission) { callback({}); return; }
+    admitted.set(details.id, admission);
+    callback({ requestHeaders: withoutOrigin(details.requestHeaders) });
+  });
+  session.webRequest.onHeadersReceived(filter, (details, callback) => {
+    const admission = admitted.get(details.id);
+    if (!admission) { callback({}); return; }
+    const responseHeaders = withAllowedOrigin(details.responseHeaders ?? {}, origin, admission);
+    if (admission.preflight) {
+      const ok = details.statusCode >= 200 && details.statusCode < 300;
+      callback(ok ? { responseHeaders } : { responseHeaders, statusLine: PREFLIGHT_ALLOWED });
+      return;
+    }
+    callback(details.statusCode < 400 ? { responseHeaders } : {});
+  });
+  const release = (details: { id: number }) => { admitted.delete(details.id); };
+  session.webRequest.onCompleted(filter, release);
+  session.webRequest.onErrorOccurred(filter, release);
+}

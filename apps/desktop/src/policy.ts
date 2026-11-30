@@ -8,8 +8,20 @@ export const APP_BASE = '/harness/';
 export const APP_ENTRY = `${APP_ORIGIN}${APP_BASE}app.html`;
 export const APP_PARTITION = 'persist:tachiai';
 
-const sameAppOrigin = (url: URL) => url.protocol === `${APP_SCHEME}:` && url.host === 'app' &&
+const schemeHost = (url: URL, host: string) => url.protocol === `${APP_SCHEME}:` && url.host === host &&
   !url.username && !url.password && !url.port;
+const sameAppOrigin = (url: URL) => schemeHost(url, 'app');
+
+// Provider-supplied code runs only in its provider's own origin, never the
+// app's, so it cannot reach the app window or anything the app exposes. Each
+// provider host of the app scheme serves only its frame pages and the files
+// they load. The web app picks the same origins (provider-frame-channel.ts).
+export interface ProviderFrameHost { pages: readonly string[]; directories: readonly string[] }
+export const PROVIDER_FRAME_HOSTS: Readonly<Record<string, ProviderFrameHost>> = {
+  abema: { pages: ['abema-app-worker-host.html', 'abema-app-player.html'], directories: ['assets', 'abema-app-runtime'] },
+};
+export const providerFrameOrigin = (provider: string) => `${APP_SCHEME}://${provider}`;
+const providerFrameHost = (url: URL) => Object.keys(PROVIDER_FRAME_HOSTS).find(name => schemeHost(url, name));
 
 function parse(value: string): URL | undefined {
   try { return new URL(value); } catch { return undefined; }
@@ -20,12 +32,20 @@ export function isAppUrl(value: string): boolean {
   return url !== undefined && sameAppOrigin(url);
 }
 
+// The provider whose frame origin this URL belongs to, if any.
+export function providerFrameOf(value: string): string | undefined {
+  const url = parse(value);
+  return url ? providerFrameHost(url) : undefined;
+}
+
 // Maps an app-scheme URL to one file under the built web root. Every segment
 // is decoded once and checked, so encoded separators or dot segments cannot
-// escape the root; the query and fragment never select a file.
+// escape the root; the query and fragment never select a file. A provider
+// frame origin resolves only its allowlisted pages and directories.
 export function resolveAppAsset(root: string, value: string): string | undefined {
   const url = parse(value);
-  if (!url || !sameAppOrigin(url) || !url.pathname.startsWith(APP_BASE)) return undefined;
+  const provider = url && providerFrameHost(url);
+  if (!url || !(sameAppOrigin(url) || provider) || !url.pathname.startsWith(APP_BASE)) return undefined;
   const raw = url.pathname.slice(APP_BASE.length);
   const segments = raw === '' ? ['index.html'] : raw.split('/');
   if (segments.at(-1) === '') segments[segments.length - 1] = 'index.html';
@@ -35,6 +55,10 @@ export function resolveAppAsset(root: string, value: string): string | undefined
     try { part = decodeURIComponent(segment); } catch { return undefined; }
     if (part === '' || part === '.' || part === '..' || /[\\/\0]/.test(part) || /[\u0000-\u001f]/.test(part)) return undefined;
     decoded.push(part);
+  }
+  if (provider) {
+    const allowed = PROVIDER_FRAME_HOSTS[provider];
+    if (decoded.length === 1 ? !allowed.pages.includes(decoded[0]) : !allowed.directories.includes(decoded[0])) return undefined;
   }
   const file = join(root, ...decoded);
   const inside = relative(root, file);
@@ -209,8 +233,18 @@ export function externalOpenAllowed(value: string): boolean {
 }
 
 const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem'] as const;
+// Provider frames play protected media, so they may use media keys; nothing else.
+const PROVIDER_FRAME_PERMISSIONS = ['mediaKeySystem'] as const;
 
 export function permissionAllowed(permission: string, requestingUrl: string | undefined): boolean {
-  return (ALLOWED_PERMISSIONS as readonly string[]).includes(permission) &&
-    requestingUrl !== undefined && (isAppUrl(requestingUrl) || requestingUrl === APP_ORIGIN);
+  if (requestingUrl === undefined) return false;
+  if (isAppUrl(requestingUrl) || requestingUrl === APP_ORIGIN) return (ALLOWED_PERMISSIONS as readonly string[]).includes(permission);
+  return providerFrameOf(requestingUrl) !== undefined && (PROVIDER_FRAME_PERMISSIONS as readonly string[]).includes(permission);
+}
+
+// Subframes may load only provider frame origins (and the blank document a new
+// frame starts with), never an app page: an app-origin frame nested under a
+// provider frame would share the app's storage. Top-level stays app-only.
+export function frameNavigationAllowed(value: string): boolean {
+  return value === 'about:blank' || providerFrameOf(value) !== undefined;
 }

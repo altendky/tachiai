@@ -409,7 +409,10 @@ server. For an exact list of provider requests (Twitch media, and ABEMA
 setup and metadata) its main process removes the request Origin, including on
 the CORS preflight, and grants the app origin on the response. A browser page
 can only get that from an extension or DevTools interception, and the ABEMA
-setup requests were refused outright. Activation and provider links open in
+setup requests were refused outright. ABEMA's frames load from
+`tachiai://abema`, which serves only those frame pages and their files. The
+loopback browser builds use `abema.localhost` on the same port for the same
+separation. Activation and provider links open in
 the default browser. Pages get no preload script or Node access. Route
 transport and OS secret storage are not implemented yet; see
 [its README](../../../apps/desktop/README.md).

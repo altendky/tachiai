@@ -1383,6 +1383,30 @@ Shared provider scripts must be packaged with the application or loaded from a
 project-controlled, integrity-protected source. They must not be updated from
 an arbitrary remote URL merely to repair a selector.
 
+### Provider code origin — #840
+
+The user approved this as a general practice for every provider on
+2026-11-30. Provider-supplied code never runs in the app's own origin, so it
+cannot reach the app window, its storage, or any native bridge the app
+exposes.
+
+In the web and desktop interface, each provider's frames load from that
+provider's own origin:
+
+- `tachiai://abema` in the desktop app;
+- `http://abema.localhost:<port>` on loopback development and test servers.
+
+Elsewhere there is no isolated origin, and the provider's frames are
+unavailable. The app reaches a frame only through one `MessagePort`, handed
+over after it checks the frame's window and origin. The frame checks the
+app's origin in turn. The app validates every reply as untrusted data, and
+never reads the frame's document or globals.
+
+Today this covers ABEMA's pinned public bundles: the computation host that
+runs them in workers, and the replay player that loads them. Twitch playback
+runs no Twitch-supplied code. Any provider that later needs its own code gets
+the same treatment.
+
 ## Media boundary
 
 Focus mode changes layout around the original provider player. It does not

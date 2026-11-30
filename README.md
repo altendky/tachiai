@@ -1,5 +1,7 @@
 # Tachiai
 
+![Tachiai icon: a sumo ring seen from above, with its two starting lines](design/icon/mark-a.svg)
+
 Tachiai plays live or replay streams together and lets the viewer adjust their
 relative timing. Pick a source for each feed, mix their audio, swap which feed
 is primary, and shift either feed until the two line up.

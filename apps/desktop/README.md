@@ -109,8 +109,7 @@ run against real providers yet.
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
-  OS; a provider assigned one refuses its traffic. Windows has no route
-  processes yet (#827).
+  OS (#862); a provider assigned one refuses its traffic.
 - **OS secret storage** for Twitch grants, packaging (the route processes
   belong under `resources/`), signing and updates.
 
@@ -127,7 +126,14 @@ npm start --prefix apps/desktop
 
 `build:sidecar` builds the route engine's `route-sidecar` and
 `route-dispatcher` commands (Go, from `apps/android/routebridge`) into
-`apps/desktop/build/`.
+`apps/desktop/build/`, with `.exe` names on Windows.
+
+On Windows the package scripts need bash. Install Git for Windows and run
+npm's scripts with its bash:
+
+```powershell
+npm config set script-shell "C:\Program Files\Git\bin\bash.exe"
+```
 
 On Linux, Chromium's sandbox needs unprivileged user namespaces. Recent
 Ubuntu releases restrict them for unconfined programs, and Electron then
@@ -174,10 +180,13 @@ npm test --prefix apps/desktop
   proxy, another host goes direct to a loopback trap, and a dead, stopped or
   removed route refuses rather than going direct. The fixture hosts are under
   `.test`, so no real provider is named.
-- The Electron tests run on their own virtual X display through
-  `scripts/with-xvfb.sh`, so no windows open on the desktop. On Linux,
-  `mise install` provides Xvfb; set `TACHIAI_HEADED=1` to watch them on the
-  current display instead.
+- On Linux the Electron tests run on their own virtual X display through
+  `scripts/with-xvfb.sh`, so no windows open on the desktop. `mise install`
+  provides Xvfb; set `TACHIAI_HEADED=1` to watch them on the current display
+  instead. On macOS and Windows the wrapper runs them on the current display.
+
+CI runs these tests, and on macOS and Windows the route engine's Go tests,
+on Linux, macOS (Apple silicon) and Windows runners (the `Desktop` jobs).
 
 The route tests need `npm run build:sidecar` first. Playwright always launches
 Electron with `--no-sandbox`, so these tests do not exercise the real

@@ -23,8 +23,10 @@ const webRoot = resolve(development && process.env.TACHIAI_DESKTOP_WEB_ROOT
 if (development && process.env.TACHIAI_DESKTOP_USER_DATA) app.setPath('userData', resolve(process.env.TACHIAI_DESKTOP_USER_DATA));
 // The route engine's processes: bundled with a packaged app; for unpackaged
 // runs, an override or the binaries `npm run build:sidecar` writes.
-const routeBinary = (name: string, override: string | undefined) => () => app.isPackaged ? join(process.resourcesPath, name)
-  : override ? resolve(override) : join(here, '..', 'build', name);
+const routeBinary = (base: string, override: string | undefined) => () => {
+  const name = process.platform === 'win32' ? `${base}.exe` : base;
+  return app.isPackaged ? join(process.resourcesPath, name) : override ? resolve(override) : join(here, '..', 'build', name);
+};
 const routePaths = {
   sidecar: routeBinary('route-sidecar', process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR),
   dispatcher: routeBinary('route-dispatcher', process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER),

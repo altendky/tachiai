@@ -68,6 +68,10 @@ test.beforeEach(async ({ page }) => {
     if (window === parent) {
       const owned = (window as any).ownedNative = new Map();
       addEventListener('message', event => { if (event.data?.type === 'owned-native') owned.set(event.source, event.data.counts); });
+      // A frame's last count can arrive after its close reply; wait for it, bounded.
+      (window as any).ownedNativeClosed = async (...frames: unknown[]) => {
+        for (let wait = 0; wait < 50 && frames.some(frame => !(owned.get(frame)?.closed >= 1)); wait++) await new Promise(resolve => setTimeout(resolve, 100));
+      };
     } else {
       const report = () => parent.postMessage({ type: 'owned-native', counts: { ...counts } }, '*');
       for (const key of ['sessions', 'closed', 'updates'] as const) {
@@ -198,7 +202,7 @@ test('a normal completed packet cannot be adopted again by a later source attemp
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const previous = (window as any).providerFrame, cached = (window as any).lastSyntheticFresh;
     const native = previous.surface.contentWindow; await previous.dispose();
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await (window as any).ownedNativeClosed(native);
     const own = (window as any).providerFrame = new AbemaProviderFrame({ id: app.sourceId, kind: 'provider' }, core, () => {},
       async () => cached, { scope: { mode: 'app', ...app }, ownedFixture: true });
     document.body.append(own.surface); const loaded = await own.load(); await own.dispose();
@@ -324,7 +328,7 @@ test('independent fresh leases admit duplicate ABEMA selections in separate CDM 
     const first = (window as any).providerFrame, firstWindow = first.surface.contentWindow, secondWindow = second.surface.contentWindow;
     await first.dispose();
     const retained = second.observe().state; await second.dispose();
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await (window as any).ownedNativeClosed(firstWindow, secondWindow);
     const owned = (window as any).ownedNative;
     return { load, retained, firstCounts: owned.get(firstWindow), secondCounts: owned.get(secondWindow) };
   });
@@ -343,7 +347,7 @@ test('canceling a held license closes its actual session and ignores the late re
   const result = await page.evaluate(async () => {
     const own = (window as any).providerFrame, frame = own.surface.contentWindow;
     const closing = own.dispose(), retainedUntilClose = own.surface.isConnected;
-    await closing; await new Promise(resolve => setTimeout(resolve, 100));
+    await closing; await (window as any).ownedNativeClosed(frame);
     return { retainedUntilClose, removed: !own.surface.isConnected, counts: (window as any).ownedNative.get(frame),
       changes: (window as any).providerChanges, diagnostic: own.diagnostic() };
   });

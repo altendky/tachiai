@@ -107,6 +107,16 @@ def version(manifest):
     return manifest["appVersion"]
 
 
+# The version as a regex escapes it: once inside a JavaScript regex literal,
+# twice inside a Kotlin string that becomes a regex.
+def version_regex(manifest):
+    return manifest["appVersion"].replace(".", "\\.")
+
+
+def version_kotlin_regex(manifest):
+    return manifest["appVersion"].replace(".", "\\\\.")
+
+
 def refused(manifest):
     return ", ".join(str(value) for value in manifest["episodeRefusedModules"])
 
@@ -122,6 +132,9 @@ PATTERNS = {
     "apps/web/scripts/abema-episode-source-helper.cjs": ((CLIENT_VERSION, 1, version),),
     "apps/web/scripts/abema-guest-helper.cjs": ((re.compile(r"\[([\d, ]*)\]\.includes\(Number\(id\)\)"), 1, refused),),
     ANDROID + "/test" + KOTLIN + "AbemaReplayLengthTest.kt": ((re.compile(r"&appVersion=([^\"&]*)\""), 1, version),),
+    ANDROID + "/main" + KOTLIN + "AbemaMetadataRuntimePolicy.kt":
+        ((re.compile(r"&appVersion=(v[0-9\\.]+)\"\)"), 1, version_kotlin_regex),),
+    "scripts/tests/abema-metadata-runtime.test.cjs": ((re.compile(r"&appVersion=(v[0-9\\.]+)\$/"), 1, version_regex),),
     ANDROID + "/androidTest" + KOTLIN + "AbemaModernChannelContextDeviceTest.kt":
         ((re.compile(r"get\('appVersion'\) !== '([^']*)'"), 1, version),),
 }
@@ -220,7 +233,8 @@ def regenerate(manifest, path, text):
 def sweep_errors(manifest, paths, read_bytes):
     """Current values may appear only in registered copies, the manifest and historical docs."""
     registered = set(READERS) | set(REGIONS) | set(PATTERNS) | {MANIFEST}
-    needles = {manifest["appVersion"]} | {bundle["sha256"] for bundle in manifest["bundles"]} | \
+    needles = {manifest["appVersion"], version_regex(manifest), version_kotlin_regex(manifest)} | \
+              {bundle["sha256"] for bundle in manifest["bundles"]} | \
               {bundle["url"][len(PREFIX):] for bundle in manifest["bundles"]}
     errors = []
     for path in paths:

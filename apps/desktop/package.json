@@ -13,12 +13,12 @@
     "build:sidecar": "cd ../android/routebridge && go build -trimpath -mod=readonly -o ../../desktop/build/ ./cmd/route-sidecar ./cmd/route-dispatcher",
     "start": "npm run build && electron .",
     "test:unit": "npm run build && node --test --test-timeout=120000 tests/*.test.mjs",
-    "test:electron": "npm run build && playwright test",
+    "test:electron": "npm run build && bash ../../scripts/with-xvfb.sh playwright test",
     "test": "npm run test:unit && npm run test:electron"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "electron": "45.3.3",
     "typescript": "7.0.2"
   }

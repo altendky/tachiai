@@ -174,6 +174,10 @@ npm test --prefix apps/desktop
   proxy, another host goes direct to a loopback trap, and a dead, stopped or
   removed route refuses rather than going direct. The fixture hosts are under
   `.test`, so no real provider is named.
+- The Electron tests run on their own virtual X display through
+  `scripts/with-xvfb.sh`, so no windows open on the desktop. On Linux,
+  `mise install` provides Xvfb; set `TACHIAI_HEADED=1` to watch them on the
+  current display instead.
 
 The route tests need `npm run build:sidecar` first. Playwright always launches
 Electron with `--no-sandbox`, so these tests do not exercise the real

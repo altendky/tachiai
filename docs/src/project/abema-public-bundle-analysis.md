@@ -395,6 +395,44 @@ Within one viewer process, transient route failures also occurred (media
 token `FETCH_REJECTED_BEFORE_HTTP`, account acquire failure). They cleared
 after the app restarted, and they are independent of the bundles.
 
+### Daily drift check
+
+`.github/workflows/abema-bundle-drift.yml` runs
+`scripts/abema-bundle-drift.py` daily and on manual dispatch. It reads the
+public `https://abema.tv/` page, the rspack runtime the page names
+(`<hash>.app.js`) and the chunks the pins need. It sends no cookies or
+credentials and uses a generic user agent. Every read has a timeout and a size
+limit.
+
+- **Entry chunks** are the page's `/assets/compat/<hash>.<label>.js` script
+  tags.
+- **Async chunks** come from the runtime's file map, which gives
+  `<hash>.<name or id>.bundle.js`.
+- **Roles** are matched by the label in the pinned file name, such as
+  `framework`, `youboralib`, `abema-dashjs`, `9328` or `8204.bundle`.
+- **The application chunk** is renumbered by most builds. It is matched as the
+  one numeric entry chunk that holds the web build configuration
+  (`APP_VERSION`). That value is also the live `appVersion`.
+- **Verification:** each located file must start with a chunk registration. The
+  check compares its chunk id, size and SHA-256 with the manifest.
+
+When anything differs, the check opens one issue labelled `agent` and
+`enhancement`, or updates the open one, which it finds by a marker in the issue
+body. The issue lists the old and new file names, chunks, sizes and hashes.
+When the pins match again, the open issue gets a short note. A page, runtime or
+chunk whose shape the check does not recognise raises a separate issue, "could
+not read the bundle map", labelled `agent` and `bug`. The check does not guess
+in that case. Network failures only fail the run. The check never changes code,
+so a refresh is still a reviewed pull request. Use
+`uv run scripts/abema-bundle-drift.py --dry-run` to print the comparison
+without touching GitHub.
+
+The first dry run, on 2026-11-30, found that the live build had moved to
+`v26.1126.0`. All five web bundles had new names: the application chunk was
+now `5031` and the other chunk ids were unchanged. Only the youboralib
+`csai-support` pin still matched. The pins still resolved. Replaying the same
+mapping over the pinned `v26.1119.1` bytes reported a match for every role.
+
 ## Speed-up opportunities
 
 These are ranked by expected impact. All are proposals, none implemented.

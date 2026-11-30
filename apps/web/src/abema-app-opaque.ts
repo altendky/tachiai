@@ -1,6 +1,5 @@
-import { ABEMA_APP_PINS } from './abema-app-runtime';
+import { ABEMA_APP_STATIC_PINS as pins } from './abema-bundles';
 
-const pins = [...ABEMA_APP_PINS, ['dash.js', 617926, '988f8bc1a196ae74faf5c9650ddce0d1104c4816a663e9ab534c6b2a1c87cab8'] as const];
 const refused = () => Error('Replay runtime unavailable.');
 type Factory = (this: unknown, module: any, exports: any, load: any) => void;
 

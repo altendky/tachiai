@@ -42,16 +42,22 @@ if route_transport is None:
 # Keep the tested digest until a replacement's helper behavior is verified.
 IMAGE = "mcr.microsoft.com/playwright@sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948"
 OWNER_LABEL = "net.fstab.tachiai.abema-bootstrap-owner"
-ASSETS = (
-    ("application.js", "7e1d1d3889f47778.9627.js", 1801875, "1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73"),
-    ("support.js", "8a1c293b222b2390.framework.js", 326334, "eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412"),
-    ("legacy.js", "836465d169ab61b6.8204.bundle.js", 18618, "aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41"),
-    ("utilities.js", "4a27c7be953150a2.9328.js", 186525, "24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8"),
-)
+# Pinned public bundle identity lives in one checked-in manifest.
+_BUNDLES = json.loads((Path(__file__).resolve().parents[3] / "providers/abema/bundles.json").read_text(encoding="utf-8"))
+APP_VERSION = _BUNDLES["appVersion"]
+
+
+def _asset(bundle):
+    prefix = "https://abema.tv/assets/compat/"
+    if not bundle["url"].startswith(prefix) or "/" in bundle["url"][len(prefix):]:
+        raise ValueError("unexpected pinned bundle URL")
+    return (bundle["name"], bundle["url"][len(prefix):], bundle["size"], bundle["sha256"])
+
+
+ASSETS = tuple(_asset(bundle) for bundle in _BUNDLES["bundles"] if bundle["web"] == "core")
 # Separate opt-in browser EME probe only. Existing bootstrap/source operations
 # still download exactly ASSETS and never load this provider browser library.
-EME_ASSET = ("dash.js", "62ff7b58b1651206.abema-dashjs.js", 617926,
-             "988f8bc1a196ae74faf5c9650ddce0d1104c4816a663e9ab534c6b2a1c87cab8")
+(EME_ASSET,) = (_asset(bundle) for bundle in _BUNDLES["bundles"] if bundle["web"] == "eme")
 RESPONSE_LIMIT = 65536
 ASSET_LIMIT = 2 * 1024 * 1024
 IPC_LIMIT = 3 * 1024 * 1024
@@ -209,7 +215,7 @@ def request_spec(operation, fields):
             # Standalone bootstrap keeps its explicit fixed diagnostic context.
             # Source attempts require values measured by their owned setup browser.
             context = validate_media_token_context(fields["context"]) if operation == "BROWSER_MEDIA_TOKEN" else {"osLang": "en-US", "osTimezone": "UTC"}
-            query = urllib.parse.urlencode({"osName": "pc", "osVersion": "1.0.0", **context, "appVersion": "v26.1119.1"})
+            query = urllib.parse.urlencode({"osName": "pc", "osVersion": "1.0.0", **context, "appVersion": APP_VERSION})
             url = "https://api.p-c3-e.abema-tv.com/v1/media/token?" + query
     elif operation == "CHANNELS" and fields == {}:
         url = "https://api.abema.io/v1/channels"

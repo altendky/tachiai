@@ -42,11 +42,18 @@ test('fresh preparation is forbidden before activation, then one exact nonce can
     assert.equal(first.status, 200); assert.equal(count, 1);
     assert.equal(JSON.parse(first.body).userId, 'PRIVATE_SYNTHETIC_USER');
     assert.equal((await exchange(origin)).status, 403); assert.equal(count, 1);
-    const child = await exchange(origin, { path: '/harness/abema-provider-frame.html?mediaOrigin=' + encodeURIComponent('https://vod-abematv.akamaized.net'), method: 'GET', body: '' });
+    const childPath = '/harness/abema-provider-frame.html?mediaOrigin=' + encodeURIComponent('https://vod-abematv.akamaized.net');
+    const childHost = { Host: 'abema.localhost:' + new URL(origin).port };
+    // The child document is served only at the ABEMA frame origin.
+    assert.equal((await exchange(origin, { path: childPath, method: 'GET', body: '' })).status, 404);
+    assert.equal((await exchange(origin, { path: '/harness/provider-pair-proof.html', method: 'GET', body: '', headers: childHost })).status, 404);
+    assert.notEqual((await exchange(origin, { headers: childHost })).status, 200);
+    const child = await exchange(origin, { path: childPath, method: 'GET', body: '', headers: childHost });
     assert.equal(child.status, 200);
+    assert.match(child.headers['content-security-policy'], new RegExp('frame-ancestors ' + origin.replaceAll('.', '\\.') + ';'));
     assert.match(child.headers['content-security-policy'], /connect-src 'self' https:\/\/vod-abematv\.akamaized\.net https:\/\/license/);
     assert.doesNotMatch(child.headers['content-security-policy'], /\*\.akamaized/);
-    assert.equal((await exchange(origin, { path: '/harness/abema-provider-frame.html?mediaOrigin=https%3A%2F%2Fvod-abematv.akamaized.net&owned=1', method: 'GET', body: '' })).status, 403);
+    assert.equal((await exchange(origin, { path: '/harness/abema-provider-frame.html?mediaOrigin=https%3A%2F%2Fvod-abematv.akamaized.net&owned=1', method: 'GET', body: '', headers: childHost })).status, 403);
   });
 });
 

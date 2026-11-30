@@ -6,12 +6,15 @@ import type { AbemaProviderFrameBridge } from './abema-provider-frame';
 import type { Observation, PlayerSession } from './player';
 import { abemaAppReplayScope, abemaAppTimer } from './abema-app-scope';
 import { loadAbemaAppOpaqueRuntime } from './abema-app-opaque';
+import { ABEMA_APP_STATIC_PINS as pins } from './abema-bundles';
+import { serveProviderFrame, type ProviderFrameService } from './provider-frame-channel';
 
 for (const name of ['log', 'debug', 'info', 'warn', 'error', 'assert'] as const) console[name] = () => {};
 const nativeFetch = fetch.bind(window), base = import.meta.env.BASE_URL;
 const app = location.pathname.endsWith('/abema-app-player.html');
 const query = new URL(location.href).searchParams, mediaOrigin = query.get('mediaOrigin');
-const owned = location.origin === 'http://127.0.0.1:4201' && query.get('owned') === '1';
+// This document runs at ABEMA's own frame origin, never the app origin.
+const owned = location.origin === 'http://abema.localhost:4201' && query.get('owned') === '1';
 const validLocation = (() => {
   try {
     if (!mediaOrigin || query.size !== (owned ? 2 : 1) || query.getAll('mediaOrigin').length !== 1 ||
@@ -27,13 +30,6 @@ if (app && validLocation) {
   const policy = document.createElement('meta'); policy.httpEquiv = 'Content-Security-Policy';
   policy.content = "connect-src 'self' " + mediaOrigin + ' https://license.p-c3-e.abema-tv.com'; document.head.append(policy);
 }
-const pins = [
-  ['application.js', 1801875, '1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73'],
-  ['support.js', 326334, 'eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412'],
-  ['legacy.js', 18618, 'aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41'],
-  ['utilities.js', 186525, '24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8'],
-  ['dash.js', 617926, '988f8bc1a196ae74faf5c9650ddce0d1104c4816a663e9ab534c6b2a1c87cab8'],
-] as const;
 type Runtime = Window & { __episodeTakeFetch?: () => typeof fetch; __episodeOpaqueTransform?: (value: unknown, user: string) => ArrayBuffer };
 let used = false, retired = false, failed = false, session: PlayerSession | undefined, owner: AbemaProtectedPlayback | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined, closure: Promise<'confirmed' | 'unconfirmed'> | undefined;
@@ -96,7 +92,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, app ? ['source', 'packet', 'scope'] : ['source', 'packet']) || !exact(input.source, ['id', 'kind'])) throw Error();
+      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'scope'] : ['source', 'packet', 'remainingMs']) || !exact(input.source, ['id', 'kind']) ||
+        !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 || !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
+      // The app sends the time left; this document's own clock sets the deadline.
+      input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
       const scope = app ? abemaAppReplayScope(input.scope) : undefined;
       if (scope ? input.source.id !== scope.sourceId || input.source.kind !== 'provider' :
         input.source.id !== ABEMA_SOURCE_ID || input.source.kind !== 'provider-diagnostic') throw Error();
@@ -162,7 +161,30 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
   })(),
 });
 Object.defineProperty(window, 'abemaProviderFrame', { value: api });
-window.addEventListener('pagehide', () => { void api.close(); });
+let service: ProviderFrameService | undefined, snapshots: ReturnType<typeof setInterval> | undefined, acknowledged = 0;
+const publish = (changed: boolean) => service?.emit('snapshot', { observation: api.observe(), diagnostic: api.diagnostic(), changed, acknowledged });
+// Commands carry the app's sequence number; snapshots report the last applied.
+const command = (apply: (value: unknown) => void) => (message: unknown) => {
+  if (!exact(message, ['sequence', 'value']) || !Number.isSafeInteger(message.sequence) || (message.sequence as number) <= acknowledged) return;
+  try { apply(message.value); } finally { acknowledged = message.sequence as number; publish(true); }
+};
+serveProviderFrame('abema', {
+  initialize: wire => typeof wire === 'string' ? api.initialize(wire, () => publish(true)) : 'invalid',
+  play: () => api.play(),
+  pause: command(() => api.pause()),
+  setGain: command(value => {
+    if (exact(value, ['volume', 'muted']) && typeof value.volume === 'number' && typeof value.muted === 'boolean') api.setGain(value.volume, value.muted);
+  }),
+  setQualityPreferences: command(wire => { if (typeof wire === 'string') api.setQualityPreferences(wire); }),
+  close: async () => {
+    const close = await api.close(); clearInterval(snapshots);
+    return { close, diagnostic: api.diagnostic() };
+  },
+}, connected => {
+  service = connected; publish(false);
+  snapshots = setInterval(() => publish(false), 250);
+});
+window.addEventListener('pagehide', () => { clearInterval(snapshots); service?.emit('gone', null); void api.close(); });
 const style = document.createElement('style');
 style.textContent = 'html,body,#surface{width:100%;height:100%;margin:0;overflow:hidden;background:#000}video{display:block;width:100%;height:100%;object-fit:contain}';
 document.head.append(style);

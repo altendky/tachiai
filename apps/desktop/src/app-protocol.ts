@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import type { Session } from 'electron';
-import { APP_SCHEME, contentType, resolveAppAsset } from './policy.js';
+import { APP_ORIGIN, APP_SCHEME, contentType, providerFrameOf, resolveAppAsset } from './policy.js';
 
 // A standard, secure scheme gives the app one stable origin (so IndexedDB
 // survives restarts), a secure context for media keys and same-origin workers
@@ -25,6 +25,8 @@ export function installAppProtocol(session: Session, root: string): void {
         'Content-Type': contentType(file),
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-cache',
+        // Provider frames exist only inside the app; app pages are never framed.
+        'Content-Security-Policy': `frame-ancestors ${providerFrameOf(request.url) ? APP_ORIGIN : "'none'"}`,
       } });
     } catch {
       return refusal(404);

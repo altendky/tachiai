@@ -21,41 +21,37 @@ internal enum class AbemaBundleOrigin { CACHE_HIT, DOWNLOADED_VERIFIED, REPLACED
 
 internal class AbemaBundlePrepared(val bytes: ByteArray, val origin: AbemaBundleOrigin)
 
-internal enum class AbemaPublicBundleAsset(val uri: URI) {
-    APPLICATION(URI("https://abema.tv/assets/compat/7e1d1d3889f47778.9627.js")),
-    BOOTSTRAP_SUPPORT(URI("https://abema.tv/assets/compat/8a1c293b222b2390.framework.js")),
-    LEGACY_SOURCE(URI("https://abema.tv/assets/compat/836465d169ab61b6.8204.bundle.js")),
-    SOURCE_UTILITIES(URI("https://abema.tv/assets/compat/4a27c7be953150a2.9328.js")),
-    CSAI_SUPPORT(URI("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js")),
+// abema-bundles:begin android-enum (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
+internal enum class AbemaPublicBundleAsset(val uri: URI, val sha256: String, val expectedBytes: Int) {
+    APPLICATION(URI("https://abema.tv/assets/compat/7e1d1d3889f47778.9627.js"),
+        "1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73", 1_801_875),
+    BOOTSTRAP_SUPPORT(URI("https://abema.tv/assets/compat/8a1c293b222b2390.framework.js"),
+        "eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412", 326_334),
+    LEGACY_SOURCE(URI("https://abema.tv/assets/compat/836465d169ab61b6.8204.bundle.js"),
+        "aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41", 18_618),
+    SOURCE_UTILITIES(URI("https://abema.tv/assets/compat/4a27c7be953150a2.9328.js"),
+        "24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8", 186_525),
+    CSAI_SUPPORT(URI("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js"),
+        "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea", 160_733),
 }
+// abema-bundles:end android-enum
 
 internal fun allowedAbemaPublicBundleUri(uri: URI): Boolean = AbemaPublicBundleAsset.entries.any { it.uri.toString() == uri.toString() }
 
 // Alternate hash/size are injectable for synthetic tests, never discovered from
 // provider HTML. New provider revisions require review before execution.
 internal class AbemaPublicBundleIdentity(
-    val sha256: String = "1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73",
-    val expectedBytes: Int = 1_801_875,
+    val sha256: String = AbemaPublicBundleAsset.APPLICATION.sha256,
+    val expectedBytes: Int = AbemaPublicBundleAsset.APPLICATION.expectedBytes,
     val asset: AbemaPublicBundleAsset = AbemaPublicBundleAsset.APPLICATION,
 ) {
     val uri: URI = asset.uri
     companion object {
-        fun bootstrapSupport() = AbemaPublicBundleIdentity(
-            "eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412",
-            326_334, AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT,
-        )
-        fun legacySource() = AbemaPublicBundleIdentity(
-            "aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41",
-            18_618, AbemaPublicBundleAsset.LEGACY_SOURCE,
-        )
-        fun sourceUtilities() = AbemaPublicBundleIdentity(
-            "24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8",
-            186_525, AbemaPublicBundleAsset.SOURCE_UTILITIES,
-        )
-        fun csaiSupport() = AbemaPublicBundleIdentity(
-            "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea",
-            160_733, AbemaPublicBundleAsset.CSAI_SUPPORT,
-        )
+        private fun pinned(asset: AbemaPublicBundleAsset) = AbemaPublicBundleIdentity(asset.sha256, asset.expectedBytes, asset)
+        fun bootstrapSupport() = pinned(AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT)
+        fun legacySource() = pinned(AbemaPublicBundleAsset.LEGACY_SOURCE)
+        fun sourceUtilities() = pinned(AbemaPublicBundleAsset.SOURCE_UTILITIES)
+        fun csaiSupport() = pinned(AbemaPublicBundleAsset.CSAI_SUPPORT)
     }
     val maximumBytes = 2 * 1024 * 1024
     val fileName: String

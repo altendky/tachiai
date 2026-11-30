@@ -1,16 +1,13 @@
 // Static build input only. No network, provider response, account or algorithm.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { lstat, readFile, readdir, mkdir, mkdtemp, writeFile, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const pins = [
-  ['application.js', 1801875, '1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73'],
-  ['support.js', 326334, 'eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412'],
-  ['legacy.js', 18618, 'aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41'],
-  ['utilities.js', 186525, '24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8'],
-  ['dash.js', 617926, '988f8bc1a196ae74faf5c9650ddce0d1104c4816a663e9ab534c6b2a1c87cab8'],
-];
+const bundles = JSON.parse(readFileSync(new URL('../../../providers/abema/bundles.json', import.meta.url), 'utf8'));
+export const pins = ['core', 'eme'].flatMap(set => bundles.bundles.filter(bundle => bundle.web === set && bundle.name)
+  .map(bundle => [bundle.name, bundle.size, bundle.sha256]));
 export const manifest = JSON.stringify({ schema: 1, pins: pins.map(([name, size, sha256]) => ({ name, size, sha256 })) }) + '\n';
 const target = resolve(dirname(fileURLToPath(import.meta.url)), '../build/public/abema-app-runtime');
 async function verified(directory, exact = false) {

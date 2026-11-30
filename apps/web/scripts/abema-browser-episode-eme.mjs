@@ -1,7 +1,7 @@
 // Development-only, one fresh CUSTOM ClearKey exchange. No player or media I/O.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, readFileSync } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
 import { resolve, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,13 +12,9 @@ import { validateRouteDescriptor, routeBrowserOptions, installRouteAuth } from '
 
 const require = createRequire(import.meta.url);
 const { strictJson } = require('./abema-episode-source-helper.cjs');
-export const runtimePins = Object.freeze([
-  Object.freeze({ name: 'application.js', size: 1801875, sha256: '1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73' }),
-  Object.freeze({ name: 'support.js', size: 326334, sha256: 'eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412' }),
-  Object.freeze({ name: 'legacy.js', size: 18618, sha256: 'aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41' }),
-  Object.freeze({ name: 'utilities.js', size: 186525, sha256: '24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8' }),
-  Object.freeze({ name: 'dash.js', size: 617926, sha256: '988f8bc1a196ae74faf5c9650ddce0d1104c4816a663e9ab534c6b2a1c87cab8' }),
-]);
+const bundles = JSON.parse(readFileSync(new URL('../../../providers/abema/bundles.json', import.meta.url), 'utf8'));
+export const runtimePins = Object.freeze(['core', 'eme'].flatMap(set => bundles.bundles.filter(bundle => bundle.web === set && bundle.name)
+  .map(({ name, size, sha256 }) => Object.freeze({ name, size, sha256 }))));
 const refused = () => new Error('EPISODE_EME_REFUSED');
 const exactKeys = (value, names) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...names].sort().join(',');

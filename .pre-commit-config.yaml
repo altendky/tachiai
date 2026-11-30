@@ -171,11 +171,19 @@ repos:
         files: 'scripts/(abema-helper-runtime\.cjs|tests/abema-helper-runtime\.test\.cjs)$'
         pass_filenames: false
 
+      - id: abema-bundle-manifest
+        name: ABEMA bundle pin copies match providers/abema/bundles.json
+        entry: uv run scripts/abema-bundle-manifest.py --self-test --check
+        language: system
+        # Also sweeps every tracked file for unregistered copies of current pins.
+        always_run: true
+        pass_filenames: false
+
       - id: web-abema-backend-bootstrap-tests
         name: Web ABEMA backend bootstrap safety tests
         entry: uv run scripts/tests/web-abema-backend-bootstrap.test.py
         language: system
-        files: '^apps/web/scripts/abema-(backend-(bootstrap|source)\.py|owned-browser\.py|(guest|source)-helper\.cjs|browser-snapshot\.mjs)$|^scripts/tests/web-abema-backend-bootstrap\.test\.py$'
+        files: '^apps/web/scripts/abema-(backend-(bootstrap|source)\.py|owned-browser\.py|(guest|source)-helper\.cjs|browser-snapshot\.mjs)$|^scripts/tests/web-abema-backend-bootstrap\.test\.py$|^providers/abema/bundles\.json$'
         pass_filenames: false
 
       - id: web-abema-backend-episode-source-tests
@@ -210,7 +218,7 @@ repos:
         name: Static browser ABEMA runtime preparation tests
         entry: node --test scripts/tests/web-abema-app-runtime.test.mjs
         language: system
-        files: '^apps/web/scripts/prepare-abema-app-runtime\.mjs$|^scripts/tests/web-abema-app-runtime\.test\.mjs$'
+        files: '^apps/web/scripts/prepare-abema-app-runtime\.mjs$|^scripts/tests/web-abema-app-runtime\.test\.mjs$|^providers/abema/bundles\.json$'
         pass_filenames: false
 
       - id: abema-opaque-broker-tests
@@ -266,7 +274,7 @@ repos:
         name: Web ABEMA one-exchange private EME preparation tests
         entry: uv run scripts/tests/web-abema-episode-eme.test.py
         language: system
-        files: '^apps/web/scripts/abema-(backend-(bootstrap|episode-(source|manifest|eme))|route-(comparison|eme))\.py$|^scripts/tests/web-abema-episode-eme\.test\.py$'
+        files: '^apps/web/scripts/abema-(backend-(bootstrap|episode-(source|manifest|eme))|route-(comparison|eme))\.py$|^scripts/tests/web-abema-episode-eme\.test\.py$|^providers/abema/bundles\.json$'
         pass_filenames: false
 
       - id: web-provider-pair-route-tests
@@ -294,7 +302,7 @@ repos:
         name: Web ABEMA bounded browser EME protocol tests
         entry: node --test scripts/tests/web-abema-browser-episode-eme.test.mjs
         language: system
-        files: '^apps/web/scripts/abema-(browser-(manifest|episode-(manifest|eme))|route-browser)\.mjs$|^scripts/tests/web-abema-browser-episode-eme\.test\.mjs$'
+        files: '^apps/web/scripts/abema-(browser-(manifest|episode-(manifest|eme))|route-browser)\.mjs$|^scripts/tests/web-abema-browser-episode-eme\.test\.mjs$|^providers/abema/bundles\.json$'
         pass_filenames: false
 
       - id: web-abema-backend-playback-tests

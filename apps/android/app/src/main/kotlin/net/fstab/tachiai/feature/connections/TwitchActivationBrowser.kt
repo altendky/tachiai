@@ -7,13 +7,15 @@ import net.fstab.tachiai.provider.twitch.DeviceActivation
 import net.fstab.tachiai.provider.twitch.InvalidDeviceResponse
 import net.fstab.tachiai.provider.twitch.twitchActivationUri
 
-internal fun createTwitchActivationBrowserIntent(activation: DeviceActivation, packageName: String): Intent =
+// No package: Android decides, which may show a chooser or open the default
+// browser (or an app that handles the link) directly.
+internal fun createTwitchActivationBrowserIntent(activation: DeviceActivation): Intent =
     Intent(Intent.ACTION_VIEW, twitchActivationUri(activation).toString().toUri())
-        .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(packageName)
+        .addCategory(Intent.CATEGORY_BROWSABLE)
 
-internal fun openTwitchActivationBrowser(activation: DeviceActivation, packageName: String,
+internal fun openTwitchActivationBrowser(activation: DeviceActivation,
     launch: (Intent) -> Unit): Boolean = try {
-    launch(createTwitchActivationBrowserIntent(activation, packageName))
+    launch(createTwitchActivationBrowserIntent(activation))
     true
 } catch (_: InvalidDeviceResponse) { false }
 catch (_: ActivityNotFoundException) { false }

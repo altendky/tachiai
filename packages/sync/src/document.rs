@@ -261,10 +261,9 @@ impl Document {
 fn valid_entry(entry: &Entry) -> bool {
     !entry.vv.is_empty()
         && entry.vv.len() <= MAX_DEVICES
-        && entry
-            .vv
-            .counters()
-            .all(|(device, counter)| counter > 0 && valid_device(device))
+        && entry.vv.counters().all(|(device, counter)| {
+            counter > 0 && counter <= crate::clock::MAX_COUNTER && valid_device(device)
+        })
         && serde_json::to_vec(&entry.value).is_ok_and(|bytes| bytes.len() <= MAX_VALUE_BYTES)
 }
 

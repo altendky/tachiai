@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use tachiai_sync::schema::{self, CURRENT, PROVIDER, ROUTE, STREAM};
 use tachiai_sync::{
-    Change, Compatibility, Decision, Document, DocumentError, Entry, Export, Item, Liveness,
-    MergeInput, Record, RecordKey, Resolution, ReviewItem, SchemaVersion, Side, State, Support,
+    Change, Compatibility, Decision, DeviceClock, Document, DocumentError, Entry, Export, Item,
+    Liveness, MergeInput, Record, RecordKey, Resolution, ReviewItem, SchemaVersion, State, Support,
     VersionVector, Violation, changes, detect_local_changes, merge, prune_tombstones,
 };
 
@@ -180,6 +180,7 @@ fn concurrent_different_values_need_a_choice_and_resolve_identically() {
             item: on_tv.review[0].item(),
             resolution: resolution.clone(),
             by: TV.into(),
+            counter: 5,
         };
         let (on_tv, on_phone) = merge_both(&tv, &phone, std::slice::from_ref(&decision));
         assert!(on_tv.review.is_empty() && on_phone.review.is_empty());
@@ -210,7 +211,7 @@ fn a_deletion_that_saw_every_edit_applies_without_asking() {
     export
         .covered
         .insert(PROVIDER.into(), ["customName".to_owned()].into());
-    let phone = detect_local_changes(&phone_before, &export, PHONE);
+    let phone = detect_local_changes(&phone_before, &export, &mut DeviceClock::new(PHONE));
     assert_eq!(
         phone.get(&provider_key()).unwrap().liveness(),
         Liveness::Deleted
@@ -232,20 +233,15 @@ fn delete_versus_edit_is_kept_until_the_user_chooses() {
     let phone = state([deleted]);
 
     let (on_tv, on_phone) = merge_both(&tv, &phone, &[]);
-    assert_eq!(
-        on_tv.review,
-        vec![ReviewItem::Deletion {
-            record: provider_key(),
-            deleted_on: Side::Remote
-        }]
-    );
-    assert_eq!(
-        on_phone.review,
-        vec![ReviewItem::Deletion {
-            record: provider_key(),
-            deleted_on: Side::Local
-        }]
-    );
+    // Both devices describe the conflict identically, naming who did what.
+    let expected = vec![ReviewItem::Deletion {
+        record: provider_key(),
+        deleted_by: [PHONE.to_owned()].into(),
+        changed_by: [TV.to_owned()].into(),
+        changed_fields: vec!["customName".into()],
+    }];
+    assert_eq!(on_tv.review, expected);
+    assert_eq!(on_phone.review, expected);
     for outcome in [&on_tv, &on_phone] {
         let record = outcome.merged.get(&provider_key()).unwrap();
         assert_eq!(record.liveness(), Liveness::PendingDeletion);
@@ -262,23 +258,20 @@ fn delete_versus_edit_is_kept_until_the_user_chooses() {
         provider_key(),
         BTreeMap::from([("customName".to_owned(), json!("Sumo"))]),
     );
-    let phone_again = detect_local_changes(&on_phone.merged, &export, PHONE);
+    let phone_again = detect_local_changes(&on_phone.merged, &export, &mut DeviceClock::new(PHONE));
     assert_eq!(
         merge_both(&on_tv.merged, &phone_again, &[]).0.review.len(),
         1
     );
 
-    for (resolution, present) in [
-        (Resolution::Keep, true),
-        (Resolution::Delete, false),
-        (Resolution::Device(PHONE.into()), false),
-    ] {
+    for (resolution, present) in [(Resolution::Keep, true), (Resolution::Delete, false)] {
         let decision = Decision {
             item: Item::Deletion {
                 record: provider_key(),
             },
             resolution,
             by: PHONE.into(),
+            counter: 5,
         };
         let (on_tv, on_phone) = merge_both(&tv, &phone, std::slice::from_ref(&decision));
         assert!(on_tv.review.is_empty());
@@ -287,6 +280,16 @@ fn delete_versus_edit_is_kept_until_the_user_chooses() {
         assert_eq!(record.is_present(), present);
         assert!(merge_both(&on_tv.merged, &tv, &[]).0.review.is_empty());
     }
+    // "This" and "that" are sent as Keep or Delete; a device choice stays open.
+    let relative = Decision {
+        item: Item::Deletion {
+            record: provider_key(),
+        },
+        resolution: Resolution::Device(PHONE.into()),
+        by: PHONE.into(),
+        counter: 5,
+    };
+    assert_eq!(merge_both(&tv, &phone, &[relative]).0.review.len(), 1);
 }
 
 #[test]
@@ -323,7 +326,7 @@ fn an_older_app_carries_fields_and_records_it_does_not_know() {
             ("customName".to_owned(), json!("Sumo")),
         ]),
     );
-    let phone = detect_local_changes(&phone_synced, &export, PHONE);
+    let phone = detect_local_changes(&phone_synced, &export, &mut DeviceClock::new(PHONE));
     let provider = phone.get(&provider_key()).unwrap();
     assert_eq!(provider.value("accentColor"), Some(&json!("#ff8800")));
     assert!(!schema::is_known_field(PROVIDER, "accentColor"));
@@ -564,23 +567,24 @@ fn local_edits_are_detected_against_the_last_sync() {
         ]),
     );
 
-    let current = detect_local_changes(&previous, &export, PHONE);
+    let current = detect_local_changes(&previous, &export, &mut DeviceClock::new(PHONE));
     let provider = current.get(&provider_key()).unwrap();
-    assert_eq!(
-        provider.fields["customName"].vv,
-        VersionVector::from([(TV, 1), (PHONE, 1)])
-    );
+    let renamed = &provider.fields["customName"].vv;
+    assert!(renamed.covers(&one) && renamed.get(PHONE) > 0);
     assert_eq!(
         provider.fields["service"].vv, one,
         "unchanged fields keep their history"
     );
-    assert_eq!(
-        current
-            .get(&RecordKey::new(STREAM, STREAM_ID))
-            .unwrap()
-            .fields["title"]
-            .vv,
-        VersionVector::from([(PHONE, 1)])
+    let added = &current
+        .get(&RecordKey::new(STREAM, STREAM_ID))
+        .unwrap()
+        .fields["title"]
+        .vv;
+    assert_eq!(added.devices().collect::<Vec<_>>(), [PHONE]);
+    assert_ne!(
+        added.get(PHONE),
+        renamed.get(PHONE),
+        "every change gets its own tick"
     );
     assert_eq!(
         changes(&previous, &current),
@@ -592,7 +596,7 @@ fn local_edits_are_detected_against_the_last_sync() {
 
     // Deleting locally, then restoring, are both changes.
     export.records.remove(&provider_key());
-    let deleted = detect_local_changes(&current, &export, PHONE);
+    let deleted = detect_local_changes(&current, &export, &mut DeviceClock::new(PHONE));
     assert_eq!(
         deleted.get(&provider_key()).unwrap().liveness(),
         Liveness::Deleted
@@ -602,7 +606,7 @@ fn local_edits_are_detected_against_the_last_sync() {
         vec![(provider_key(), Change::Removed)]
     );
     export.records.insert(provider_key(), fields(json!("Sumo")));
-    let restored = detect_local_changes(&deleted, &export, PHONE);
+    let restored = detect_local_changes(&deleted, &export, &mut DeviceClock::new(PHONE));
     assert!(restored.get(&provider_key()).unwrap().is_present());
     assert!(
         merge_on(&deleted, &restored, TV, PHONE, &[])

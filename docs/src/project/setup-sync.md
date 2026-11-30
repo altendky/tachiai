@@ -67,6 +67,10 @@ Decided in D1. The bold choice applies:
   shell's `name`.
 - **Device ID:** each device creates one random UUID when sync is first turned
   on. It is stored locally and appears in version vectors.
+- **Device clock:** each device also keeps one change counter that only
+  increases, stored in the sync-state store. Every change it makes, to any field
+  of any record, takes a new value from that counter. Counters are never reused,
+  even across deletions, restores and interrupted sessions.
 
 ### Uniqueness rules a merge can break
 
@@ -122,7 +126,11 @@ change sync needs. It holds:
 
 **Local edits are detected when a sync starts.** The adapter exports the
 current local state. Any field that differs from the stored last-synced value
-gets this device's counter bumped. Existing store write paths don't need sync
+becomes a change stamped with a new tick of this device's clock. A record that
+was deleted and is present again starts from the deletion's history, so its
+values are newer than the ones the deletion replaced. Records this version can
+carry but not store, such as a provider for a newer service, are missing from
+the export; that is never read as a deletion. Existing store write paths don't need sync
 hooks, and an edit made while sync is off is still detected. The cost is one
 export per sync, and the data is small: at most 16 providers × 32 streams on
 Android today.
@@ -204,6 +212,10 @@ The merge is the one described in #794, made exact.
 - **Different fields** of the same record merge independently.
 - **Deletions:** a tombstone dominates edits it has seen. A tombstone concurrent
   with an edit is a delete-versus-edit conflict. Undecided, the record is kept.
+  Both devices describe it the same way, naming the devices that deleted and
+  the devices whose changes the deletion hasn't seen. The screens show "this"
+  and "that" with device names, and send the choice as Keep or Delete, which
+  mean the same thing on every device.
 - **Order records:** after a merge, IDs missing from the chosen order are
   appended, sorted by ID so every device gets the same result. IDs of deleted
   records are dropped.
@@ -211,9 +223,10 @@ The merge is the one described in #794, made exact.
   set up shows **needs setup** and refuses playback, as decided. A reference to
   a route that has been deleted everywhere becomes "route removed" on the
   provider, also with no fallback.
-- **Resolutions:** every choice, including "merge" results, is written as a new
-  change with this device's counter bumped. Other devices then accept it without
-  asking.
+- **Resolutions:** every choice, including "merge" results, is a new change.
+  It carries a tick from the deciding device's clock, so both devices apply
+  exactly the same change, and later syncs accept it without asking. A Delete
+  covers everything either side had seen, so a stale copy can't reopen it.
 - **Tombstones are dropped** once every paired device has acknowledged them.
   Unpairing a device removes it from that requirement.
 

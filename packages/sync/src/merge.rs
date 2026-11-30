@@ -2,14 +2,15 @@
 //!
 //! Records merge field by field using version vectors. Values one side has
 //! already seen apply automatically. Concurrent, different values are
-//! conflicts for the user. A resolution is a new change by the device that
-//! made it, so every device applying the same decisions gets the same result.
+//! conflicts for the user. A resolution is a new change carrying the deciding
+//! device's clock tick, so every device applying the same decisions gets the
+//! same result.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::clock::{Causality, VersionVector};
+use crate::clock::{Causality, DeviceClock, VersionVector};
 use crate::document::{Entry, Liveness, Record, RecordKey, State};
 
 /// One choice the user has to make.
@@ -22,8 +23,18 @@ pub enum ReviewItem {
         local: Value,
         remote: Value,
     },
-    /// One device deleted the record while the other changed it.
-    Deletion { record: RecordKey, deleted_on: Side },
+    /// The record was deleted on some devices and changed (or restored) on
+    /// others. Described the same way on every device, so each screen can
+    /// name the devices involved.
+    Deletion {
+        record: RecordKey,
+        /// Devices whose deletion is part of the conflict.
+        deleted_by: BTreeSet<String>,
+        /// Devices whose changes the deletion hasn't seen.
+        changed_by: BTreeSet<String>,
+        /// Fields with changes the deletion hasn't seen.
+        changed_fields: Vec<String>,
+    },
 }
 
 impl ReviewItem {
@@ -40,13 +51,6 @@ impl ReviewItem {
     }
 }
 
-/// Which side of a merge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
-    Local,
-    Remote,
-}
-
 /// What a decision answers.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Item {
@@ -57,22 +61,37 @@ pub enum Item {
 /// The user's answer to one review item.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Resolution {
-    /// Use the named device's version: "this" or "that".
+    /// Use the named device's value: "this" or "that". Fields only.
     Device(String),
     /// Use a value the user built from both: "merge". Fields only.
     Value(Value),
-    /// Keep the record, with its edits. Deletions only.
+    /// Keep the record, with its changes. Deletions only.
     Keep,
     /// Delete the record. Deletions only.
     Delete,
 }
 
-/// A resolution and the device where the user made it.
+/// A resolution, the device where the user made it, and a counter from that
+/// device's clock. Both devices apply exactly the same change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decision {
     pub item: Item,
     pub resolution: Resolution,
     pub by: String,
+    pub counter: u64,
+}
+
+impl Decision {
+    /// A decision made on this device, taking a fresh counter from its clock.
+    pub fn new(item: Item, resolution: Resolution, clock: &mut DeviceClock) -> Self {
+        let counter = clock.tick();
+        Self {
+            item,
+            resolution,
+            by: clock.device().to_owned(),
+            counter,
+        }
+    }
 }
 
 /// Both sides of a merge and the decisions made so far.
@@ -135,6 +154,14 @@ fn merge_entry(local: &Entry, remote: &Entry) -> FieldMerge {
     }
 }
 
+/// Everything either side of a record has seen.
+fn everything_seen(records: &[&Record]) -> VersionVector {
+    records
+        .iter()
+        .flat_map(|record| record.fields.values().chain(&record.deleted))
+        .fold(VersionVector::new(), |vv, entry| vv.merged(&entry.vv))
+}
+
 fn merge_record(
     input: &MergeInput<'_>,
     decisions: &BTreeMap<&Item, &Decision>,
@@ -179,47 +206,40 @@ fn merge_record(
 
     // Deletion is a field too. Concurrent delete and restore is one kind of
     // delete-versus-edit conflict.
-    let (register, register_conflict) = match (&local.deleted, &remote.deleted) {
-        (None, None) => (None, false),
-        (Some(entry), None) | (None, Some(entry)) => (Some(entry.clone()), false),
+    let (register, contested) = match (&local.deleted, &remote.deleted) {
+        (None, None) => (None, None),
+        (Some(entry), None) | (None, Some(entry)) => (Some(entry.clone()), None),
         (Some(l), Some(r)) => match merge_entry(l, r) {
-            FieldMerge::Settled(entry) => (Some(entry), false),
-            FieldMerge::Conflict => (Some(l.clone()), true),
+            FieldMerge::Settled(entry) => (Some(entry), None),
+            // Keep this device's register until decided; describe the conflict
+            // from the deleting register, which is the same on both devices.
+            FieldMerge::Conflict => {
+                let deleting = if l.value == Value::Bool(true) { l } else { r };
+                (Some(l.clone()), Some(deleting.clone()))
+            }
         },
     };
     merged.deleted = register;
-    let pending = register_conflict || merged.liveness() == Liveness::PendingDeletion;
-    if pending {
+    let deleting = contested.or_else(|| {
+        (merged.liveness() == Liveness::PendingDeletion)
+            .then(|| merged.deleted.clone().expect("pending has a register"))
+    });
+    if let Some(deleting) = deleting {
         let item = Item::Deletion {
             record: key.clone(),
         };
-        let deleted_on = if local.liveness() != Liveness::Live {
-            Side::Local
-        } else {
-            Side::Remote
-        };
         match decisions
             .get(&item)
-            .and_then(|decision| resolve_deletion(input, decision, deleted_on))
+            .and_then(|decision| resolve_deletion(decision).map(|delete| (decision, delete)))
         {
-            Some(delete) => {
-                let mut seen = local
-                    .deleted
-                    .iter()
-                    .chain(&remote.deleted)
-                    .fold(VersionVector::new(), |vv, e| vv.merged(&e.vv));
-                for entry in merged.fields.values() {
-                    seen = seen.merged(&entry.vv);
-                }
+            Some((decision, delete)) => {
+                let seen = everything_seen(&[local, remote]);
                 merged.deleted = Some(Entry::new(
                     Value::Bool(delete),
-                    seen.bumped(&decisions[&item].by),
+                    seen.stamped(&decision.by, decision.counter),
                 ));
             }
-            None => review.push(ReviewItem::Deletion {
-                record: key.clone(),
-                deleted_on,
-            }),
+            None => review.push(deletion_item(&key, &deleting, &merged)),
         }
     }
     if merged.liveness() == Liveness::Deleted {
@@ -227,6 +247,48 @@ fn merge_record(
         merged.fields.clear();
     }
     merged
+}
+
+/// Describes a delete-versus-edit conflict symmetrically: from the deleting
+/// register and the fields it hasn't seen, never from which side is local.
+fn deletion_item(key: &RecordKey, deleting: &Entry, merged: &Record) -> ReviewItem {
+    let unseen: Vec<(&String, &Entry)> = merged
+        .fields
+        .iter()
+        .filter(|(_, entry)| !deleting.vv.covers(&entry.vv))
+        .collect();
+    let field_max = |device: &str| {
+        merged
+            .fields
+            .values()
+            .map(|entry| entry.vv.get(device))
+            .max()
+            .unwrap_or(0)
+    };
+    // The deleting device stamped the register past everything it had seen of
+    // the fields; a changing device stamped a field past the register.
+    let deleted_by = deleting
+        .vv
+        .devices()
+        .filter(|device| deleting.vv.get(device) > field_max(device))
+        .map(String::from)
+        .collect();
+    let changed_by = unseen
+        .iter()
+        .flat_map(|(_, entry)| {
+            entry
+                .vv
+                .devices()
+                .filter(|device| entry.vv.get(device) > deleting.vv.get(device))
+        })
+        .map(String::from)
+        .collect();
+    ReviewItem::Deletion {
+        record: key.clone(),
+        deleted_by,
+        changed_by,
+        changed_fields: unseen.into_iter().map(|(name, _)| name.clone()).collect(),
+    }
 }
 
 fn resolve_field(
@@ -243,26 +305,29 @@ fn resolve_field(
     };
     Some(Entry::new(
         value,
-        local.vv.merged(&remote.vv).bumped(&decision.by),
+        local
+            .vv
+            .merged(&remote.vv)
+            .stamped(&decision.by, decision.counter),
     ))
 }
 
-/// `Some(true)` deletes, `Some(false)` keeps, `None` leaves it open.
-fn resolve_deletion(input: &MergeInput<'_>, decision: &Decision, deleted_on: Side) -> Option<bool> {
+/// `Some(true)` deletes, `Some(false)` keeps, `None` leaves it open. "This" and
+/// "that" for a deletion are shown on screen but sent as Keep or Delete, which
+/// mean the same thing on every device.
+fn resolve_deletion(decision: &Decision) -> Option<bool> {
     match &decision.resolution {
         Resolution::Delete => Some(true),
         Resolution::Keep => Some(false),
-        Resolution::Device(device) if device == input.local_device => {
-            Some(deleted_on == Side::Local)
-        }
-        Resolution::Device(device) if device == input.remote_device => {
-            Some(deleted_on == Side::Remote)
-        }
         _ => None,
     }
 }
 
 /// This device's current setup, exported by its platform adapter.
+///
+/// For each present record of a covered type, export every covered field,
+/// using `null` for an empty value. A covered field left out of a record is
+/// treated as unchanged, not cleared.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Export {
     /// Present records and the values of the fields this app stores locally.
@@ -272,9 +337,15 @@ pub struct Export {
     pub covered: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// Turns local edits since the last sync into changes by `device`, by
-/// comparing the export with the state as last synced.
-pub fn detect_local_changes(previous: &State, export: &Export, device: &str) -> State {
+/// Turns local edits since the last sync into changes, by comparing the
+/// export with the state as last synced. Every change takes a fresh tick from
+/// this device's clock. Records this version can't store locally (see
+/// [`crate::schema::carried_only`]) are left as last synced even though the
+/// export lacks them.
+pub fn detect_local_changes(previous: &State, export: &Export, clock: &mut DeviceClock) -> State {
+    clock.observe(previous);
+    let device = clock.device().to_owned();
+    let carried = crate::schema::carried_only(previous);
     let mut state = previous.clone();
     for (kind, fields) in &export.covered {
         let existing: Vec<RecordKey> = previous
@@ -284,14 +355,14 @@ pub fn detect_local_changes(previous: &State, export: &Export, device: &str) -> 
             .collect();
         for key in existing {
             let record = previous.get(&key).expect("key comes from this state");
-            if record.is_present() && !export.records.contains_key(&key) {
+            if record.is_present() && !export.records.contains_key(&key) && !carried.contains(&key)
+            {
                 let mut updated = record.clone();
-                let seen = record
-                    .fields
-                    .values()
-                    .chain(&record.deleted)
-                    .fold(VersionVector::new(), |vv, entry| vv.merged(&entry.vv));
-                updated.deleted = Some(Entry::new(Value::Bool(true), seen.bumped(device)));
+                let seen = everything_seen(&[record]);
+                updated.deleted = Some(Entry::new(
+                    Value::Bool(true),
+                    seen.stamped(&device, clock.tick()),
+                ));
                 updated.fields.clear();
                 state.insert(updated);
             }
@@ -302,15 +373,21 @@ pub fn detect_local_changes(previous: &State, export: &Export, device: &str) -> 
                 .cloned()
                 .unwrap_or_else(|| Record::new(&key.kind, &key.id));
             // A settled deletion that is present locally again was restored,
-            // which is a change too. A pending deletion is kept locally on
-            // purpose while the user decides, so its presence is not a restore.
+            // which is a change too. Restored fields start from the deletion's
+            // history, which covers the values it replaced. A pending deletion
+            // is kept locally on purpose while the user decides, so its
+            // presence is not a restore.
+            let mut base = VersionVector::new();
             if record.liveness() == Liveness::Deleted {
-                let vv = record
+                base = record
                     .deleted
                     .as_ref()
                     .map(|entry| entry.vv.clone())
                     .unwrap_or_default();
-                record.deleted = Some(Entry::new(Value::Bool(false), vv.bumped(device)));
+                record.deleted = Some(Entry::new(
+                    Value::Bool(false),
+                    base.stamped(&device, clock.tick()),
+                ));
             }
             for field in fields {
                 let Some(value) = values.get(field) else {
@@ -324,11 +401,11 @@ pub fn detect_local_changes(previous: &State, export: &Export, device: &str) -> 
                     let vv = record
                         .fields
                         .get(field)
-                        .map(|entry| entry.vv.clone())
-                        .unwrap_or_default();
-                    record
-                        .fields
-                        .insert(field.clone(), Entry::new(value.clone(), vv.bumped(device)));
+                        .map_or_else(|| base.clone(), |entry| entry.vv.clone());
+                    record.fields.insert(
+                        field.clone(),
+                        Entry::new(value.clone(), vv.stamped(&device, clock.tick())),
+                    );
                 }
             }
             state.insert(record);

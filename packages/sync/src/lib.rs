@@ -16,12 +16,12 @@ pub mod document;
 pub mod merge;
 pub mod schema;
 
-pub use clock::{Causality, VersionVector};
+pub use clock::{Causality, DeviceClock, MAX_COUNTER, VersionVector};
 pub use document::{
     Document, DocumentError, Entry, Liveness, Record, RecordKey, SchemaVersion, State,
 };
 pub use merge::{
-    Change, Decision, Export, Item, MergeInput, MergeOutcome, Resolution, ReviewItem, Side,
-    changes, detect_local_changes, merge, prune_tombstones,
+    Change, Decision, Export, Item, MergeInput, MergeOutcome, Resolution, ReviewItem, changes,
+    detect_local_changes, merge, prune_tombstones,
 };
 pub use schema::{Compatibility, SchemaError, Support, Violation};

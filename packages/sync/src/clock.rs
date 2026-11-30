@@ -88,12 +88,78 @@ impl VersionVector {
         Self(result)
     }
 
-    /// This vector plus one new change by `device`.
+    /// This vector with `device`'s counter raised to `counter`. Every new
+    /// change takes its counter from that device's [`DeviceClock`], which never
+    /// repeats a value.
+    pub fn stamped(&self, device: &str, counter: u64) -> Self {
+        let mut result = self.0.clone();
+        let entry = result.entry(device.to_owned()).or_insert(0);
+        *entry = (*entry).max(counter);
+        Self(result)
+    }
+
+    /// This vector plus one to `device`'s counter. Only for building fixtures:
+    /// real changes use [`VersionVector::stamped`] with a [`DeviceClock`] tick.
     pub fn bumped(&self, device: &str) -> Self {
         let mut result = self.0.clone();
         let entry = result.entry(device.to_owned()).or_insert(0);
         *entry = entry.saturating_add(1);
         Self(result)
+    }
+}
+
+/// Largest counter accepted, so values stay exact as JavaScript numbers.
+pub const MAX_COUNTER: u64 = (1 << 53) - 1;
+
+/// This device's change counter. It only increases and is kept in the
+/// sync-state store, so a device never gives two different changes the same
+/// counter, even across fields, deletions, restores and interrupted sessions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceClock {
+    device: String,
+    last: u64,
+}
+
+impl DeviceClock {
+    /// A clock for a newly enabled device.
+    pub fn new(device: &str) -> Self {
+        Self {
+            device: device.to_owned(),
+            last: 0,
+        }
+    }
+
+    /// A clock restored from the sync-state store.
+    pub fn restore(device: &str, last: u64) -> Self {
+        Self {
+            device: device.to_owned(),
+            last,
+        }
+    }
+
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    pub fn last(&self) -> u64 {
+        self.last
+    }
+
+    /// A counter no earlier change by this device has used.
+    pub fn tick(&mut self) -> u64 {
+        assert!(self.last < MAX_COUNTER, "device change counter exhausted");
+        self.last += 1;
+        self.last
+    }
+
+    /// Raises the clock past any counter of this device found in `state`, for
+    /// example after a store was restored from an older copy.
+    pub fn observe(&mut self, state: &crate::document::State) {
+        for record in state.records() {
+            for entry in record.fields.values().chain(&record.deleted) {
+                self.last = self.last.max(entry.vv.get(&self.device));
+            }
+        }
     }
 }
 

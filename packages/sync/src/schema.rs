@@ -451,3 +451,34 @@ pub fn normalized_order(order: Option<&Value>, present: &BTreeSet<String>) -> Ve
     result.extend(present.iter().filter(|id| !seen.contains(*id)).cloned());
     result
 }
+
+/// Records this version can carry but not store locally: unknown record types,
+/// records with unsupported values (such as a newer service), and streams and
+/// stream orders that belong to such a provider. A platform export lacks
+/// them, and that absence must never be read as a local deletion.
+pub fn carried_only(state: &State) -> BTreeSet<RecordKey> {
+    let mut carried: BTreeSet<RecordKey> = state
+        .records()
+        .filter(|record| !matches!(check_record(record), Ok(Support::Supported)))
+        .map(Record::key)
+        .collect();
+    let providers: BTreeSet<String> = carried
+        .iter()
+        .filter(|key| key.kind == PROVIDER)
+        .map(|key| key.id.clone())
+        .collect();
+    for record in state.records() {
+        let owner = match record.kind.as_str() {
+            STREAM => record
+                .value("provider")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            STREAM_ORDER => Some(record.id.clone()),
+            _ => None,
+        };
+        if owner.is_some_and(|provider| providers.contains(&provider)) {
+            carried.insert(record.key());
+        }
+    }
+    carried
+}

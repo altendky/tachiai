@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
@@ -48,12 +48,18 @@ async function child(page: Page, owner = 'providerFrame') {
   const handle = await page.evaluateHandle(name => (window as any)[name].surface, owner);
   try { return (await handle.asElement()!.contentFrame())!; } finally { await handle.dispose(); }
 }
-// Native counts the frame reports by message, kept per frame window by the parent.
-const retain = (page: Page, owner = 'providerFrame') => page.evaluate(name => {
-  (window as any).retiredProviderWindow = (window as any)[name].surface.contentWindow; }, owner);
-const retained = (page: Page) => page.evaluate(() => (window as any).ownedNative.get((window as any).retiredProviderWindow));
+// Native counts each frame reports through a test binding, kept per frame here.
+// A binding reaches the test even when the frame is removed right afterwards;
+// a window message from a removed frame can be dropped.
+type Counts = { sessions: number; closed: number; updates: number };
+let native = new Map<Frame, Counts>(), retired: Frame | undefined;
+const counted = (frame: Frame) => native.get(frame);
+const retain = async (page: Page, owner = 'providerFrame') => { retired = await child(page, owner); };
+const retained = async (_page: Page) => retired && counted(retired);
 
 test.beforeEach(async ({ page }) => {
+  native = new Map(); retired = undefined;
+  await page.exposeBinding('ownedNativeReport', ({ frame }, counts: Counts) => { native.set(frame, counts); });
   await page.addInitScript(() => {
     const counts = { sessions: 0, closed: 0, updates: 0 }; (window as any).providerNative = counts;
     const create = MediaKeys.prototype.createSession, update = MediaKeySession.prototype.update, play = HTMLMediaElement.prototype.play;
@@ -65,15 +71,8 @@ test.beforeEach(async ({ page }) => {
         if ((window as any).blocked) return Promise.reject(new DOMException('Owned blocked', 'NotAllowedError')); }
       return play.call(this);
     };
-    if (window === parent) {
-      const owned = (window as any).ownedNative = new Map();
-      addEventListener('message', event => { if (event.data?.type === 'owned-native') owned.set(event.source, event.data.counts); });
-      // A frame's last count can arrive after its close reply; wait for it, bounded.
-      (window as any).ownedNativeClosed = async (...frames: unknown[]) => {
-        for (let wait = 0; wait < 50 && frames.some(frame => !(owned.get(frame)?.closed >= 1)); wait++) await new Promise(resolve => setTimeout(resolve, 100));
-      };
-    } else {
-      const report = () => parent.postMessage({ type: 'owned-native', counts: { ...counts } }, '*');
+    if (window !== parent) {
+      const report = () => { void (window as any).ownedNativeReport({ ...counts }); };
       for (const key of ['sessions', 'closed', 'updates'] as const) {
         let value = counts[key];
         Object.defineProperty(counts, key, { enumerable: true, get: () => value, set: next => { value = next; report(); } });
@@ -197,18 +196,19 @@ test('normal expected episode rejects a substituted or late fresh source before 
 test('a normal completed packet cannot be adopted again by a later source attempt', async ({ page }) => {
   const app = configured('394-72_s10_p8530');
   await create(page, { app, expiryMs: 600000 }); expect(await ready(page)).toBe('completed');
+  const original = await child(page);
   const result = await page.evaluate(async app => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
     const core = await import('/harness/core/tachiai_core_web.js'); await core.default();
     const previous = (window as any).providerFrame, cached = (window as any).lastSyntheticFresh;
-    const native = previous.surface.contentWindow; await previous.dispose();
-    await (window as any).ownedNativeClosed(native);
+    await previous.dispose();
     const own = (window as any).providerFrame = new AbemaProviderFrame({ id: app.sourceId, kind: 'provider' }, core, () => {},
       async () => cached, { scope: { mode: 'app', ...app }, ownedFixture: true });
     document.body.append(own.surface); const loaded = await own.load(); await own.dispose();
-    return { loaded, original: (window as any).ownedNative.get(native), freshParentSessions: (window as any).providerNative.sessions };
+    return { loaded, freshParentSessions: (window as any).providerNative.sessions };
   }, app);
-  expect(result).toEqual({ loaded: 'failed', original: { sessions: 1, closed: 1, updates: 1 }, freshParentSessions: 0 });
+  expect(result).toEqual({ loaded: 'failed', freshParentSessions: 0 });
+  await expect.poll(() => counted(original)).toEqual({ sessions: 1, closed: 1, updates: 1 });
 });
 
 test('normal child receives the original validated source even if a retained caller object changes during document load', async ({ page }) => {
@@ -315,7 +315,7 @@ test('actual pinned loader verifies all five assets, skips entry/autocreate and 
 
 test('independent fresh leases admit duplicate ABEMA selections in separate CDM realms', async ({ page }) => {
   await create(page); expect(await ready(page)).toBe('completed');
-  const result = await page.evaluate(async () => {
+  const load = await page.evaluate(async () => {
     const { AbemaProviderFrame } = await import('/harness/src/abema-provider-frame.ts');
     const second = (window as any).secondaryProviderFrame = new AbemaProviderFrame({ id: 'abema-replay-394-72_s10_p8529', kind: 'provider-diagnostic' },
       {} as any, () => {}, async () => {
@@ -324,16 +324,15 @@ test('independent fresh leases admit duplicate ABEMA selections in separate CDM 
         value.request.deadlineNs = (start + 120000000000n).toString(); value.request.expiresAtMs = Date.now() + 120000;
         value.request.nonce = crypto.randomUUID().replaceAll('-', ''); return value;
       }, { lifetimeMs: 15000, ownedFixture: true });
-    document.body.append(second.surface); const load = await second.load();
-    const first = (window as any).providerFrame, firstWindow = first.surface.contentWindow, secondWindow = second.surface.contentWindow;
-    await first.dispose();
-    const retained = second.observe().state; await second.dispose();
-    await (window as any).ownedNativeClosed(firstWindow, secondWindow);
-    const owned = (window as any).ownedNative;
-    return { load, retained, firstCounts: owned.get(firstWindow), secondCounts: owned.get(secondWindow) };
+    document.body.append(second.surface); return second.load();
   });
-  expect(result).toEqual({ load: 'completed', retained: 'ready', firstCounts: { sessions: 1, closed: 1, updates: 1 },
-    secondCounts: { sessions: 1, closed: 1, updates: 1 } });
+  const first = await child(page), second = await child(page, 'secondaryProviderFrame');
+  const retainedState = await page.evaluate(async () => {
+    await (window as any).providerFrame.dispose();
+    const state = (window as any).secondaryProviderFrame.observe().state; await (window as any).secondaryProviderFrame.dispose(); return state;
+  });
+  expect({ load, retained: retainedState }).toEqual({ load: 'completed', retained: 'ready' });
+  await expect.poll(() => [counted(first), counted(second)]).toEqual([{ sessions: 1, closed: 1, updates: 1 }, { sessions: 1, closed: 1, updates: 1 }]);
 });
 
 test('canceling a held license closes its actual session and ignores the late response', async ({ page }) => {
@@ -343,17 +342,17 @@ test('canceling a held license closes its actual session and ignores the late re
     release = async () => { try { await route.fulfill({ json: { keys: [{ kty: 'oct', kid: 'ABEiM0RVZneImaq7zN3u_w', k: 'AAECAwQFBgcICQoLDA0ODw' }], type: 'temporary' } }); } catch {} };
     received();
   });
-  await create(page); await request;
+  await create(page); await request; const frame = await child(page);
   const result = await page.evaluate(async () => {
-    const own = (window as any).providerFrame, frame = own.surface.contentWindow;
+    const own = (window as any).providerFrame;
     const closing = own.dispose(), retainedUntilClose = own.surface.isConnected;
-    await closing; await (window as any).ownedNativeClosed(frame);
-    return { retainedUntilClose, removed: !own.surface.isConnected, counts: (window as any).ownedNative.get(frame),
+    await closing;
+    return { retainedUntilClose, removed: !own.surface.isConnected,
       changes: (window as any).providerChanges, diagnostic: own.diagnostic() };
   });
+  await expect.poll(() => counted(frame)).toEqual({ sessions: 1, closed: 1, updates: 0 });
   await release(); expect(await ready(page)).toBe('cancelled');
   expect(result.retainedUntilClose).toBe(true); expect(result.removed).toBe(true);
-  expect(result.counts).toEqual({ sessions: 1, closed: 1, updates: 0 });
   expect(result.diagnostic).toMatchObject({ cleanup: 'confirmed', sessionCreated: true, sessionClosed: true, updateAccepted: false, mediaKeysDetached: true });
   expect(await page.evaluate(() => (window as any).providerChanges)).toBe(result.changes);
 });

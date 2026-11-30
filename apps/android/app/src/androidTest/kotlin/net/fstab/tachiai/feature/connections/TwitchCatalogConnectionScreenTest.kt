@@ -29,10 +29,10 @@ class TwitchCatalogConnectionScreenTest {
     @Test fun catalogActionsAreDistinctAndPendingConsentCanBeCancelled() {
         val state = mutableStateOf(TwitchCatalogConnectionState(name = "Twitch 2", routeTitle = "Saved fixture route",
             ready = true, status = "No saved catalog account."))
-        var connections = 0; var validations = 0; var cancellations = 0; var forgotten = 0; var browser: String? = null
+        var connections = 0; var validations = 0; var cancellations = 0; var forgotten = 0; var opened = 0
         compose.setContent { TachiaiPrototypeTheme {
             TwitchCatalogConnectionScreen(state.value, { connections++ }, { validations++ }, { forgotten++ },
-                { cancellations++ }, { browser = it }, {})
+                { cancellations++ }, { opened++ }, {})
         } }
         compose.onNodeWithText("Connect Twitch").performScrollTo().performClick()
         compose.onAllNodesWithText("Connect Twitch").assertCountEquals(1)
@@ -53,11 +53,11 @@ class TwitchCatalogConnectionScreenTest {
         }
         compose.onNodeWithText("Reconnect Twitch").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Your activation code: FIXTURE123").performScrollTo().assertExists()
-        compose.onNodeWithText("Open Twitch activation in Chrome").performScrollTo().performClick()
+        compose.onNodeWithText("Open Twitch activation").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
         compose.onNodeWithText("Forget account").performScrollTo().performClick()
         compose.runOnIdle {
-            assertEquals("com.android.chrome", browser); assertEquals(1, cancellations); assertEquals(1, forgotten)
+            assertEquals(1, opened); assertEquals(1, cancellations); assertEquals(1, forgotten)
             assertEquals(0, validations)
             state.value = state.value.copy(operation = null, activation = null)
         }
@@ -105,7 +105,7 @@ class TwitchCatalogConnectionScreenTest {
             state.value = state.value.copy(operation = TwitchCatalogConnectionOperation.CONNECT,
                 phase = DeviceAuthPhase.WAITING, activation = DeviceActivation("FIXTURE123", URI("https://www.twitch.tv/activate")))
         }
-        for (label in listOf("Cancel", "Open Twitch activation in Brave", "Open Twitch activation in Chrome"))
+        for (label in listOf("Cancel", "Open Twitch activation"))
             compose.onNodeWithText(label).performScrollTo().assertIsNotEnabled()
     }
 
@@ -115,11 +115,11 @@ class TwitchCatalogConnectionScreenTest {
         val firstUri = "https://www.twitch.tv/activate?public=true&device-code=FIXTURE123"
         val state = mutableStateOf(TwitchCatalogConnectionState(operation = TwitchCatalogConnectionOperation.CONNECT,
             phase = DeviceAuthPhase.WAITING, activation = DeviceActivation("FIXTURE123", URI(firstUri))))
-        var browser: String? = null
+        var opened = 0
         compose.setContent { TachiaiPrototypeTheme {
             TwitchCatalogConnectionScreen(state.value, { fail("No real Connect") }, { fail("No real Validate") },
                 { fail("No real Forget") }, { state.value = state.value.copy(operation = null, activation = null) },
-                { browser = it }, {})
+                { opened++ }, {})
         } }
         assertEquals(firstUri, decodedRenderedQr())
         compose.onNodeWithText("Your activation code: FIXTURE123").performScrollTo().assertExists()
@@ -128,8 +128,8 @@ class TwitchCatalogConnectionScreenTest {
             compose.onNodeWithContentDescription("Twitch activation QR code").performScrollTo().assertExists()
             compose.onNodeWithText("Your activation code: FIXTURE123").performScrollTo().assertExists()
         }
-        compose.onNodeWithText("Open Twitch activation in Chrome").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals("com.android.chrome", browser) }
+        compose.onNodeWithText("Open Twitch activation").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, opened) }
 
         val replacementUri = "https://www.twitch.tv/activate?device-code=SECOND123&public=true"
         compose.runOnIdle { state.value = state.value.copy(phase = DeviceAuthPhase.WAITING,
@@ -173,7 +173,7 @@ class TwitchCatalogConnectionScreenTest {
 
     @Test fun syntheticQrFitsShortWideViewportAndRenderedPixelsDecode() {
         val uri = "https://www.twitch.tv/activate?public=true&device-code=FIXTURE123"
-        var browser: String? = null; var cancellations = 0
+        var opened = 0; var cancellations = 0
         compose.setContent { TachiaiPrototypeTheme {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
@@ -183,7 +183,7 @@ class TwitchCatalogConnectionScreenTest {
                             operation = TwitchCatalogConnectionOperation.CONNECT, phase = DeviceAuthPhase.WAITING,
                             activation = DeviceActivation("FIXTURE123", URI(uri))),
                             { fail("No real Connect") }, { fail("No real Validate") }, { fail("No real Forget") },
-                            { cancellations++ }, { browser = it }, {})
+                            { cancellations++ }, { opened++ }, {})
                     }
                 }
             }
@@ -195,11 +195,11 @@ class TwitchCatalogConnectionScreenTest {
         assertTrue("Short viewport must constrain QR height", qr.size.width < host.size.width)
         assertFitsSyntheticViewport(compose.onNodeWithContentDescription("Twitch activation QR code"))
         assertFitsSyntheticViewport(compose.onNodeWithText("Your activation code: FIXTURE123"))
-        val chrome = compose.onNodeWithText("Open Twitch activation in Chrome")
-        assertFitsSyntheticViewport(chrome); chrome.performClick()
+        val open = compose.onNodeWithText("Open Twitch activation")
+        assertFitsSyntheticViewport(open); open.performClick()
         val cancel = compose.onNodeWithText("Cancel")
         assertFitsSyntheticViewport(cancel); cancel.performClick()
-        compose.runOnIdle { assertEquals("com.android.chrome", browser); assertEquals(1, cancellations) }
+        compose.runOnIdle { assertEquals(1, opened); assertEquals(1, cancellations) }
     }
 
     private fun assertFitsSyntheticViewport(node: SemanticsNodeInteraction) {

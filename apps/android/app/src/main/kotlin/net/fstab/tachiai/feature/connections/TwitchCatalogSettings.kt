@@ -64,7 +64,7 @@ internal fun TwitchCatalogSettings(owner: TwitchCatalogSettingsOwner, onAccountA
     content {
         TwitchCatalogConnectionScreen(state, { act { current?.connect() } }, { act { current?.revalidate() } },
             { act { if (current == null) owner.retryLocalForget() else current.forget() } },
-            { act { current?.cancel() } }, { if (actionsEnabled) owner.openBrowser(it) },
+            { act { current?.cancel() } }, { if (actionsEnabled) owner.openBrowser() },
             onRetryOpen = if (current == null) ({ if (actionsEnabled) owner.loadConnection() }) else null,
             enabled = enabled, onBack = onBack)
     }
@@ -162,11 +162,11 @@ internal class TwitchCatalogSettingsOwner(private val context: Context, private 
         foreground = value
         controller?.setForeground(value)
     }
-    fun openBrowser(packageName: String) {
+    fun openBrowser() {
         val current = controller ?: return
         val activation = current.state.value.activation ?: return
         current.setForeground(false)
-        if (!openTwitchActivationBrowser(activation, packageName, context::startActivity)) {
+        if (!openTwitchActivationBrowser(activation, context::startActivity)) {
             current.browserUnavailable(); current.setForeground(foreground)
         }
     }

@@ -268,9 +268,9 @@ fn three_devices_converge_through_chained_syncs() {
         )
     };
     // A and B: different fields, so both edits survive.
-    let (ab, ba) = sync(&a, &b, A, B, &[]);
-    assert!(ab.review.is_empty());
-    (a, b) = (ab.merged, ba.merged);
+    let (on_a, on_b) = sync(&a, &b, A, B, &[]);
+    assert!(on_a.review.is_empty());
+    (a, b) = (on_a.merged, on_b.merged);
     assert_eq!(a, b);
     // B and C: C's deletion meets both edits. The user keeps it, deciding on C.
     let (bc, _) = sync(&b, &c, B, C, &[]);

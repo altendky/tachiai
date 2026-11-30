@@ -713,7 +713,7 @@
     const began = performance.now();
     const tokenURL = new URL(apiOrigin + '/v1/media/token');
     for (const [key, value] of Object.entries({ osName: 'pc', osVersion: '1.0.0', osLang: navigator.language,
-      osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1119.1' })) tokenURL.searchParams.set(key, value);
+      osTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone, appVersion: 'v26.1126.0' })) tokenURL.searchParams.set(key, value);
     const mediaToken = await boundedReply(tokenURL.href, options, text => {
       const reply = parseBoundedJsonText(text);
       if (!record(reply) || typeof reply.token !== 'string' || !/^[\x21-\x7e]{1,8192}$/.test(reply.token)) throw new Error();

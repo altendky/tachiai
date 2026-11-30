@@ -9,7 +9,7 @@
     "build": "tsc --project tsconfig.json",
     "start": "npm run build && electron .",
     "test:unit": "npm run build && node --test tests/*.test.mjs",
-    "test:electron": "npm run build && playwright test",
+    "test:electron": "npm run build && bash ../../scripts/with-xvfb.sh playwright test",
     "test": "npm run test:unit && npm run test:electron"
   },
   "devDependencies": {

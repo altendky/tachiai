@@ -43,7 +43,7 @@ internal object AbemaMetadataRuntimePolicy {
     // Playback's media-token query: fixed client fields plus the WebView's own
     // language and time zone, as URLSearchParams encodes them.
     private val MEDIA_TOKEN_QUERY = Regex("osName=pc&osVersion=1\\.0\\.0&osLang=[A-Za-z0-9-]{1,35}" +
-        "&osTimezone=[A-Za-z0-9_.%-]{1,128}&appVersion=v26\\.1119\\.1")
+        "&osTimezone=[A-Za-z0-9_.%-]{1,128}&appVersion=v26\\.1126\\.0")
 
     // A replay-length run reads one media token, then each requested slot's
     // exact media-slot URI and that slot's catch-up manifest. The manifest

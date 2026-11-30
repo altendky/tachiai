@@ -186,6 +186,13 @@ repos:
         files: '^scripts/(abema-bundle-drift\.py|tests/abema-bundle-drift\.test\.py)$|^providers/abema/bundles\.json$'
         pass_filenames: false
 
+      - id: abema-bundle-refresh-tests
+        name: ABEMA bundle refresh module mapping tests
+        entry: uv run scripts/tests/abema-bundle-refresh.test.py
+        language: system
+        files: '^scripts/(abema-bundle-refresh\.py|tests/abema-bundle-refresh\.test\.py)$'
+        pass_filenames: false
+
       - id: web-abema-backend-bootstrap-tests
         name: Web ABEMA backend bootstrap safety tests
         entry: uv run scripts/tests/web-abema-backend-bootstrap.test.py

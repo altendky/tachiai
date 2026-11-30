@@ -276,6 +276,64 @@ A pin refresh would therefore need four new URL/hash/size identities plus one
 module-ID change in `native-bootstrap.js`. That holds for this rebuild only;
 module IDs are not a stable contract.
 
+### Refresh procedure
+
+A refresh is a reviewed pull request. The module mapping step uses
+`scripts/abema-bundle-refresh.py`, which never executes provider code and never
+edits the manifest or code.
+
+1. **Download and verify.** Save the currently pinned bundles in one directory,
+   under their public file names or their manifest `name`; the tool refuses
+   any file whose size or SHA-256 differs from the manifest. Save every new
+   bundle, including unchanged ones, in a second, otherwise empty directory
+   under its public file name from `https://abema.tv/assets/compat/`. Each
+   role is recognised by the label in its file name (`framework`, `9328`,
+   `8204.bundle`, …). The one role whose label changed, normally the
+   renumbered application chunk, takes the one file left over; any other
+   leftover is refused.
+2. **Map the modules.** Run
+   `scripts/abema-bundle-refresh.py --old <pinned> --new <downloaded> --propose <new file>`.
+   For every module ID and export the manifest lists, it reports one of:
+   - `unchanged`: the same ID still defines every used export and has a
+     similar shape;
+   - `MOVED old -> new`: exactly one module defines the used exports and is
+     clearly closest in shape;
+   - `MISSING EXPORT`: the closest module no longer defines a used export;
+   - `AMBIGUOUS`: more than one module is about as close, so it refuses to
+     choose;
+   - `NOT FOUND`: nothing has a similar shape.
+
+   Only when every module is unchanged or moved does it write the proposal: a
+   new file with the new URLs, chunk IDs, sizes, hashes, `appVersion` (from the
+   application chunk's `APP_VERSION`) and module IDs. Any other result is a
+   failure to investigate by hand.
+3. **Update and regenerate.** Review the proposal and copy it to
+   `providers/abema/bundles.json`. Edit each moved ID in the consumers by hand;
+   `scripts/abema-bundle-manifest.py --check` lists any consumer that still
+   loads an ID the manifest no longer has. Then run
+   `scripts/abema-bundle-manifest.py --write` and confirm `--check` passes.
+4. **Web suites.** Prepare the new verified files as the public runtime and run
+   `npm run test:abema:app` and `npm run test:provider:frame` with
+   `TACHIAI_ABEMA_PUBLIC_RUNTIME` set (see `apps/web/README.md`).
+5. **Android.** Run the Android unit tests and a `tachiai-dev` emulator check
+   of channel, replay and catalog startup with the new bundles.
+6. **Open the pull request** with the mapping report and the verification
+   results. Record any findings on this page.
+
+How the tool matches modules: it reads each chunk's registration object with a
+small JavaScript tokenizer. Exported names come from the `require.d(exports, …)`
+getter maps or, in CommonJS modules, from assignments to `exports`; a CommonJS
+module also supplies `default`. The shape comparison uses each factory's token
+sequence with minified local names and required module IDs normalized away,
+the export names, and the normalized shapes of the modules it requires. A
+match must have a lead of 0.15 in similarity over every other candidate with
+the used exports.
+
+Run against the `v26.1001.1` → `v26.1119.1` pair, it reproduces the earlier
+manual check: `91966` → `17453` (`sD`), with every other listed module and
+export unchanged. In a stress check that renumbered every module in the new
+build, it still matched all listed modules uniquely and correctly.
+
 ### Pin refresh — 2026-11-20
 
 The live build had moved again by 2026-11-20 (`v26.1119.1`, `APP_SHA`
@@ -688,4 +746,7 @@ They cover module-graph extraction, closure computation, per-module
 pretty-printing, alpha-normalized cross-build diff, free-global listing and
 compile-only timing. They were kept outside the repository in a session scratch
 directory. No provider code or derived module source is stored in this
-repository.
+repository. The one committed tool, `scripts/abema-bundle-refresh.py` (see
+[Refresh procedure](#refresh-procedure)), reads registrations, module IDs,
+export names and normalized token shapes only. Its tests use small synthetic
+chunks.

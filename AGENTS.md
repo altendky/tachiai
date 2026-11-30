@@ -25,6 +25,13 @@ adapt to screen size and input within the approved common design; a
 platform-specific UX rule is an exception,
 not permission to redesign the product for that platform.
 
+Implementations form device families: phone and tablet (Android, iPhone/iPad),
+TV (Android TV, Apple TV) and desktop (Windows, macOS, Linux and the web app on
+a computer). Within a family the UX must match. Between families, input and
+screen differ (touch, remote, mouse and keyboard), so a difference can be
+justified more readily, but each one still needs the approval below (user
+decision, 2026-11-29).
+
 Before introducing or changing a user-visible difference between implementations,
 discuss the exact deviation, affected implementations, reason and tradeoffs
 directly with the user and wait for their explicit approval. Platform convention,

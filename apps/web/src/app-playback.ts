@@ -24,7 +24,7 @@ export interface AppPlaybackAccounts {
 // none, so only the system network is available there.
 export interface AppPlaybackRoutes {
   usable(routeId: string): boolean;
-  start(service: AppService, routeId: string): Promise<() => Promise<void>>;
+  ready(service: AppService, routeId: string): Promise<boolean>;
   subscribe(changed: () => void): () => void;
 }
 
@@ -77,8 +77,6 @@ export class BrowserAppPlayback implements AppPlayback {
       if (prior !== undefined && prior !== route) throw Error('Selected stream unavailable.');
       plan.set(source.service, route);
     }
-    const routeStops: Array<() => Promise<void>> = [];
-    const stopRoutes = () => Promise.all(routeStops.splice(0).map(stop => stop()));
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
     const feedOwners = new Map([a, b].map(source => [appSourceId(source), new AbortController()]));
@@ -132,19 +130,14 @@ export class BrowserAppPlayback implements AppPlayback {
       for (const source of [a, b]) if (source.instanceId === instanceId) feedOwners.get(appSourceId(source))!.abort();
     }));
     try {
-      // Each imported route runs only for this watch, started before any feed.
-      for (const [service, route] of plan) if (route !== 'system') {
-        if (!this.routes) throw Error('Selected stream unavailable.');
-        routeStops.push(await this.routes.start(service, route));
-      }
+      // Each provider's imported route carries its traffic before any feed.
+      for (const [service, route] of plan) if (route !== 'system' && !await this.routes?.ready(service, route)) throw Error('Selected stream unavailable.');
       await viewer.watch({ A: appSourceId(a), B: appSourceId(b) });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
       if (entered) header.hidden = false;
-      // Players whose cleanup is unconfirmed keep their route (and so never
-      // fall back to the system network) until the page goes away.
-      await store.close().catch(() => {}); if (!this.failedCleanup) await stopRoutes(); this.active = false; this.changed();
+      await store.close().catch(() => {}); this.active = false; this.changed();
     }
   }
 }

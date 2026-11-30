@@ -419,14 +419,18 @@ one narrow preload for saved routes.
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.
-A watch whose first route is an imported WireGuard, HTTP CONNECT or SOCKS5
-route starts it for that watch: one route-sidecar process per provider, with
-fresh loopback proxy credentials, and a PAC script that sends only that
-provider's hosts to it, with no direct fallback. A route carries its
-provider's hosts for the whole app, so both feeds of one provider must use the
-same first route. On Linux the PAC resolver cannot serve the app's pages, so
-routed requests fail closed there for now. Twitch grants are not yet in OS
-storage; see [its README](../../../apps/desktop/README.md).
+Provider traffic is routed as on Android: whenever a provider's first route
+is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its hosts,
+including discovery and account requests, go only through that route. The
+app session's single proxy is a loopback route-dispatcher process. It sends
+each routed provider's hosts to that provider's route-sidecar process,
+refuses them while the route is starting or failed, and sends everything
+else direct. Each process gets fresh loopback proxy credentials. A route
+carries its provider's hosts for the whole app, so both feeds of one provider
+must use the same first route ([UX-014](ux-variations.md)); provider
+instances whose first routes differ refuse that provider's traffic. Twitch
+grants are not yet in OS storage; see
+[its README](../../../apps/desktop/README.md).
 
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33

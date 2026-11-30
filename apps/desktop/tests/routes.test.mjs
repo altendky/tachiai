@@ -4,19 +4,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 import {
-  APP_ENTRY, ROUTE_PROVIDER_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
-  routeEncryptionUsable, routeHostMatches, routePacScript, routePacUrl, routeProviderOf, validRouteId, validRouteName, validRouteText,
+  APP_ENTRY, ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
+  routeEncryptionUsable, routeHostMatches, routeProviderOf, validRouteAssignments, validRouteId, validRouteName, validRouteText,
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
-
-const pac = assignments => {
-  const context = vm.createContext({});
-  vm.runInContext(routePacScript(assignments), context);
-  return host => context.FindProxyForURL(`https://${host}/`, host);
-};
 
 const ABEMA_HOSTS = ['abema.tv', 'api.p-c3-e.abema-tv.com', 'api.abema.io', 'streaming-api-cf.p-c2-x.abema-tv.com',
   'license.p-c3-e.abema-tv.com', 'vod-abematv.akamaized.net', 'ds-vod-abematv.akamaized.net', 'image.p-c2-x.abema-tv.com'];
@@ -26,34 +19,18 @@ const UNROUTED = ['example.com', 'www.twitch.tv', 'twitch.tv', 'auth.abema.tv', 
   'a.b-abematv.akamaized.net', '-abematv.akamaized.net', 'evilttvnw.net', 'ttvnw.net.example', 'other.cloudfront.net', 'd123.cloudfront.net',
   'dx.dgeft87wbj63p.cloudfront.net', 'api.p-c3-e.abema-tv.com.example', '127.0.0.1', '192.0.2.1', 'localhost', ''];
 
-test('the PAC script sends each routed provider only to its own sidecar, with no direct fallback', () => {
-  const both = pac([{ provider: 'abema', port: 4001 }, { provider: 'twitch', port: 4002 }]);
-  for (const host of ABEMA_HOSTS) assert.equal(both(host), 'PROXY 127.0.0.1:4001', host);
-  for (const host of TWITCH_HOSTS) assert.equal(both(host), 'PROXY 127.0.0.1:4002', host);
-  for (const host of UNROUTED) assert.equal(both(host), 'DIRECT', host);
-  // Chromium passes the host as in the URL; case never moves it off the route.
-  assert.equal(both('ABEMA.TV'), 'PROXY 127.0.0.1:4001');
-  assert.equal(both('abema.tv.'), 'PROXY 127.0.0.1:4001');
+test('main assigns each host to the same provider as the route engine grammar', () => {
+  for (const host of ABEMA_HOSTS) assert.equal(routeProviderOf(host), 'abema', host);
+  for (const host of TWITCH_HOSTS) assert.equal(routeProviderOf(host), 'twitch', host);
+  for (const host of UNROUTED) assert.equal(routeProviderOf(host), undefined, host);
+  // Case and one trailing dot never move a request off its route.
+  assert.equal(routeProviderOf('ABEMA.TV'), 'abema');
   assert.equal(routeProviderOf('Usher.TTVNW.net.'), 'twitch');
-  const abema = pac([{ provider: 'abema', port: 4001 }]);
-  for (const host of TWITCH_HOSTS) assert.equal(abema(host), 'DIRECT', host);
-  assert.equal(pac([])('abema.tv'), 'DIRECT');
-  assert.ok(!routePacScript([{ provider: 'abema', port: 4001 }]).includes('DIRECT;'));
-  assert.match(routePacUrl('x'), /^data:application\/x-ns-proxy-autoconfig;base64,/);
-  for (const invalid of [[{ provider: 'abema', port: 0 }], [{ provider: 'abema', port: 65536 }], [{ provider: 'abema', port: 1.5 }],
-    [{ provider: 'other', port: 1 }], [{ provider: 'abema', port: 1 }, { provider: 'abema', port: 2 }]])
-    assert.throws(() => routePacScript(invalid), JSON.stringify(invalid));
-});
-
-test('host matching agrees between the main process, the PAC script and the sidecar grammar', () => {
-  const both = pac([{ provider: 'abema', port: 4001 }, { provider: 'twitch', port: 4002 }]);
-  for (const host of [...ABEMA_HOSTS, ...TWITCH_HOSTS, ...UNROUTED]) {
-    const provider = routeProviderOf(host);
-    assert.equal(both(host), provider ? `PROXY 127.0.0.1:${provider === 'abema' ? 4001 : 4002}` : 'DIRECT', host);
-  }
   assert.ok(routeHostMatches('*.ttvnw.net', 'a.ttvnw.net'));
   assert.ok(!routeHostMatches('*.ttvnw.net', 'ttvnw.net'));
-  assert.ok(!routeHostMatches('*.example.com', 'a.example.com'), 'only the sidecar suffix patterns are patterns');
+  assert.ok(!routeHostMatches('*.example.com', 'a.example.com'), 'only the engine suffix patterns are patterns');
+  assert.equal(routeProviderOf('owned-abema.test', ROUTE_FIXTURE_HOSTS), 'abema');
+  assert.equal(routeProviderOf('abema.tv', ROUTE_FIXTURE_HOSTS), undefined);
 });
 
 test('provider host sets are the sidecar grammar, disjoint and within its limits', () => {
@@ -70,12 +47,13 @@ test('provider host sets are the sidecar grammar, disjoint and within its limits
 test('sidecar records are accepted only in their exact shapes', () => {
   assert.deepEqual(parseSidecarRecord('{"phase":"starting"}'), { phase: 'starting' });
   assert.deepEqual(parseSidecarRecord('{"phase":"ready","port":4321}'), { phase: 'ready', port: 4321 });
+  assert.deepEqual(parseSidecarRecord('{"phase":"applied","revision":3}'), { phase: 'applied', revision: 3 });
   assert.deepEqual(parseSidecarRecord('{"phase":"closed","reason":"STOP","cleanup":"CONFIRMED"}'),
     { phase: 'closed', reason: 'STOP', cleanup: 'CONFIRMED' });
   for (const line of ['', 'null', '[]', '{}', 'starting', '{"phase":"ready"}', '{"phase":"ready","port":0}', '{"phase":"ready","port":65536}',
     '{"phase":"ready","port":"80"}', '{"phase":"ready","port":80,"extra":1}', '{"phase":"starting","port":1}',
     '{"phase":"closed","reason":"stop","cleanup":"CONFIRMED"}', '{"phase":"closed","reason":"STOP","cleanup":"MAYBE"}',
-    '{"phase":"closed","reason":"STOP"}', `{"phase":"starting","x":"${'a'.repeat(300)}"}`])
+    '{"phase":"closed","reason":"STOP"}', '{"phase":"applied","revision":0}', '{"phase":"applied"}', '{"phase":"applied","revision":1,"port":2}', `{"phase":"starting","x":"${'a'.repeat(300)}"}`])
     assert.equal(parseSidecarRecord(line), undefined, line);
 });
 
@@ -86,6 +64,12 @@ test('arguments are bounded before main parses them', () => {
   for (const text of ['x'.repeat(8193), 'é'.repeat(4097), '\ud800', 3, undefined]) assert.ok(!validRouteText(text), String(text).slice(0, 10));
   assert.ok(validRouteId('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'));
   for (const id of ['', '../x', '0B5F9D0E-7A3C-4D5E-8F6A-1B2C3D4E5F60', 7]) assert.ok(!validRouteId(id), String(id));
+  const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+  for (const value of [{ abema: 'system', twitch: id }, { twitch: 'conflict', abema: id }])
+    assert.ok(validRouteAssignments(value), JSON.stringify(value));
+  for (const value of [{ abema: 'system' }, { abema: 'system', twitch: 'system', other: 'system' }, { abema: 'direct', twitch: 'system' },
+    { abema: null, twitch: 'system' }, [], null, 'system', Object.assign(Object.create({}), { abema: 'system', twitch: 'system' })])
+    assert.ok(!validRouteAssignments(value), JSON.stringify(value));
 });
 
 test('OS encryption must be real: Linux fixed-key storage is refused unless a test allows it', () => {
@@ -115,18 +99,18 @@ test('the routes bridge answers only the app window top frame, with exact argume
   const calls = [];
   const store = { list: async () => (calls.push(['list']), { ok: true, value: [] }), add: async (...args) => (calls.push(['add', ...args]), 'added'),
     remove: async id => (calls.push(['remove', id]), 'removed') };
-  const sessions = { start: async (...args) => (calls.push(['start', ...args]), 'f1b7d8c2-4a7e-4f4b-9c1d-2e3f4a5b6c7d'), stop: async (...args) => (calls.push(['stop', ...args]), true) };
+  const routes = { assign: async value => { calls.push(['assign', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true) };
   const { ipc, handlers } = fakeIpc();
-  installRouteIpc(ipc, windows, store, sessions);
+  installRouteIpc(ipc, windows, store, routes);
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => name !== ROUTE_CHANNELS.changed).sort());
   const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
   const app = { sender, senderFrame: frame(APP_ENTRY) };
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.list)(app), { ok: true, value: [] });
   assert.equal(await handlers.get(ROUTE_CHANNELS.add)(app, 'Name', 'http://127.0.0.1:9'), 'added');
   assert.equal(await handlers.get(ROUTE_CHANNELS.remove)(app, id), 'removed');
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.start)(app, 'abema', id), { ok: true, token: 'f1b7d8c2-4a7e-4f4b-9c1d-2e3f4a5b6c7d' });
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.stop)(app, id), { ok: true });
-  assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['start', 7, 'abema', id], ['stop', 7, id]]);
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.assign)(app, { twitch: 'conflict', abema: id }), { ok: true });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'abema', id), { ok: true });
+  assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['assign', { abema: id, twitch: 'conflict' }], ['ready', 'abema', id]]);
   calls.length = 0;
   const refused = [
     // Senders other than the app window's top frame at the app origin.
@@ -142,8 +126,9 @@ test('the routes bridge answers only the app window top frame, with exact argume
     [ROUTE_CHANNELS.add, app, 'Name'], [ROUTE_CHANNELS.add, app, 'Name', 'x', 'extra'], [ROUTE_CHANNELS.add, app, ' Name', 'x'],
     [ROUTE_CHANNELS.add, app, 'Name', 'x'.repeat(8193)], [ROUTE_CHANNELS.add, app, 'Name', { toString: () => 'x' }],
     [ROUTE_CHANNELS.remove, app, 'id'], [ROUTE_CHANNELS.remove, app],
-    [ROUTE_CHANNELS.start, app, 'other', id], [ROUTE_CHANNELS.start, app, 'abema', 'system'], [ROUTE_CHANNELS.start, app, 'abema'],
-    [ROUTE_CHANNELS.stop, app, 'token'],
+    [ROUTE_CHANNELS.ready, app, 'other', id], [ROUTE_CHANNELS.ready, app, 'abema', 'system'], [ROUTE_CHANNELS.ready, app, 'abema'],
+    [ROUTE_CHANNELS.assign, app, { abema: 'system' }], [ROUTE_CHANNELS.assign, app, { abema: 'system', twitch: 'direct' }],
+    [ROUTE_CHANNELS.assign, app, { abema: 'system', twitch: 'system' }, 'extra'],
   ];
   for (const [channel, event, ...args] of refused) assert.throws(() => handlers.get(channel)(event, ...args), /Refused/, `${channel} ${args}`);
   assert.deepEqual(calls, []);

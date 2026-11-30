@@ -249,14 +249,16 @@ export function frameNavigationAllowed(value: string): boolean {
   return value === 'about:blank' || providerFrameOf(value) !== undefined;
 }
 
-// Imported routes (#830). While a watch uses a non-system route for a
-// provider, only that provider's hosts go to its route's loopback sidecar;
-// everything else stays direct. The host tokens use the route sidecar's
-// grammar (routebridge parseHosts): exact hosts, "*.suffix" for the three
-// listed CDN families, "*-abematv.akamaized.net" and "d*.cloudfront.net".
-// Derived from Android's route purposes (RouteSession.kt): ABEMA is the union
-// of its guest, metadata, catalog and playback hosts; Twitch is playback plus
-// the catalog's Helix host. ABEMA's approval browser is not part of the app.
+// Imported routes (#830). The app session's only proxy is the route
+// dispatcher, which sends each provider with an imported route only to that
+// route and everything else direct. Main also cancels a routed provider's
+// requests while its route is not ready. The host tokens use the route
+// engine's grammar (routebridge internal/hostmatch): exact hosts, "*.suffix"
+// for the three listed CDN families, "*-abematv.akamaized.net" and
+// "d*.cloudfront.net". Derived from Android's route purposes (RouteSession.kt):
+// ABEMA is the union of its guest, metadata, catalog and playback hosts;
+// Twitch is playback plus the catalog's Helix host. ABEMA's approval browser
+// is not part of the app.
 export type RouteProvider = 'abema' | 'twitch';
 export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
 export const ROUTE_PROVIDER_HOSTS: Readonly<Record<RouteProvider, readonly string[]>> = {
@@ -270,7 +272,7 @@ export const ROUTE_PROVIDER_HOSTS: Readonly<Record<RouteProvider, readonly strin
 const ROUTE_SUFFIX_PATTERNS = ['*.ttvnw.net', '*.twitchcdn.net', '*.abema-tv.com'];
 const ROUTE_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
-// Mirrors routebridge Route.permits, and the PAC script below.
+// Mirrors routebridge hostmatch.Permits, which the dispatcher uses.
 export function routeHostMatches(pattern: string, host: string): boolean {
   if (host.length > 253 || !ROUTE_HOST.test(host) || /^[0-9.]+$/.test(host)) return false;
   if (pattern === host) return true;
@@ -283,56 +285,26 @@ export function routeHostMatches(pattern: string, host: string): boolean {
 }
 
 // A trailing dot names the same host; it never moves a request off its route.
-export function routeProviderOf(host: string): RouteProvider | undefined {
+export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
+export function routeProviderOf(host: string, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS): RouteProvider | undefined {
   const name = host.toLowerCase().replace(/\.$/, '');
-  return ROUTE_PROVIDERS.find(provider => ROUTE_PROVIDER_HOSTS[provider].some(pattern => routeHostMatches(pattern, name)));
+  return ROUTE_PROVIDERS.find(provider => hosts[provider].some(pattern => routeHostMatches(pattern, name)));
 }
 
-export const routeAllowedHosts = (provider: RouteProvider) => ROUTE_PROVIDER_HOSTS[provider].join(',');
+export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS) => hosts[provider].join(',');
 
-export interface RouteAssignment { provider: RouteProvider; port: number }
+// Unpackaged test runs only: provider host sets under the reserved .test
+// domain, so a routing fixture never names a real provider.
+export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.test'], twitch: ['owned-twitch.test'] };
 
-// A PAC script that sends each routed provider's hosts only to its sidecar:
-// one PROXY entry and no DIRECT fallback, so an unavailable route fails the
-// request. Every other host is DIRECT. The script uses no DNS functions.
-export function routePacScript(assignments: readonly RouteAssignment[]): string {
-  const routes = assignments.map(({ provider, port }) => {
-    if (!ROUTE_PROVIDERS.includes(provider) || !Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid route assignment');
-    return { hosts: ROUTE_PROVIDER_HOSTS[provider], proxy: `PROXY 127.0.0.1:${port}` };
-  });
-  if (new Set(assignments.map(assignment => assignment.provider)).size !== assignments.length) throw Error('Duplicate route assignment');
-  return `var routes = ${JSON.stringify(routes)};
-var suffixes = ${JSON.stringify(ROUTE_SUFFIX_PATTERNS)};
-function matches(pattern, host) {
-  if (host.length > 253 || !${ROUTE_HOST}.test(host) || /^[0-9.]+$/.test(host)) return false;
-  if (pattern === host) return true;
-  if (pattern === '*-abematv.akamaized.net') {
-    var tail = '-abematv.akamaized.net', prefix = host.slice(-tail.length) === tail ? host.slice(0, -tail.length) : '';
-    return prefix !== '' && prefix.indexOf('.') < 0;
-  }
-  if (pattern === 'd*.cloudfront.net') return /^d[a-z0-9]{8,32}\\.cloudfront\\.net$/.test(host);
-  var suffix = pattern.slice(1);
-  return suffixes.indexOf(pattern) >= 0 && host.length > suffix.length && host.slice(-suffix.length) === suffix;
-}
-function FindProxyForURL(url, host) {
-  var name = String(host).toLowerCase().replace(/\\.$/, '');
-  for (var i = 0; i < routes.length; i++)
-    for (var j = 0; j < routes[i].hosts.length; j++)
-      if (matches(routes[i].hosts[j], name)) return routes[i].proxy;
-  return 'DIRECT';
-}
-`;
-}
-
-export const routePacUrl = (script: string) => `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(script, 'utf8').toString('base64')}`;
-
-// The sidecar's local proxy credential grammar (route-sidecar main.go).
+// The route processes' local proxy credential grammar (route-sidecar and
+// route-dispatcher).
 export const ROUTE_CREDENTIAL = /^[A-Za-z0-9_-]{16,128}$/;
 
-export type SidecarRecord = { phase: 'starting' } | { phase: 'ready'; port: number } |
+export type SidecarRecord = { phase: 'starting' } | { phase: 'ready'; port: number } | { phase: 'applied'; revision: number } |
   { phase: 'closed'; reason: string; cleanup: 'CONFIRMED' | 'UNCONFIRMED' };
 
-// One stdout line from the sidecar, accepted only in its exact shapes.
+// One stdout line from a route process, accepted only in its exact shapes.
 export function parseSidecarRecord(line: string): SidecarRecord | undefined {
   if (line.length > 256) return undefined;
   let value: unknown;
@@ -342,6 +314,8 @@ export function parseSidecarRecord(line: string): SidecarRecord | undefined {
   if (record.phase === 'starting' && keys === 'phase') return { phase: 'starting' };
   if (record.phase === 'ready' && keys === 'phase,port' && Number.isInteger(record.port) &&
     (record.port as number) >= 1 && (record.port as number) <= 65535) return { phase: 'ready', port: record.port as number };
+  if (record.phase === 'applied' && keys === 'phase,revision' && Number.isSafeInteger(record.revision) && (record.revision as number) >= 1)
+    return { phase: 'applied', revision: record.revision as number };
   if (record.phase === 'closed' && keys === 'cleanup,phase,reason' && typeof record.reason === 'string' &&
     /^[A-Z_]{1,32}$/.test(record.reason) && (record.cleanup === 'CONFIRMED' || record.cleanup === 'UNCONFIRMED'))
     return { phase: 'closed', reason: record.reason, cleanup: record.cleanup };
@@ -382,4 +356,16 @@ export function routeCiphertextUsable(platform: string, ciphertext: Uint8Array, 
   if (platform !== 'linux') return ciphertext.byteLength > 0;
   const prefix = Buffer.from(ciphertext.subarray(0, 3)).toString('latin1');
   return prefix === 'v11' || allowBasicText && prefix === 'v10';
+}
+
+// Which route each provider uses: the system network, one saved route, or
+// "conflict" when its instances disagree, which refuses its traffic.
+export type RouteAssignment = 'system' | 'conflict' | string;
+export type RouteAssignments = Record<RouteProvider, RouteAssignment>;
+const validAssignment = (value: unknown): value is RouteAssignment => value === 'system' || value === 'conflict' || validRouteId(value);
+export function validRouteAssignments(value: unknown): value is RouteAssignments {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const keys = Object.keys(value).sort();
+  return keys.length === ROUTE_PROVIDERS.length && [...ROUTE_PROVIDERS].sort().every((key, index) => keys[index] === key) &&
+    ROUTE_PROVIDERS.every(provider => validAssignment((value as Record<string, unknown>)[provider]));
 }

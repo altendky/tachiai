@@ -33,7 +33,14 @@ type Record struct {
 	Port    int    `json:"port,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Cleanup string `json:"cleanup,omitempty"`
+	// Revision acknowledges one applied update (phase "applied").
+	Revision int `json:"revision,omitempty"`
 }
+
+// Update applies one owner control line other than "stop" to the ready route
+// and returns the record that acknowledges it. A false result closes the
+// route as INVALID_CONTROL. The line is cleared after the call.
+type Update func(route Route, line []byte) (Record, bool)
 
 type construction struct {
 	route Route
@@ -92,6 +99,15 @@ func readLine(reader *bufio.Reader) inputLine {
 // positive lease, that lease ends. It returns the process exit status.
 func Run[C any](ctx context.Context, input io.Reader, output io.Writer, decode func([]byte) (C, time.Duration, bool),
 	makeRoute func(C) (Route, error), limit Bounds) int {
+	return RunUpdating(ctx, input, output, decode, makeRoute, limit, nil)
+}
+
+// RunUpdating is Run for a route that also accepts updates: once it is ready,
+// each control line other than "stop" goes to update, in order, and its
+// acknowledgement is written before the next line is read. Without update,
+// any such line closes the route as INVALID_CONTROL, as in Run.
+func RunUpdating[C any](ctx context.Context, input io.Reader, output io.Writer, decode func([]byte) (C, time.Duration, bool),
+	makeRoute func(C) (Route, error), limit Bounds, update Update) int {
 	encoder := json.NewEncoder(output)
 	finish := func(reason string, confirmed bool) int {
 		cleanup := "UNCONFIRMED"
@@ -143,19 +159,34 @@ func Run[C any](ctx context.Context, input io.Reader, output io.Writer, decode f
 	}
 	leaseOver := func() bool { return !leaseEnd.IsZero() && !time.Now().Before(leaseEnd) }
 	control := make(chan string, 1)
+	updates := make(chan []byte)
+	finished := make(chan struct{})
+	defer close(finished)
 	go func() {
-		command := readLine(reader)
-		reason := "INVALID_CONTROL"
-		if command.err != nil {
-			// EOF is separately detected without inspecting/echoing partial input.
-			if errors.Is(command.err, io.EOF) {
-				reason = "EOF"
+		for {
+			command := readLine(reader)
+			reason := "INVALID_CONTROL"
+			if command.err != nil {
+				// EOF is separately detected without inspecting/echoing partial input.
+				if errors.Is(command.err, io.EOF) {
+					reason = "EOF"
+				}
+			} else if string(command.bytes) == "stop" {
+				reason = "STOP"
+			} else if update != nil {
+				// The next line is read only after this one is applied.
+				select {
+				case updates <- command.bytes:
+					continue
+				case <-finished:
+					clear(command.bytes)
+					return
+				}
 			}
-		} else if string(command.bytes) == "stop" {
-			reason = "STOP"
+			clear(command.bytes)
+			control <- reason
+			return
 		}
-		clear(command.bytes)
-		control <- reason
 	}()
 	if encoder.Encode(Record{Phase: "starting"}) != nil {
 		return finish("OUTPUT_FAILED", true)
@@ -248,12 +279,32 @@ func Run[C any](ctx context.Context, input io.Reader, output io.Writer, decode f
 	if encoder.Encode(Record{Phase: "ready", Port: number}) != nil {
 		return shutdown("OUTPUT_FAILED", &built)
 	}
-	select {
-	case reason := <-control:
-		return shutdown(reason, &built)
-	case <-ctx.Done():
-		return shutdown("SIGNAL", &built)
-	case <-lease:
-		return shutdown("LEASE", &built)
+	for {
+		select {
+		case reason := <-control:
+			return shutdown(reason, &built)
+		case line := <-updates:
+			record, ok := apply(update, built.route, line)
+			clear(line)
+			if !ok {
+				return shutdown("INVALID_CONTROL", &built)
+			}
+			if encoder.Encode(record) != nil {
+				return shutdown("OUTPUT_FAILED", &built)
+			}
+		case <-ctx.Done():
+			return shutdown("SIGNAL", &built)
+		case <-lease:
+			return shutdown("LEASE", &built)
+		}
 	}
+}
+
+func apply(update Update, route Route, line []byte) (record Record, ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	return update(route, line)
 }

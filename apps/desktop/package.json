@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "tsc --project tsconfig.shared.json && tsc --project tsconfig.json",
-    "build:sidecar": "cd ../android/routebridge && go build -trimpath -mod=readonly -o ../../desktop/build/route-sidecar ./cmd/route-sidecar",
+    "build:sidecar": "cd ../android/routebridge && go build -trimpath -mod=readonly -o ../../desktop/build/ ./cmd/route-sidecar ./cmd/route-dispatcher",
     "start": "npm run build && electron .",
     "test:unit": "npm run build && node --test tests/*.test.mjs",
     "test:electron": "npm run build && playwright test",

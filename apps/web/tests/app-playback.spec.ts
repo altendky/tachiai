@@ -110,7 +110,7 @@ test('unknown public setup suspends background account validation and new admiss
   expect(result).toEqual({ checks: 0, forgot: 0, disposed: 1, refused: true, admitted: false });
 });
 
-test('a desktop route starts before the watch and stops after it; a browser keeps refusing imported routes', async ({ page, baseURL }) => {
+test('the desktop app routes each provider by its first route and waits for it before a watch; a browser keeps refusing imported routes', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('https://usher.ttvnw.net/**', async route => {
@@ -125,13 +125,13 @@ test('a desktop route starts before the watch and stops after it; a browser keep
     import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
     import { DesktopAppRoutes } from '/harness/src/app-route-desktop.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
-    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b', token = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
     const calls = window.ownedDesktopRoutes = { events: [], route };
     const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820' },
       { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Native only', kind: 'openvpn', endpoint: '192.0.2.10:1194' }] }),
       add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
-      start: async (provider, id) => { calls.events.push('start ' + provider + ' ' + (id === route)); return { ok: true, token }; },
-      stop: async value => { calls.events.push('stop ' + (value === token)); return { ok: true }; }, subscribe: () => () => {} };
+      assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
+      ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {} };
     const account = { current: () => true, onInvalidated: () => () => {},
       async request(raw) {
         const url = new URL(raw); calls.events.push('account');
@@ -146,6 +146,10 @@ test('a desktop route starts before the watch and stops after it; a browser keep
       provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     const routes = new DesktopAppRoutes(bridge);
     await routes.summaries();
+    routes.assign(config.providers);
+    // Instances of one provider that disagree refuse its traffic.
+    routes.assign([...config.providers, { ...config.providers[1], id: crypto.randomUUID(), routes: ['system'] }]);
+    routes.assign(config.providers);
     calls.source = { ...config.providers[1].streams[2], instanceId: config.providers[1].id, service: 'twitch', providerName: 'Twitch', routes: [route] };
     calls.browser = new BrowserAppPlayback(accounts);
     calls.desktop = new BrowserAppPlayback(accounts, routes);
@@ -167,9 +171,10 @@ test('a desktop route starts before the watch and stops after it; a browser keep
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
   if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => (window as any).ownedDesktopRoutes.events.at(-1))).toBe('stop true');
   const events: string[] = await page.evaluate(() => (window as any).ownedDesktopRoutes.events);
-  expect(events.filter(event => event.startsWith('start') || event.startsWith('stop'))).toEqual(['start twitch true', 'stop true']);
-  expect(events.indexOf('start twitch true')).toBeLessThan(Math.min(events.indexOf('account'), events.indexOf('media')));
-  expect(events.lastIndexOf('media')).toBeLessThan(events.indexOf('stop true'));
+  const route = await page.evaluate(() => (window as any).ownedDesktopRoutes.route);
+  expect(events.filter(event => event.startsWith('assign'))).toEqual([
+    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`]);
+  expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
+  expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
 });

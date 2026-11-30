@@ -1,16 +1,17 @@
 import { AppRouteError, privateAppRouteConfiguration, type AppRouteFailure, type AppRouteImport, type AppRouteKind } from './app-route-profile';
 import type { AppRouteSummary } from './app-route-store';
-import type { AppService } from './app-config';
+import type { AppProvider, AppService } from './app-config';
 
 // The desktop app's routes bridge (apps/desktop/src/preload.cts). Saved routes
 // live in the desktop main process, encrypted with OS storage; this page only
-// ever receives their summaries. In a browser there is no bridge.
+// ever receives their summaries. Main routes each provider's traffic through
+// the first route this page reports for it. In a browser there is no bridge.
 interface DesktopRouteBridge {
   list(): Promise<unknown>;
   add(name: string, configuration: string): Promise<unknown>;
   remove(id: string): Promise<unknown>;
-  start(provider: AppService, routeId: string): Promise<unknown>;
-  stop(token: string): Promise<unknown>;
+  assign(assignments: Record<AppService, string>): Promise<unknown>;
+  ready(provider: AppService, routeId: string): Promise<unknown>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -36,6 +37,7 @@ function summaries(result: unknown): AppRouteSummary[] {
 // The route store and route starter used when the desktop bridge exists.
 export class DesktopAppRoutes {
   private known: AppRouteSummary[] = [];
+  private assigned?: string;
   private readonly listeners = new Set<() => void>();
   constructor(private readonly bridge: DesktopRouteBridge) {
     bridge.subscribe(() => { void this.summaries().catch(() => {}).finally(() => this.notify()); });
@@ -55,13 +57,22 @@ export class DesktopAppRoutes {
   remove(id: string): Promise<AppRouteSummary[]> { return this.call(this.bridge.remove(id)); }
   // A saved route this app can run for playback.
   usable(id: string): boolean { return this.known.some(route => route.id === id && RUNNABLE.includes(route.kind)); }
-  // Starts the provider's route for one watch; the result stops it.
-  async start(service: AppService, routeId: string): Promise<() => Promise<void>> {
-    const result = await this.bridge.start(service, routeId);
-    if (!record(result, ['ok', 'token']) || result.ok !== true || !uuid(result.token)) throw Error('Route unavailable.');
-    const token = result.token;
-    let stopped: Promise<void> | undefined;
-    return () => stopped ??= this.bridge.stop(token).then(() => {}, () => {});
+  // Reports each provider's first route, as Android routes it: the desktop
+  // carries one route per provider, so instances that disagree refuse it.
+  assign(providers: readonly AppProvider[]): void {
+    const choice = (service: AppService) => {
+      const firsts = new Set(providers.filter(provider => provider.service === service && provider.routes.length).map(provider => provider.routes[0]));
+      return firsts.size === 0 ? 'system' : firsts.size === 1 ? [...firsts][0] : 'conflict';
+    };
+    const assignments = { abema: choice('abema'), twitch: choice('twitch') }, key = JSON.stringify(assignments);
+    if (key === this.assigned) return;
+    this.assigned = key;
+    void this.bridge.assign(assignments).catch(() => { if (this.assigned === key) this.assigned = undefined; });
+  }
+  // Waits until main carries this provider's traffic through this route.
+  async ready(service: AppService, routeId: string): Promise<boolean> {
+    try { const result = await this.bridge.ready(service, routeId); return record(result, ['ok']) && result.ok === true; }
+    catch { return false; }
   }
 }
 
@@ -69,6 +80,6 @@ let routes: DesktopAppRoutes | undefined;
 export function desktopAppRoutes(): DesktopAppRoutes | undefined {
   if (routes) return routes;
   const bridge = (globalThis as { tachiaiDesktop?: { routes?: DesktopRouteBridge } }).tachiaiDesktop?.routes;
-  if (!bridge || (['list', 'add', 'remove', 'start', 'stop', 'subscribe'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
+  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'subscribe'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
   return routes = new DesktopAppRoutes(bridge);
 }

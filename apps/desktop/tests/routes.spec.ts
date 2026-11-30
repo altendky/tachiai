@@ -10,21 +10,18 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
 const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'build', 'route-sidecar');
+const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', 'route-dispatcher');
 const SECRET = 'PRIVATE_route_secret_1';
 
-interface Options { storage?: boolean; resolverRules?: string; zygote?: boolean }
+interface Options { storage?: boolean; fixture?: boolean }
 // Never touches the user's keyring: Chromium's fixed-key store stands in,
-// which only the unpackaged test override accepts.
+// which only the unpackaged test override accepts. The routing fixture uses
+// provider hosts under .test and sends loopback through the dispatcher.
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
-  // On Linux, zygote-forked utility processes do not know the app's custom
-  // scheme, so the out-of-process PAC resolver rejects every request from an
-  // app page and routed requests fail closed (see the README). Playwright
-  // already runs Electron unsandboxed; without the zygote the PAC resolver
-  // works, so these tests can check the rest of the route end to end.
-  const args = ['--password-store=basic', ...(options.resolverRules ? [`--host-resolver-rules=${options.resolverRules}`] : []),
-    ...(options.resolverRules && !options.zygote ? ['--no-zygote'] : []), '.'];
-  return electron.launch({ args, cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData,
-    TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }) } as Record<string, string> });
+  return electron.launch({ args: ['--password-store=basic', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
+    TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
+    ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
+    ...(options.fixture ? { TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE: '1' } : {}) } as Record<string, string> });
 }
 
 async function ready(app: ElectronApplication): Promise<Page> {
@@ -69,14 +66,19 @@ function trap() {
   return { server, state };
 }
 
-const routedFetch = (page: Page, url: string) => page.evaluate(async url => {
-  try { await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit' }); return 'reached'; } catch { return 'failed'; }
+// The app page's CSP admits only real provider hosts, so fixture requests are
+// made by the app session itself: the same proxy, dispatcher, 407 answer and
+// request guard.
+const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(async ({ session }, url) => {
+  try { await session.fromPartition('persist:tachiai').fetch(url, { cache: 'no-store' }); return 'reached'; } catch { return 'failed'; }
 }, url);
 
-const sidecarPids = (app: ElectronApplication) => {
-  try { return execFileSync('pgrep', ['-P', String(app.process().pid), '-x', 'route-sidecar'], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); }
+// The app's route processes by binary name (process names cut off at 15 characters).
+const childPids = (app: ElectronApplication, name: string) => {
+  try { return execFileSync('pgrep', ['-P', String(app.process().pid), '-f', `/${name}$`], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); }
   catch { return []; }
 };
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 test.describe('desktop routes', () => {
   let userData: string;
@@ -89,7 +91,7 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
-        .toEqual(['add', 'list', 'remove', 'start', 'stop', 'subscribe']);
+        .toEqual(['add', 'assign', 'list', 'ready', 'remove', 'subscribe']);
       expect(await page.evaluate(() => ({ require: typeof (globalThis as any).require, ipc: typeof (globalThis as any).ipcRenderer })))
         .toEqual({ require: 'undefined', ipc: 'undefined' });
       await page.evaluate(() => new Promise<void>(resolve => {
@@ -101,9 +103,11 @@ test.describe('desktop routes', () => {
         reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes].map(read => {
           try { return typeof read(); } catch { return 'blocked'; }
         }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked'] });
-      const leaks = await app.evaluate(({ app, BrowserWindow }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
-        webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy() }));
-      expect(leaks).toEqual({ quic: true, webrtc: 'disable_non_proxied_udp' });
+      const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
+        webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
+        proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));
+      // Every request of the app session goes to the route dispatcher.
+      expect(leaks).toEqual({ quic: true, webrtc: 'disable_non_proxied_udp', proxy: expect.stringMatching(/^PROXY 127\.0\.0\.1:\d+$/) });
     } finally { await app.close(); }
   });
 
@@ -123,7 +127,8 @@ test.describe('desktop routes', () => {
           expect(await bridge(page, 'add', 'Big', 'x'.repeat(8193))).toBe('refused');
           expect(await bridge(page, 'add', 'Other', 'not a route')).toEqual({ ok: false, category: 'FORMAT' });
           expect(await bridge(page, 'remove', '../route-profiles.bin')).toBe('refused');
-          expect(await bridge(page, 'start', 'elsewhere', (added as any).value[0].id)).toBe('refused');
+          expect(await bridge(page, 'ready', 'elsewhere', (added as any).value[0].id)).toBe('refused');
+          expect(await bridge(page, 'assign', { abema: 'direct', twitch: 'system' })).toBe('refused');
         } else {
           const listed = await bridge(page, 'list') as any;
           expect(listed).toEqual({ ok: true, value: [{ id: expect.any(String), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9' }] });
@@ -170,93 +175,65 @@ test.describe('desktop routes', () => {
     } finally { await app.close(); }
   });
 
-  test('a routed provider goes only through its route, and fails rather than going direct without it', async () => {
-    test.skip(!existsSync(sidecar), `Build the route sidecar first (npm run build:sidecar); ${sidecar} is missing`);
+  test('a routed provider goes only through its route, everything else goes direct, and a dead route refuses', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
     const proxy = upstream(), direct = trap();
     const [proxyPort, directPort] = [await listen(proxy.server), await listen(direct.server)];
-    // Provider names resolve only to the trap, so a direct request is seen
-    // and nothing leaves this machine.
-    const app = await launch(userData, { resolverRules:
-      `MAP abema.tv 127.0.0.1:${directPort}, MAP gql.twitch.tv 127.0.0.1:${directPort}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` });
+    const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
+      // The page reports its own (system) routes once its setup is read.
+      await expect.poll(() => existsSync(join(userData, 'route-assignments.json'))).toBe(true);
       const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
-      const resolve = (url: string) => app.evaluate(({ session }, url) => session.fromPartition('persist:tachiai').resolveProxy(url), url);
-      expect(await resolve('https://abema.tv/')).toBe('DIRECT');
+      expect(await bridge(page, 'assign', { abema: id, twitch: 'system' })).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: false });
 
-      const started = await bridge(page, 'start', 'abema', id) as any;
-      expect(started).toEqual({ ok: true, token: expect.stringMatching(/^[0-9a-f-]{36}$/) });
-      expect(await resolve('https://abema.tv/')).toMatch(/^PROXY 127\.0\.0\.1:[0-9]+$/);
-      expect(await resolve('https://vod-1-abematv.akamaized.net/')).toBe(await resolve('https://abema.tv/'));
-      expect(await resolve('https://gql.twitch.tv/')).toBe('DIRECT');
-      // Another route for the same provider cannot take over mid-watch.
-      const other = await bridge(page, 'add', 'Other', 'http://127.0.0.1:9') as any;
-      expect(await bridge(page, 'start', 'abema', other.value[1].id)).toEqual({ ok: false });
-
-      expect(await routedFetch(page, 'https://abema.tv/route-check')).toBe('failed');
-      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT abema.tv:443 HTTP/1.1']);
+      expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.test:443 HTTP/1.1']);
       expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
       expect(direct.state.connections).toBe(0);
-      // An unrouted host goes direct, and never through the route.
-      expect(await routedFetch(page, 'https://gql.twitch.tv/route-check')).toBe('failed');
-      expect(direct.state.connections).toBeGreaterThan(0);
+      // An unrouted host goes direct through the dispatcher, never through the route.
+      expect(await routedFetch(app, `https://127.0.0.1:${directPort}/route-check`)).toBe('failed');
+      const reached = direct.state.connections;
+      expect(reached).toBeGreaterThan(0);
       expect(proxy.seen).toHaveLength(1);
 
-      // A sidecar that dies (killed) or stops on its own (signalled) leaves
-      // the provider failing, never direct, until the watch stops the route.
+      // A sidecar that dies, or stops on its own, refuses its provider until
+      // the route is retried; nothing goes direct meanwhile.
       for (const signal of ['SIGKILL', 'SIGTERM'] as const) {
-        const token = signal === 'SIGKILL' ? started.token : (await bridge(page, 'start', 'abema', id) as any).token;
-        const [pid] = sidecarPids(app);
+        const [pid] = childPids(app, 'route-sidecar');
         expect(pid).toBeGreaterThan(0);
-        const before = direct.state.connections, seen = proxy.seen.length;
         process.kill(pid, signal);
-        await expect.poll(() => sidecarPids(app)).toEqual([]);
-        expect(await routedFetch(page, 'https://abema.tv/route-check')).toBe('failed');
-        expect(await routedFetch(page, 'https://vod-1-abematv.akamaized.net/route-check')).toBe('failed');
-        expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: before, proxy: seen });
-        expect(await resolve('https://abema.tv/')).toMatch(/^PROXY 127\.0\.0\.1:[0-9]+$/);
-        expect(await bridge(page, 'start', 'abema', id)).toEqual({ ok: false });
-        expect(await bridge(page, 'stop', token)).toEqual({ ok: true });
-        expect(await resolve('https://abema.tv/')).toBe('DIRECT');
+        await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+        const seen = proxy.seen.length;
+        expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+        expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
+        expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
+        expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+        expect(proxy.seen.length).toBe(seen + 1);
       }
 
-      // Stopping the watch's route stops its sidecar and restores direct.
-      const token = (await bridge(page, 'start', 'abema', id) as any).token;
-      expect(sidecarPids(app)).toHaveLength(1);
-      expect(await bridge(page, 'stop', token)).toEqual({ ok: true });
-      expect(await bridge(page, 'stop', token)).toEqual({ ok: false });
-      expect(sidecarPids(app)).toEqual([]);
-      const before = direct.state.connections;
-      expect(await routedFetch(page, 'https://abema.tv/route-check')).toBe('failed');
-      expect(direct.state.connections).toBeGreaterThan(before);
+      // A removed route refuses its provider, and back on the system network
+      // its sidecar is gone.
+      expect(await bridge(page, 'remove', id)).toEqual({ ok: true, value: [] });
+      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      const seen = proxy.seen.length;
+      expect(await routedFetch(app, 'https://owned-abema.test/route-check')).toBe('failed');
+      expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
 
-      // Closing the window stops a running route.
-      await bridge(page, 'start', 'abema', id);
-      const [running] = sidecarPids(app);
-      expect(running).toBeGreaterThan(0);
+      // Quitting stops the route processes.
+      const readded = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
+      await bridge(page, 'assign', { abema: readded.value[0].id, twitch: 'system' });
+      expect(await bridge(page, 'ready', 'abema', readded.value[0].id)).toEqual({ ok: true });
+      const running = [...childPids(app, 'route-sidecar'), ...childPids(app, 'route-dispatcher')];
+      expect(running).toHaveLength(2);
       await app.close();
-      const alive = () => { try { process.kill(running, 0); return true; } catch { return false; } };
-      await expect.poll(alive).toBe(false);
+      await expect.poll(() => running.filter(alive)).toEqual([]);
     } finally {
       await app.close().catch(() => {});
-      proxy.close(); direct.server.close();
-    }
-  });
-
-  test('on Linux, where the PAC resolver cannot serve app pages, a routed provider fails closed', async () => {
-    test.skip(process.platform !== 'linux' || !existsSync(sidecar), 'Linux with a built route sidecar only');
-    const proxy = upstream(), direct = trap();
-    const [proxyPort, directPort] = [await listen(proxy.server), await listen(direct.server)];
-    const app = await launch(userData, { zygote: true, resolverRules: `MAP abema.tv 127.0.0.1:${directPort}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` });
-    try {
-      const page = await ready(app);
-      const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
-      expect(await bridge(page, 'start', 'abema', added.value[0].id)).toEqual({ ok: true, token: expect.any(String) });
-      expect(await routedFetch(page, 'https://abema.tv/route-check')).toBe('failed');
-      expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: 0, proxy: 0 });
-    } finally {
-      await app.close();
       proxy.close(); direct.server.close();
     }
   });

@@ -333,3 +333,32 @@ func TestUnauthenticatedConnectionsCannotTakeEverySlot(t *testing.T) {
 		t.Fatal("Authenticated connection refused after the pending ones closed")
 	}
 }
+
+func TestLocalhostNamesDialLoopbackWithoutDNS(t *testing.T) {
+	for _, host := range []string{"localhost", "owned-abema.localhost", "A.B.LOCALHOST", "x.localhost."} {
+		if !loopbackName(host) {
+			t.Errorf("%q is a localhost name", host)
+		}
+	}
+	for _, host := range []string{"localhost.example", "notlocalhost", "example.com", "127.0.0.1", ""} {
+		if loopbackName(host) {
+			t.Errorf("%q is not a localhost name", host)
+		}
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		if conn, err := listener.Accept(); err == nil {
+			conn.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	conn, err := dial(context.Background(), net.JoinHostPort("owned-abema.localhost", port))
+	if err != nil {
+		t.Fatal("A localhost name did not reach the loopback listener")
+	}
+	conn.Close()
+}

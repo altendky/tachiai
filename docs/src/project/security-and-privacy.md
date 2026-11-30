@@ -1407,6 +1407,20 @@ runs them in workers, and the replay player that loads them. Twitch playback
 runs no Twitch-supplied code. Any provider that later needs its own code gets
 the same treatment.
 
+### Desktop routes bridge — #830
+
+The desktop app's main process keeps saved route profiles and runs routes. The
+app reaches them through one preload in the app window's top frame. It exposes
+only listing route summaries, adding (a name and imported text, parsed again
+in main), removing, change notifications, and starting and stopping a route
+for one provider during a watch. Private configuration never returns to the
+page. Preloads do not run in subframes, so provider frames never see the
+bridge; main also refuses any call that is not from the main frame of an app
+window at `tachiai://app`, or whose arguments are not the exact expected,
+bounded values. Each route's sidecar gets fresh loopback proxy credentials,
+answered only for its exact port and realm. Nothing logs profiles or
+credentials.
+
 ## Media boundary
 
 Focus mode changes layout around the original provider player. It does not

@@ -1,11 +1,14 @@
 import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, APP_ROUTE_LIMIT, type AppRouteImport } from './app-route-profile';
 import { AppRouteStore, type AppRouteSummary } from './app-route-store';
+import { desktopAppRoutes } from './app-route-desktop';
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) => { const value = document.createElement(tag); if (text !== undefined) value.textContent = text; return value; };
 const button = (title: string, run: () => void) => { const value = node('button', title); value.type = 'button'; value.onclick = run; return value; };
 
 export class AppRouteSettings {
-  private readonly store = new AppRouteStore();
+  // The desktop app keeps saved routes in OS-protected storage behind its
+  // bridge; a browser keeps them in this origin's IndexedDB.
+  private readonly store: Pick<AppRouteStore, 'summaries' | 'add' | 'remove' | 'subscribe'> = desktopAppRoutes() ?? new AppRouteStore();
   private routes?: AppRouteSummary[];
   private draft?: AppRouteImport;
   private name = '';

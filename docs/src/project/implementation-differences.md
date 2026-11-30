@@ -413,9 +413,20 @@ setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
 separation. Activation and provider links open in
-the default browser. Pages get no preload script or Node access. Route
-transport and OS secret storage are not implemented yet; see
-[its README](../../../apps/desktop/README.md).
+the default browser. Pages get no Node access; the app's own top frame gets
+one narrow preload for saved routes.
+
+Saved routes live in the main process, encrypted with Electron `safeStorage`;
+the page receives only their summaries. Without a real OS keyring (Linux's
+fixed-key fallback) saved routes are unavailable rather than stored weakly.
+A watch whose first route is an imported WireGuard, HTTP CONNECT or SOCKS5
+route starts it for that watch: one route-sidecar process per provider, with
+fresh loopback proxy credentials, and a PAC script that sends only that
+provider's hosts to it, with no direct fallback. A route carries its
+provider's hosts for the whole app, so both feeds of one provider must use the
+same first route. On Linux the PAC resolver cannot serve the app's pages, so
+routed requests fail closed there for now. Twitch grants are not yet in OS
+storage; see [its README](../../../apps/desktop/README.md).
 
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33

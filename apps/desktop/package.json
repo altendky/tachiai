@@ -5,8 +5,12 @@
   "description": "Tachiai desktop application",
   "type": "module",
   "main": "dist/main.js",
+  "imports": {
+    "#shared/*": "./dist/shared/*.js"
+  },
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "tsc --project tsconfig.shared.json && tsc --project tsconfig.json",
+    "build:sidecar": "cd ../android/routebridge && go build -trimpath -mod=readonly -o ../../desktop/build/route-sidecar ./cmd/route-sidecar",
     "start": "npm run build && electron .",
     "test:unit": "npm run build && node --test tests/*.test.mjs",
     "test:electron": "npm run build && playwright test",

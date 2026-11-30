@@ -12,8 +12,9 @@ const entry = 'tachiai://app/harness/app.html';
 
 // Electron's Chromium sandbox needs unprivileged user namespaces on Linux.
 // CI hosts that disallow them document that separately; never pass --no-sandbox.
+// The fixed-key password store keeps the app away from the user's keyring.
 async function launch(main: string, env: Record<string, string>): Promise<ElectronApplication> {
-  return electron.launch({ args: [main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
+  return electron.launch({ args: ['--password-store=basic', main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
 }
 
 test.describe('product shell', () => {

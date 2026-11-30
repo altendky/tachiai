@@ -1,5 +1,5 @@
 import type { AppPlayback } from './app-main';
-import { serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppSide } from './app-config';
+import { serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
 import { appSourceId, AppQualityStore } from './app-quality-store';
 import { TwitchProviderPlayer } from './twitch-provider-player';
@@ -20,6 +20,14 @@ export interface AppPlaybackAccounts {
   retain?(instanceId: string): () => void;
 }
 
+// Imported routes the app can run itself (the desktop app). A browser has
+// none, so only the system network is available there.
+export interface AppPlaybackRoutes {
+  usable(routeId: string): boolean;
+  ready(service: AppService, routeId: string): Promise<boolean>;
+  subscribe(changed: () => void): () => void;
+}
+
 export class BrowserAppPlayback implements AppPlayback {
   private viewer?: AppViewer;
   private failedCleanup = false;
@@ -27,7 +35,7 @@ export class BrowserAppPlayback implements AppPlayback {
   private abemaReady = false;
   private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
   private readonly listeners = new Set<() => void>();
-  constructor(private readonly accounts: AppPlaybackAccounts) {
+  constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes) {
     const controller = new AbortController();
     window.addEventListener('pagehide', () => controller.abort(), { once: true });
     void abemaAppRuntimeAvailable({ signal: controller.signal }).then(ready => { this.abemaReady = ready; this.changed(); });
@@ -35,18 +43,22 @@ export class BrowserAppPlayback implements AppPlayback {
   private changed = () => { for (const listener of this.listeners) listener(); };
   configChanged(sources: readonly AppConfiguredSource[] | undefined) { this.configurationChanged?.(sources); }
   subscribe(changed: () => void) {
-    this.listeners.add(changed); const off = this.accounts.subscribe(changed);
-    return () => { this.listeners.delete(changed); off(); };
+    this.listeners.add(changed); const off = this.accounts.subscribe(changed), offRoutes = this.routes?.subscribe(changed);
+    return () => { this.listeners.delete(changed); off(); offRoutes?.(); };
   }
   unavailableReason(source: AppConfiguredSource) {
     if (this.failedCleanup || this.viewer?.blocked) return 'Playback recovery required. The previous players could not confirm cleanup.';
-    if (source.routes[0] !== 'system') return 'The selected route is unavailable. Review it in Providers.';
+    if (!this.routeUsable(source)) return 'The selected route is unavailable. Review it in Providers.';
     if (source.service !== 'twitch') return 'ABEMA playback is not available yet.';
     if (this.accounts.get(source.instanceId)?.current()) return 'This configured stream is not supported. Choose another stream in Providers.';
     return 'Connect Twitch in Providers before playback.';
   }
+  private routeUsable(source: AppConfiguredSource): boolean {
+    const route = source.routes[0];
+    return route === 'system' || route !== undefined && this.routes?.usable(route) === true;
+  }
   available(source: AppConfiguredSource): boolean {
-    if (this.failedCleanup || this.viewer?.blocked || this.active || source.routes[0] !== 'system') return false;
+    if (this.failedCleanup || this.viewer?.blocked || this.active || !this.routeUsable(source)) return false;
     if (source.service === 'abema') return this.abemaReady && source.resource.kind === 'episode' && source.resource.intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(source.resource.identity);
     return (source.resource.kind === 'video' && source.resource.intent === 'VIDEO' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity) ||
       source.resource.kind === 'channel' && source.resource.intent === 'CHANNEL' && /^[a-z0-9_]{1,64}$/.test(source.resource.identity) ||
@@ -57,6 +69,14 @@ export class BrowserAppPlayback implements AppPlayback {
     const chosen = (side: AppSide) => sources.find(source => source.instanceId === selection[side].instanceId && source.id === selection[side].itemId);
     const a = chosen('A'), b = chosen('B');
     if (!a || !b || !this.available(a) || !this.available(b)) throw Error('Selected stream unavailable.');
+    // A desktop route carries all of its provider's hosts for the whole app,
+    // so both feeds of one provider must use the same first route.
+    const plan = new Map<AppService, string>();
+    for (const source of [a, b]) {
+      const route = source.routes[0], prior = plan.get(source.service);
+      if (prior !== undefined && prior !== route) throw Error('Selected stream unavailable.');
+      plan.set(source.service, route);
+    }
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
     const feedOwners = new Map([a, b].map(source => [appSourceId(source), new AbortController()]));
@@ -109,7 +129,11 @@ export class BrowserAppPlayback implements AppPlayback {
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
       for (const source of [a, b]) if (source.instanceId === instanceId) feedOwners.get(appSourceId(source))!.abort();
     }));
-    try { await viewer.watch({ A: appSourceId(a), B: appSourceId(b) }); }
+    try {
+      // Each provider's imported route carries its traffic before any feed.
+      for (const [service, route] of plan) if (route !== 'system' && !await this.routes?.ready(service, route)) throw Error('Selected stream unavailable.');
+      await viewer.watch({ A: appSourceId(a), B: appSourceId(b) });
+    }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
       if (entered) header.hidden = false;

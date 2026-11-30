@@ -93,6 +93,9 @@ export class AbemaProviderFrame implements PlayerSession {
     // Name the provider frame origin: the frame is navigated there after it is
     // created, so the default 'src' allowlist would not match it.
     this.surface.allow = `autoplay ${origin}; encrypted-media ${origin}`;
+    // Provider code may run scripts but never navigate, open or submit anything.
+    // It keeps its own origin, which is already separate from the app's.
+    this.surface.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     Object.assign(this.surface.style, { border: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
     this.arm(); this.ownerSignal?.addEventListener('abort', this.ownerRetired, { once: true });
   }

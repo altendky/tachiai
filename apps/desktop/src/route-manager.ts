@@ -1,0 +1,252 @@
+import type { Session } from 'electron';
+import type { RouteProfile, RouteResult } from './route-store.js';
+import { RouteProcess, freshCredentials, type ProxyCredentials } from './route-process.js';
+import {
+  ROUTE_PROVIDER_HOSTS, ROUTE_PROVIDERS, routeAllowedHosts, routeProviderOf, validRouteId,
+  type RouteAssignment, type RouteAssignments, type RouteHosts, type RouteProvider,
+} from './policy.js';
+
+// The kinds the route sidecar runs. OpenVPN and OpenConnect need native
+// builds per desktop OS and are not offered.
+const SIDECAR_KINDS = ['wireguard', 'http-connect', 'socks5'];
+const DISPATCHER_RESTARTS = 3;
+const READY_WAIT_MS = 40000;
+
+interface ProviderRoute {
+  assignment: Assignment;
+  routeId: string | undefined;
+  state: 'starting' | 'ready' | 'failed';
+  process?: RouteProcess;
+  credentials?: ProxyCredentials;
+}
+
+// Until the page reports a provider's route, it is unknown, and refused.
+type Assignment = RouteAssignment | 'pending';
+
+export interface ProxyLogin { isProxy: boolean; scheme: string; host: string; port: number; realm: string }
+export interface RoutePaths { dispatcher(): string | undefined; sidecar(): string | undefined }
+
+// Routes provider traffic like Android: whenever a provider's first route is
+// an imported one, all of that provider's hosts go only through it.
+//
+// The app session's only proxy is one route-dispatcher process. Its table
+// sends each routed provider's hosts to that provider's route-sidecar, or
+// refuses them while the route is unknown, starting or failed; everything
+// else goes direct. Main also cancels a routed provider's requests that are
+// not ready. Without a dispatcher, providers on the system network and other
+// hosts still work, and every provider that is not on the system network is
+// refused.
+export class RouteManager {
+  private assignments: Record<RouteProvider, Assignment> = { abema: 'pending', twitch: 'pending' };
+  private readonly routes = new Map<RouteProvider, ProviderRoute>();
+  // Set only once the session's proxy is this process, with its table.
+  private dispatcher?: RouteProcess;
+  private dispatcherCredentials?: ProxyCredentials;
+  private proxied = false;
+  private revision = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
+  private restarts = 0;
+  private closing = false;
+  constructor(private readonly target: Session, private readonly paths: RoutePaths,
+    private readonly profile: (id: string) => Promise<RouteResult<RouteProfile>>,
+    private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {}
+
+  private changed() { for (const listener of [...this.listeners]) { try { listener(); } catch {} } }
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work, work);
+    this.queue = next.catch(() => {});
+    return next;
+  }
+
+  // Before any page loads: the dispatcher, refusing every provider until the
+  // page reports its routes.
+  async open(): Promise<void> {
+    await this.serial(async () => { await this.reconcile(); await this.startDispatcher(); });
+  }
+
+  private async startDispatcher(): Promise<boolean> {
+    if (this.closing || this.dispatcher) return !!this.dispatcher;
+    const credentials = freshCredentials();
+    let started: RouteProcess | undefined;
+    started = await RouteProcess.start(this.paths.dispatcher(), credentials, () => this.dispatcherEnded(started));
+    if (!started || this.closing || !await this.pushTable(started)) { await started?.stop(); await this.unproxied(); return false; }
+    try {
+      await this.target.setProxy({ mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass });
+      await this.target.closeAllConnections();
+    } catch { await started.stop(); await this.unproxied(); return false; }
+    if (started.exited) return false;
+    this.dispatcher = started; this.dispatcherCredentials = credentials; this.proxied = true;
+    this.changed();
+    return true;
+  }
+
+  // Without a dispatcher the session goes back to the system network, and
+  // blocks() refuses every provider that is not on it.
+  private async unproxied(): Promise<void> {
+    if (!this.proxied) return;
+    this.proxied = false;
+    try { await this.target.setProxy({ mode: 'system' }); await this.target.closeAllConnections(); } catch {}
+  }
+
+  // A dispatcher that dies is replaced; until then the session still points
+  // at its closed port, so nothing goes anywhere.
+  private dispatcherEnded(process: RouteProcess | undefined) {
+    if (!process || this.dispatcher !== process) return;
+    this.dispatcher = undefined; this.dispatcherCredentials = undefined;
+    this.changed();
+    void this.serial(async () => {
+      if (this.closing) return;
+      if (++this.restarts > DISPATCHER_RESTARTS || !await this.startDispatcher()) await this.unproxied();
+    });
+  }
+
+  private table() {
+    return [...this.routes].map(([provider, route]) => route.state === 'ready' && route.process?.port && route.credentials
+      ? { hosts: routeAllowedHosts(provider, this.hosts), state: 'ready', port: route.process.port,
+        username: route.credentials.username, password: route.credentials.password }
+      : { hosts: routeAllowedHosts(provider, this.hosts), state: route.state === 'starting' ? 'starting' : 'failed' });
+  }
+
+  // Sends the table and, once it is acknowledged, closes the session's
+  // connections, so none opened under the previous table is reused.
+  private async pushTable(target = this.dispatcher): Promise<boolean> {
+    if (!target) return false;
+    const revision = ++this.revision;
+    if (await target.apply(revision, { revision, routes: this.table() })) {
+      if (target === this.dispatcher) await this.target.closeAllConnections().catch(() => {});
+      return true;
+    }
+    // A dispatcher that cannot take its table is not trusted with traffic.
+    if (this.dispatcher === target) { this.dispatcher = undefined; this.dispatcherCredentials = undefined; this.changed(); }
+    void target.stop();
+    return false;
+  }
+
+  // Brings the sidecars and the table in line with the assignments.
+  private async reconcile(): Promise<void> {
+    for (const provider of ROUTE_PROVIDERS) {
+      const wanted = this.assignments[provider], current = this.routes.get(provider);
+      if (wanted === 'system') {
+        if (!current) continue;
+        this.routes.delete(provider);
+        await this.pushTable(); this.changed();
+        await current.process?.stop();
+        continue;
+      }
+      if (current && current.assignment === wanted && (current.state !== 'failed' || !current.routeId)) continue;
+      const routeId = validRouteId(wanted) ? wanted : undefined;
+      // Refuse first, then replace the route. An unknown route stays
+      // "starting" until the page reports it; a conflict is "failed".
+      const next: ProviderRoute = { assignment: wanted, routeId, state: routeId || wanted === 'pending' ? 'starting' : 'failed' };
+      this.routes.set(provider, next);
+      await this.pushTable(); this.changed();
+      await current?.process?.stop();
+      if (!routeId) continue;
+      const profile = await this.profile(routeId);
+      if (!profile.ok || !SIDECAR_KINDS.includes(profile.value.kind) || this.closing) {
+        next.state = 'failed'; await this.pushTable(); this.changed(); continue;
+      }
+      const credentials = freshCredentials();
+      let process: RouteProcess | undefined;
+      process = await RouteProcess.start(this.paths.sidecar(), { kind: profile.value.kind, profile: profile.value.configuration,
+        ...credentials, allowedHosts: routeAllowedHosts(provider, this.hosts) }, () => this.sidecarEnded(provider, process));
+      if (process && !process.exited && !this.closing) { next.process = process; next.credentials = credentials; next.state = 'ready'; }
+      else { await process?.stop(); next.state = 'failed'; }
+      await this.pushTable(); this.changed();
+    }
+  }
+
+  // A sidecar that exits makes its provider fail closed until it is retried.
+  private sidecarEnded(provider: RouteProvider, process: RouteProcess | undefined) {
+    const route = this.routes.get(provider);
+    if (!process || route?.process !== process || route.state !== 'ready') return;
+    route.state = 'failed'; route.credentials = undefined;
+    this.changed();
+    void this.serial(() => this.pushTable());
+  }
+
+  // The page's current assignments. A failed route, or a missing
+  // dispatcher, is retried.
+  assign(next: RouteAssignments): Promise<void> {
+    return this.serial(async () => {
+      if (this.closing) return;
+      this.assignments = { abema: next.abema, twitch: next.twitch };
+      await this.settle();
+    });
+  }
+
+  private async settle(): Promise<void> {
+    await this.reconcile();
+    if (!this.dispatcher) await this.startDispatcher();
+  }
+
+  // Saved routes changed: a provider whose route was removed fails closed.
+  refresh(): Promise<void> {
+    return this.serial(async () => {
+      for (const route of this.routes.values()) {
+        if (!route.routeId || route.state === 'failed' || (await this.profile(route.routeId)).ok) continue;
+        const process = route.process;
+        route.state = 'failed'; route.process = undefined; route.credentials = undefined;
+        await this.pushTable(); this.changed();
+        await process?.stop();
+      }
+    });
+  }
+
+  // Waits, after any assignment already sent, until the provider's route is
+  // this saved route and ready.
+  async ready(provider: RouteProvider, routeId: string): Promise<boolean> {
+    await this.serial(async () => {});
+    if (this.assignments[provider] !== routeId) return false;
+    if (this.routes.get(provider)?.state === 'failed' || !this.dispatcher) await this.serial(async () => { if (!this.closing) await this.settle(); });
+    const state = () => {
+      const route = this.routes.get(provider);
+      return this.assignments[provider] === routeId && route?.routeId === routeId && this.dispatcher ? route.state : 'failed';
+    };
+    if (state() !== 'starting') return state() === 'ready';
+    return new Promise(resolve => {
+      const done = (value: boolean) => { clearTimeout(timer); this.listeners.delete(check); resolve(value); };
+      const check = () => { const current = state(); if (current !== 'starting') done(current === 'ready'); };
+      const timer = setTimeout(() => done(false), READY_WAIT_MS);
+      this.listeners.add(check);
+    });
+  }
+
+  get active(): boolean { return !!this.dispatcher || [...this.routes.values()].some(route => route.process && !route.process.exited); }
+
+  async stopAll(): Promise<void> {
+    this.closing = true;
+    await this.serial(async () => {
+      const processes = [this.dispatcher, ...[...this.routes.values()].map(route => route.process)];
+      await Promise.all(processes.map(process => process?.stop()));
+    });
+  }
+
+  // Last resort at process exit: route processes also stop on stdin EOF.
+  killAll(): void {
+    this.dispatcher?.kill();
+    for (const route of this.routes.values()) route.process?.kill();
+  }
+
+  // Cancels a request for a provider that is not on the system network unless
+  // its route is ready and the dispatcher carries it. Names under a provider's
+  // patterns count as that provider's, even when the grammar refuses them.
+  blocks(url: string): boolean {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return false; }
+    if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) return false;
+    const provider = routeProviderOf(parsed.hostname, this.hosts);
+    if (!provider || this.assignments[provider] === 'system') return false;
+    return !this.dispatcher || this.routes.get(provider)?.state !== 'ready';
+  }
+
+  // Credentials for the dispatcher's 407 challenge: only its exact loopback
+  // host and port, and its realm.
+  credentials(auth: ProxyLogin): { username: string; password: string } | undefined {
+    const dispatcher = this.dispatcher, credentials = this.dispatcherCredentials;
+    if (!dispatcher || !credentials || dispatcher.exited || !auth.isProxy || auth.scheme.toLowerCase() !== 'basic' ||
+      auth.host !== '127.0.0.1' || auth.port !== dispatcher.port || auth.realm !== credentials.realm) return undefined;
+    return { username: credentials.username, password: credentials.password };
+  }
+}

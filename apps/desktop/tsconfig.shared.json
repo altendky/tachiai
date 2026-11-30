@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../web/src",
+    "outDir": "dist/shared",
+    "declaration": true
+  },
+  "include": [],
+  "files": ["../web/src/app-route-profile.ts"]
+}

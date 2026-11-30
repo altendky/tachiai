@@ -18,6 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"net.fstab.tachiai/routebridge/internal/hostmatch"
 )
 
 const headerLimit = 8192
@@ -27,20 +29,8 @@ const maxConnections = 16
 // has made progress for this long. Tests shorten it.
 var tunnelIdleTimeout = 5 * time.Minute
 
-var hostPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
+var hostPattern = hostmatch.Pattern
 var localCredentialPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
-var subdomainPatterns = map[string]bool{
-	"*.ttvnw.net":     true,
-	"*.twitchcdn.net": true,
-	"*.abema-tv.com":  true,
-}
-
-// Twitch VOD storyboards (#683) live on per-VOD CloudFront distributions. This
-// token admits exactly the app's accepted shape, one label of "d" plus 8-32
-// lowercase alphanumerics, never other CloudFront, nested or lookalike hosts.
-const twitchStoryboardHosts = "d*.cloudfront.net"
-
-var twitchStoryboardHost = regexp.MustCompile(`^d[a-z0-9]{8,32}\.cloudfront\.net$`)
 
 var errConfig = errors.New("Invalid route configuration")
 var errClosed = errors.New("Route closed")
@@ -75,52 +65,17 @@ type Route struct {
 	release func()
 }
 
-func validHost(host string) bool {
-	return len(host) <= 253 && host == strings.ToLower(host) && hostPattern.MatchString(host) && net.ParseIP(host) == nil
-}
+func validHost(host string) bool { return hostmatch.Valid(host) }
 
 func parseHosts(input string) ([]string, error) {
-	if len(input) > 4096 {
+	hosts, err := hostmatch.Parse(input)
+	if err != nil {
 		return nil, errConfig
-	}
-	hosts := strings.Split(input, ",")
-	if len(hosts) == 0 || len(hosts) > 64 {
-		return nil, errConfig
-	}
-	for _, host := range hosts {
-		if host != "*-abematv.akamaized.net" && host != twitchStoryboardHosts && !subdomainPatterns[host] && !validHost(host) {
-			return nil, errConfig
-		}
 	}
 	return hosts, nil
 }
 
-func (r *Route) permits(host string) bool {
-	if !validHost(host) {
-		return false
-	}
-	for _, allowed := range r.allowed {
-		if host == allowed {
-			return true
-		}
-		if allowed == "*-abematv.akamaized.net" && strings.HasSuffix(host, "-abematv.akamaized.net") {
-			prefix := strings.TrimSuffix(host, "-abematv.akamaized.net")
-			if prefix != "" && !strings.Contains(prefix, ".") {
-				return true
-			}
-		}
-		if allowed == twitchStoryboardHosts && twitchStoryboardHost.MatchString(host) {
-			return true
-		}
-		if subdomainPatterns[allowed] && strings.HasSuffix(host, allowed[1:]) {
-			prefix := strings.TrimSuffix(host, allowed[1:])
-			if prefix != "" {
-				return true
-			}
-		}
-	}
-	return false
-}
+func (r *Route) permits(host string) bool { return hostmatch.Permits(r.allowed, host) }
 
 func newRoute(username, password, realm, allowedHosts string, dial dialFunc, cleanup func()) (*Route, error) {
 	var checked func() error

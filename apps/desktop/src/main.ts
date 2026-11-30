@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, protocol, session, shell, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import { installProviderCors } from './provider-cors.js';
+import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
+import { RouteManager } from './route-manager.js';
+import { RouteStore } from './route-store.js';
 import {
   APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed,
-  frameNavigationAllowed, isAppUrl, permissionAllowed,
+  ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, frameNavigationAllowed, isAppUrl, permissionAllowed, routeCiphertextUsable, routeEncryptionUsable,
 } from './policy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -18,9 +21,25 @@ const webRoot = resolve(development && process.env.TACHIAI_DESKTOP_WEB_ROOT
   ? process.env.TACHIAI_DESKTOP_WEB_ROOT
   : app.isPackaged ? join(process.resourcesPath, 'web') : join(here, '..', '..', 'web', 'build', 'dist'));
 if (development && process.env.TACHIAI_DESKTOP_USER_DATA) app.setPath('userData', resolve(process.env.TACHIAI_DESKTOP_USER_DATA));
+// The route engine's processes: bundled with a packaged app; for unpackaged
+// runs, an override or the binaries `npm run build:sidecar` writes.
+const routeBinary = (name: string, override: string | undefined) => () => app.isPackaged ? join(process.resourcesPath, name)
+  : override ? resolve(override) : join(here, '..', 'build', name);
+const routePaths = {
+  sidecar: routeBinary('route-sidecar', process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR),
+  dispatcher: routeBinary('route-dispatcher', process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER),
+};
+// Routing tests only: provider hosts under .test, and loopback through the
+// dispatcher, so a fixture can observe direct connections.
+const routeFixture = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE === '1';
+// Tests run without an OS keyring; only unpackaged runs may accept Linux's
+// fixed-key "basic_text" backend, and only when asked to.
+const allowBasicText = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_STORAGE === 'basic_text';
 
 protocol.registerSchemesAsPrivileged([APP_SCHEME_PRIVILEGES]);
 app.enableSandbox();
+// Routed requests must use their route's TCP proxy: QUIC would bypass it.
+app.commandLine.appendSwitch('disable-quic');
 
 function hardenSession(target: Session): void {
   target.setPermissionRequestHandler((contents, permission, callback, details) =>
@@ -37,11 +56,15 @@ function hardenContents(contents: WebContents): void {
   // Subframes stay on the app or a provider frame origin.
   contents.on('will-frame-navigate', event => { if (!event.isMainFrame && !frameNavigationAllowed(event.url)) event.preventDefault(); });
   contents.on('will-attach-webview', event => event.preventDefault());
+  // WebRTC may not send UDP outside the proxy.
+  contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.setWindowOpenHandler(({ url }) => {
     if (externalOpenAllowed(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
 }
+
+const appWindows = new Set<WebContents>();
 
 function createWindow(target: Session): BrowserWindow {
   const window = new BrowserWindow({
@@ -54,6 +77,8 @@ function createWindow(target: Session): BrowserWindow {
     show: false,
     webPreferences: {
       session: target,
+      // The routes bridge, exposed only to the app's own top frame.
+      preload: join(here, 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -67,6 +92,9 @@ function createWindow(target: Session): BrowserWindow {
     },
   });
   window.once('ready-to-show', () => window.show());
+  const contents = window.webContents;
+  appWindows.add(contents);
+  contents.once('destroyed', () => { appWindows.delete(contents); });
   void window.loadURL(APP_ENTRY);
   return window;
 }
@@ -80,7 +108,7 @@ if (!app.requestSingleInstanceLock()) {
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); }
   });
   app.on('window-all-closed', () => app.quit());
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     if (!existsSync(join(webRoot, 'app.html'))) {
       dialog.showErrorBox('Tachiai', `The interface build was not found at ${webRoot}. Build apps/web first.`);
       app.quit();
@@ -91,6 +119,36 @@ if (!app.requestSingleInstanceLock()) {
     hardenSession(appSession);
     installAppProtocol(appSession, webRoot);
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
+    const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
+    const store = new RouteStore(app.getPath('userData'), {
+      available: async () => routeEncryptionUsable(process.platform, await safeStorage.isAsyncEncryptionAvailable(),
+        process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : undefined, allowBasicText),
+      encrypt: async text => checked(await safeStorage.encryptStringAsync(text)),
+      decrypt: async data => (await safeStorage.decryptStringAsync(checked(data))).result,
+    }, () => {
+      void routes.refresh();
+      for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed);
+    });
+    const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
+      routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
+    installRouteIpc(ipcMain, appWindows, store, routes);
+    appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
+    app.on('login', (event, contents, _details, authInfo, callback) => {
+      const credentials = !contents || contents.session === appSession ? routes.credentials(authInfo) : undefined;
+      if (!credentials) return;
+      event.preventDefault();
+      callback(credentials.username, credentials.password);
+    });
+    let stopping = false;
+    app.on('will-quit', event => {
+      if (stopping || !routes.active) return;
+      stopping = true; event.preventDefault();
+      void routes.stopAll().finally(() => app.quit());
+    });
+    process.on('exit', () => routes.killAll());
+    // The dispatcher is the session's proxy before a page loads, and every
+    // provider is refused until the page reports its routes.
+    await routes.open();
     createWindow(appSession);
   });
 }

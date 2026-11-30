@@ -1,0 +1,240 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { createServer, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+
+const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
+const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
+const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'build', 'route-sidecar');
+const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', 'route-dispatcher');
+const SECRET = 'PRIVATE_route_secret_1';
+
+interface Options { storage?: boolean; fixture?: boolean }
+// Never touches the user's keyring: Chromium's fixed-key store stands in,
+// which only the unpackaged test override accepts. The routing fixture uses
+// provider hosts under .localhost and sends loopback through the dispatcher.
+async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
+  return electron.launch({ args: ['--password-store=basic', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
+    TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
+    ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
+    ...(options.fixture ? { TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE: '1' } : {}) } as Record<string, string> });
+}
+
+async function ready(app: ElectronApplication): Promise<Page> {
+  const page = await app.firstWindow();
+  await expect(page.locator('#picker')).toBeVisible();
+  return page;
+}
+
+const bridge = (page: Page, method: string, ...args: unknown[]) => page.evaluate(async ({ method, args }) => {
+  try { return await (window as any).tachiaiDesktop.routes[method](...args); } catch { return 'refused'; }
+}, { method, args });
+
+async function listen(server: Server): Promise<number> {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  return (server.address() as { port: number }).port;
+}
+
+// An owned upstream HTTP CONNECT proxy: it records each tunnel request and
+// its credentials, then closes, so nothing reaches a real provider.
+function upstream() {
+  const seen: { target: string; authorization: string | undefined }[] = [];
+  const sockets = new Set<Socket>();
+  const server = createServer(socket => {
+    sockets.add(socket); socket.on('close', () => sockets.delete(socket)); socket.on('error', () => {});
+    let head = '';
+    socket.on('data', chunk => {
+      head += chunk.toString('latin1');
+      if (!head.includes('\r\n\r\n')) return;
+      const [line, ...headers] = head.split('\r\n');
+      const authorization = headers.find(header => header.toLowerCase().startsWith('proxy-authorization:'))?.slice(20).trim();
+      seen.push({ target: line, authorization });
+      socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n');
+    });
+  });
+  return { server, seen, close: () => { for (const socket of sockets) socket.destroy(); server.close(); } };
+}
+
+// Stands in for a provider's real address: any direct connection lands here.
+function trap() {
+  const state = { connections: 0 };
+  const server = createServer(socket => { state.connections++; socket.on('error', () => {}); socket.destroy(); });
+  return { server, state };
+}
+
+// The app page's CSP admits only real provider hosts, so fixture requests are
+// made by the app session itself: the same proxy, dispatcher, 407 answer and
+// request guard.
+const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(async ({ session }, url) => {
+  try { await session.fromPartition('persist:tachiai').fetch(url, { cache: 'no-store' }); return 'reached'; } catch { return 'failed'; }
+}, url);
+
+// The app's route processes by binary name (process names cut off at 15 characters).
+const childPids = (app: ElectronApplication, name: string) => {
+  try { return execFileSync('pgrep', ['-P', String(app.process().pid), '-f', `/${name}$`], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); }
+  catch { return []; }
+};
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test.describe('desktop routes', () => {
+  let userData: string;
+  test.beforeAll(() => { test.skip(!existsSync(join(webRoot, 'app.html')), `Build apps/web first; ${webRoot} has no app.html`); });
+  test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-routes-')); });
+  test.afterEach(async () => { await rm(userData, { recursive: true, force: true, maxRetries: 5 }); });
+
+  test('the routes bridge exists only in the app top frame', async () => {
+    const app = await launch(userData);
+    try {
+      const page = await ready(app);
+      expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
+        .toEqual(['add', 'assign', 'list', 'ready', 'remove', 'subscribe']);
+      expect(await page.evaluate(() => ({ require: typeof (globalThis as any).require, ipc: typeof (globalThis as any).ipcRenderer })))
+        .toEqual({ require: 'undefined', ipc: 'undefined' });
+      await page.evaluate(() => new Promise<void>(resolve => {
+        const frame = document.createElement('iframe'); frame.hidden = true; frame.onload = () => resolve();
+        frame.src = 'tachiai://abema/harness/abema-app-worker-host.html'; document.body.append(frame);
+      }));
+      const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
+      expect(await child.evaluate(() => ({ own: typeof (window as any).tachiaiDesktop,
+        reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes].map(read => {
+          try { return typeof read(); } catch { return 'blocked'; }
+        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked'] });
+      const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
+        webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
+        proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));
+      // Every request of the app session goes to the route dispatcher.
+      expect(leaks).toEqual({ quic: true, webrtc: 'disable_non_proxied_udp', proxy: expect.stringMatching(/^PROXY 127\.0\.0\.1:\d+$/) });
+    } finally { await app.close(); }
+  });
+
+  test('saved routes round-trip in OS-encrypted storage and never return the private profile', async () => {
+    const configuration = `http://fixture_user:${SECRET}@127.0.0.1:9`;
+    for (const step of ['save', 'reopen'] as const) {
+      const app = await launch(userData);
+      try {
+        const page = await ready(app);
+        if (step === 'save') {
+          const changes = page.evaluate(() => new Promise<string>(resolve => { (window as any).tachiaiDesktop.routes.subscribe(() => resolve('changed')); }));
+          const added = await bridge(page, 'add', 'Fixture', configuration);
+          expect(added).toEqual({ ok: true, value: [{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9' }] });
+          expect(await changes).toBe('changed');
+          // Arguments are checked in main: shape and size, then the parser.
+          expect(await bridge(page, 'add', ' padded', configuration)).toBe('refused');
+          expect(await bridge(page, 'add', 'Big', 'x'.repeat(8193))).toBe('refused');
+          expect(await bridge(page, 'add', 'Other', 'not a route')).toEqual({ ok: false, category: 'FORMAT' });
+          expect(await bridge(page, 'remove', '../route-profiles.bin')).toBe('refused');
+          expect(await bridge(page, 'ready', 'elsewhere', (added as any).value[0].id)).toBe('refused');
+          expect(await bridge(page, 'assign', { abema: 'direct', twitch: 'system' })).toBe('refused');
+        } else {
+          const listed = await bridge(page, 'list') as any;
+          expect(listed).toEqual({ ok: true, value: [{ id: expect.any(String), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9' }] });
+          expect(JSON.stringify(listed)).not.toContain(SECRET);
+          const files = await readdir(userData);
+          expect(files).toContain('route-profiles.bin');
+          expect((await readFile(join(userData, 'route-profiles.bin'))).toString('latin1')).not.toContain(SECRET);
+          expect(await bridge(page, 'remove', listed.value[0].id)).toEqual({ ok: true, value: [] });
+          // The browser store is not used at all.
+          expect(await page.evaluate(async () => (await indexedDB.databases()).map(database => database.name))).not.toContain('tachiai-route-profiles');
+        }
+      } finally { await app.close(); }
+    }
+  });
+
+  test('saved routes are unavailable rather than stored without OS secret storage', async () => {
+    const app = await launch(userData, { storage: false });
+    try {
+      const page = await ready(app);
+      expect(await bridge(page, 'list')).toEqual({ ok: false, category: 'STORAGE' });
+      expect(await bridge(page, 'add', 'Fixture', 'http://127.0.0.1:9')).toEqual({ ok: false, category: 'STORAGE' });
+      expect(existsSync(join(userData, 'route-profiles.bin'))).toBe(false);
+      await page.evaluate(() => { location.hash = 'routes'; });
+      await expect(page.getByText('Saved routes unavailable.')).toBeVisible();
+    } finally { await app.close(); }
+  });
+
+  test('the Routes screen saves and deletes through the desktop store unchanged', async () => {
+    const app = await launch(userData);
+    try {
+      const page = await ready(app);
+      await page.evaluate(() => { location.hash = 'routes'; });
+      await expect(page.getByText('No saved routes.')).toBeVisible();
+      await page.getByRole('button', { name: 'Paste / enter manually' }).click();
+      await page.getByLabel('Route configuration').fill('http://127.0.0.1:9');
+      await page.getByRole('button', { name: 'Preview import' }).click();
+      await page.getByLabel('Route name').fill('Fixture');
+      await page.getByRole('button', { name: 'Save route' }).click();
+      await expect(page.getByText('Fixture · HTTP CONNECT proxy')).toBeVisible();
+      expect(await bridge(page, 'list')).toEqual({ ok: true, value: [expect.objectContaining({ name: 'Fixture', endpoint: '127.0.0.1:9' })] });
+      await page.getByRole('button', { name: 'Delete Fixture' }).click();
+      await page.locator('#app-dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.getByText('No saved routes.')).toBeVisible();
+    } finally { await app.close(); }
+  });
+
+  test('a routed provider goes only through its route, everything else goes direct, and a dead route refuses', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
+    const proxy = upstream(), direct = trap();
+    const [proxyPort, directPort] = [await listen(proxy.server), await listen(direct.server)];
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      // The page reports its own (system) routes before it shows its setup.
+      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
+      const id = added.value[0].id;
+      expect(await bridge(page, 'assign', { abema: id, twitch: 'system' })).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: false });
+
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1']);
+      expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
+      expect(direct.state.connections).toBe(0);
+      // An unrouted host goes direct through the dispatcher, never through the route.
+      expect(await routedFetch(app, `https://127.0.0.1:${directPort}/route-check`)).toBe('failed');
+      const reached = direct.state.connections;
+      expect(reached).toBeGreaterThan(0);
+      expect(proxy.seen).toHaveLength(1);
+
+      // A sidecar that dies, or stops on its own, refuses its provider until
+      // the route is retried; nothing goes direct meanwhile.
+      for (const signal of ['SIGKILL', 'SIGTERM'] as const) {
+        const [pid] = childPids(app, 'route-sidecar');
+        expect(pid).toBeGreaterThan(0);
+        process.kill(pid, signal);
+        await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+        const seen = proxy.seen.length;
+        expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+        expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
+        expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
+        expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+        expect(proxy.seen.length).toBe(seen + 1);
+      }
+
+      // A removed route refuses its provider, and back on the system network
+      // its sidecar is gone.
+      expect(await bridge(page, 'remove', id)).toEqual({ ok: true, value: [] });
+      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      const seen = proxy.seen.length;
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+
+      // Quitting stops the route processes.
+      const readded = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
+      await bridge(page, 'assign', { abema: readded.value[0].id, twitch: 'system' });
+      expect(await bridge(page, 'ready', 'abema', readded.value[0].id)).toEqual({ ok: true });
+      const running = [...childPids(app, 'route-sidecar'), ...childPids(app, 'route-dispatcher')];
+      expect(running).toHaveLength(2);
+      await app.close();
+      await expect.poll(() => running.filter(alive)).toEqual([]);
+    } finally {
+      await app.close().catch(() => {});
+      proxy.close(); direct.server.close();
+    }
+  });
+});

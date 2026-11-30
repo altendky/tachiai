@@ -248,3 +248,144 @@ export function permissionAllowed(permission: string, requestingUrl: string | un
 export function frameNavigationAllowed(value: string): boolean {
   return value === 'about:blank' || providerFrameOf(value) !== undefined;
 }
+
+// Imported routes (#830). The app session's only proxy is the route
+// dispatcher, which sends each provider with an imported route only to that
+// route and everything else direct. Main also cancels a routed provider's
+// requests while its route is not ready. The host tokens use the route
+// engine's grammar (routebridge internal/hostmatch): exact hosts, "*.suffix"
+// for the three listed CDN families, "*-abematv.akamaized.net" and
+// "d*.cloudfront.net". Derived from Android's route purposes (RouteSession.kt):
+// ABEMA is the union of its guest, metadata, catalog and playback hosts;
+// Twitch is playback plus the catalog's Helix host. ABEMA's approval browser
+// is not part of the app.
+export type RouteProvider = 'abema' | 'twitch';
+export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
+export const ROUTE_PROVIDER_HOSTS: Readonly<Record<RouteProvider, readonly string[]>> = {
+  abema: ['abema.tv', 'api.p-c3-e.abema-tv.com', 'api.abema.io', 'streaming-api-cf.p-c2-x.abema-tv.com',
+    'license.p-c3-e.abema-tv.com', '*-abematv.akamaized.net', 'image.p-c2-x.abema-tv.com'],
+  twitch: ['id.twitch.tv', 'api.twitch.tv', 'gql.twitch.tv', 'ttvnw.net', '*.ttvnw.net', 'twitchcdn.net', '*.twitchcdn.net',
+    'dgeft87wbj63p.cloudfront.net', 'd*.cloudfront.net'],
+};
+
+// The route sidecar's own patterns; anything else in a host list is exact.
+const ROUTE_SUFFIX_PATTERNS = ['*.ttvnw.net', '*.twitchcdn.net', '*.abema-tv.com'];
+const ROUTE_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+// Mirrors routebridge hostmatch.Permits, which the dispatcher uses.
+export function routeHostMatches(pattern: string, host: string): boolean {
+  if (host.length > 253 || !ROUTE_HOST.test(host) || /^[0-9.]+$/.test(host)) return false;
+  if (pattern === host) return true;
+  if (pattern === '*-abematv.akamaized.net') {
+    const prefix = host.endsWith('-abematv.akamaized.net') ? host.slice(0, -'-abematv.akamaized.net'.length) : '';
+    return prefix !== '' && !prefix.includes('.');
+  }
+  if (pattern === 'd*.cloudfront.net') return /^d[a-z0-9]{8,32}\.cloudfront\.net$/.test(host);
+  return ROUTE_SUFFIX_PATTERNS.includes(pattern) && host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;
+}
+
+// Mirrors routebridge hostmatch.Claims: whether host falls under pattern at
+// all, even when the grammar refuses the name (such as "a_b.ttvnw.net"). Case
+// and one trailing dot are ignored.
+export function routeHostClaims(pattern: string, host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '');
+  if (name === '' || /^[0-9.]+$/.test(name) || name.includes(':')) return false;
+  if (pattern === name) return true;
+  if (pattern === '*-abematv.akamaized.net') return name.endsWith('-abematv.akamaized.net');
+  if (pattern === 'd*.cloudfront.net') return name.endsWith('.cloudfront.net') && name.startsWith('d');
+  return ROUTE_SUFFIX_PATTERNS.includes(pattern) && name.endsWith(pattern.slice(1));
+}
+
+// The provider whose hosts include this one, by claim: a name under a
+// provider's pattern is that provider's even when the grammar refuses it, so
+// it is refused rather than sent elsewhere.
+export type RouteHosts = Readonly<Record<RouteProvider, readonly string[]>>;
+export function routeProviderOf(host: string, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS): RouteProvider | undefined {
+  return ROUTE_PROVIDERS.find(provider => hosts[provider].some(pattern => routeHostClaims(pattern, host)));
+}
+
+export const routeAllowedHosts = (provider: RouteProvider, hosts: RouteHosts = ROUTE_PROVIDER_HOSTS) => hosts[provider].join(',');
+
+// Unpackaged test runs only: provider host sets under .localhost, which
+// resolves to loopback, so a routing fixture never names or reaches a real
+// provider.
+export const ROUTE_FIXTURE_HOSTS: RouteHosts = { abema: ['owned-abema.localhost'], twitch: ['owned-twitch.localhost'] };
+
+// The route processes' local proxy credential grammar (route-sidecar and
+// route-dispatcher).
+export const ROUTE_CREDENTIAL = /^[A-Za-z0-9_-]{16,128}$/;
+
+export type SidecarRecord = { phase: 'starting' } | { phase: 'ready'; port: number } | { phase: 'applied'; revision: number } |
+  { phase: 'closed'; reason: string; cleanup: 'CONFIRMED' | 'UNCONFIRMED' };
+
+// One stdout line from a route process, accepted only in its exact shapes.
+export function parseSidecarRecord(line: string): SidecarRecord | undefined {
+  if (line.length > 256) return undefined;
+  let value: unknown;
+  try { value = JSON.parse(line); } catch { return undefined; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>, keys = Object.keys(record).sort().join(',');
+  if (record.phase === 'starting' && keys === 'phase') return { phase: 'starting' };
+  if (record.phase === 'ready' && keys === 'phase,port' && Number.isInteger(record.port) &&
+    (record.port as number) >= 1 && (record.port as number) <= 65535) return { phase: 'ready', port: record.port as number };
+  if (record.phase === 'applied' && keys === 'phase,revision' && Number.isSafeInteger(record.revision) && (record.revision as number) >= 1)
+    return { phase: 'applied', revision: record.revision as number };
+  if (record.phase === 'closed' && keys === 'cleanup,phase,reason' && typeof record.reason === 'string' &&
+    /^[A-Z_]{1,32}$/.test(record.reason) && (record.cleanup === 'CONFIRMED' || record.cleanup === 'UNCONFIRMED'))
+    return { phase: 'closed', reason: record.reason, cleanup: record.cleanup };
+  return undefined;
+}
+
+// The app page itself, whatever its query or fragment.
+export function isAppEntry(value: string): boolean {
+  const url = parse(value);
+  return url !== undefined && sameAppOrigin(url) && url.pathname === `${APP_BASE}app.html`;
+}
+
+// IPC from the app: only the main frame of an app window, showing the app page.
+export interface IpcSenderFrame { url: string; origin: string; top: boolean }
+export const appFrameSender = (frame: IpcSenderFrame | undefined, appWindow: boolean) =>
+  appWindow && frame !== undefined && frame.top && frame.origin === APP_ORIGIN && isAppEntry(frame.url);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const ROUTE_TEXT_LIMIT = 8192;
+export const validRouteId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+export const validRouteProvider = (value: unknown): value is RouteProvider =>
+  typeof value === 'string' && (ROUTE_PROVIDERS as readonly string[]).includes(value);
+// The web app's route name rule (app-route-profile.ts validAppRouteName).
+export const validRouteName = (value: unknown): value is string => typeof value === 'string' && value === value.trim() &&
+  value.length >= 1 && value.length <= 48 && !/[\p{Cc}\p{Cf}]/u.test(value);
+// Imported text is parsed again in main; this only bounds what is accepted.
+export const validRouteText = (value: unknown): value is string => typeof value === 'string' && value.length <= ROUTE_TEXT_LIMIT &&
+  Buffer.byteLength(value, 'utf8') <= ROUTE_TEXT_LIMIT && !/\p{Cs}/u.test(value);
+
+// OS-backed encryption for saved routes. On Linux, safeStorage may fall back
+// to "basic_text", a fixed key that protects nothing; routes are then
+// unavailable rather than stored weakly. Unpackaged test runs may accept it.
+const LINUX_SECRET_BACKENDS = ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'];
+export function routeEncryptionUsable(platform: string, available: boolean, backend: string | undefined, allowBasicText = false): boolean {
+  if (!available) return false;
+  if (platform !== 'linux') return true;
+  return backend !== undefined && (LINUX_SECRET_BACKENDS.includes(backend) || allowBasicText && backend === 'basic_text');
+}
+
+// Chromium's Linux ciphertext names its key: "v11" is the keyring's key and
+// "v10" the fixed fallback key. Checked on every write and read as well, so
+// a keyring that silently fell back is never trusted.
+export function routeCiphertextUsable(platform: string, ciphertext: Uint8Array, allowBasicText = false): boolean {
+  if (platform !== 'linux') return ciphertext.byteLength > 0;
+  const prefix = Buffer.from(ciphertext.subarray(0, 3)).toString('latin1');
+  return prefix === 'v11' || allowBasicText && prefix === 'v10';
+}
+
+// Which route each provider uses: the system network, one saved route, or
+// "conflict" when its instances disagree, which refuses its traffic.
+export type RouteAssignment = 'system' | 'conflict' | string;
+export type RouteAssignments = Record<RouteProvider, RouteAssignment>;
+const validAssignment = (value: unknown): value is RouteAssignment => value === 'system' || value === 'conflict' || validRouteId(value);
+export function validRouteAssignments(value: unknown): value is RouteAssignments {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const keys = Object.keys(value).sort();
+  return keys.length === ROUTE_PROVIDERS.length && [...ROUTE_PROVIDERS].sort().every((key, index) => keys[index] === key) &&
+    ROUTE_PROVIDERS.every(provider => validAssignment((value as Record<string, unknown>)[provider]));
+}

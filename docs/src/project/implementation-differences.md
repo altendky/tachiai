@@ -413,8 +413,23 @@ setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
 separation. Activation and provider links open in
-the default browser. Pages get no preload script or Node access. Route
-transport and OS secret storage are not implemented yet; see
+the default browser. Pages get no Node access; the app's own top frame gets
+one narrow preload for saved routes.
+
+Saved routes live in the main process, encrypted with Electron `safeStorage`;
+the page receives only their summaries. Without a real OS keyring (Linux's
+fixed-key fallback) saved routes are unavailable rather than stored weakly.
+Provider traffic is routed as on Android: whenever a provider's first route
+is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its hosts,
+including discovery and account requests, go only through that route. The
+app session's single proxy is a loopback route-dispatcher process. It sends
+each routed provider's hosts to that provider's route-sidecar process,
+refuses them while the route is starting or failed, and sends everything
+else direct. Each process gets fresh loopback proxy credentials. A route
+carries its provider's hosts for the whole app, so both feeds of one provider
+must use the same first route ([UX-014](ux-variations.md)); provider
+instances whose first routes differ refuse that provider's traffic. Twitch
+grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
 
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900

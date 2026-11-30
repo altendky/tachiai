@@ -1407,6 +1407,24 @@ runs them in workers, and the replay player that loads them. Twitch playback
 runs no Twitch-supplied code. Any provider that later needs its own code gets
 the same treatment.
 
+### Desktop routes bridge — #830
+
+The desktop app's main process keeps saved route profiles and runs routes. The
+app reaches them through one preload in the app window's top frame. It exposes
+only listing route summaries, adding (a name and imported text, parsed again
+in main), removing, change notifications, reporting each provider's first
+route, and waiting for a provider's route to be ready. Private configuration
+never returns to the page. Preloads do not run in subframes, so provider frames never see the
+bridge; main also refuses any call that is not from the main frame of an app
+window showing the app page, or whose arguments are not the exact expected,
+bounded values. Provider frames are also sandboxed: they may run scripts in
+their own origin but not navigate, open windows or submit forms. The app session's only proxy is the route dispatcher, whose
+fresh loopback credentials are answered only for its exact port and realm; it
+reaches each route's sidecar with that sidecar's own fresh credentials, and
+refuses a routed provider's hosts rather than send them direct. After any
+change to which route carries a provider, connections opened under the
+previous choice are closed. Nothing logs profiles or credentials.
+
 ## Media boundary
 
 Focus mode changes layout around the original provider player. It does not

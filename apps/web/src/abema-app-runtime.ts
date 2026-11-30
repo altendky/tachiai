@@ -89,6 +89,9 @@ export class AbemaAppRuntime {
     this.deadline = options.deadlineMs; this.fetch = options.fetch ?? fetch.bind(window);
     this.signal = AbortSignal.any([this.life.signal, options.signal]);
     this.frame = document.createElement('iframe'); this.frame.hidden = true; this.frame.title = 'ABEMA computation owner';
+    // Provider code may run scripts but never navigate, open or submit anything.
+    // It keeps its own origin, which is already separate from the app's.
+    this.frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     this.timer = setTimeout(() => this.close(), Math.max(1, this.deadline - now));
     options.signal.addEventListener('abort', this.externalAbort, { once: true });
   }

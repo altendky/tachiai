@@ -3,8 +3,8 @@
 The Tachiai desktop app for Windows, macOS and Linux, built on Electron.
 Its interface code is shared with [`apps/web`](../web/README.md) and built
 from there, but it is its own application: the main process talks to
-provider servers directly, and will carry imported routes and keep secrets in
-OS storage.
+provider servers directly, carries imported routes and keeps saved routes in
+OS secret storage.
 
 This is a first slice. It is not packaged or signed, and it has not been
 run against real providers yet.
@@ -40,8 +40,64 @@ run against real providers yet.
     server no longer sees an Origin on it, so an admitted preflight answered
     outside 2xx is answered as allowed; the request itself still goes to the
     server, which decides it.
-- **Lockdown.** No preload script or Node access in any page; context
-  isolation and the renderer sandbox are on. Navigation away from the app,
+- **Routes** (#830). Saved routes live in the main process, encrypted with
+  Electron `safeStorage` in the profile directory (`route-profiles.bin`). On
+  Linux, Chromium's fixed-key `basic_text` fallback protects nothing, so
+  saved routes are then unavailable (the Routes screen says so) rather than
+  stored weakly; the backend must be a keyring and the ciphertext its `v11`
+  form. The page only ever receives route summaries (name, kind, endpoint).
+  Provider traffic is routed as on Android: whenever a provider's first
+  route is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its
+  hosts (discovery, accounts and playback) go only through that route. The
+  page reports each provider's first route, and waits for main to apply it,
+  before it makes any provider request. Until the page has reported, every
+  provider is refused; nothing is persisted.
+  - The app session's only proxy (`session.setProxy` fixed rules) is one
+    `route-dispatcher` process, started with the app, with fresh random
+    Basic credentials. Main answers its 407 from the `login` event only for
+    its exact loopback port and realm. Loopback stays bypassed.
+  - Main keeps the dispatcher's table over stdin: for each routed provider,
+    its hosts and either its `route-sidecar` (loopback port and that
+    sidecar's own fresh credentials, CONNECT-chained) or `starting` /
+    `failed`, which refuse. A name under a provider's patterns that the
+    host grammar refuses (such as `a_b.ttvnw.net`) is refused too, never sent
+    direct. The dispatcher sends every other host direct, refuses plain HTTP
+    to routed hosts, and acknowledges each table before main relies on it.
+  - A table change closes, in the dispatcher, every tunnel whose host it now
+    classifies differently (including one being opened against the old
+    table), and main then closes the session's connections, so a connection
+    opened direct or through an earlier route is never reused.
+  - The dispatcher gives unauthenticated connections a separate budget of
+    16 and 5 s to send their headers; plain-HTTP bodies are capped at
+    1 MiB and must be sent within 30 s.
+  - A routed provider never falls back to the system network: while its
+    route is unknown, starting, failed, removed or of a kind the desktop
+    cannot run, its requests are refused, and main's request guard cancels
+    them too. A dead sidecar is retried when a watch next needs it. A dead
+    dispatcher is replaced up to three times; meanwhile the session points
+    at its closed port. Without a dispatcher, the session uses the system
+    network and the guard cancels every provider that is not on it (a
+    Chromium preconnect is not seen by that guard).
+  - Route processes get no environment except `SYSTEMROOT`/`WINDIR`.
+  - Route processes stop (`stop`, then stdin closes, then a kill after 7 s)
+    when the provider goes back to the system network, its route is removed,
+    or the app quits. QUIC is off and WebRTC may not send non-proxied UDP.
+  - One route per provider ([UX-014](../../docs/src/project/ux-variations.md)):
+    both feeds of one provider must use the same first route, and provider
+    instances whose first routes differ refuse that provider's traffic.
+  - The provider host lists are in `src/policy.ts`, derived from Android's
+    route purposes; host matching is the route engine's
+    (`apps/android/routebridge/internal/hostmatch`).
+- **Lockdown.** No page gets Node access; context isolation and the
+  renderer sandbox are on. The app window's top frame gets one preload, the
+  routes bridge, and only when it shows the app page
+  (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
+  provider frames never see it. Main checks every bridge call's sender (the
+  main frame of an app window showing the app page) and the shape and size
+  of its arguments. ABEMA's frames are sandboxed (`allow-scripts
+  allow-same-origin`: they keep their own `tachiai://abema` origin, which is
+  already separate from the app's, and cannot navigate, open windows or
+  submit forms). Navigation away from the app,
   `<webview>`, downloads and new windows are refused. Provider links on
   `www.twitch.tv`, `twitch.tv` and `abema.tv` (such as Twitch activation)
   open in the default browser. Only fullscreen and media-key permissions are
@@ -52,15 +108,11 @@ run against real providers yet.
 - **Real-provider runs.** Neither rule set has been tried against Twitch or
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
-- **Routes** (#830). The route engine's `route-sidecar` command runs one
-  imported WireGuard, HTTP CONNECT or SOCKS5 route as an authenticated
-  loopback proxy, restricted to the allowed hosts. It has no lease: it runs
-  until its owner sends `stop` or closes stdin. It builds for Linux and macOS.
-  The app does not start it yet; next it will start one per route in use and
-  assign it to that provider's requests. OpenVPN and OpenConnect need native
-  builds per desktop OS.
-- **OS secret storage** for Twitch grants and route profiles (Electron
-  `safeStorage`), packaging, signing and updates.
+- **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
+  OS; a provider assigned one refuses its traffic. Windows has no route
+  processes yet (#827).
+- **OS secret storage** for Twitch grants, packaging (the route processes
+  belong under `resources/`), signing and updates.
 
 ## Running it
 
@@ -69,8 +121,13 @@ and the app loads `apps/web/build/dist`.
 
 ```sh
 npm ci --prefix apps/desktop
+npm run build:sidecar --prefix apps/desktop
 npm start --prefix apps/desktop
 ```
+
+`build:sidecar` builds the route engine's `route-sidecar` and
+`route-dispatcher` commands (Go, from `apps/android/routebridge`) into
+`apps/desktop/build/`.
 
 On Linux, Chromium's sandbox needs unprivileged user namespaces. Recent
 Ubuntu releases restrict them for unconfined programs, and Electron then
@@ -78,9 +135,15 @@ falls back to its setuid helper, which refuses to start unless
 `node_modules/electron/dist/chrome-sandbox` is owned by root with mode 4755.
 Do not work around this with `--no-sandbox`.
 
-Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another interface build) and
-`TACHIAI_DESKTOP_USER_DATA` (another profile directory). Packaged builds
-ignore both.
+Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another interface build),
+`TACHIAI_DESKTOP_USER_DATA` (another profile directory),
+`TACHIAI_DESKTOP_ROUTE_SIDECAR` and `TACHIAI_DESKTOP_ROUTE_DISPATCHER`
+(other route binaries), `TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE=1` (provider
+hosts under `.test` and loopback through the dispatcher, for routing tests)
+and, for tests
+without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
+Linux's fixed-key storage). Packaged builds ignore all of them and use the
+route binaries under `process.resourcesPath`.
 
 ## Tests
 
@@ -90,13 +153,32 @@ npm test --prefix apps/desktop
 
 - `tests/policy.test.mjs` checks the pure rules: path resolution, Twitch
   media admission and header edits, external links and permissions.
+- `tests/routes.test.mjs` checks the route rules: host classification on
+  the fixture the route engine's own tests read
+  (`internal/hostmatch/testdata/provider-hosts.json`), process records and
+  environment, the bridge's sender and argument checks, encryption admission
+  and the route store.
+- `tests/route-manager.test.mjs` runs the route manager against the real
+  dispatcher and sidecar: routed hosts reach only their route, others go
+  direct, a route change closes the old direct tunnel and the session's
+  connections, unknown, failed, removed, conflicting and dead routes refuse,
+  and without a dispatcher only providers off the system network refuse.
 - `tests/shell.spec.ts` launches Electron through Playwright: the app loads
   from its scheme without Node access, navigation and out-of-root files are
   refused, storage survives a restart, and the header rule works end to end
   against a loopback server (a test entry swaps in a loopback host list).
-  Playwright always launches Electron with `--no-sandbox`, so these tests do
-  not exercise the real Chromium sandbox.
+- `tests/routes.spec.ts` checks routes end to end: the bridge exists only in
+  the app's top frame, saved routes round-trip without their private
+  profile, the Routes screen works unchanged, and through the app session an
+  HTTP CONNECT route carries only its provider's host to an owned upstream
+  proxy, another host goes direct to a loopback trap, and a dead, stopped or
+  removed route refuses rather than going direct. The fixture hosts are under
+  `.test`, so no real provider is named.
 - The Electron tests run on their own virtual X display through
   `scripts/with-xvfb.sh`, so no windows open on the desktop. On Linux,
   `mise install` provides Xvfb; set `TACHIAI_HEADED=1` to watch them on the
   current display instead.
+
+The route tests need `npm run build:sidecar` first. Playwright always launches
+Electron with `--no-sandbox`, so these tests do not exercise the real
+Chromium sandbox.

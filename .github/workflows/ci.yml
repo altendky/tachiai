@@ -511,12 +511,14 @@ jobs:
         working-directory: apps/web
         run: npm test
 
-      # Electron loads the harness build above from its app scheme.
+      # Electron loads the harness build above from its app scheme. The route
+      # tests run the route sidecar, built here with the mise Go toolchain.
       - name: Test the desktop shell
         if: matrix.part == 'harness'
         working-directory: apps/desktop
         run: |
           npm ci
+          npm run build:sidecar
           xvfb-run --auto-servernum npm test
 
       - name: Test local browser manifest CORS and owned snapshot cleanup

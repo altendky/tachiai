@@ -109,3 +109,72 @@ test('unknown public setup suspends background account validation and new admiss
   });
   expect(result).toEqual({ checks: 0, forgot: 0, disposed: 1, refused: true, admitted: false });
 });
+
+test('the desktop app routes each provider by its first route and waits for it before a watch; a browser keeps refusing imported routes', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await page.evaluate(() => (window as any).ownedDesktopRoutes.events.push('media'));
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { DesktopAppRoutes } from '/harness/src/app-route-desktop.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
+    const calls = window.ownedDesktopRoutes = { events: [], route };
+    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820' },
+      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Native only', kind: 'openvpn', endpoint: '192.0.2.10:1194' }] }),
+      add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
+      assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
+      ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {} };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw); calls.events.push('account');
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    const store = new AppConfigStore();
+    const config = await store.change(config => { const provider = config.providers[1], stream = provider.streams[2];
+      provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
+    const routes = new DesktopAppRoutes(bridge);
+    await routes.summaries();
+    routes.assign(config.providers);
+    // Instances of one provider that disagree refuse its traffic.
+    routes.assign([...config.providers, { ...config.providers[1], id: crypto.randomUUID(), routes: ['system'] }]);
+    routes.assign(config.providers);
+    calls.source = { ...config.providers[1].streams[2], instanceId: config.providers[1].id, service: 'twitch', providerName: 'Twitch', routes: [route] };
+    calls.browser = new BrowserAppPlayback(accounts);
+    calls.desktop = new BrowserAppPlayback(accounts, routes);
+    void bootApp(new BrowserAppPlayback(accounts, routes));
+  ` }));
+  await page.goto('app.html');
+  await page.waitForFunction(() => (window as any).ownedDesktopRoutes?.desktop);
+  expect(await page.evaluate(() => { const { browser, desktop, source } = (window as any).ownedDesktopRoutes;
+    return { browser: browser.available(source), reason: browser.unavailableReason(source), desktop: desktop.available(source),
+      openvpn: desktop.available({ ...source, routes: ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'] }),
+      unknown: desktop.available({ ...source, routes: ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'] }) }; }))
+    .toEqual({ browser: false, reason: 'The selected route is unavailable. Review it in Providers.', desktop: true, openvpn: false, unknown: false });
+  // One provider's feeds must share its first route: the route carries all its hosts.
+  expect(await page.evaluate(async () => { const { desktop, source } = (window as any).ownedDesktopRoutes;
+    const other = { ...source, id: crypto.randomUUID(), routes: ['system'] };
+    try { await desktop.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: { itemId: other.id, instanceId: other.instanceId } }, [source, other]); return 'started'; }
+    catch { return 'refused'; } })).toBe('refused');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
+  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  const events: string[] = await page.evaluate(() => (window as any).ownedDesktopRoutes.events);
+  const route = await page.evaluate(() => (window as any).ownedDesktopRoutes.route);
+  expect(events.filter(event => event.startsWith('assign'))).toEqual([
+    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`]);
+  expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
+  expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
+});

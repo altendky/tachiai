@@ -1,0 +1,28 @@
+/// <reference lib="dom" />
+// The app window's only preload. It runs sandboxed and only in the top frame
+// (nodeIntegrationInSubFrames stays false), and exposes nothing unless that
+// frame is the app page itself. Provider frames load from their own origins and
+// never see it. Main checks every call's sender and arguments again.
+import { contextBridge, ipcRenderer } from 'electron';
+
+if (window.top === window && location.origin === 'tachiai://app' && location.pathname === '/harness/app.html') {
+  const listeners = new Set<() => void>();
+  ipcRenderer.on('tachiai:routes:changed', () => {
+    for (const listener of listeners) { try { listener(); } catch {} }
+  });
+  contextBridge.exposeInMainWorld('tachiaiDesktop', {
+    routes: {
+      list: () => ipcRenderer.invoke('tachiai:routes:list'),
+      add: (name: unknown, configuration: unknown) => ipcRenderer.invoke('tachiai:routes:add', name, configuration),
+      remove: (id: unknown) => ipcRenderer.invoke('tachiai:routes:remove', id),
+      assign: (assignments: unknown) => ipcRenderer.invoke('tachiai:routes:assign', assignments),
+      ready: (provider: unknown, routeId: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider, routeId),
+      subscribe: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = () => { (listener as () => void)(); };
+        listeners.add(call);
+        return () => { listeners.delete(call); };
+      },
+    },
+  });
+}

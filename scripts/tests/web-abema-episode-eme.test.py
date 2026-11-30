@@ -22,6 +22,7 @@ route_eme = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = route_eme
 spec.loader.exec_module(route_eme)
 eme, bootstrap = route_eme.eme, route_eme.bootstrap
+BUNDLES = json.loads((SCRIPTS.parents[2] / "providers/abema/bundles.json").read_text(encoding="utf-8"))
 PRIVATE, NONCE, END = "PRIVATE_SYNTHETIC_EME_VALUE", "a" * 32, 2000000000000
 
 
@@ -63,7 +64,7 @@ class EmeTests(unittest.TestCase):
         with self.assertRaises(bootstrap.Refused):
             bootstrap.request_spec("ASSET", {"name": "dash.js"})
         request = bootstrap.request_spec("EME_ASSET", {"name": "dash.js"})
-        self.assertEqual(request.full_url, "https://abema.tv/assets/compat/62ff7b58b1651206.abema-dashjs.js")
+        self.assertEqual(request.full_url, next(bundle["url"] for bundle in BUNDLES["bundles"] if bundle["name"] == "dash.js"))
         for fields in ({"name": "application.js"}, {"name": "dash.js", "uri": PRIVATE}):
             with self.assertRaises(bootstrap.Refused): bootstrap.request_spec("EME_ASSET", fields)
 

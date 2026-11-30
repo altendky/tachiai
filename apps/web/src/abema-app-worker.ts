@@ -4,12 +4,14 @@
 (() => {
   const post = globalThis.postMessage.bind(globalThis), send = value => post(JSON.stringify(value)), close = globalThis.close.bind(globalThis);
   const nativeImport = globalThis.importScripts.bind(globalThis);
+  // abema-bundles:begin web-worker-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
   const pins = {
     'application.js': [1801875, '1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73'],
     'support.js': [326334, 'eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412'],
     'legacy.js': [18618, 'aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41'],
     'utilities.js': [186525, '24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8'],
   };
+  // abema-bundles:end web-worker-pins
   const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).sort().join(',') === keys.sort().join(',');
   const bounded = value => typeof value === 'string' && /^[\x21-\x7e]{1,8192}$/.test(value);

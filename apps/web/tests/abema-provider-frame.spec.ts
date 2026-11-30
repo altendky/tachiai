@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 async function create(page: Page, options: { lifetimeMs?: number; delayMs?: number; owned?: boolean; hostBudgetMs?: number;
@@ -376,7 +377,9 @@ test('lost child document is never adopted or upgraded to confirmed cleanup', as
 
 test('a changed public runtime member is refused before any downloaded factory or CDM executes', async ({ page }) => {
   test.skip(!process.env.TACHIAI_ABEMA_PUBLIC_RUNTIME, 'Requires already verified public runtime assets; never downloads them.');
-  await page.route('**/runtime/dash.js', route => route.fulfill({ body: Buffer.alloc(617926), contentType: 'text/javascript' }));
+  const bundles = JSON.parse(readFileSync(new URL('../../../providers/abema/bundles.json', import.meta.url), 'utf8'));
+  const dashSize: number = bundles.bundles.find((bundle: { name: string | null }) => bundle.name === 'dash.js').size;
+  await page.route('**/runtime/dash.js', route => route.fulfill({ body: Buffer.alloc(dashSize), contentType: 'text/javascript' }));
   await create(page, { owned: false }); expect(await ready(page)).toBe('failed'); const frame = await child(page);
   const result = await frame.evaluate(() => {
     const child = window as any;

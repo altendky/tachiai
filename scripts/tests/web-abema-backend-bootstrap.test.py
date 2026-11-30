@@ -22,6 +22,7 @@ SOURCE = Path(__file__).resolve().parents[2] / "apps/web/scripts/abema-backend-b
 spec = importlib.util.spec_from_file_location("web_abema_bootstrap", SOURCE)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+BUNDLES = json.loads((Path(__file__).resolve().parents[2] / "providers/abema/bundles.json").read_text(encoding="utf-8"))
 PRIVATE = "PRIVATE_SYNTHETIC_SENTINEL"
 IDENTITY = "fresh_synthetic_user"
 CONTAINER = "a" * 64
@@ -135,7 +136,7 @@ class BootstrapTests(unittest.TestCase):
             request = module.request_spec("BROWSER_MEDIA_TOKEN", {"bearer": PRIVATE, "context": context})
             query = module.urllib.parse.parse_qs(module.urllib.parse.urlsplit(request.full_url).query, strict_parsing=True)
             self.assertEqual(query, {"osName": ["pc"], "osVersion": ["1.0.0"], "osLang": [language],
-                                     "osTimezone": [timezone], "appVersion": ["v26.1119.1"]})
+                                     "osTimezone": [timezone], "appVersion": [BUNDLES["appVersion"]]})
             self.assertEqual(request.get_header("Authorization"), "Bearer " + PRIVATE)
             self.assertNotIn(PRIVATE, request.full_url)
             self.assertIsNone(request.get_header("Cookie"))

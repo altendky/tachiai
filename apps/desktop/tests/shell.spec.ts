@@ -1,0 +1,126 @@
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+
+const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
+const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
+const entry = 'tachiai://app/harness/app.html';
+
+// Electron's Chromium sandbox needs unprivileged user namespaces on Linux.
+// CI hosts that disallow them document that separately; never pass --no-sandbox.
+async function launch(main: string, env: Record<string, string>): Promise<ElectronApplication> {
+  return electron.launch({ args: [main], cwd: desktop, env: { ...process.env, ...env } as Record<string, string> });
+}
+
+test.describe('product shell', () => {
+  let userData: string;
+  test.beforeAll(() => { test.skip(!existsSync(join(webRoot, 'app.html')), `Build apps/web first; ${webRoot} has no app.html`); });
+  test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-desktop-')); });
+  test.afterEach(async () => { await rm(userData, { recursive: true, force: true }); });
+
+  test('loads the web app from the app scheme with no Node access', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page).toHaveURL(entry);
+      await expect(page).toHaveTitle('Tachiai');
+      await expect(page.locator('#picker')).toBeVisible();
+      expect(await page.evaluate(() => ({
+        secure: isSecureContext, origin: location.origin,
+        node: typeof (globalThis as any).require, process: typeof (globalThis as any).process,
+      }))).toEqual({ secure: true, origin: 'tachiai://app', node: 'undefined', process: 'undefined' });
+      const prefs = await app.evaluate(({ BrowserWindow }) => {
+        const contents = BrowserWindow.getAllWindows()[0].webContents;
+        return { sandboxed: contents.getLastWebPreferences()?.sandbox, isolated: contents.getLastWebPreferences()?.contextIsolation };
+      });
+      expect(prefs).toEqual({ sandboxed: true, isolated: true });
+    } finally { await app.close(); }
+  });
+
+  test('refuses navigation away from the app and files outside the web root', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      await page.evaluate(() => { location.href = 'https://example.com/'; });
+      await page.waitForTimeout(500);
+      expect(page.url()).toBe(entry);
+      expect(await page.evaluate(async () => (await fetch('/harness/%2e%2e/package.json')).status)).toBe(404);
+      expect(await page.evaluate(async () => (await fetch('/harness/app.html', { method: 'POST' })).status)).toBe(405);
+      const opened = await page.evaluate(() => window.open('https://example.com/') === null);
+      expect(opened).toBe(true);
+    } finally { await app.close(); }
+  });
+
+  test('keeps browser storage across restarts', async () => {
+    for (const write of [true, false]) {
+      const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+      try {
+        const page = await app.firstWindow();
+        await expect(page.locator('#picker')).toBeVisible();
+        const value = await page.evaluate(async (put) => new Promise<string | undefined>((resolve, reject) => {
+          const open = indexedDB.open('tachiai-desktop-restart-check', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('values');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const store = open.result.transaction('values', 'readwrite').objectStore('values');
+            const done = (result?: string) => { open.result.close(); resolve(result); };
+            if (put) { const request = store.put('kept', 'key'); request.onsuccess = () => done('kept'); }
+            else { const request = store.get('key'); request.onsuccess = () => done(request.result); }
+          };
+        }), write);
+        expect(value).toBe('kept');
+      } finally { await app.close(); }
+    }
+  });
+});
+
+test('the provider header rule strips Origin and grants only admitted requests and their preflights', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'tachiai-cors-root-'));
+  const userData = await mkdtemp(join(tmpdir(), 'tachiai-cors-data-'));
+  await writeFile(join(root, 'index.html'), '<!doctype html><title>fixture</title>');
+  const seen: { method: string; path: string; headers: IncomingHttpHeaders }[] = [];
+  // Like ABEMA: refuse any request that carries a foreign Origin. Plain
+  // OPTIONS (no Origin) is also refused, so the preflight answer is exercised.
+  const server = createServer((request, response) => {
+    seen.push({ method: request.method ?? '', path: request.url ?? '', headers: request.headers });
+    if (request.headers.origin) { response.writeHead(403); response.end(); return; }
+    if (request.method === 'OPTIONS') { response.writeHead(405); response.end(); return; }
+    response.writeHead(200, { 'Content-Type': 'text/plain' }); response.end(`ok ${request.method}`);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const app = await launch(join('tests', 'cors-fixture-main.mjs'),
+    { TACHIAI_FIXTURE_ROOT: root, TACHIAI_FIXTURE_PORT: String(port), TACHIAI_DESKTOP_USER_DATA: userData });
+  try {
+    const page = await app.firstWindow();
+    await expect(page).toHaveURL('tachiai://app/harness/index.html');
+    const result = await page.evaluate(async (base) => {
+      const read = async (path: string, init: RequestInit = {}) => {
+        try { const response = await fetch(base + path, { credentials: 'omit', ...init }); return await response.text(); }
+        catch { return 'blocked'; }
+      };
+      const bearer = { headers: { Authorization: 'Bearer fixture' } };
+      const json = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
+      return {
+        simple: await read('/admitted/segment.ts'), bearer: await read('/admitted/token', bearer), json: await read('/admitted/guest', json),
+        otherSimple: await read('/other/segment.ts'), otherBearer: await read('/other/token', bearer),
+      };
+    }, `http://127.0.0.1:${port}`);
+    expect(result).toEqual({ simple: 'ok GET', bearer: 'ok GET', json: 'ok POST', otherSimple: 'blocked', otherBearer: 'blocked' });
+    for (const entry of seen.filter(entry => entry.path.startsWith('/admitted/'))) expect(entry.headers.origin).toBeUndefined();
+    expect(seen.filter(entry => entry.path.startsWith('/admitted/')).map(entry => `${entry.method} ${entry.path}`)).toEqual([
+      'GET /admitted/segment.ts', 'OPTIONS /admitted/token', 'GET /admitted/token', 'OPTIONS /admitted/guest', 'POST /admitted/guest']);
+    expect(seen.find(entry => entry.path === '/other/segment.ts')?.headers.origin).toBe('tachiai://app');
+    expect(seen.some(entry => entry.method === 'GET' && entry.path === '/other/token')).toBe(false);
+  } finally {
+    await app.close();
+    server.close();
+    await rm(root, { recursive: true, force: true });
+    await rm(userData, { recursive: true, force: true });
+  }
+});

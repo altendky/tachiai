@@ -212,16 +212,19 @@ export async function readPairAssets(dist = resolve(dirname(fileURLToPath(import
 export function actionServer(proof, { capability, twitchCase, fresh, deadlineNs, now = () => process.hrtime.bigint() }) {
   if (!token(capability) || !MIXED_TWITCH_CASES.includes(twitchCase)) throw refused();
   const nonces = new Set(), origins = new Set(), pending = new Set(), controllers = new Set();
-  let authority, active = false, retired = false, count = 0;
+  // The ABEMA child frame runs at its own origin on the same port, never the
+  // page's; each authority is served only its own documents.
+  let authority, childAuthority, active = false, retired = false, count = 0;
   const rootCsp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://id.twitch.tv https://gql.twitch.tv https://ttvnw.net https://*.ttvnw.net https://twitchcdn.net https://*.twitchcdn.net" +
     (twitchCase.startsWith('replay:') ? ' https://dgeft87wbj63p.cloudfront.net' : '') + "; media-src 'self' blob: https://ttvnw.net https://*.ttvnw.net https://twitchcdn.net https://*.twitchcdn.net" +
-    (twitchCase.startsWith('replay:') ? ' https://dgeft87wbj63p.cloudfront.net' : '') + "; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    (twitchCase.startsWith('replay:') ? ' https://dgeft87wbj63p.cloudfront.net' : '') + "; frame-src http://" + childAuthority + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
   const reject = response => { if (!response.destroyed) { response.writeHead(403); response.end(); } };
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store'); response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader('Permissions-Policy', 'encrypted-media=(self)');
-    if (request.headers.host !== authority) { reject(response); return; }
-    if (request.url === '/harness/provider-pair/abema') {
+    response.setHeader('Permissions-Policy', 'encrypted-media=(self "http://' + childAuthority + '")');
+    const child = request.headers.host === childAuthority;
+    if (request.headers.host !== authority && !child) { reject(response); return; }
+    if (request.url === '/harness/provider-pair/abema' && !child) {
       const task = (async () => {
         const headerCount = name => request.rawHeaders.filter((_, index) => index % 2 === 0 && request.rawHeaders[index].toLowerCase() === name).length;
         const rawAuth = request.headers.authorization;
@@ -256,22 +259,22 @@ export function actionServer(proof, { capability, twitchCase, fresh, deadlineNs,
     }
     if (request.method !== 'GET') { reject(response); return; }
     let asset, csp = rootCsp;
-    if (request.url === '/harness/provider-pair-proof.html') asset = { bytes: proof.rootHtml, mime: 'text/html' };
-    else if (request.url?.startsWith('/harness/abema-provider-frame.html?')) {
+    if (request.url === '/harness/provider-pair-proof.html' && !child) asset = { bytes: proof.rootHtml, mime: 'text/html' };
+    else if (request.url?.startsWith('/harness/abema-provider-frame.html?') && child) {
       try {
-        const url = new URL(request.url, 'http://' + authority), entries = [...url.searchParams];
+        const url = new URL(request.url, 'http://' + childAuthority), entries = [...url.searchParams];
         if (url.hash || url.pathname !== '/harness/abema-provider-frame.html' || entries.length !== 1 || entries[0][0] !== 'mediaOrigin' ||
             !origins.has(mediaOrigin(entries[0][1]))) throw refused();
         asset = { bytes: proof.childHtml, mime: 'text/html' };
         csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' " + entries[0][1] +
-          " https://license.p-c3-e.abema-tv.com; media-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+          " https://license.p-c3-e.abema-tv.com; media-src 'self' blob:; frame-ancestors http://" + authority + "; base-uri 'none'; form-action 'none'";
       } catch { reject(response); return; }
     } else asset = proof.assets.get(request.url);
     if (!asset) { response.writeHead(404); response.end(); return; }
     response.setHeader('Content-Security-Policy', csp); response.setHeader('Content-Type', asset.mime); response.end(asset.bytes);
   });
   server.requestTimeout = 125000; server.headersTimeout = 5000;
-  server.on('listening', () => { authority = '127.0.0.1:' + server.address().port; });
+  server.on('listening', () => { authority = '127.0.0.1:' + server.address().port; childAuthority = 'abema.localhost:' + server.address().port; });
   return { server, activate() { if (retired) throw refused(); active = true; },
     retire() { retired = true; active = false; for (const controller of controllers) controller.abort(); },
     async close() { retired = true; active = false; for (const controller of controllers) controller.abort(); server.closeAllConnections(); await bounded(new Promise((yes, no) => server.close(error => error ? no(error) : yes())), 3000); },

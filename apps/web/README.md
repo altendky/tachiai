@@ -42,6 +42,13 @@ The existing Twitch Headerly media rules are tied to their configured origin;
 they do not establish arbitrary-origin or ABEMA permission. The review app port
 does not silently modify or extend those rules.
 
+ABEMA's public bundles never run in the app origin. Its computation host and
+replay player load from ABEMA's own frame origin: `abema.localhost` on the same
+port for loopback servers, or `tachiai://abema` in the desktop app. The app
+reaches them only through a message port and validates every reply
+(`src/provider-frame-channel.ts`). Other origins have no isolated frame origin,
+so ABEMA is unavailable there.
+
 The trial coordinator, helper processes, fixed diagnostic catalogue and viewing
 cutoff are not the app runtime. The
 [account and route assessment](../../docs/src/project/web-accounts-and-routes.md#current-direction-static-hosting-and-browser-local-data)

@@ -15,6 +15,14 @@ run against real providers yet.
   custom scheme gives one stable origin, so IndexedDB setup and saved accounts
   survive restarts. Media keys and same-origin workers and frames work. Only
   files under the built interface root are served, and only for GET/HEAD.
+- **Provider frames at their own origin.** Provider-supplied code never runs
+  at `tachiai://app`. ABEMA's computation host and replay player load from
+  `tachiai://abema`, which serves only those two pages, `assets/` and
+  `abema-app-runtime/`. Those pages may be framed only by the app, and they
+  get only the media-key permission. App pages may not be framed at all, and
+  a subframe may load only a provider frame origin. The app talks to the
+  frames through a message port, so nothing it exposes is reachable from
+  provider code.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin

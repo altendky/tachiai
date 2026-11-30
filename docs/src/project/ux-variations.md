@@ -6,6 +6,11 @@ lives in [AGENTS.md](../../../AGENTS.md#common-ux-across-implementations).
 Technical mechanisms are recorded in the separate
 [implementation difference ledger](implementation-differences.md).
 
+Implementations are grouped into phone/tablet, TV and desktop families. A
+difference within a family should not exist; a difference between families
+can be justified by input and screen, but each one is still approved
+individually and recorded here (user decision, 2026-11-29).
+
 ## Existing differences requiring design review
 
 The October 18 audit below records implemented phone/TV differences against

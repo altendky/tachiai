@@ -58,9 +58,19 @@ prototype asset roots must be added to this check explicitly.
 CI push and manual runs now restore the shared debug signing key from the
 `ANDROID_DEBUG_KEYSTORE_BASE64` Actions secret, assemble the debug APK and verify
 its signer with `apksigner` against the documented identity before publishing a
-`tachiai-debug-<commit>` artifact. The restored key is removed even if the build
-fails. Pull-request runs retain the checks without receiving the key or building
-an APK. The README documents downloading and installing the artifact.
+`tachiai-prerelease-<commit>` artifact (`tachiai.apk` with its native source
+companion). The restored key is removed even if the build fails. Pull-request
+runs retain the checks without receiving the key or building an APK.
+
+Pushes to `main` also publish that verified APK as a GitHub Release
+([#823](https://github.com/altendky/tachiai/issues/823)). The release job is the
+only one with write access, never receives the signing key, and reuses the
+uploaded artifact rather than rebuilding. Each release is tagged
+`prerelease-<commit count>`. Its APK carries that count as `versionCode` and
+`0.1.0-pre.<count>+<short sha>` as `versionName`; local builds keep code 1.
+Releases are not flagged as GitHub pre-releases, so `releases/latest` always
+serves the newest build. A build that finishes after a newer one is published
+without becoming latest. The newest 20 are kept.
 
 Local verification on October 7 passed all repository hooks, including the
 secrets scan, offline fixtures and documentation build. The controlled Android

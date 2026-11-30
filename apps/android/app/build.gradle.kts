@@ -108,8 +108,12 @@ android {
             // 32-bit ABIs without the application's other native libraries.
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI pre-release builds pass a rising code and a pre-release name;
+        // local builds keep code 1, so any published build installs over them.
+        versionCode = providers.gradleProperty("tachiai.versionCode")
+            .map { value -> value.toInt().also { require(it in 1..2_100_000_000) { "Invalid tachiai.versionCode" } } }
+            .getOrElse(1)
+        versionName = providers.gradleProperty("tachiai.versionName").getOrElse("0.1.0")
         buildConfigField("boolean", "LOCAL_INSPECTION", "false")
         manifestPlaceholders["localInspectionEnabled"] = "false"
         manifestPlaceholders["localInspectionTestOnly"] = "false"

@@ -7,12 +7,14 @@ import type { Observation, PlayerSession } from './player';
 import { abemaAppReplayScope, abemaAppTimer } from './abema-app-scope';
 import { loadAbemaAppOpaqueRuntime } from './abema-app-opaque';
 import { ABEMA_APP_STATIC_PINS as pins } from './abema-bundles';
+import { serveProviderFrame, type ProviderFrameService } from './provider-frame-channel';
 
 for (const name of ['log', 'debug', 'info', 'warn', 'error', 'assert'] as const) console[name] = () => {};
 const nativeFetch = fetch.bind(window), base = import.meta.env.BASE_URL;
 const app = location.pathname.endsWith('/abema-app-player.html');
 const query = new URL(location.href).searchParams, mediaOrigin = query.get('mediaOrigin');
-const owned = location.origin === 'http://127.0.0.1:4201' && query.get('owned') === '1';
+// This document runs at ABEMA's own frame origin, never the app origin.
+const owned = location.origin === 'http://abema.localhost:4201' && query.get('owned') === '1';
 const validLocation = (() => {
   try {
     if (!mediaOrigin || query.size !== (owned ? 2 : 1) || query.getAll('mediaOrigin').length !== 1 ||
@@ -90,7 +92,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
     used = true;
     try {
       const input: unknown = parse(wire);
-      if (!exact(input, app ? ['source', 'packet', 'scope'] : ['source', 'packet']) || !exact(input.source, ['id', 'kind'])) throw Error();
+      if (!exact(input, app ? ['source', 'packet', 'remainingMs', 'scope'] : ['source', 'packet', 'remainingMs']) || !exact(input.source, ['id', 'kind']) ||
+        !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 || !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
+      // The app sends the time left; this document's own clock sets the deadline.
+      input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
       const scope = app ? abemaAppReplayScope(input.scope) : undefined;
       if (scope ? input.source.id !== scope.sourceId || input.source.kind !== 'provider' :
         input.source.id !== ABEMA_SOURCE_ID || input.source.kind !== 'provider-diagnostic') throw Error();
@@ -156,7 +161,30 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
   })(),
 });
 Object.defineProperty(window, 'abemaProviderFrame', { value: api });
-window.addEventListener('pagehide', () => { void api.close(); });
+let service: ProviderFrameService | undefined, snapshots: ReturnType<typeof setInterval> | undefined, acknowledged = 0;
+const publish = (changed: boolean) => service?.emit('snapshot', { observation: api.observe(), diagnostic: api.diagnostic(), changed, acknowledged });
+// Commands carry the app's sequence number; snapshots report the last applied.
+const command = (apply: (value: unknown) => void) => (message: unknown) => {
+  if (!exact(message, ['sequence', 'value']) || !Number.isSafeInteger(message.sequence) || (message.sequence as number) <= acknowledged) return;
+  try { apply(message.value); } finally { acknowledged = message.sequence as number; publish(true); }
+};
+serveProviderFrame('abema', {
+  initialize: wire => typeof wire === 'string' ? api.initialize(wire, () => publish(true)) : 'invalid',
+  play: () => api.play(),
+  pause: command(() => api.pause()),
+  setGain: command(value => {
+    if (exact(value, ['volume', 'muted']) && typeof value.volume === 'number' && typeof value.muted === 'boolean') api.setGain(value.volume, value.muted);
+  }),
+  setQualityPreferences: command(wire => { if (typeof wire === 'string') api.setQualityPreferences(wire); }),
+  close: async () => {
+    const close = await api.close(); clearInterval(snapshots);
+    return { close, diagnostic: api.diagnostic() };
+  },
+}, connected => {
+  service = connected; publish(false);
+  snapshots = setInterval(() => publish(false), 250);
+});
+window.addEventListener('pagehide', () => { clearInterval(snapshots); service?.emit('gone', null); void api.close(); });
 const style = document.createElement('style');
 style.textContent = 'html,body,#surface{width:100%;height:100%;margin:0;overflow:hidden;background:#000}video{display:block;width:100%;height:100%;object-fit:contain}';
 document.head.append(style);

@@ -4,12 +4,15 @@ import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { protectedReplayBinding } from './abema-protected-binding';
 import { abemaAppReplayScope, abemaAppTimer, type AbemaAppReplayScope } from './abema-app-scope';
+import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
 
 export interface AbemaProviderDiagnostic {
   cleanup: 'pending' | 'confirmed' | 'unconfirmed';
   sessionCreated: boolean; updateAccepted: boolean; sessionClosed: boolean; mediaKeysDetached: boolean; violation: boolean;
   decodedFrames: number; mediaAdvanceMs: number;
 }
+// The frame's own API. The app never holds it: the frame runs at ABEMA's own
+// origin and the app reaches these operations only through the frame port.
 export interface AbemaProviderFrameBridge {
   initialize(wire: string, changed: () => void): Promise<CommandResult>;
   observe(): string; diagnostic(): string;
@@ -18,7 +21,13 @@ export interface AbemaProviderFrameBridge {
   setQualityPreferences(wire: string): CommandResult;
   close(): Promise<'confirmed' | 'unconfirmed'>;
 }
-type Child = Window & { abemaProviderFrame?: AbemaProviderFrameBridge };
+// The frame pushes snapshots on every change and periodically. A frame whose
+// document goes away closes its port, and the session fails closed.
+// A frame must acknowledge each command and confirm close within these limits.
+const ACKNOWLEDGE_LIMIT_MS = 5000;
+const CLOSE_LIMIT_MS = 10000;
+const RESULTS: readonly CommandResult[] = ['completed', 'cancelled', 'unavailable', 'unsupported', 'blocked', 'failed', 'invalid',
+  'unchanged', 'outside-window', 'ad-blocked'];
 const consumed = new Set<string>();
 const appConsumed = new Map<string, number>();
 const base = import.meta.env.BASE_URL;
@@ -45,16 +54,20 @@ export class AbemaProviderFrame implements PlayerSession {
   private state: Observation['state'] = 'loading';
   private timer?: ReturnType<typeof setTimeout>;
   private url?: string;
-  private child?: Child;
-  private document?: Document;
-  private bridge?: AbemaProviderFrameBridge;
+  private readonly origin: string;
+  private port?: ProviderFramePort;
+  private observation?: string;
+  // Commands reach the frame asynchronously. Until the frame acknowledges the
+  // latest one, observations show what was requested rather than stale state.
+  private sent = 0;
+  private pending: Partial<Pick<Observation, 'volume' | 'muted' | 'paused' | 'quality'>> = {};
+  private pendingSince?: number;
+  private readonly quality = new ProviderDefaultQuality();
   private initialized = false;
   private lost = false;
   private loading?: Promise<CommandResult>;
   private disposal?: Promise<void>;
   private childClose?: Promise<'confirmed' | 'unconfirmed'>;
-  private resolveFrame?: () => void;
-  private readonly frameReady: Promise<void>;
   private last: Observation;
   private receipt: AbemaProviderDiagnostic = { cleanup: 'pending', sessionCreated: false, updateAccepted: false,
     sessionClosed: false, mediaKeysDetached: false, violation: false, decodedFrames: 0, mediaAdvanceMs: 0 };
@@ -68,38 +81,39 @@ export class AbemaProviderFrame implements PlayerSession {
       !Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal?.aborted ||
       options.current !== undefined && typeof options.current !== 'function' ||
       options.ownedFixture !== undefined && (options.ownedFixture !== true || location.origin !== 'http://127.0.0.1:4201')) throw refused();
+    const origin = providerFrameOrigin('abema'); if (!origin) throw refused(); this.origin = origin;
     this.source = Object.freeze({ id: source.id, kind: source.kind }); this.owned = options.ownedFixture === true;
     this.ownerSignal = options.signal; this.ownerCurrent = options.current ?? (() => true);
     // The runtime's remaining whole-trial budget is consumed before fresh work.
     this.deadline = performance.now() + budget; this.expiry = Date.now() + budget;
-    this.frameReady = new Promise(resolve => { this.resolveFrame = resolve; });
     this.last = { id: source.id, state: 'loading', paused: true, seeking: false, width: 0, height: 0,
       volume: 1, muted: true, seekable: false, qualities: [], quality: new ProviderDefaultQuality().snapshot(),
       playheadFormats: { basis: 'last-sdk-buffered-playhead' }, decodedFrames: 0, mediaAdvanceMs: 0 };
-    this.surface.title = 'Protected replay media'; this.surface.tabIndex = -1; this.surface.allow = 'autoplay; encrypted-media';
+    this.surface.title = 'Protected replay media'; this.surface.tabIndex = -1;
+    // Name the provider frame origin: the frame is navigated there after it is
+    // created, so the default 'src' allowlist would not match it.
+    this.surface.allow = `autoplay ${origin}; encrypted-media ${origin}`;
     Object.assign(this.surface.style, { border: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
-    this.surface.addEventListener('load', this.loaded); this.arm(); this.ownerSignal?.addEventListener('abort', this.ownerRetired, { once: true });
+    this.arm(); this.ownerSignal?.addEventListener('abort', this.ownerRetired, { once: true });
   }
   private arm() { clearTimeout(this.timer); this.timer = abemaAppTimer(Math.min(this.deadline - performance.now(), this.expiry - Date.now()), () => {
     if (this.active()) this.arm();
   }); }
-  private ownedDocument(): boolean {
-    try { return !this.lost && !!this.document && this.surface.isConnected && this.surface.contentWindow === this.child &&
-      this.surface.contentDocument === this.document && this.document.URL === this.url && this.child?.abemaProviderFrame === this.bridge; }
-    catch { return false; }
+  private connected(): boolean {
+    return !this.lost && !!this.port?.open && this.surface.isConnected;
   }
-  private loaded = () => {
-    if (this.state === 'disposed') return;
-    try {
-      const child = this.surface.contentWindow as Child | null, doc = this.surface.contentDocument;
-      if (this.document) { if (!this.ownedDocument()) { this.lost = true; this.fail(); } return; }
-      if (doc?.URL === 'about:blank' && !this.initialized) return;
-      if (!doc || !child || !this.url || doc.URL !== this.url) throw refused();
-      const bridge = child.abemaProviderFrame;
-      if (!bridge || !Object.isFrozen(bridge) || !['initialize', 'observe', 'diagnostic', 'play', 'pause', 'setGain', 'setQualityPreferences', 'close']
-        .every(key => typeof bridge[key as keyof AbemaProviderFrameBridge] === 'function')) throw refused();
-      this.child = child; this.document = doc; this.bridge = bridge; this.resolveFrame?.(); this.resolveFrame = undefined;
-    } catch { this.fail(); }
+  private snapshot = (name: string, value: unknown) => {
+    if (this.state === 'disposed' || this.lost) return;
+    if (name === 'gone') { this.lost = true; this.fail(); return; }
+    if (name !== 'snapshot' || !exact(value, ['observation', 'diagnostic', 'changed', 'acknowledged']) || typeof value.observation !== 'string' ||
+      value.observation.length > 16384 || typeof value.diagnostic !== 'string' || typeof value.changed !== 'boolean' ||
+      !Number.isSafeInteger(value.acknowledged) || (value.acknowledged as number) < 0 || (value.acknowledged as number) > this.sent) { this.fail(); return; }
+    this.observation = value.observation;
+    if (value.acknowledged === this.sent) { this.pending = {}; this.pendingSince = undefined; }
+    // Requested values stand in only briefly; a frame that never applies them fails.
+    else if (this.pendingSince !== undefined && performance.now() - this.pendingSince > ACKNOWLEDGE_LIMIT_MS) { this.fail(); return; }
+    try { this.readDiagnostic(value.diagnostic); } catch { this.fail(); return; }
+    if (value.changed && this.initialized && this.active()) this.changed();
   };
   private active(): boolean {
     if (this.state === 'failed' || this.state === 'disposed') return false;
@@ -108,13 +122,13 @@ export class AbemaProviderFrame implements PlayerSession {
     const clock = performance.now(), wall = Date.now();
     if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry) { this.fail(); return false; }
     this.lastClock = clock; this.lastWall = wall;
-    if (this.document && !this.ownedDocument()) { this.lost = true; this.fail(); return false; }
+    if (this.port && !this.connected()) { this.lost = true; this.fail(); return false; }
     return true;
   }
   private fail() {
     if (this.state === 'failed' || this.state === 'disposed') return;
-    this.state = 'failed'; this.lifetime.abort(); clearTimeout(this.timer); this.resolveFrame?.(); this.resolveFrame = undefined;
-    if (this.initialized && this.ownedDocument()) { try { void this.closeChild().catch(() => {}); } catch {} }
+    this.state = 'failed'; this.lifetime.abort(); clearTimeout(this.timer); this.quality.close();
+    if (this.initialized && this.port?.open && !this.lost) { try { void this.closeChild().catch(() => {}); } catch {} }
     this.changed();
   }
   private async wait<T>(work: Promise<T>): Promise<T> {
@@ -160,46 +174,48 @@ export class AbemaProviderFrame implements PlayerSession {
         }
         if (!this.scope) this.expiry = Math.min(this.expiry, binding.expiresAtMs);
         this.arm();
-        const url = new URL(base + (this.scope ? 'abema-app-player.html' : 'abema-provider-frame.html'), location.origin);
+        const url = new URL(base + (this.scope ? 'abema-app-player.html' : 'abema-provider-frame.html'), this.origin);
         url.searchParams.set('mediaOrigin', new URL(binding.uri).origin); if (this.owned) url.searchParams.set('owned', '1');
         this.url = url.href;
         if (!this.active() || !this.surface.isConnected || !this.surface.contentWindow) throw refused();
+        const connected = awaitProviderFrame(this.surface, this.origin, this.lifetime.signal);
         // Replace initial about:blank; public origin only, no extra Back entry.
         this.surface.contentWindow.location.replace(this.url);
-        await this.wait(this.frameReady);
-        if (!this.active() || !this.ownedDocument()) throw refused();
-        const childSample = this.child!.performance.now();
+        const port = this.port = await this.wait(connected);
+        port.onEvent(this.snapshot); port.onClose(() => { if (this.state !== 'disposed') { this.lost = true; this.fail(); } });
+        if (!this.active() || !this.connected()) throw refused();
+        // Each document has its own clock, so the frame receives the time left.
         const remaining = Math.floor(Math.min(viewingDeadline - performance.now(), binding.expiresAtMs - Date.now()));
         if (remaining < 1) throw refused();
-        const wire = JSON.stringify({ source: this.source, packet: { ...packet, deadlineMs: childSample + remaining }, ...(this.scope ? { scope: this.scope } : {}) });
+        const { deadlineMs: _deadline, ...timeless } = packet;
+        const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining, ...(this.scope ? { scope: this.scope } : {}) });
         if (wire.length > 32768) throw refused();
         this.initialized = true;
-        const result = await this.wait(this.bridge!.initialize(wire, () => { if (this.active() && this.ownedDocument()) this.changed(); }));
-        if (!this.active() || !this.ownedDocument()) throw refused();
+        const result = await this.wait(port.call('initialize', wire));
+        if (!this.active() || !this.connected()) throw refused();
         if (result !== 'completed') throw refused();
         if (this.scope) {
           this.deadline = viewingDeadline; this.expiry = binding.expiresAtMs;
           if (!this.active()) throw refused(); this.arm();
         }
-        this.state = 'ready'; this.readDiagnostic(); this.changed(); return 'completed';
+        this.state = 'ready'; this.changed(); return 'completed';
       } catch { if (this.state !== 'disposed') this.fail(); return this.state === 'disposed' ? 'cancelled' : 'failed'; }
     })(); return this.loading;
   }
   observe(): Observation {
-    if (this.active() && this.initialized && this.ownedDocument()) {
+    if (this.active() && this.initialized && this.observation !== undefined) {
       try {
-        const wire = this.bridge!.observe(); if (typeof wire !== 'string' || wire.length > 16384) throw refused();
-        const value = JSON.parse(wire) as Observation;
+        const value = JSON.parse(this.observation) as Observation;
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
           value.seekable !== false || !Array.isArray(value.qualities) || value.qualities.length) throw refused();
-        this.last = value; this.readDiagnostic();
+        this.last = { ...value, ...structuredClone(this.pending) };
         if (value.state === 'failed' || value.state === 'disposed') this.fail();
       } catch { this.fail(); }
     }
     return JSON.parse(JSON.stringify({ ...this.last, state: this.state }));
   }
-  private readDiagnostic() {
-    const wire = this.bridge!.diagnostic(); if (typeof wire !== 'string' || wire.length > 1024) throw refused();
+  private readDiagnostic(wire: unknown) {
+    if (typeof wire !== 'string' || wire.length > 1024) throw refused();
     const value = JSON.parse(wire);
     if (!exact(value, ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation', 'decodedFrames', 'mediaAdvanceMs']) ||
       ['sessionCreated', 'updateAccepted', 'sessionClosed', 'mediaKeysDetached', 'violation'].some(key => typeof value[key] !== 'boolean') ||
@@ -207,43 +223,56 @@ export class AbemaProviderFrame implements PlayerSession {
       !Number.isSafeInteger(value.mediaAdvanceMs) || (value.mediaAdvanceMs as number) < 0 || !this.scope && (value.mediaAdvanceMs as number) > 120000) throw refused();
     this.receipt = { cleanup: this.receipt.cleanup, ...value } as AbemaProviderDiagnostic;
   }
-  diagnostic(): AbemaProviderDiagnostic {
-    if (this.ownedDocument()) { try { this.readDiagnostic(); } catch {} }
-    return { ...this.receipt };
-  }
+  diagnostic(): AbemaProviderDiagnostic { return { ...this.receipt }; }
   play(): Promise<CommandResult> {
-    if (!this.active() || this.state !== 'ready' || !this.ownedDocument()) return Promise.resolve('unavailable');
-    try { return this.bridge!.play().then(value => this.active() && this.ownedDocument() ? value : 'cancelled', () => { this.fail(); return 'failed'; }); }
-    catch { this.fail(); return Promise.resolve('failed'); }
+    if (!this.active() || this.state !== 'ready' || !this.port) return Promise.resolve('unavailable');
+    return this.port.call('play').then(value => {
+      if (!RESULTS.includes(value as CommandResult)) throw refused();
+      return this.active() && this.connected() ? value as CommandResult : 'cancelled';
+    }).catch(() => { this.fail(); return 'failed'; });
   }
-  pause() { if (this.active() && this.state === 'ready' && this.ownedDocument()) { try { this.bridge!.pause(); } catch { this.fail(); } } }
+  private command(method: string, value: unknown, requested: AbemaProviderFrame['pending']) {
+    if (!this.port) return;
+    Object.assign(this.pending, requested); this.pendingSince ??= performance.now();
+    this.port.send(method, { sequence: ++this.sent, value });
+  }
+  pause() { if (this.active() && this.state === 'ready') this.command('pause', null, { paused: true }); }
   relativePlan(_delta: bigint): RelativePlan { return { outcome: this.active() && this.state === 'ready' ? 'unsupported' : 'unavailable' }; }
   seekRelative(): Promise<CommandResult> { return Promise.resolve(this.relativePlan(0n).outcome as CommandResult); }
   setGain(volume: number, muted: boolean) {
-    if (this.active() && this.state === 'ready' && this.ownedDocument()) { try { this.bridge!.setGain(volume, muted); } catch { this.fail(); } }
+    if (this.active() && this.state === 'ready' && Number.isFinite(volume) && volume >= 0 && volume <= 1 && typeof muted === 'boolean')
+      this.command('setGain', { volume, muted }, { volume, muted });
   }
   setQuality(id?: number): CommandResult { return this.active() && this.state === 'ready' ? id === undefined ? 'completed' : 'unsupported' : 'unavailable'; }
   setQualityPreferences(value: QualityPreferences): CommandResult {
-    if (!this.active() || this.state !== 'ready' || !this.ownedDocument()) return 'unavailable';
-    try { return this.bridge!.setQualityPreferences(JSON.stringify(value)); } catch { this.fail(); return 'failed'; }
+    if (!this.active() || this.state !== 'ready' || !this.port) return 'unavailable';
+    // The frame applies the same provider-default policy; its answer is known here.
+    const result = this.quality.request(value);
+    if (result !== 'invalid') this.command('setQualityPreferences', JSON.stringify(value), { quality: this.quality.snapshot() });
+    return result;
   }
-  private closeChild() { return this.childClose ??= this.bridge!.close(); }
+  private closeChild() {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A frame that never answers is reported as unconfirmed cleanup.
+    const limit = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(refused()), CLOSE_LIMIT_MS); });
+    return this.childClose ??= Promise.race([this.port!.call('close'), limit]).finally(() => clearTimeout(timer)).then(value => {
+      if (!exact(value, ['close', 'diagnostic']) || (value.close !== 'confirmed' && value.close !== 'unconfirmed')) throw refused();
+      this.readDiagnostic(value.diagnostic); return value.close;
+    });
+  }
   dispose(): Promise<void> {
     if (!this.disposal) {
       this.state = 'disposed'; this.lifetime.abort(); clearTimeout(this.timer); this.ownerSignal?.removeEventListener('abort', this.ownerRetired);
-      this.resolveFrame?.(); this.resolveFrame = undefined;
+      this.quality.close();
       this.disposal = (async () => {
         try {
-          if (this.initialized || this.document) {
-            if (!this.ownedDocument()) throw refused();
-            this.readDiagnostic();
+          if (this.initialized || this.port) {
+            if (this.lost || !this.port?.open || !this.surface.isConnected) throw refused();
             const close = await this.closeChild();
-            if (!this.ownedDocument()) throw refused();
-            this.readDiagnostic();
             if (close !== 'confirmed') throw refused();
             if (this.receipt.sessionCreated && (!this.receipt.sessionClosed || !this.receipt.mediaKeysDetached)) throw refused();
           }
-          this.receipt.cleanup = 'confirmed'; this.surface.removeEventListener('load', this.loaded); this.surface.remove();
+          this.receipt.cleanup = 'confirmed'; this.port?.close(); this.surface.remove();
         } catch { this.receipt.cleanup = 'unconfirmed'; throw refused(); }
       })();
     }

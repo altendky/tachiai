@@ -5,8 +5,8 @@ import { app, BrowserWindow, dialog, protocol, session, shell, type Session, typ
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import { installProviderCors } from './provider-cors.js';
 import {
-  APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed, isAppUrl,
-  permissionAllowed,
+  APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed,
+  frameNavigationAllowed, isAppUrl, permissionAllowed,
 } from './policy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +34,8 @@ function hardenContents(contents: WebContents): void {
   const stay = (event: { preventDefault(): void }, url: string) => { if (!isAppUrl(url)) event.preventDefault(); };
   contents.on('will-navigate', stay);
   contents.on('will-redirect', stay);
+  // Subframes stay on the app or a provider frame origin.
+  contents.on('will-frame-navigate', event => { if (!event.isMainFrame && !frameNavigationAllowed(event.url)) event.preventDefault(); });
   contents.on('will-attach-webview', event => event.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
     if (externalOpenAllowed(url)) void shell.openExternal(url);

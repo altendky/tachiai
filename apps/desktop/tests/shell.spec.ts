@@ -56,6 +56,34 @@ test.describe('product shell', () => {
     } finally { await app.close(); }
   });
 
+  test('runs provider frames at their own origin, served only their frame files', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      const statuses = await app.evaluate(async ({ session }) => {
+        const target = session.fromPartition('persist:tachiai');
+        const status = async (url: string) => (await target.fetch(url)).status;
+        return { host: await status('tachiai://abema/harness/abema-app-worker-host.html'),
+          app: await status('tachiai://abema/harness/app.html'), index: await status('tachiai://abema/harness/') };
+      });
+      expect(statuses).toEqual({ host: 200, app: 404, index: 404 });
+      const contentDocument = await page.evaluate(() => new Promise<boolean>(resolve => {
+        const frame = document.createElement('iframe'); frame.hidden = true;
+        frame.onload = () => resolve(frame.contentDocument === null);
+        frame.src = 'tachiai://abema/harness/abema-app-worker-host.html'; document.body.append(frame);
+      }));
+      const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
+      const inside = await child.evaluate(() => ({ origin: location.origin,
+        parent: [() => parent.document, () => (parent as any).location.href].every(read => { try { read(); return false; } catch { return true; } }) }));
+      expect({ contentDocument, ...inside }).toEqual({ contentDocument: true, origin: 'tachiai://abema', parent: true });
+      // A provider frame cannot turn itself into an app-origin frame.
+      await child.evaluate(() => { location.href = 'tachiai://app/harness/app.html'; });
+      await page.waitForTimeout(500);
+      expect(page.frames().filter(frame => frame !== page.mainFrame()).map(frame => frame.url())).not.toContain('tachiai://app/harness/app.html');
+    } finally { await app.close(); }
+  });
+
   test('keeps browser storage across restarts', async () => {
     for (const write of [true, false]) {
       const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });

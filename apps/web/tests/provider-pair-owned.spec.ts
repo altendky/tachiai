@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { terminalCleanup, validateObservation } from '../scripts/provider-pair-browser.mjs';
 
-const origin = 'http://127.0.0.1:4201';
+const origin = 'http://127.0.0.1:4201', frameOrigin = 'http://abema.localhost:4201';
 const abema = 'abema-replay-394-72_s10_p8529', twitch = 'twitch-live-virtualjapan';
 async function configure(page: Page, milliseconds = 450000) {
   await expect.poll(() => page.evaluate(() => typeof (window as any).providerPairProof?.configure)).toBe('function');
@@ -24,13 +24,14 @@ async function playing(page: Page, advance = 200) {
   }, advance), { timeout: 15000 }).toBe(true);
 }
 test.beforeEach(async ({ page }) => {
-  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('**/*', route => [origin, frameOrigin].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
   // No retained SDK diagnostics. Numeric frame counts are the only media proof.
   await page.addInitScript(() => {
     for (const key of ['log', 'warn', 'error', 'info', 'debug', 'assert']) (console as any)[key] = () => {};
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function() {
-      if ((top as any).providerOwnedFlags?.blocked) return Promise.reject(new DOMException('Owned blocked', 'NotAllowedError'));
+      // Init scripts run in every frame, so each frame reads its own copy.
+      if ((window as any).providerOwnedFlags?.blocked) return Promise.reject(new DOMException('Owned blocked', 'NotAllowedError'));
       return play.call(this);
     };
   });
@@ -111,7 +112,7 @@ test('blocked Watch retains both owners and a native user Play resumes them with
   await page.goto('provider-pair-owned.html'); await configure(page); await prepare(page);
   await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => window.pair.observe().results)).toEqual({ A: 'blocked', B: 'blocked' });
-  await page.evaluate(() => { (window as any).providerOwnedFlags.blocked = false; });
+  for (const frame of page.frames()) await frame.evaluate(() => { const flags = (window as any).providerOwnedFlags; if (flags) flags.blocked = false; });
   await page.getByRole('button', { name: 'Play', exact: true }).click(); await playing(page);
   expect(await page.evaluate(() => (window as any).providerOwned)).toMatchObject({ fresh: 1, source: 1, revoked: 0 });
 });

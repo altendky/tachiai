@@ -93,3 +93,7 @@ npm test --prefix apps/desktop
   against a loopback server (a test entry swaps in a loopback host list).
   Playwright always launches Electron with `--no-sandbox`, so these tests do
   not exercise the real Chromium sandbox.
+- The Electron tests run on their own virtual X display through
+  `scripts/with-xvfb.sh`, so no windows open on the desktop. On Linux,
+  `mise install` provides Xvfb; set `TACHIAI_HEADED=1` to watch them on the
+  current display instead.

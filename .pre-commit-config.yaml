@@ -179,6 +179,13 @@ repos:
         always_run: true
         pass_filenames: false
 
+      - id: abema-bundle-drift-tests
+        name: ABEMA public bundle drift check tests
+        entry: uv run scripts/tests/abema-bundle-drift.test.py
+        language: system
+        files: '^scripts/(abema-bundle-drift\.py|tests/abema-bundle-drift\.test\.py)$|^providers/abema/bundles\.json$'
+        pass_filenames: false
+
       - id: web-abema-backend-bootstrap-tests
         name: Web ABEMA backend bootstrap safety tests
         entry: uv run scripts/tests/web-abema-backend-bootstrap.test.py

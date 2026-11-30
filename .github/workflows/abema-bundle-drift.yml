@@ -1,0 +1,38 @@
+name: ABEMA bundle drift
+
+# Reads ABEMA's public web app without signing in and compares its bundles with
+# providers/abema/bundles.json. Reports through one issue; never changes code.
+on:
+  schedule:
+    # 03:17 UTC daily: 12:17 JST.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: abema-bundle-drift
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Compare live bundles with pins
+    if: github.repository == 'altendky/tachiai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # open, update or note the drift and could-not-check issues
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+        with:
+          install_args: uv python
+
+      - name: Check and report drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run scripts/abema-bundle-drift.py --repo "$GITHUB_REPOSITORY"

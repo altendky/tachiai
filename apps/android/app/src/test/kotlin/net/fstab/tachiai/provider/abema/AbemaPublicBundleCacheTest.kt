@@ -11,6 +11,20 @@ import org.junit.rules.TemporaryFolder
 
 class AbemaPublicBundleCacheTest {
     @get:Rule val temporary = TemporaryFolder()
+    // abema-bundles:begin android-test-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
+    private val pinned = mapOf(
+        AbemaPublicBundleAsset.APPLICATION to Triple("https://abema.tv/assets/compat/5083be6bba2108a9.5031.js",
+            "066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641", 1_802_688),
+        AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT to Triple("https://abema.tv/assets/compat/103d5ac8e799b1bd.framework.js",
+            "54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1", 326_358),
+        AbemaPublicBundleAsset.LEGACY_SOURCE to Triple("https://abema.tv/assets/compat/5c29cc3de2059175.8204.bundle.js",
+            "14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2", 18_618),
+        AbemaPublicBundleAsset.SOURCE_UTILITIES to Triple("https://abema.tv/assets/compat/7a062232a0d42935.9328.js",
+            "712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482", 186_518),
+        AbemaPublicBundleAsset.CSAI_SUPPORT to Triple("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js",
+            "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea", 160_733),
+    )
+    // abema-bundles:end android-test-pins
     private val bytes = "synthetic public module registration".toByteArray()
     private fun identity() = AbemaPublicBundleIdentity(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }, bytes.size)
@@ -24,12 +38,13 @@ class AbemaPublicBundleCacheTest {
 
     @Test fun `only reviewed public URI is admitted`() {
         assertTrue(allowedAbemaPublicBundleUri(identity().uri))
-        listOf("http://abema.tv/assets/compat/7e1d1d3889f47778.9627.js",
-            "https://abema.tv/assets/compat/7e1d1d3889f47778.9627.js?token=fixture",
-            "https://abema.tv/assets/compat/7e1d1d3889f47778.9627.js#fragment",
-            "https://user@abema.tv/assets/compat/7e1d1d3889f47778.9627.js",
-            "https://abema.tv:443/assets/compat/7e1d1d3889f47778.9627.js",
-            "https://other.abema.tv/assets/compat/7e1d1d3889f47778.9627.js",
+        val application = pinned.getValue(AbemaPublicBundleAsset.APPLICATION).first
+        listOf(application.replace("https://", "http://"),
+            "$application?token=fixture",
+            "$application#fragment",
+            application.replace("https://", "https://user@"),
+            application.replace("https://abema.tv/", "https://abema.tv:443/"),
+            application.replace("https://abema.tv/", "https://other.abema.tv/"),
             "https://abema.tv/assets/compat/new.9627.js",
             // A superseded pin is not admitted once replaced.
             "https://abema.tv/assets/compat/3850f3e68c3aa3c0.5206.js").forEach {
@@ -39,8 +54,10 @@ class AbemaPublicBundleCacheTest {
 
     @Test fun `production pin and strict fixture policy remain explicit`() {
         val production = AbemaPublicBundleIdentity()
-        assertEquals("1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73", production.sha256)
-        assertEquals(1_801_875, production.expectedBytes)
+        val (applicationUri, applicationSha256, applicationBytes) = pinned.getValue(AbemaPublicBundleAsset.APPLICATION)
+        assertEquals(applicationUri, production.uri.toString())
+        assertEquals(applicationSha256, production.sha256)
+        assertEquals(applicationBytes, production.expectedBytes)
         assertEquals(2 * 1024 * 1024, production.maximumBytes)
         failure(AbemaBundleFailure.POLICY_REFUSED) { AbemaPublicBundleIdentity("../fixture", 1) }
         failure(AbemaBundleFailure.POLICY_REFUSED) { AbemaPublicBundleIdentity(identity().sha256, 0) }
@@ -49,9 +66,10 @@ class AbemaPublicBundleCacheTest {
 
     @Test fun `legacy selector is a separate reviewed identity not a discovered update`() {
         val legacy = AbemaPublicBundleIdentity.legacySource()
-        assertEquals("https://abema.tv/assets/compat/836465d169ab61b6.8204.bundle.js", legacy.uri.toString())
-        assertEquals("aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41", legacy.sha256)
-        assertEquals(18_618, legacy.expectedBytes)
+        val (uri, sha256, size) = pinned.getValue(AbemaPublicBundleAsset.LEGACY_SOURCE)
+        assertEquals(uri, legacy.uri.toString())
+        assertEquals(sha256, legacy.sha256)
+        assertEquals(size, legacy.expectedBytes)
         assertTrue(allowedAbemaPublicBundleUri(legacy.uri))
         assertNotEquals(AbemaPublicBundleIdentity.bootstrapSupport().fileName, legacy.fileName)
         assertFalse(allowedAbemaPublicBundleUri(java.net.URI(legacy.uri.toString() + "?version=other")))
@@ -59,9 +77,10 @@ class AbemaPublicBundleCacheTest {
 
     @Test fun `source utility dependency has its own fixed hash and cache file`() {
         val utilities = AbemaPublicBundleIdentity.sourceUtilities()
-        assertEquals("https://abema.tv/assets/compat/4a27c7be953150a2.9328.js", utilities.uri.toString())
-        assertEquals("24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8", utilities.sha256)
-        assertEquals(186_525, utilities.expectedBytes)
+        val (uri, sha256, size) = pinned.getValue(AbemaPublicBundleAsset.SOURCE_UTILITIES)
+        assertEquals(uri, utilities.uri.toString())
+        assertEquals(sha256, utilities.sha256)
+        assertEquals(size, utilities.expectedBytes)
         assertTrue(allowedAbemaPublicBundleUri(utilities.uri))
         assertNotEquals(AbemaPublicBundleIdentity.legacySource().fileName, utilities.fileName)
         assertFalse(allowedAbemaPublicBundleUri(java.net.URI(utilities.uri.toString() + "#fragment")))
@@ -69,9 +88,10 @@ class AbemaPublicBundleCacheTest {
 
     @Test fun `bootstrap support is a separate reviewed identity not a discovered update`() {
         val support = AbemaPublicBundleIdentity.bootstrapSupport()
-        assertEquals("https://abema.tv/assets/compat/8a1c293b222b2390.framework.js", support.uri.toString())
-        assertEquals("eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412", support.sha256)
-        assertEquals(326_334, support.expectedBytes)
+        val (uri, sha256, size) = pinned.getValue(AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT)
+        assertEquals(uri, support.uri.toString())
+        assertEquals(sha256, support.sha256)
+        assertEquals(size, support.expectedBytes)
         assertTrue(allowedAbemaPublicBundleUri(support.uri))
         assertNotEquals(AbemaPublicBundleIdentity().fileName, support.fileName)
         listOf("?version=new", "#fragment", "/extra").forEach {
@@ -82,9 +102,10 @@ class AbemaPublicBundleCacheTest {
 
     @Test fun `CSAI support is a distinct pinned public asset with no discovered variants`() {
         val support = AbemaPublicBundleIdentity.csaiSupport()
-        assertEquals("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js", support.uri.toString())
-        assertEquals("c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea", support.sha256)
-        assertEquals(160_733, support.expectedBytes)
+        val (uri, sha256, size) = pinned.getValue(AbemaPublicBundleAsset.CSAI_SUPPORT)
+        assertEquals(uri, support.uri.toString())
+        assertEquals(sha256, support.sha256)
+        assertEquals(size, support.expectedBytes)
         assertTrue(allowedAbemaPublicBundleUri(support.uri))
         assertEquals(5, AbemaPublicBundleAsset.entries.map { it.uri }.toSet().size)
         assertNotEquals(AbemaPublicBundleIdentity.sourceUtilities().fileName, support.fileName)

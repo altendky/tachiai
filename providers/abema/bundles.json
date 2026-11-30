@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "appVersion": "v26.1126.0",
+  "bundles": [
+    {
+      "role": "application",
+      "name": "application.js",
+      "web": "core",
+      "android": "APPLICATION",
+      "url": "https://abema.tv/assets/compat/5083be6bba2108a9.5031.js",
+      "chunk": 5031,
+      "size": 1802688,
+      "sha256": "066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641",
+      "modules": {
+        "87": ["DOMAINS"],
+        "2833": ["b2", "B9"],
+        "2953": ["pG", "dK"],
+        "5304": ["rM", "V8"],
+        "14405": ["default"],
+        "17046": ["PlaybackResourceGateway"],
+        "17453": ["sD"],
+        "18278": ["WebStreamFilter"],
+        "24968": ["T"],
+        "27594": ["default"],
+        "29067": ["WebManifestComparator"],
+        "29441": ["Z"],
+        "32025": ["getManifestQuery"],
+        "40579": ["c"],
+        "42561": ["w"],
+        "43306": ["STREAMING_TECHNOLOGY_MAPPING", "DRM_SYSTEMID_MAPPING", "isRawKeyStream"],
+        "44680": ["L"],
+        "45808": ["PlaybackResourceAdInsertionMode"],
+        "47994": [],
+        "50052": ["bq"],
+        "60506": ["N"],
+        "65364": ["createMediaURL"],
+        "73418": ["createConfiguration"],
+        "74284": ["kt", "FH"],
+        "75284": ["WIDEVINE_KEY_SYSTEM_ID", "CUSTOM_KEY_SYSTEM_ID"],
+        "76599": ["S"],
+        "87328": ["xl"],
+        "89206": [],
+        "91060": ["OW"]
+      }
+    },
+    {
+      "role": "support",
+      "name": "support.js",
+      "web": "core",
+      "android": "BOOTSTRAP_SUPPORT",
+      "url": "https://abema.tv/assets/compat/103d5ac8e799b1bd.framework.js",
+      "chunk": 26,
+      "size": 326358,
+      "sha256": "54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1",
+      "modules": {}
+    },
+    {
+      "role": "legacy",
+      "name": "legacy.js",
+      "web": "core",
+      "android": "LEGACY_SOURCE",
+      "url": "https://abema.tv/assets/compat/5c29cc3de2059175.8204.bundle.js",
+      "chunk": 8204,
+      "size": 18618,
+      "sha256": "14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2",
+      "modules": {
+        "21470": ["tw"],
+        "68610": ["Y1"],
+        "78307": ["rC"]
+      }
+    },
+    {
+      "role": "utilities",
+      "name": "utilities.js",
+      "web": "core",
+      "android": "SOURCE_UTILITIES",
+      "url": "https://abema.tv/assets/compat/7a062232a0d42935.9328.js",
+      "chunk": 9328,
+      "size": 186518,
+      "sha256": "712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482",
+      "modules": {}
+    },
+    {
+      "role": "dash",
+      "name": "dash.js",
+      "web": "eme",
+      "android": null,
+      "url": "https://abema.tv/assets/compat/55bace6996bf58ad.abema-dashjs.js",
+      "chunk": 2523,
+      "size": 617937,
+      "sha256": "6197a79266356fb848c3852c4f12fe3c19d5af31679572aa1810a3a37f69d58a",
+      "modules": {
+        "58482": ["FactoryMaker"]
+      }
+    },
+    {
+      "role": "csai-support",
+      "name": null,
+      "web": null,
+      "android": "CSAI_SUPPORT",
+      "url": "https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js",
+      "chunk": 5504,
+      "size": 160733,
+      "sha256": "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea",
+      "modules": {}
+    }
+  ],
+  "episodeRefusedModules": [14405, 2833, 44680, 47994, 58482, 89206]
+}

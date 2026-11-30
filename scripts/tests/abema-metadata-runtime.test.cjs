@@ -2074,7 +2074,7 @@ test('replay lengths read one media token, each slot and only its manifest, and 
     { channelId: 'sumo', slotId: 'day3', durationSeconds: 8853 }], unread: 0 });
   const urls = f.requests.map(r => r.url);
   assert.equal(urls[0], 'https://abema.tv/api/auth/login/guest');
-  assert.match(urls[1], /^https:\/\/api\.p-c3-e\.abema-tv\.com\/v1\/media\/token\?osName=pc&osVersion=1\.0\.0&osLang=ja-JP&osTimezone=[^&]+&appVersion=v26\.1119\.1$/);
+  assert.match(urls[1], /^https:\/\/api\.p-c3-e\.abema-tv\.com\/v1\/media\/token\?osName=pc&osVersion=1\.0\.0&osLang=ja-JP&osTimezone=[^&]+&appVersion=v26\.1126\.0$/);
   assert.deepEqual(urls.slice(2).filter(url => url.includes('/v1/media/slots/')).sort(), [
     'https://api.p-c3-e.abema-tv.com/v1/media/slots/day15?include=payperview', 'https://api.p-c3-e.abema-tv.com/v1/media/slots/day3?include=payperview']);
   const manifests = f.requests.filter(r => r.url.includes('akamaized.net'));

@@ -13,7 +13,7 @@ class AbemaReplayLengthTest {
     private val day15 = AbemaSlotRequest("sumo", "CHWBE21prvZLf9")
     private val day3 = AbemaSlotRequest("sumo", "CQ2AnExAX8s7LT")
     private val request = AbemaReplayLengthRequest(listOf(day15, day3))
-    private val token = "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1119.1"
+    private val token = "https://api.p-c3-e.abema-tv.com/v1/media/token?osName=pc&osVersion=1.0.0&osLang=ja-JP&osTimezone=Asia%2FTokyo&appVersion=v26.1126.0"
     private fun manifest(slot: AbemaSlotRequest, host: String = "vod-abematv", query: String = "t=PRIVATE&enc=clear&dt=pc_chrome&ut=1&ccf=0") =
         "https://$host.akamaized.net/slot/${slot.slotId}/playlist.mpd?$query"
     private fun admission(accountBound: Boolean = true) = AbemaMetadataRequestAdmission(operation, replay = request, accountBound = accountBound)

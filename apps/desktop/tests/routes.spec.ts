@@ -20,7 +20,7 @@ interface Options { storage?: boolean; fixture?: boolean }
 // The routing fixture uses
 // provider hosts under .localhost and sends loopback through the dispatcher.
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
-  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
+  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
     TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
     ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
     ...(options.fixture ? { TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE: '1' } : {}) } as Record<string, string> });
@@ -69,10 +69,13 @@ function trap() {
 }
 
 // The app page's CSP admits only real provider hosts, so fixture requests are
-// made by the app session itself: the same proxy, dispatcher, 407 answer and
-// request guard.
-const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(async ({ session }, url) => {
-  try { await session.fromPartition('persist:tachiai').fetch(url, { cache: 'no-store' }); return 'reached'; } catch { return 'failed'; }
+// made by a hidden window of the app session: the same proxy, dispatcher and
+// request guard, and the dispatcher's 407 is answered through app 'login' as
+// the app's own requests are. (The main process's session.fetch has no login
+// handler, so it would depend on credentials an earlier request cached.)
+const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(async ({ BrowserWindow, session }, url) => {
+  const window = new BrowserWindow({ show: false, webPreferences: { session: session.fromPartition('persist:tachiai'), sandbox: true, contextIsolation: true } });
+  try { await window.loadURL(url); return 'reached'; } catch { return 'failed'; } finally { window.destroy(); }
 }, url);
 
 // The app's route processes by binary name (process names cut off at 15 characters).

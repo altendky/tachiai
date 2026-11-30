@@ -22,6 +22,7 @@ either player or establish acoustic synchronization.
 | `packages/core` / `tachiai-core` | Dependency-free domain library with typed snapshots and plans | Other Rust applications or binding facades |
 | `packages/core-ffi` | Thin UniFFI record/enum conversion and native exports | Generated Kotlin and Swift bindings |
 | `packages/core-web` | Thin wasm-bindgen facade with typed JavaScript results | Browser applications and other JavaScript consumers |
+| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); depends only on `serde` and `serde_json`, so `tachiai-core` stays dependency-free | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | Generator pinned to the native runtime version | Local builds and CI |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
 

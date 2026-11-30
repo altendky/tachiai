@@ -1,5 +1,5 @@
 [workspace]
-members = ["packages/core", "packages/core-ffi", "packages/core-web", "tools/core-bindgen"]
+members = ["packages/core", "packages/core-ffi", "packages/core-web", "packages/sync", "tools/core-bindgen"]
 resolver = "3"
 
 [workspace.package]

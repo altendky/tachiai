@@ -71,8 +71,11 @@ Desktop builds aren't signed yet, so each OS warns before the first launch.
 - **Linux** (x64): download
   <https://github.com/altendky/tachiai/releases/latest/download/tachiai-linux-x86_64.AppImage>,
   make it executable (`chmod +x`) and run it. AppImages need FUSE 2 (`libfuse2`
-  on Debian and Ubuntu). If it stops with a sandbox error, see the
-  [desktop README](apps/desktop/README.md#running-it).
+  on Debian and Ubuntu). Tachiai never runs without Chromium's sandbox, which
+  needs unprivileged user namespaces. Ubuntu 24.04 and newer
+  [restrict them](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)
+  unless an AppArmor profile allows them for the program, so there the
+  AppImage reports that the sandbox is unavailable and does not start.
 
 To update, choose **Check for updates** in the ⋮ menu on the streams screen.
 On Windows and Linux it installs the newer build; on macOS it opens the

@@ -20,6 +20,7 @@ export function releasePage(version: string): string {
 export type UpdateCheck =
   | { ok: true; status: 'current'; version: string }
   | { ok: true; status: 'available'; version: string; current: string; install: 'in-app' | 'download-page' }
+  | { ok: true; status: 'ready'; version: string }
   | { ok: false };
 
 export interface UpdateService {

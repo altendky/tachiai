@@ -29,7 +29,9 @@ export class Updates implements UpdateService {
   private get install(): 'in-app' | 'download-page' { return this.platform === 'darwin' ? 'download-page' : 'in-app'; }
 
   async check(): Promise<UpdateCheck> {
-    if (!this.supported || this.downloaded) return { ok: false };
+    if (!this.supported) return { ok: false };
+    // A downloaded update stays ready until the app restarts or quits.
+    if (this.downloaded && this.available) return { ok: true, status: 'ready', version: this.available };
     try {
       const result = await this.updater.checkForUpdates();
       if (!result) return { ok: false };
@@ -49,9 +51,12 @@ export class Updates implements UpdateService {
     try { await this.updater.downloadUpdate(); this.downloaded = true; return { ok: true }; } catch { return { ok: false }; }
   }
 
-  // Installs a downloaded update and starts it again.
+  // Installs a downloaded update and starts it again. The AppImage updater
+  // starts the new build before this one has stopped its routes and quit, so
+  // the single-instance lock is released first or the new build would exit.
   restart(): { ok: boolean } {
     if (!this.downloaded) return { ok: false };
+    app.releaseSingleInstanceLock();
     this.updater.quitAndInstall(false, true);
     return { ok: true };
   }

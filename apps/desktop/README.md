@@ -140,8 +140,9 @@ Ubuntu releases restrict them for unconfined programs, and Electron then
 falls back to its setuid helper, which refuses to start unless
 `node_modules/electron/dist/chrome-sandbox` is owned by root with mode 4755.
 An AppImage can't use the setuid helper at all, so where user namespaces are
-restricted it needs an AppArmor profile that allows them. Do not work around
-either case with `--no-sandbox`.
+restricted it needs an AppArmor profile that allows them; an installed build
+refuses to start without the sandbox. Do not work around either case with
+`--no-sandbox`.
 
 Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another interface build),
 `TACHIAI_DESKTOP_USER_DATA` (another profile directory),
@@ -174,7 +175,13 @@ processes beside it, which is where a packaged app looks for them.
 - **Installed builds** use the app id `net.fstab.tachiai`, as Android does,
   and keep their profile under the name Tachiai. Their Electron fuses turn
   off `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and the inspector flags, encrypt
-  cookies, and load only the integrity-checked app archive.
+  cookies, and load the app only from its archive, whose integrity Electron
+  checks on macOS and Windows.
+- **Never without the sandbox.** An installed build refuses to start when
+  Chromium's sandbox is turned off (`--no-sandbox` or
+  `ELECTRON_DISABLE_SANDBOX`). electron-builder's AppImage launcher adds
+  `--no-sandbox` by itself when it cannot create user namespaces, which is
+  the default on Ubuntu 24.04 and newer, so there the AppImage does not start.
 - **Signing.** None yet. Windows SmartScreen and macOS Gatekeeper warn before
   the first launch; the [top-level README](../../README.md#install) has the
   steps.

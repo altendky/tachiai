@@ -19,7 +19,7 @@ import net.fstab.tachiai.provider.twitch.catalog.*
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, onConnect: () -> Unit,
-    onValidate: () -> Unit, onForget: () -> Unit, onCancel: () -> Unit, onBrowser: (String) -> Unit,
+    onValidate: () -> Unit, onForget: () -> Unit, onCancel: () -> Unit, onBrowser: () -> Unit,
     onBack: (() -> Unit)? = null, onRetryOpen: (() -> Unit)? = null, enabled: Boolean = true) {
     val modifier = if (onBack == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -55,8 +55,7 @@ internal fun TwitchCatalogConnectionScreen(state: TwitchCatalogConnectionState, 
                 TwitchActivationQr(it, maxSize = maxQrSize)
                 SelectionContainer { Text("Your activation code: ${it.userCode}") }
                 if (!LocalTelevision.current) {
-                    Button({ onBrowser("com.brave.browser") }, enabled = enabled) { Text("Open Twitch activation in Brave") }
-                    Button({ onBrowser("com.android.chrome") }, enabled = enabled) { Text("Open Twitch activation in Chrome") }
+                    Button(onBrowser, enabled = enabled) { Text("Open Twitch activation") }
                 }
             }
             state.phase?.let { Text(catalogPhaseMessage(it)) }

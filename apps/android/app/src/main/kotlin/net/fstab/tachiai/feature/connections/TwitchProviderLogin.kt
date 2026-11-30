@@ -59,10 +59,10 @@ internal fun TwitchProviderLogin(instanceId: String = net.fstab.tachiai.presenta
                     true
                 } catch (_: Exception) { false }
             }
-        }, onBrowser = { packageName ->
+        }, onBrowser = {
             state.activation?.let { prompt ->
                 controller.setForeground(false)
-                if (!openTwitchActivationBrowser(prompt, packageName, context::startActivity)) {
+                if (!openTwitchActivationBrowser(prompt, context::startActivity)) {
                     controller.cancel(DeviceAuthPhase.BROWSER_UNAVAILABLE)
                     controller.setForeground(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
                 }
@@ -73,7 +73,7 @@ internal fun TwitchProviderLogin(instanceId: String = net.fstab.tachiai.presenta
 @Composable
 internal fun TwitchProviderLoginSection(state: TwitchProviderLoginState, copied: Boolean? = null,
     onConnect: () -> Unit, onRevalidate: () -> Unit, onForget: () -> Unit, onCancel: () -> Unit,
-    onCopy: () -> Unit, onBrowser: (String) -> Unit) {
+    onCopy: () -> Unit, onBrowser: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Twitch login", style = MaterialTheme.typography.titleMedium)
         Text(when (state.storage) {
@@ -108,8 +108,7 @@ internal fun TwitchProviderLoginSection(state: TwitchProviderLoginState, copied:
             copied?.let { Text(if (it) "Code copied. Paste it on Twitch’s activation page."
                 else "Could not copy code. Enter it manually.") }
             Text("Approve in a full browser, then return here. Polling waits while you are away; the code’s original expiry still applies.")
-            Button(onClick = { onBrowser("com.brave.browser") }) { Text("Open activation in Brave") }
-            Button(onClick = { onBrowser("com.android.chrome") }) { Text("Open activation in Chrome") }
+            Button(onClick = onBrowser) { Text("Open Twitch activation") }
         }
         state.phase?.let { Text(providerLoginPhaseMessage(it)) }
         state.message?.let { Text(it) }

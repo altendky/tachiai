@@ -1,0 +1,16 @@
+[package]
+name = "tachiai-sync"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+description = "Canonical setup sync schema and merge engine for Tachiai applications"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/altendky/tachiai"
+readme = "README.md"
+
+[dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.152"
+
+[lints.rust]
+unsafe_code = "forbid"

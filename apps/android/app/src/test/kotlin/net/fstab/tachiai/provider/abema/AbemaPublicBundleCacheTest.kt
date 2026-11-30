@@ -13,14 +13,14 @@ class AbemaPublicBundleCacheTest {
     @get:Rule val temporary = TemporaryFolder()
     // abema-bundles:begin android-test-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
     private val pinned = mapOf(
-        AbemaPublicBundleAsset.APPLICATION to Triple("https://abema.tv/assets/compat/7e1d1d3889f47778.9627.js",
-            "1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73", 1_801_875),
-        AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT to Triple("https://abema.tv/assets/compat/8a1c293b222b2390.framework.js",
-            "eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412", 326_334),
-        AbemaPublicBundleAsset.LEGACY_SOURCE to Triple("https://abema.tv/assets/compat/836465d169ab61b6.8204.bundle.js",
-            "aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41", 18_618),
-        AbemaPublicBundleAsset.SOURCE_UTILITIES to Triple("https://abema.tv/assets/compat/4a27c7be953150a2.9328.js",
-            "24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8", 186_525),
+        AbemaPublicBundleAsset.APPLICATION to Triple("https://abema.tv/assets/compat/5083be6bba2108a9.5031.js",
+            "066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641", 1_802_688),
+        AbemaPublicBundleAsset.BOOTSTRAP_SUPPORT to Triple("https://abema.tv/assets/compat/103d5ac8e799b1bd.framework.js",
+            "54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1", 326_358),
+        AbemaPublicBundleAsset.LEGACY_SOURCE to Triple("https://abema.tv/assets/compat/5c29cc3de2059175.8204.bundle.js",
+            "14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2", 18_618),
+        AbemaPublicBundleAsset.SOURCE_UTILITIES to Triple("https://abema.tv/assets/compat/7a062232a0d42935.9328.js",
+            "712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482", 186_518),
         AbemaPublicBundleAsset.CSAI_SUPPORT to Triple("https://abema.tv/assets/compat/7459be98c1074c5c.youboralib.js",
             "c7c1b2c250b5f526ebefc7085a54b50e338d636421729d5a2ead3d5315640fea", 160_733),
     )

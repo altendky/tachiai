@@ -6,10 +6,10 @@
   const nativeImport = globalThis.importScripts.bind(globalThis);
   // abema-bundles:begin web-worker-pins (generated from providers/abema/bundles.json by scripts/abema-bundle-manifest.py --write)
   const pins = {
-    'application.js': [1801875, '1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73'],
-    'support.js': [326334, 'eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412'],
-    'legacy.js': [18618, 'aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41'],
-    'utilities.js': [186525, '24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8'],
+    'application.js': [1802688, '066627ea685c0a14613a5c12c3ef6477dab7ae9cc61c08e88783e75b28192641'],
+    'support.js': [326358, '54467577627909bc5a1ab44416eeb70d7a969c0545f5fac7ae4c4c6e9e044ca1'],
+    'legacy.js': [18618, '14357253b476d07fa9fa06e81cc8718375a2f79dfe022c0dc06af898dcd690e2'],
+    'utilities.js': [186518, '712796e9983a77f4271ecbaa64172fc7eb04f562e9d792b44b7a7a01ca600482'],
   };
   // abema-bundles:end web-worker-pins
   const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
@@ -123,7 +123,7 @@
         if (message.phase === 'metadata') result = common;
         else {
           const content = { source: { type: 'program', programId: program.id, arin: program.playback.arin } }, identity = input.context;
-          const info = { app: { type: 'web', version: 'v26.1119.1', environment: 'production' },
+          const info = { app: { type: 'web', version: 'v26.1126.0', environment: 'production' },
             appEngine: { name: browser.browser.name, version: browser.browser.version }, os: { name: browser.os.name, version: browser.os.version },
             device: { id: identity.deviceId, mode: 'normal' }, user: { id: identity.userId, mediaToken: identity.mediaToken } };
           const filter = new (load(18278).WebStreamFilter)(info, content.source, { getValue: refuse });

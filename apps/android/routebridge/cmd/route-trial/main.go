@@ -3,11 +3,9 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"os/signal"
@@ -18,9 +16,10 @@ import (
 	"unicode/utf8"
 
 	"net.fstab.tachiai/routebridge"
+	"net.fstab.tachiai/routebridge/internal/routeowner"
 )
 
-const maximumLine = 32768
+const maximumLine = routeowner.MaximumLine
 
 var credential = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
@@ -86,234 +85,25 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 	return config, true
 }
 
-type trialRoute interface {
-	Port() int
-	Close() error
-}
+type trialRoute = routeowner.Route
 
 type factory func(configuration) (trialRoute, error)
-
-type construction struct {
-	route trialRoute
-	err   error
-	panic bool
-}
-
-func construct(makeRoute factory, config configuration) (result construction) {
-	defer func() {
-		if recover() != nil {
-			result.panic = true
-		}
-	}()
-	result.route, result.err = makeRoute(config)
-	return result
-}
-
-func closeRoute(route trialRoute) (confirmed bool) {
-	defer func() {
-		if recover() != nil {
-			confirmed = false
-		}
-	}()
-	return route.Close() == nil
-}
-
-func port(route trialRoute) (value int) {
-	defer func() {
-		if recover() != nil {
-			value = 0
-		}
-	}()
-	return route.Port()
-}
 
 type bounds struct {
 	input, startup, cleanup time.Duration
 }
 
-type inputLine struct {
-	bytes []byte
-	err   error
-}
+type record = routeowner.Record
 
-// Read one bounded line without waiting for stdin EOF. The parent keeps stdin
-// open as its ownership signal; no subsequent bytes are configuration updates.
-func readLine(reader *bufio.Reader) inputLine {
-	raw, err := reader.ReadSlice('\n')
-	if err == io.EOF && len(raw) == 0 {
-		return inputLine{err: io.EOF}
-	}
-	if err != nil || len(raw) > maximumLine+1 {
-		return inputLine{err: errors.New("input refused")}
-	}
-	return inputLine{bytes: bytes.Clone(raw[:len(raw)-1])}
-}
-
-type record struct {
-	Phase   string `json:"phase"`
-	Port    int    `json:"port,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Cleanup string `json:"cleanup,omitempty"`
-}
-
+// run keeps this diagnostic's bounded lease; the owner protocol is shared
+// with the desktop route sidecar.
 func run(ctx context.Context, input io.Reader, output io.Writer, makeRoute factory, limit bounds) int {
-	encoder := json.NewEncoder(output)
-	finish := func(reason string, confirmed bool) int {
-		cleanup := "UNCONFIRMED"
-		if confirmed {
-			cleanup = "CONFIRMED"
-		}
-		err := encoder.Encode(record{Phase: "closed", Reason: reason, Cleanup: cleanup})
-		if !confirmed {
-			return 2
-		}
-		if err != nil || (reason != "STOP" && reason != "EOF" && reason != "SIGNAL" && reason != "LEASE") {
-			return 1
-		}
-		return 0
+	decode := func(raw []byte) (configuration, time.Duration, bool) {
+		config, ok := decodeConfiguration(raw)
+		return config, time.Duration(config.LeaseSeconds) * time.Second, ok
 	}
-	reader := bufio.NewReaderSize(input, maximumLine+2)
-	initial := make(chan inputLine, 1)
-	go func() { initial <- readLine(reader) }()
-	inputEnd := time.Now().Add(limit.input)
-	inputTimer := time.NewTimer(limit.input)
-	defer inputTimer.Stop()
-	var first inputLine
-	select {
-	case first = <-initial:
-	case <-inputTimer.C:
-		return finish("INPUT_TIMEOUT", true)
-	case <-ctx.Done():
-		return finish("SIGNAL", true)
-	}
-	if !time.Now().Before(inputEnd) {
-		return finish("INPUT_TIMEOUT", true)
-	}
-	if first.err != nil {
-		return finish("INPUT_REJECTED", true)
-	}
-	config, accepted := decodeConfiguration(first.bytes)
-	clear(first.bytes)
-	if !accepted {
-		return finish("INPUT_REJECTED", true)
-	}
-	leaseEnd := time.Now().Add(time.Duration(config.LeaseSeconds) * time.Second)
-	lease := time.NewTimer(time.Until(leaseEnd))
-	defer lease.Stop()
-	control := make(chan string, 1)
-	go func() {
-		command := readLine(reader)
-		reason := "INVALID_CONTROL"
-		if command.err != nil {
-			// EOF is separately detected without inspecting/echoing partial input.
-			if errors.Is(command.err, io.EOF) {
-				reason = "EOF"
-			}
-		} else if string(command.bytes) == "stop" {
-			reason = "STOP"
-		}
-		clear(command.bytes)
-		control <- reason
-	}()
-	if encoder.Encode(record{Phase: "starting"}) != nil {
-		return finish("OUTPUT_FAILED", true)
-	}
-	results := make(chan construction)
-	abandoned := make(chan struct{})
-	defer close(abandoned)
-	startupEnd := time.Now().Add(limit.startup)
-	go func() {
-		result := construct(makeRoute, config)
-		select {
-		case results <- result:
-		case <-abandoned:
-			// A late constructor result still has an owner. The earlier timeout
-			// receipt remains unconfirmed even if this later close succeeds.
-			if result.route != nil {
-				closeRoute(result.route)
-			}
-		}
-	}()
-	shutdown := func(reason string, known *construction) int {
-		cleanupEnd := time.Now().Add(limit.cleanup)
-		deadline := time.NewTimer(time.Until(cleanupEnd))
-		defer deadline.Stop()
-		var built construction
-		if known == nil {
-			select {
-			case built = <-results:
-			case <-deadline.C:
-				return finish(reason, false)
-			}
-		} else {
-			built = *known
-		}
-		if !time.Now().Before(cleanupEnd) {
-			return finish(reason, false)
-		}
-		if built.panic {
-			return finish(reason, false)
-		}
-		if built.route == nil {
-			return finish(reason, true)
-		}
-		closed := make(chan bool, 1)
-		go func() { closed <- closeRoute(built.route) }()
-		select {
-		case confirmed := <-closed:
-			return finish(reason, confirmed && time.Now().Before(cleanupEnd))
-		case <-deadline.C:
-			return finish(reason, false)
-		}
-	}
-	startup := time.NewTimer(time.Until(startupEnd))
-	defer startup.Stop()
-	var built construction
-	select {
-	case built = <-results:
-	case reason := <-control:
-		return shutdown(reason, nil)
-	case <-ctx.Done():
-		return shutdown("SIGNAL", nil)
-	case <-lease.C:
-		return shutdown("LEASE", nil)
-	case <-startup.C:
-		return shutdown("STARTUP_TIMEOUT", nil)
-	}
-	if !time.Now().Before(startupEnd) {
-		return shutdown("STARTUP_TIMEOUT", &built)
-	}
-	if built.panic || built.err != nil || built.route == nil {
-		return shutdown("STARTUP_FAILED", &built)
-	}
-	// Do not publish readiness for an already observed owner cancellation.
-	select {
-	case reason := <-control:
-		return shutdown(reason, &built)
-	case <-ctx.Done():
-		return shutdown("SIGNAL", &built)
-	case <-lease.C:
-		return shutdown("LEASE", &built)
-	default:
-	}
-	if !time.Now().Before(leaseEnd) {
-		return shutdown("LEASE", &built)
-	}
-	number := port(built.route)
-	if number < 1 || number > 65535 {
-		return shutdown("STARTUP_FAILED", &built)
-	}
-	if encoder.Encode(record{Phase: "ready", Port: number}) != nil {
-		return shutdown("OUTPUT_FAILED", &built)
-	}
-	select {
-	case reason := <-control:
-		return shutdown(reason, &built)
-	case <-ctx.Done():
-		return shutdown("SIGNAL", &built)
-	case <-lease.C:
-		return shutdown("LEASE", &built)
-	}
+	return routeowner.Run(ctx, input, output, decode, func(config configuration) (routeowner.Route, error) { return makeRoute(config) },
+		routeowner.Bounds{Input: limit.input, Startup: limit.startup, Cleanup: limit.cleanup})
 }
 
 func main() {

@@ -52,10 +52,13 @@ run against real providers yet.
 - **Real-provider runs.** Neither rule set has been tried against Twitch or
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
-- **Routes.** The route engine's `route-trial` command already starts an
-  authenticated loopback proxy for WireGuard. The app would start one per
-  route and assign it to the session. HTTP CONNECT and SOCKS5 are pure Go too;
-  OpenVPN and OpenConnect need native builds per desktop OS.
+- **Routes** (#830). The route engine's `route-sidecar` command runs one
+  imported WireGuard, HTTP CONNECT or SOCKS5 route as an authenticated
+  loopback proxy, restricted to the allowed hosts. It has no lease: it runs
+  until its owner sends `stop` or closes stdin. It builds for Linux and macOS.
+  The app does not start it yet; next it will start one per route in use and
+  assign it to that provider's requests. OpenVPN and OpenConnect need native
+  builds per desktop OS.
 - **OS secret storage** for Twitch grants and route profiles (Electron
   `safeStorage`), packaging, signing and updates.
 

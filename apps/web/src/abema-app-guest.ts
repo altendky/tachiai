@@ -2,6 +2,7 @@ import { abemaAppBody, AbemaAppRuntime } from './abema-app-runtime';
 import { abemaAppExact, abemaAppJson, abemaAppToken } from './abema-app-json';
 import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } from './abema-app-replay';
 import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
+import { ABEMA_APP_VERSION } from './abema-bundles';
 
 export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' | 'selection' | 'source' | 'closed';
@@ -93,7 +94,7 @@ export class AbemaAppGuest {
     if (!profile.profile || typeof profile.profile !== 'object' || (profile.profile as Record<string, unknown>).userId !== context.userId) throw refused();
     this.state.profileMatched = true; this.state.phase = 'token';
     const query = new URLSearchParams({ osName: 'pc', osVersion: '1.0.0', osLang: this.browser.osLang,
-      osTimezone: this.browser.osTimezone, appVersion: 'v26.1119.1' });
+      osTimezone: this.browser.osTimezone, appVersion: ABEMA_APP_VERSION });
     const token = await this.json('https://api.p-c3-e.abema-tv.com/v1/media/token?' + query, {
       method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
     if (!abemaAppToken(token.token)) throw refused(); context.mediaToken = token.token;

@@ -21,18 +21,27 @@ Japan. No provider code was executed. Compile timings constructed
 
 ## Pinned assets and how they are used
 
-Since 2026-11-20, `AbemaPublicBundleCache.kt` pins build `v26.1119.1` (see
-[Pin refresh](#pin-refresh--2026-11-20)). The analysis on this page was made on
+The current pins are recorded in one place, `providers/abema/bundles.json`.
+It holds the web `appVersion`, and for each bundle its role, public URL, chunk
+id, size and SHA-256, plus the module IDs and export names Tachiai calls. The
+web app and diagnostic scripts read it directly. `scripts/abema-bundle-manifest.py --write`
+regenerates the copies that cannot read it: the Android enum and assets, the
+classic worker and the fixtures. CI's pre-commit job runs the same script with
+`--check` and fails when any copy disagrees. Module IDs and exports are only
+checked, never rewritten, because a renumbered module is a code change that
+needs review. Since 2026-11-20 the pinned build is the one described in
+[Pin refresh](#pin-refresh--2026-11-20). The analysis on this page was made on
 the previous pins, build `v26.1001.1`. Module counts and timings below describe
 that build unless a row says otherwise.
 
-| Pin (current) | Chunk id | Bytes | SHA-256 | Loaded by |
-| --- | --- | --- | --- | --- |
-| `7e1d1d3889f47778.9627.js` (APPLICATION) | 9627 | 1,801,875 | `1fa2860d7ec94db123ce7e8f321b4de9b4663dd1733410757d4f1559bba35e73` | native + metadata runtimes |
-| `8a1c293b222b2390.framework.js` | 26 | 326,334 | `eefb65e83c3fb1f82af5ce599f154c6e422bd7d3dab2aaa19c3ac9b5425e8412` | native + metadata runtimes |
-| `836465d169ab61b6.8204.bundle.js` | 8204 | 18,618 | `aabc84d2af5da5ccd259fee7d28df295eb5e40f43d66e2b235db9d40b6747b41` | native + metadata runtimes |
-| `4a27c7be953150a2.9328.js` | 9328 | 186,525 | `24ec3275b74ebc9bca669255a121bb182944a6b5466ae21ba312752cf7d04da8` | native + metadata runtimes |
-| `7459be98c1074c5c.youboralib.js` (CSAI_SUPPORT) | 5504 | 160,733 | unchanged | pinned; not loaded by either Android runtime |
+| Manifest role | Android asset | Loaded by |
+| --- | --- | --- |
+| `application` | `APPLICATION` | native + metadata runtimes |
+| `support` | `BOOTSTRAP_SUPPORT` | native + metadata runtimes |
+| `legacy` | `LEGACY_SOURCE` | native + metadata runtimes |
+| `utilities` | `SOURCE_UTILITIES` | native + metadata runtimes |
+| `csai-support` | `CSAI_SUPPORT` | pinned; not loaded by either Android runtime |
+| `dash` | none | web EME and opaque runtimes only |
 
 The analysed `v26.1001.1` pins were:
 
@@ -66,6 +75,9 @@ Every native or guest preparation therefore:
 ## Module map
 
 ### Modules loaded directly by Tachiai
+
+The manifest is authoritative for the current module IDs and exports. This
+table records their static reading.
 
 | Module | Export used | Role (static reading) | Used by |
 | --- | --- | --- | --- |

@@ -58,8 +58,7 @@ prototype asset roots must be added to this check explicitly.
 CI push and manual runs now restore the shared debug signing key from the
 `ANDROID_DEBUG_KEYSTORE_BASE64` Actions secret, assemble the debug APK and verify
 its signer with `apksigner` against the documented identity before publishing a
-`tachiai-prerelease-<commit>` artifact (`tachiai.apk` with its native source
-companion). The restored key is removed even if the build
+`tachiai-debug-<commit>` artifact. The restored key is removed even if the build
 fails. Pull-request runs retain the checks without receiving the key or building
 an APK. The README documents downloading and installing the artifact.
 

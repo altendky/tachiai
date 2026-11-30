@@ -32,12 +32,13 @@ Start with the [project overview](docs/src/project/index.md).
 Tachiai isn't in an app store yet. Install the latest pre-release build
 directly (Android 8.0 or newer; one APK covers phones, tablets and TV):
 
-1. Open the newest successful
-   [CI run on `main`](https://github.com/altendky/tachiai/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess),
-   sign in to GitHub and download the `tachiai-prerelease-<commit>` artifact.
-   Unzip it to get `tachiai.apk`. Artifacts expire after 30 days.
-2. Copy the APK to the device, for example with a USB drive or a file-sharing
-   app, and open it. Allow the app you opened it with to install unknown apps
+1. Download the newest build:
+   <https://github.com/altendky/tachiai/releases/latest/download/tachiai.apk>.
+   Each push to `main` publishes one on the
+   [releases page](https://github.com/altendky/tachiai/releases).
+2. Open the link on the device itself (on a TV, a browser or downloader app
+   works), or copy the APK over, for example with a USB drive. Open the APK, and
+   allow the app you opened it with to install unknown apps
    when Android asks
    ([Google's instructions](https://support.google.com/android/answer/7391672)).
    On devices that require verified developers, Android first asks you to

@@ -93,7 +93,7 @@ export class AbemaAppGuest {
     if (!profile.profile || typeof profile.profile !== 'object' || (profile.profile as Record<string, unknown>).userId !== context.userId) throw refused();
     this.state.profileMatched = true; this.state.phase = 'token';
     const query = new URLSearchParams({ osName: 'pc', osVersion: '1.0.0', osLang: this.browser.osLang,
-      osTimezone: this.browser.osTimezone, appVersion: 'v26.1001.1' });
+      osTimezone: this.browser.osTimezone, appVersion: 'v26.1119.1' });
     const token = await this.json('https://api.p-c3-e.abema-tv.com/v1/media/token?' + query, {
       method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
     if (!abemaAppToken(token.token)) throw refused(); context.mediaToken = token.token;

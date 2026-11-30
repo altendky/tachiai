@@ -1,0 +1,508 @@
+// Synthetic OAuth/Helix/GraphQL only. No real accounts or provider requests.
+import { expect, test, type Page } from '@playwright/test';
+
+async function fixture(page: Page, flags: Record<string, unknown> = {}) {
+  await page.evaluate(async flags => {
+    const { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    const { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
+    const { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
+    const clock = { wall: 1800000000000, mono: 1000 }, counts = { device: 0, token: 0, validate: 0, revoke: 0, api: 0 };
+    const gates: Record<string, () => void> = {}, revoked: string[] = [], authorization: boolean[] = [];
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const transport: typeof fetch = async (raw, init = {}) => {
+      const url = new URL(String(raw));
+      if (init.credentials !== 'omit' || init.redirect !== 'error' || init.cache !== 'no-store') throw Error('Owned transport contract');
+      if (url.pathname === '/oauth2/device') {
+        counts.device++; return json({ device_code: 'SYNTHETIC_DEVICE', user_code: 'OWNED1234', verification_uri: flags.uri ?? 'https://www.twitch.tv/activate',
+          ...(flags.fullUri === undefined ? {} : { verification_uri_complete: flags.fullUri }), expires_in: flags.challengeExpiry ?? 300, interval: 1 });
+      }
+      if (url.pathname === '/oauth2/token') {
+        counts.token++;
+        if (flags.holdToken) await new Promise<void>(resolve => { gates.token = resolve; });
+        if (flags.tokenFailure) throw Error('PRIVATE_SYNTHETIC_TRANSPORT');
+        if (flags.pollCode) return json({ error: flags.pollCode }, 400);
+        return json({ access_token: flags.accessToken ?? 'SYNTHETIC_ACCESS', refresh_token: 'SYNTHETIC_REFRESH', token_type: flags.tokenType ?? 'bearer', scope: [TWITCH_PROOF_SCOPE],
+          ...(flags.omitTokenExpiry ? {} : { expires_in: flags.tokenExpiry ?? 3600 }) });
+      }
+      if (url.pathname === '/oauth2/validate') {
+        counts.validate++; authorization.push(new Headers(init.headers).get('authorization') === 'OAuth ' + (flags.accessToken ?? 'SYNTHETIC_ACCESS'));
+        if (flags.holdValidate) await new Promise<void>(resolve => { gates.validate = resolve; });
+        if (flags.validationFailure) throw Error('PRIVATE_SYNTHETIC_CORS');
+        return json({ client_id: flags.client ?? TWITCH_PROOF_CLIENT, user_id: flags.user ?? '12345', login: 'owned_account', scopes: flags.scopes ?? [TWITCH_PROOF_SCOPE],
+          ...(flags.omitValidationExpiry ? {} : { expires_in: flags.validationExpiry ?? 3600 }) }, flags.validationStatus as number ?? 200);
+      }
+      if (url.pathname === '/oauth2/revoke') {
+        counts.revoke++; const body = new URLSearchParams(String(init.body)); revoked.push(body.get('token')!);
+        return new Response(null, { status: flags.revokeFailure ? 403 : 200 });
+      }
+      if (url.origin === 'https://api.twitch.tv' || url.origin === 'https://gql.twitch.tv') {
+        counts.api++; const headers = new Headers(init.headers);
+        authorization.push(headers.get('authorization') === (url.origin === 'https://api.twitch.tv' ? 'Bearer ' : 'OAuth ') + 'SYNTHETIC_ACCESS');
+        authorization.push(headers.get('client-id') === (url.origin === 'https://api.twitch.tv' ? TWITCH_PROOF_CLIENT : ''));
+        if (flags.holdApi) await new Promise<void>(resolve => { gates.api = resolve; });
+        if (flags.streamApi) return new Response(new ReadableStream({ start(controller) {
+          gates.body = () => { controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: [{ id: '12345' }] }))); controller.close(); };
+        } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        return json({ data: [{ id: '12345', login: 'owned_account' }] }, flags.apiStatus as number ?? 200);
+      }
+      throw Error('Owned endpoint refused');
+    };
+    const id = crypto.randomUUID(), store = new TwitchAppAccountStore();
+    const options = { store, fetch: transport, now: () => clock.mono, wallNow: () => clock.wall };
+    const account = new TwitchAppAccount(id, options);
+    (window as any).accountTest = { account, id, store, options, clock, counts, flags, gates, revoked, authorization, invalidations: 0, peers: [] };
+    account.onInvalidated(() => { (window as any).accountTest.invalidations++; });
+  }, flags);
+}
+async function connect(page: Page) {
+  expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('challenge');
+  await page.evaluate(() => { const f = (window as any).accountTest; f.clock.mono += 1000; f.clock.wall += 1000; });
+  expect(await page.evaluate(() => (window as any).accountTest.account.poll())).toBe('authorized');
+}
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === 'http://127.0.0.1:4204' ? route.continue() : route.abort());
+  await page.goto('./');
+});
+test.afterEach(async ({ page }) => {
+  if (!page.isClosed()) await page.evaluate(async () => {
+    const f = (window as any).accountTest;
+    await f?.account.dispose(); for (const peer of f?.peers ?? []) await peer.dispose();
+  });
+});
+
+test('persistent account uses provider identity, native retention and a prefilled canonical activation link', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, before = f.account.observe(), saved = await f.store.read(f.id);
+    await f.account.dispose(); const afterDispose = await f.store.read(f.id);
+    const { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    f.account = new TwitchAppAccount(f.id, f.options); const restored = await f.account.restore();
+    return { before, restored, after: f.account.observe(), kept: !!afterDispose.grant, count: f.counts,
+      bound: saved.instanceId === f.id && saved.grant.userId === '12345', authorization: f.authorization.every(Boolean) };
+  });
+  expect(result.bound).toBe(true); expect(result.kept).toBe(true); expect(result.authorization).toBe(true);
+  expect(result.before).toMatchObject({ connected: true, hasSavedGrant: true, displayName: 'owned_account', state: 'connected' });
+  expect(result.restored).toBe('connected'); expect(result.count).toMatchObject({ device: 1, token: 1, validate: 2, revoke: 0 });
+  expect(JSON.stringify(result)).not.toMatch(/SYNTHETIC_ACCESS|SYNTHETIC_REFRESH|SYNTHETIC_DEVICE/);
+});
+
+test('simple/full activation instructions keep only canonical destination and exact public code', async ({ page }) => {
+  for (const flags of [{}, { fullUri: 'https://www.twitch.tv/activate?public=true&device-code=OWNED1234' }]) {
+    await fixture(page, flags); expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('challenge');
+    const observation = await page.evaluate(() => (window as any).accountTest.account.observe());
+    expect(observation.challenge.verificationUri).toBe('https://www.twitch.tv/activate?public=true&device-code=OWNED1234');
+    expect(observation.challenge.userCode).toBe('OWNED1234'); expect(JSON.stringify(observation)).not.toContain('SYNTHETIC_DEVICE');
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+  await fixture(page, { fullUri: 'https://www.twitch.tv/activate?public=true&device-code=WRONG123' });
+  expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('failed');
+  expect(await page.evaluate(() => (window as any).accountTest.counts.token)).toBe(0);
+});
+
+test('unspecified validation expiry uses native seven-day retention without inheriting a diagnostic cutoff', async ({ page }) => {
+  await fixture(page, { omitTokenExpiry: true, validationExpiry: 0 }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, stored = await f.store.read(f.id);
+    f.clock.wall += 16 * 60 * 1000; f.clock.mono += 16 * 60 * 1000;
+    return { current: f.account.current(), provider: stored.grant.providerExpiresAtMs,
+      retention: stored.grant.retentionUntilMs - stored.grant.savedAtMs, check: await f.account.check(), revoked: f.counts.revoke };
+  });
+  expect(result).toEqual({ current: true, provider: null, retention: 7 * 24 * 60 * 60 * 1000, check: 'connected', revoked: 0 });
+});
+
+test('zero validation cannot erase an earlier provider expiry and delayed timers cannot admit expired commands', async ({ page }) => {
+  await fixture(page, { tokenExpiry: 10, validationExpiry: 0 }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, stored = await f.store.read(f.id);
+    f.clock.wall += 11000; f.clock.mono += 11000;
+    const before = f.counts.api; let refused = false;
+    try { await f.account.request('https://api.twitch.tv/helix/users?login=owned_account'); } catch { refused = true; }
+    return { cap: stored.grant.providerExpiresAtMs - stored.grant.savedAtMs, current: f.account.current(), refused,
+      noApi: before === f.counts.api, saved: !!(await f.store.read(f.id)).grant, reason: f.account.observe().reason, invalidations: f.invalidations };
+  });
+  expect(result).toMatchObject({ cap: 10000, current: false, refused: true, noApi: true, saved: true, reason: 'expired', invalidations: 1 });
+});
+
+test('temporary validation failure retains the exact stored record for Retry without falsely connected status', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, before = await f.store.read(f.id); f.flags.validationFailure = true;
+    const failed = await f.account.check(), observation = f.account.observe(), after = await f.store.read(f.id);
+    f.flags.validationFailure = false; const retry = await f.account.check();
+    return { failed, observation, unchanged: before.revision === after.revision, retry, current: f.account.current(), revoke: f.counts.revoke };
+  });
+  expect(result).toMatchObject({ failed: 'failed', observation: { connected: false, hasSavedGrant: true, state: 'failed', reason: 'network' }, unchanged: true, retry: 'connected', current: true, revoke: 0 });
+});
+
+test('restoration rejects wrong client, user and scope without deleting the saved record', async ({ page }) => {
+  for (const change of [{ client: 'different-client' }, { user: 'different_user' }, { scopes: ['other-scope'] }, { omitValidationExpiry: true }]) {
+    await fixture(page); await connect(page);
+    const result = await page.evaluate(async change => {
+      const f = (window as any).accountTest; Object.assign(f.flags, change);
+      return { result: await f.account.check(), current: f.account.current(), saved: !!(await f.store.read(f.id)).grant, revoke: f.counts.revoke };
+    }, change);
+    expect(result).toEqual({ result: 'failed', current: false, saved: true, revoke: 0 });
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+});
+
+test('fresh validation failure revokes only the unadopted candidate and never persists it', async ({ page }) => {
+  await fixture(page, { client: 'different-client' });
+  expect(await page.evaluate(() => (window as any).accountTest.account.connect())).toBe('challenge');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.clock.mono += 1000; f.clock.wall += 1000;
+    return { result: await f.account.poll(), saved: !!(await f.store.read(f.id)).grant, revoke: f.counts.revoke, current: f.account.current() };
+  });
+  expect(result).toEqual({ result: 'failed', saved: false, revoke: 1, current: false });
+});
+
+test('cancelled polling captures and revokes a late grant before it can enter persistent storage', async ({ page }) => {
+  await fixture(page, { holdToken: true });
+  await page.evaluate(async () => { const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; f.clock.wall += 1000; f.polling = f.account.poll(); });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.token)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, cancelling = f.account.cancel(); f.gates.token();
+    const polled = await f.polling; await cancelling;
+    return { polled, saved: !!(await f.store.read(f.id)).grant, revoke: f.counts.revoke, validate: f.counts.validate, current: f.account.current() };
+  });
+  expect(result).toEqual({ polled: 'cancelled', saved: false, revoke: 1, validate: 0, current: false });
+});
+
+test('Forget invalidates active authority, revokes once and leaves an instance-bound tombstone', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, [a, b] = await Promise.all([f.account.forget(), f.account.forget()]);
+    return { a, b, saved: (await f.store.read(f.id)).grant, count: f.counts.revoke, observation: f.account.observe() };
+  });
+  expect(result).toMatchObject({ a: 'revoked', b: 'revoked', saved: null, count: 1, observation: { connected: false, hasSavedGrant: false, state: 'disconnected' } });
+});
+
+test('cross-controller Forget refuses a late validation result and cannot resurrect the old account', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    f.peer = new TwitchAppAccount(f.id, { ...f.options, store: new (await import('/harness/src/twitch-app-account-store.ts')).TwitchAppAccountStore() }); f.peers.push(f.peer);
+    await f.peer.restore(); f.flags.holdValidate = true; f.checking = f.peer.check();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.validate)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, forgotten = await f.account.forget(); f.gates.validate();
+    const checked = await f.checking;
+    return { forgotten, checked, current: f.peer.current(), grant: (await f.store.read(f.id)).grant };
+  });
+  expect(result).toMatchObject({ forgotten: 'revoked', current: false, grant: null });
+  expect(['failed', 'cancelled']).toContain(result.checked);
+});
+
+test('authorized requests inject exact credentials, preserve a source-specific refusal and bound caller body lifetime', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest;
+    const users = await f.account.request('https://api.twitch.tv/helix/users?login=owned_account');
+    f.flags.apiStatus = 403;
+    const gql = await f.account.request('https://gql.twitch.tv/gql', { method: 'POST', body: JSON.stringify({ query: 'Owned synthetic query' }) });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return { users: await users.json(), status: gql.status, current: f.account.current(), allBound: f.authorization.every(Boolean), revoke: f.counts.revoke };
+  });
+  expect(result).toEqual({ users: { data: [{ id: '12345', login: 'owned_account' }] }, status: 403, current: true, allBound: true, revoke: 0 });
+});
+
+test('closed authenticated endpoint grammar and already-aborted requests send no provider request', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { admittedTwitchAppApi } = await import('/harness/src/twitch-app-account.ts');
+    const bad = ['https://api.twitch.tv/helix/users?id=1&login=owned', 'https://api.twitch.tv/helix/users?id=1&id=2',
+      'https://api.twitch.tv/helix/streams?first=10', 'https://api.twitch.tv/helix/videos?id=1&after=unowned',
+      'https://api.twitch.tv/helix/users?token=unowned', 'https://foreign.invalid/helix/users?id=1'];
+    const allDenied = bad.every(uri => !admittedTwitchAppApi(new URL(uri), 'GET'));
+    const before = f.counts.validate, abort = new AbortController(); abort.abort(); let refused = false;
+    try { await f.account.request('https://api.twitch.tv/helix/users?id=1', { signal: abort.signal }); } catch { refused = true; }
+    return { allDenied, refused, noValidation: before === f.counts.validate, api: f.counts.api };
+  });
+  expect(result).toEqual({ allDenied: true, refused: true, noValidation: true, api: 0 });
+});
+
+test('private records are separate, strict and isolated by provider instance', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { validateTwitchAppStored } = await import('/harness/src/twitch-app-account-store.ts');
+    const saved = await f.store.read(f.id), other = crypto.randomUUID(); let mismatch = false, malformed = false;
+    try { validateTwitchAppStored(saved, other); } catch { mismatch = true; }
+    try { validateTwitchAppStored({ ...saved, extra: 'owned' }, f.id); } catch { malformed = true; }
+    return { mismatch, malformed, noOther: await f.store.read(other) === undefined,
+      publicAbsent: !JSON.stringify(f.account.observe()).includes('SYNTHETIC_'), isolatedDb: indexedDB.databases ? (await indexedDB.databases()).some(db => db.name === 'tachiai-twitch-accounts') : true };
+  });
+  expect(result).toEqual({ mismatch: true, malformed: true, noOther: true, publicAbsent: true, isolatedDb: true });
+});
+
+test('Reconnect replaces only after fresh validation, revokes the old grant and gets the new original lifetime', async ({ page }) => {
+  await fixture(page, { tokenExpiry: 60, validationExpiry: 60 }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.flags.accessToken = 'SYNTHETIC_NEW'; f.flags.tokenExpiry = 3600; f.flags.validationExpiry = 3600;
+    const reconnect = await f.account.reconnect(), retainedDuringChallenge = (await f.store.read(f.id)).grant.accessToken === 'SYNTHETIC_ACCESS';
+    f.clock.mono += 1000; f.clock.wall += 1000; const poll = await f.account.poll(), saved = await f.store.read(f.id);
+    f.clock.mono += 90000; f.clock.wall += 90000;
+    return { reconnect, retainedDuringChallenge, poll, current: f.account.current(), id: f.account.userId(), newGrant: saved.grant.accessToken === 'SYNTHETIC_NEW',
+      pending: saved.grant.retiringAccessToken, revokedOnlyOld: f.revoked.length === 1 && f.revoked[0] === 'SYNTHETIC_ACCESS' };
+  });
+  expect(result).toEqual({ reconnect: 'challenge', retainedDuringChallenge: true, poll: 'authorized', current: true, id: '12345', newGrant: true, pending: null, revokedOnlyOld: true });
+});
+
+test('canceling Reconnect preserves the old account and revokes only a late unadopted replacement', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.flags.accessToken = 'SYNTHETIC_NEW'; f.flags.holdToken = true;
+    await f.account.reconnect(); f.clock.mono += 1000; f.clock.wall += 1000; f.polling = f.account.poll();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.token)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, cancelled = f.account.cancel(); f.gates.token();
+    const polled = await f.polling; await cancelled; const saved = await f.store.read(f.id);
+    return { polled, oldKept: saved.grant.accessToken === 'SYNTHETIC_ACCESS', current: f.account.current(), saved: f.account.observe().hasSavedGrant,
+      onlyNewRevoked: f.revoked.length === 1 && f.revoked[0] === 'SYNTHETIC_NEW' };
+  });
+  expect(result).toEqual({ polled: 'cancelled', oldKept: true, current: true, saved: true, onlyNewRevoked: true });
+});
+
+test('failed old-token revocation stays in private storage for Check or Forget after Reconnect', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.flags.accessToken = 'SYNTHETIC_NEW'; f.flags.revokeFailure = true;
+    await f.account.reconnect(); f.clock.mono += 1000; f.clock.wall += 1000;
+    const outcome = await f.account.poll(), failed = f.account.observe(), pending = await f.store.read(f.id);
+    f.flags.revokeFailure = false; const retry = await f.account.check(), ready = await f.store.read(f.id);
+    return { outcome, failed, retained: pending.grant.retiringAccessToken === 'SYNTHETIC_ACCESS', retry, cleared: ready.grant.retiringAccessToken === null,
+      current: f.account.current(), newKept: ready.grant.accessToken === 'SYNTHETIC_NEW' };
+  });
+  expect(result).toMatchObject({ outcome: 'failed', failed: { connected: false, hasSavedGrant: true, reason: 'cleanup-unconfirmed' }, retained: true, retry: 'connected', cleared: true, current: true, newKept: true });
+  expect(JSON.stringify(result)).not.toContain('SYNTHETIC_');
+});
+
+test('catalogue query grammar is closed and followed channels are bound to the current verified user', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { admittedTwitchAppApi } = await import('/harness/src/twitch-app-account.ts');
+    const good = ['/helix/search/channels?query=sumo&live_only=false&first=20', '/helix/search/channels?query=sumo&live_only=false&first=20&after=owned',
+      '/helix/channels/followed?user_id=12345&first=20', '/helix/streams?first=20', '/helix/streams?user_id=12345&first=20&after=owned',
+      '/helix/videos?user_id=12345&type=all&sort=time&first=20&after=owned'];
+    const bad = ['/helix/search/channels?query=sumo&live_only=true&first=20', '/helix/channels/followed?first=20',
+      '/helix/streams?first=20&first=20', '/helix/videos?user_id=12345&type=all&sort=views&first=20'];
+    let wrongUser = false; try { await f.account.request('https://api.twitch.tv/helix/channels/followed?user_id=999&first=20'); } catch { wrongUser = true; }
+    return { good: good.every(path => admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')),
+      bad: bad.every(path => !admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')), wrongUser, api: f.counts.api, saved: !!(await f.store.read(f.id)).grant };
+  });
+  expect(result).toEqual({ good: true, bad: true, wrongUser: true, api: 0, saved: true });
+});
+
+test('a canceled queued request performs neither validation nor API work after its partner settles', async ({ page }) => {
+  await fixture(page, { holdApi: true }); await connect(page);
+  await page.evaluate(() => {
+    const f = (window as any).accountTest; f.first = f.account.request('https://api.twitch.tv/helix/users?id=12345');
+    const abort = new AbortController(); f.second = f.account.request('https://api.twitch.tv/helix/videos?id=12345', { signal: abort.signal }).then(() => false, () => true); abort.abort();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.api)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.gates.api(); await f.first;
+    return { refused: await f.second, validate: f.counts.validate, api: f.counts.api, current: f.account.current() };
+  });
+  expect(result).toEqual({ refused: true, validate: 2, api: 1, current: true });
+});
+
+test('request returns only after the original body finishes and its detached response remains readable', async ({ page }) => {
+  await fixture(page, { streamApi: true }); await connect(page);
+  await page.evaluate(() => {
+    const f = (window as any).accountTest; f.finished = false;
+    f.reading = f.account.request('https://api.twitch.tv/helix/users?id=12345').then((response: Response) => { f.finished = true; return response; });
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.body)).toBe('function');
+  expect(await page.evaluate(() => (window as any).accountTest.finished)).toBe(false);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.gates.body(); const response = await f.reading; await f.account.dispose();
+    return { json: await response.json(), current: f.account.current(), saved: !!(await f.store.read(f.id)).grant, revoked: f.counts.revoke };
+  });
+  expect(result).toEqual({ json: { data: [{ id: '12345' }] }, current: false, saved: true, revoked: 0 });
+});
+
+test('one pending challenge is retained and its original expired deadline admits no token poll', async ({ page }) => {
+  await fixture(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; const first = await f.account.connect(), second = await f.account.connect();
+    f.clock.mono += 301000; f.clock.wall += 301000;
+    return { first, second, result: await f.account.poll(), device: f.counts.device, token: f.counts.token, current: f.account.current() };
+  });
+  expect(result).toEqual({ first: 'challenge', second: 'challenge', result: 'expired', device: 1, token: 0, current: false });
+});
+
+test('a disposed controller cannot forget or request under a remembered account', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.dispose(); const forgotten = await f.account.forget(); let refused = false;
+    try { await f.account.request('https://api.twitch.tv/helix/users?id=12345'); } catch { refused = true; }
+    return { forgotten, refused, current: f.account.current(), id: f.account.userId(), saved: !!(await f.store.read(f.id)).grant, revoke: f.counts.revoke, api: f.counts.api };
+  });
+  expect(result).toEqual({ forgotten: 'unconfirmed', refused: true, current: false, id: undefined, saved: true, revoke: 0, api: 0 });
+});
+
+test('local-only Forget clears saved authority without making any transport request', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, before = { ...f.counts };
+    const outcome = await f.account.forget({ localOnly: true }), stored = await f.store.read(f.id);
+    let refused = false; try { await f.account.request('https://api.twitch.tv/helix/users?id=12345'); } catch { refused = true; }
+    const second = await f.account.forget({ localOnly: true });
+    return { outcome, second, tombstone: stored.grant === null, refused, current: f.account.current(), invalidated: f.invalidations,
+      unchanged: JSON.stringify(before) === JSON.stringify(f.counts), observed: f.account.observe() };
+  });
+  expect(result).toMatchObject({ outcome: 'unconfirmed', second: 'no-grant-held', tombstone: true, refused: true, current: false, invalidated: 1,
+    unchanged: true, observed: { state: 'disconnected', connected: false, hasSavedGrant: false } });
+});
+
+test('local-only Forget strengthens a pending Forget and captures a late grant without validation, adoption or revocation', async ({ page }) => {
+  await fixture(page, { holdToken: true });
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.connect(); f.clock.mono += 1000; f.clock.wall += 1000; f.polling = f.account.poll();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.token)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, first = f.account.forget(), forgetting = f.account.forget({ localOnly: true });
+    const beforeRelease = f.account.current(); f.gates.token();
+    return { outcome: await forgetting, polling: await f.polling, joined: first === forgetting, beforeRelease, current: f.account.current(),
+      tombstone: (await f.store.read(f.id)).grant === null, counts: f.counts, observed: f.account.observe() };
+  });
+  expect(result).toMatchObject({ outcome: 'unconfirmed', polling: 'failed', joined: true, beforeRelease: false, current: false, tombstone: true,
+    counts: { token: 1, validate: 0, revoke: 0 }, observed: { hasSavedGrant: false, reason: 'cleanup-unconfirmed' } });
+});
+
+test('local-only Forget clears reconnect cleanup records without retrying either remote revocation', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.flags.accessToken = 'SYNTHETIC_NEW'; f.flags.revokeFailure = true;
+    await f.account.reconnect(); f.clock.mono += 1000; f.clock.wall += 1000; await f.account.poll();
+    const prior = await f.store.read(f.id), before = { ...f.counts }, outcome = await f.account.forget({ localOnly: true });
+    return { hadRetiring: !!prior.grant.retiringAccessToken, outcome, unchanged: JSON.stringify(before) === JSON.stringify(f.counts),
+      tombstone: (await f.store.read(f.id)).grant === null, current: f.account.current() };
+  });
+  expect(result).toEqual({ hadRetiring: true, outcome: 'unconfirmed', unchanged: true, tombstone: true, current: false });
+});
+
+test('local-only Forget tombstone refuses a peer validation that finishes after clearing', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    const peer = new TwitchAppAccount(f.id, f.options); f.peers.push(peer); f.flags.holdValidate = true; f.peerWork = peer.restore();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.validate)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, outcome = await f.account.forget({ localOnly: true }); f.gates.validate();
+    return { outcome, peer: await f.peerWork, peerCurrent: f.peers[0].current(), tombstone: (await f.store.read(f.id)).grant === null, revoked: f.counts.revoke };
+  });
+  expect(result).toMatchObject({ outcome: 'unconfirmed', peerCurrent: false, tombstone: true, revoked: 0 });
+  // Peer notification may abort validation before its final CAS refuses it.
+  expect(['failed', 'cancelled']).toContain(result.peer);
+});
+
+test('private store closes its channel after the last listener and reopens only for subscriptions or one-shot notification', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const Original = window.BroadcastChannel, open = new Set<BroadcastChannel>();
+    let created = 0, closed = 0, posts = 0;
+    class OwnedChannel extends Original {
+      constructor(name: string) { super(name); created++; open.add(this); }
+      close() { if (open.delete(this)) closed++; super.close(); }
+      postMessage(value: unknown) { posts++; super.postMessage(value); }
+    }
+    window.BroadcastChannel = OwnedChannel;
+    try {
+      const { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
+      const store = new TwitchAppAccountStore(), peer = new TwitchAppAccountStore(), id = crypto.randomUUID();
+      const initial = open.size, first = store.subscribe(id, () => {}), second = store.subscribe(crypto.randomUUID(), () => {});
+      const subscribed = open.size; first(); const oneLeft = open.size; second(); second(); const released = open.size;
+      const again = store.subscribe(id, () => {}), reopened = open.size; again();
+      let received = 0; const offPeer = peer.subscribe(id, () => { received++; });
+      await store.clear(id);
+      await new Promise<void>((resolve, reject) => {
+        const deadline = performance.now() + 2000;
+        const check = () => { if (received) resolve(); else if (performance.now() >= deadline) reject(Error('Owned notification timeout')); else setTimeout(check, 5); }; check();
+      });
+      const afterWrite = open.size; offPeer();
+      return { initial, subscribed, oneLeft, released, reopened, received, afterWrite, final: open.size, created, closed, posts };
+    } finally { for (const channel of open) channel.close(); window.BroadcastChannel = Original; }
+  });
+  expect(result).toEqual({ initial: 0, subscribed: 1, oneLeft: 1, released: 0, reopened: 1, received: 1, afterWrite: 1, final: 0, created: 4, closed: 4, posts: 1 });
+});
+
+test('local inspection reads known and expired saved grants without transport or playback authority', async ({ page }) => {
+  for (const expired of [false, true]) {
+    await fixture(page); await connect(page);
+    const result = await page.evaluate(async expired => {
+      const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+      await f.account.dispose();
+      if (expired) { f.clock.wall += 3600001; f.clock.mono += 3600001; }
+      const before = { ...f.counts }; f.account = new TwitchAppAccount(f.id, f.options);
+      const outcome = await f.account.readLocal(), observed = f.account.observe();
+      const forgotten = await f.account.forget({ localOnly: true });
+      return { outcome, observed, forgotten, current: f.account.current(), id: f.account.userId(),
+        noTransport: JSON.stringify(before) === JSON.stringify(f.counts), tombstone: (await f.store.read(f.id)).grant === null };
+    }, expired);
+    expect(result).toEqual({ outcome: 'disconnected', observed: { state: 'disconnected', connected: false, hasSavedGrant: true },
+      forgotten: 'unconfirmed', current: false, id: undefined, noTransport: true, tombstone: true });
+  }
+});
+
+test('local inspection reports corrupt private state without claiming a grant or connection and permits explicit clearing', async ({ page }) => {
+  await fixture(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.account.dispose();
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('tachiai-twitch-accounts', 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(Error('Owned database'));
+    });
+    try { await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('accounts', 'readwrite');
+      tx.objectStore('accounts').put({ schema: 1, instanceId: f.id, revision: crypto.randomUUID(), grant: { malformed: true } }, f.id);
+      tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(Error('Owned corrupt fixture'));
+    }); } finally { db.close(); }
+    const { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'); f.account = new TwitchAppAccount(f.id, f.options);
+    const restored = await f.account.restore(), restoredObservation = f.account.observe();
+    const outcome = await f.account.readLocal(), observed = f.account.observe(), forgotten = await f.account.forget({ localOnly: true });
+    return { restored, restoredObservation, outcome, observed, forgotten, after: f.account.observe(), tombstone: (await f.store.read(f.id)).grant === null, counts: f.counts };
+  });
+  expect(result).toMatchObject({ restored: 'failed', restoredObservation: { connected: false, hasSavedGrant: false, localRecordUncertain: true, reason: 'storage-failed' },
+    outcome: 'failed', observed: { state: 'failed', connected: false, hasSavedGrant: false, localRecordUncertain: true, reason: 'storage-failed' },
+    forgotten: 'unconfirmed', after: { state: 'disconnected', connected: false, hasSavedGrant: false, reason: 'cleanup-unconfirmed' },
+    tombstone: true, counts: { device: 0, token: 0, validate: 0, revoke: 0, api: 0 } });
+  expect(result.after).not.toHaveProperty('localRecordUncertain');
+});
+
+test('a local read completing after Forget cannot republish the cleared saved identity', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    await f.account.dispose(); const saved = await f.store.read(f.id);
+    const heldStore = { read: () => new Promise(resolve => { f.gates.local = () => resolve(saved); }),
+      replace: f.store.replace.bind(f.store), clear: f.store.clear.bind(f.store), subscribe: f.store.subscribe.bind(f.store) };
+    f.account = new TwitchAppAccount(f.id, { ...f.options, store: heldStore }); f.reading = f.account.readLocal();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.local)).toBe('function');
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, forgetting = f.account.forget({ localOnly: true }); f.gates.local();
+    return { read: await f.reading, forgotten: await forgetting, observed: f.account.observe(), tombstone: (await f.store.read(f.id)).grant === null, revoked: f.counts.revoke };
+  });
+  expect(result).toMatchObject({ read: 'cancelled', forgotten: 'unconfirmed', observed: { connected: false, hasSavedGrant: false }, tombstone: true, revoked: 0 });
+});
+
+test('an unavailable-route manager exposes local Forget while saved authority stays disconnected', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose(); f.before = { ...f.counts };
+    f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [crypto.randomUUID()] }; f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).canForget; })).toBe(true);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, observed = f.manager.observe(f.provider); await f.manager.forget(f.provider);
+    const after = f.manager.observe(f.provider); f.manager.sync([]);
+    return { observed, after, noTransport: JSON.stringify(f.before) === JSON.stringify(f.counts), tombstone: (await f.store.read(f.id)).grant === null };
+  });
+  expect(result).toMatchObject({ observed: { connected: false, saved: true, canForget: true }, after: { connected: false, saved: false, canForget: false }, noTransport: true, tombstone: true });
+});

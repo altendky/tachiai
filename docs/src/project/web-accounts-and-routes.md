@@ -1,5 +1,87 @@
 # Web account and route assessment
 
+## Current direction: static hosting and browser-local data
+
+The user clarified the target: “static hosting, no 'backend', and store data in
+their browser.” Ship static HTML/CSS/JavaScript/Wasm and keep application data in
+that browser. No Tachiai application backend, hosted account store, media relay
+or installed local service is selected. The private-server versus multi-user
+backend question is withdrawn; it is not a prerequisite for app implementation.
+
+The app's public IndexedDB setup follows this direction. Twitch authorization
+uses a separate browser-local, instance-bound store with expiry checks and
+disconnect/revocation behavior. Automatic grant refresh and ABEMA account
+connection remain unimplemented. Private grants must not be mixed into public
+setup exports or treated as equivalent to Android Keystore storage.
+
+Node/Vite build and development servers are tooling, not runtime application
+services. The Python/Go/Docker and CDP helpers in playback experiments likewise
+do not establish a static browser implementation. The earlier measured ABEMA
+path prepared source/session state through those helpers. The normal app now
+has browser adapters and verified static runtime preparation, checked with owned
+responses and cached public source. Real provider request/CORS, media/DRM and
+route acceptance remain separate checks. Do not silently retain a helper or
+introduce a backend to make a demonstration work.
+
+The existing user-approved Headerly comparisons remain bounded evidence, not
+ordinary-browser compatibility or approval for a new extension requirement.
+Any necessary change to user-visible routing or installation still needs the
+normal concrete UX discussion.
+
+### Browser route transport remains a requirement
+
+The user explicitly retained imported routes in the web application scope on
+November 3, 2026 UTC; a System-network-only first product was not approved.
+Static hosting and browser-local data remain the target. No helper, extension,
+installed browser application or relay has been selected. Route import and
+storage are configuration work, not evidence that browser traffic uses a route.
+
+The earlier assessment already identified the socket/transport boundary. The
+routed provider trials used local development helpers and did not establish a
+plain-page VPN implementation. That distinction must be resolved before calling
+the full web application complete.
+
+Ordinary web pages cannot establish raw TCP or UDP connections. Imported
+WireGuard and native proxy/VPN protocols therefore cannot be carried directly
+to their existing endpoints by ordinary page JavaScript or Wasm alone. Chrome's
+[Direct Sockets API](https://developer.chrome.com/docs/iwa/direct-sockets) is an
+installed Isolated Web App capability, not a static-page capability. Its
+[proxy API](https://developer.chrome.com/docs/extensions/reference/api/proxy)
+requires an extension and configures browser proxy settings; that API alone
+does not implement WireGuard/OpenVPN/OpenConnect or establish instance-scoped
+browser media routing. Firefox's different
+[request proxy API](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/proxy/onRequest)
+still requires an extension. Browser and installation coverage for an installed
+raw-socket application remains unverified; it is not a selected distribution.
+
+A concrete local-helper design could reuse the native Go route engine while
+the app assets remain statically hosted. It would require a user-installed,
+user-started local process, origin-bound pairing, an authenticated per-session
+request channel, exact provider-operation/source validation and confirmed
+route cleanup. Each operation would capture its provider instance, route pool
+and profile revision. Media, metadata, authorization and licensing would all
+use that captured route; a browser-wide proxy toggle or metadata-only route
+would not satisfy the contract. Browser grants and saved profiles would remain
+in browser storage; the helper would receive only the memory-owned material
+needed for an explicit run. No arbitrary URL broker, system VPN modification,
+silent direct fallback, protected-media recording or persistent helper account
+store is part of this proposal.
+
+That proposal changes installation and local network permissions and is **not
+approved or implemented**. Chrome's
+[Local Network Access guidance](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
+requires explicit browser permission for relevant loopback access as well as
+ordinary CORS. A helper would need real HTTPS-page/loopback compatibility tests,
+permission denial/cancellation tests and byte-path verification for every media
+and licensing operation before it could establish route support. The existing
+development runners are not such an installation or acceptance result.
+
+The dated assessment below records historical observations and candidates.
+Its backend recommendations and undecided hosting question are superseded by
+the direction above; its measured browser limitations remain evidence to resolve.
+
+## Historical assessment
+
 Assessment for [#367](https://github.com/altendky/tachiai/issues/367), October 25,
 2026, following the [browser harness](web-client.md) and
 [ABEMA bootstrap experiments](web-abema-feasibility.md). The owner's current

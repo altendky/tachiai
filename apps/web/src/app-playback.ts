@@ -1,0 +1,119 @@
+import type { AppPlayback } from './app-main';
+import { serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppSide } from './app-config';
+import { createAppViewer, type AppViewer } from './app-viewer';
+import { appSourceId, AppQualityStore } from './app-quality-store';
+import { TwitchProviderPlayer } from './twitch-provider-player';
+import { prepareTwitchAppSource } from './twitch-app-source';
+import type { TwitchAccountRequests } from './twitch-app-catalog';
+import { abemaAppRuntimeAvailable } from './abema-app-runtime';
+import { abemaAppReplayScope } from './abema-app-scope';
+import { prepareAbemaAppReplay } from './abema-app-guest';
+import { AbemaProviderFrame } from './abema-provider-frame';
+
+export interface AppPlaybackAccount extends TwitchAccountRequests {
+  current(): boolean;
+  onInvalidated(changed: () => void): () => void;
+}
+export interface AppPlaybackAccounts {
+  get(instanceId: string): AppPlaybackAccount | undefined;
+  subscribe(changed: () => void): () => void;
+  retain?(instanceId: string): () => void;
+}
+
+export class BrowserAppPlayback implements AppPlayback {
+  private viewer?: AppViewer;
+  private failedCleanup = false;
+  private active = false;
+  private abemaReady = false;
+  private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
+  private readonly listeners = new Set<() => void>();
+  constructor(private readonly accounts: AppPlaybackAccounts) {
+    const controller = new AbortController();
+    window.addEventListener('pagehide', () => controller.abort(), { once: true });
+    void abemaAppRuntimeAvailable({ signal: controller.signal }).then(ready => { this.abemaReady = ready; this.changed(); });
+  }
+  private changed = () => { for (const listener of this.listeners) listener(); };
+  configChanged(sources: readonly AppConfiguredSource[] | undefined) { this.configurationChanged?.(sources); }
+  subscribe(changed: () => void) {
+    this.listeners.add(changed); const off = this.accounts.subscribe(changed);
+    return () => { this.listeners.delete(changed); off(); };
+  }
+  unavailableReason(source: AppConfiguredSource) {
+    if (this.failedCleanup || this.viewer?.blocked) return 'Playback recovery required. The previous players could not confirm cleanup.';
+    if (source.routes[0] !== 'system') return 'The selected route is unavailable. Review it in Providers.';
+    if (source.service !== 'twitch') return 'ABEMA playback is not available yet.';
+    if (this.accounts.get(source.instanceId)?.current()) return 'This configured stream is not supported. Choose another stream in Providers.';
+    return 'Connect Twitch in Providers before playback.';
+  }
+  available(source: AppConfiguredSource): boolean {
+    if (this.failedCleanup || this.viewer?.blocked || this.active || source.routes[0] !== 'system') return false;
+    if (source.service === 'abema') return this.abemaReady && source.resource.kind === 'episode' && source.resource.intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(source.resource.identity);
+    return (source.resource.kind === 'video' && source.resource.intent === 'VIDEO' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity) ||
+      source.resource.kind === 'channel' && source.resource.intent === 'CHANNEL' && /^[a-z0-9_]{1,64}$/.test(source.resource.identity) ||
+      source.resource.kind === 'broadcaster' && source.resource.intent === 'CHANNEL' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity)) && this.accounts.get(source.instanceId)?.current() === true;
+  }
+  async watch(selection: Record<AppSide, AppChoice>, sources: readonly AppConfiguredSource[]): Promise<void> {
+    if (this.active || this.failedCleanup || this.viewer?.blocked) throw Error('Viewer unavailable.');
+    const chosen = (side: AppSide) => sources.find(source => source.instanceId === selection[side].instanceId && source.id === selection[side].itemId);
+    const a = chosen('A'), b = chosen('B');
+    if (!a || !b || !this.available(a) || !this.available(b)) throw Error('Selected stream unavailable.');
+    const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
+    const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
+    const feedOwners = new Map([a, b].map(source => [appSourceId(source), new AbortController()]));
+    const store = new AppQualityStore([...catalogue.keys()]);
+    const accountOwners = new Map([a, b].filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
+    const releases = [...accountOwners.keys()].map(id => this.accounts.retain?.(id));
+    this.active = true;
+    const current = () => !lifetime.signal.aborted;
+    this.configurationChanged = updated => {
+      for (const source of [a, b]) {
+        const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(source));
+        // Native public deletion does not revoke an already-running session.
+        // A changed captured route/resource or unreadable setup cannot grant IO.
+        if (updated === undefined || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(source.routes) ||
+            JSON.stringify(replacement.resource) !== JSON.stringify(source.resource))) feedOwners.get(appSourceId(source))!.abort();
+      }
+    };
+    const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); };
+    let entered = false;
+    const header = document.querySelector<HTMLElement>('.app-header')!;
+    const viewer = this.viewer = createAppViewer({
+      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const,
+        label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
+      qualityStore: store,
+      lifecycle: { canWatch: () => current() && [...accountOwners.values()].every(account => account.current()), retire },
+      factory: (publicSource, core, changed) => {
+        const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId);
+        if (publicSource.kind !== 'provider' || !source || source.service === 'twitch' && !account || !current()) throw Error('Selected stream unavailable.');
+        const feedOwner = feedOwners.get(publicSource.id); if (!feedOwner) throw Error('Selected stream unavailable.');
+        const owned = () => current() && !feedOwner.signal.aborted && (source.service !== 'twitch' || account?.current() === true);
+        const signal = AbortSignal.any([lifetime.signal, feedOwner.signal]);
+        if (source.service === 'abema') {
+          const scope = abemaAppReplayScope({ mode: 'app', sourceId: publicSource.id, episodeId: source.resource.identity });
+          return new AbemaProviderFrame(publicSource, core, changed, requestSignal => prepareAbemaAppReplay(scope, {
+            signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]),
+          }), { scope, signal, current: owned });
+        }
+        return new TwitchProviderPlayer(publicSource, core, changed, {
+          resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },
+          signal, current: owned,
+          // Account validity is rechecked by each source request and provider
+          // invalidation retires the presentation. No diagnostic viewing cutoff.
+          remainingMs: () => owned() ? 30000 : 0,
+          freshSource: requestSignal => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])])),
+        });
+      },
+      onEnter: () => { entered = true; header.hidden = true; },
+      onExit: result => { header.hidden = false; this.failedCleanup ||= !result.cleanupConfirmed; },
+    });
+    for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
+      for (const source of [a, b]) if (source.instanceId === instanceId) feedOwners.get(appSourceId(source))!.abort();
+    }));
+    try { await viewer.watch({ A: appSourceId(a), B: appSourceId(b) }); }
+    finally {
+      await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
+      if (entered) header.hidden = false;
+      await store.close().catch(() => {}); this.active = false; this.changed();
+    }
+  }
+}

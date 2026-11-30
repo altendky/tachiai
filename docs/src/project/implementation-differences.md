@@ -354,6 +354,52 @@ The implementation treats [history traversal](https://html.spec.whatwg.org/multi
 as asynchronous and keeps cleanup admission across the
 [browser's frozen-page lifecycle](https://web.dev/articles/bfcache).
 
+### Normal browser application storage and ownership
+
+The separate `/harness/app.html` entry uses versioned origin-local IndexedDB
+records for public configuration and numeric per-item quality preferences.
+Instance-bound Twitch grants live in a separate private database, with exact
+client/user/scope checks, durable revision comparison, native seven-day local
+retention and any earlier provider expiry. Native Android uses its encrypted
+no-backup stores and Keystore. Browser origin storage is not an OS keystore;
+separating databases does not protect against compromised same-origin script.
+No Tachiai server account store is used or selected.
+
+Imported route configuration is separately encrypted with AES-GCM and an
+origin-local nonextractable IndexedDB key. Canonical parser checks, explicit
+preview/Save, bounded inventory and revision comparison precede publication of
+credential-free route summaries. The key remains usable by trusted same-origin
+code. This implements configuration storage, not a tunnel or browser route
+transport. The [route transport requirement](web-accounts-and-routes.md#browser-route-transport-remains-a-requirement)
+remains unresolved; the native raw-socket backends are not inherited by a page.
+
+The normal browser viewer mounts the shared controller/renderer per explicit
+Watch and releases listeners, history ownership and quality subscriptions on
+confirmed retirement. Each feed owns its media requests/player; a failed cleanup
+blocks replacement. Ordinary Sources preserves the saved account. Public
+provider deletion preserves orphaned private records and an already-captured
+viewer account until release, matching the native deletion scope. Explicit
+Forget is separate; when a configured transport is unavailable, local clearing
+does not send revocation over an unconfigured direct connection.
+
+Normal ABEMA replay uses verified generated static assets and an isolated
+network-denied computation worker for unchanged public source factories. Its
+owned child executes the original opaque license caller beside the browser CDM;
+no Python/Go/CDP preparation service is part of this app path. The selected
+resource and provider expiry are independently checked before replacing the
+bounded setup lifetime with a viewing lifetime. Diagnostic contracts retain
+their fixed cases and budgets. This mechanism does not establish actual provider
+CORS, account authorization, renewal or route transport support.
+
+The web build verifies the exact installed Shaka 5.3.6 release bytes before
+generating a logger-only derivative under the dependency cache. It removes the
+SDK's unconditional console binding, retaining its original empty logger
+functions, media/parser/DRM behavior and upstream notices. All release imports
+resolve to that one SDK instance. The isolated ABEMA child retains the separate
+debug SDK and its existing no-log boundary. Parent/global console functions are
+not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
+absence in the generated SDK with the same sentinel input.
+
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33
 [detection]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/TelevisionPresentation.kt#L23-L26

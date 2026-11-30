@@ -1,0 +1,238 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const origin = 'http://127.0.0.1:4204';
+async function setup(page: Page) {
+  return page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
+}
+async function openProvider(page: Page, name = 'ABEMA') {
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Configure ' + name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html'); await expect(page.locator('#app-source-list input')).toHaveCount(12);
+});
+
+test('normal app opens native public defaults without claiming account, route or playback readiness', async ({ page }) => {
+  await expect(page.getByRole('heading', { level: 1, name: 'Tachiai' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Routes', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+  await expect(page.locator('#app-selection-status')).toHaveText('ABEMA playback is not available yet.');
+  const state = await setup(page);
+  expect(state.providers.map(value => [value.service, value.defaultName, value.routes, value.streams.length])).toEqual([
+    ['abema', 'ABEMA', ['system'], 2], ['twitch', 'Twitch', ['system'], 4],
+  ]);
+  expect(state.assignments).toEqual({ A: { itemId: '75bd57ba-c5fc-3463-bd77-095104506aa6', instanceId: state.providers[0].id },
+    B: { itemId: '2c20ce41-4509-3e0e-9fb0-70b587271f95', instanceId: state.providers[1].id } });
+  expect(state.providers.flatMap(provider => provider.streams.map(stream => stream.availability))).toEqual(Array(6).fill('UNKNOWN'));
+  expect(await page.locator('video,iframe').count()).toBe(0);
+  const committed = await page.evaluate(() => new Promise(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, read = db.transaction('setup').objectStore('setup').get('config'); read.onsuccess = () => { db.close(); resolve(read.result === undefined); };
+    };
+  }));
+  expect(committed).toBe(true);
+});
+
+test('duplicate A/B assignments persist exact instance and resource identity across reload', async ({ page }) => {
+  const checkbox = page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed B', exact: true });
+  await checkbox.check(); await expect(checkbox).toBeChecked();
+  const state = await setup(page); expect(state.assignments.A).toEqual(state.assignments.B);
+  await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
+  await expect(checkbox).toBeChecked(); await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+});
+
+test('a trusted entry can supply playback without treating public setup as authority', async ({ page }) => {
+  let entryRequested = false;
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => {
+    entryRequested = true;
+    return route.fulfill({ contentType: 'application/javascript', body:
+    `import { bootApp } from '/harness/src/app-main.ts';
+     window.ownedAppCalls = [];
+     void bootApp({ available: source => source.availability === 'UNKNOWN',
+       watch: async (selection, sources) => { window.ownedAppCalls.push({ selection, sources }); } });` });
+  });
+  await page.reload();
+  expect(entryRequested).toBe(true);
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Watch', exact: true }).click();
+  const calls = await page.evaluate(() => (window as any).ownedAppCalls);
+  expect(calls).toHaveLength(1);
+  const saved = await setup(page);
+  expect(calls[0].selection).toEqual(saved.assignments);
+  expect(calls[0].sources).toHaveLength(6);
+  expect(calls[0].sources.every((source: any) => source.availability === 'UNKNOWN')).toBe(true);
+});
+
+test('a pending settings navigation cannot override a later browser Back', async ({ page }) => {
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Providers', level: 1, exact: true })).toBeVisible();
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-app-public', 1);
+    open.onerror = () => reject(Error('Owned storage unavailable'));
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('setup', 'readwrite'), store = tx.objectStore('setup');
+      let hold = true;
+      const timer = setTimeout(() => { hold = false; }, 5000);
+      (window as any).releaseOwnedRead = () => { hold = false; };
+      (window as any).ownedHeldRead = new Promise<void>(done => {
+        tx.oncomplete = () => { clearTimeout(timer); db.close(); done(); };
+      });
+      const keepAlive = () => { const read = store.get('config'); read.onsuccess = () => { if (hold) keepAlive(); }; };
+      keepAlive(); resolve();
+    };
+  }));
+  await page.getByRole('button', { name: 'Configure ABEMA', exact: true }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\.html$/);
+  await page.evaluate(async () => {
+    (window as any).releaseOwnedRead(); await (window as any).ownedHeldRead;
+  });
+  await expect(page.getByRole('heading', { name: 'Tachiai', exact: true, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\.html$/);
+});
+
+test('provider names autosave, reorder is durable and Back returns to Sources', async ({ page }) => {
+  await openProvider(page);
+  await page.getByRole('button', { name: 'Edit provider name', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Sumo');
+  await expect(page.getByRole('dialog')).toContainText('Changes save automatically.');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sumo', exact: true, level: 1 })).toBeVisible();
+  await expect(page.locator('#app-subtitle')).toHaveText('ABEMA');
+  await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Move earlier', exact: true }).click();
+  await expect.poll(async () => (await setup(page)).providers[0].service).toBe('twitch');
+  await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tachiai', exact: true, level: 1 })).toBeVisible();
+  await page.reload(); await expect(page.locator('.source-group-heading h3')).toHaveText(['Twitch', 'Sumo · ABEMA']);
+});
+
+test('explicit empty route pools persist without System fallback and can be explicitly repaired', async ({ page }) => {
+  await openProvider(page);
+  await page.getByRole('button', { name: 'Remove route: System network', exact: true }).click();
+  await expect(page.getByText('Choose a route.', { exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByText('Choose a route.', { exact: true })).toBeVisible();
+  expect((await setup(page)).providers[0].routes).toEqual([]);
+  await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'System network', exact: true }).click();
+  await expect.poll(async () => (await setup(page)).providers[0].routes).toEqual(['system']);
+  await expect(page.getByText('Not verified', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect by email', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Add link', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Setup / import routes', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Routes', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import file (fallback)', exact: true })).toBeEnabled();
+});
+
+test('public links preview before Add, persist only normalized resources and reject unsafe URLs', async ({ page }) => {
+  await openProvider(page);
+  await page.getByRole('button', { name: 'Add link', exact: true }).click();
+  const field = page.getByRole('textbox', { name: 'Provider URL or channel', exact: true });
+  await field.fill('https://abema.tv/video/episode/394-72_s10_p9999?token=private');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Enter a supported public ABEMA URL.');
+  await field.fill('https://abema.tv/video/episode/394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(field).toBeDisabled();
+  await expect(page.getByRole('dialog')).toContainText('Availability unknown');
+  expect((await setup(page)).providers[0].streams).toHaveLength(2);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.reload();
+  const config = await setup(page), imported = config.providers[0].streams[2];
+  expect(imported.resource).toEqual({ kind: 'episode', identity: '394-72_s10_p9999', intent: 'VIDEO' });
+  expect(imported.availability).toBe('UNKNOWN'); expect(JSON.stringify(config)).not.toContain('private');
+  await page.getByRole('button', { name: 'Add link', exact: true }).click();
+  await field.fill('https://abema.tv/video/episode/394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('This stream is already configured.');
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+});
+
+test('provider pointer drag commits the preview once on release', async ({ page }) => {
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  const from = await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).boundingBox();
+  const to = await page.getByRole('button', { name: 'Reorder ABEMA', exact: true }).boundingBox();
+  expect(from).not.toBeNull(); expect(to).not.toBeNull();
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2); await page.mouse.down();
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 12 });
+  expect((await setup(page)).providers[0].service).toBe('abema');
+  await page.mouse.up();
+  await expect.poll(async () => (await setup(page)).providers[0].service).toBe('twitch');
+  await page.reload(); await expect(page.getByRole('button', { name: /^Configure / })).toHaveText(['TwitchSystem network', 'ABEMASystem network']);
+});
+
+test('confirmed provider deletion can leave an explicitly empty registry and adding uses a fresh identity', async ({ page }) => {
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  for (const name of ['ABEMA', 'Twitch']) {
+    await page.getByRole('button', { name: 'Options for ' + name, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Delete provider', exact: true }).click();
+    if (name === 'ABEMA') {
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click(); expect((await setup(page)).providers).toHaveLength(2);
+      await page.getByRole('button', { name: 'Options for ' + name, exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Delete provider', exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByRole('dialog')).toBeHidden();
+  }
+  await expect(page.getByText('No providers configured.', { exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByText('No providers configured.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add Twitch instance', exact: true }).click();
+  await expect.poll(async () => (await setup(page)).providers.length).toBe(1);
+  const added = (await setup(page)).providers[0]; expect(added.service).toBe('twitch');
+  expect(added.id).not.toBe('00000000-0000-0000-0000-000000000002'); expect(added.streams).toHaveLength(4);
+  await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+  await expect(page.locator('#app-selection-status')).toHaveText('A selected item was removed. Choose another configured stream.');
+});
+
+test('stream removal requires confirmation and an explicit empty catalogue stays empty', async ({ page }) => {
+  await openProvider(page);
+  for (const name of ['ABEMA · News · Live', 'ABEMA · Sumo · Replay']) {
+    await page.getByRole('button', { name: 'Remove ' + name, exact: true }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByRole('dialog')).toBeHidden();
+  }
+  await page.reload(); await expect(page.getByText('No configured streams.', { exact: true })).toBeVisible();
+  expect((await setup(page)).providers[0].streams).toEqual([]);
+});
+
+test('public schema preserves native bounds, ordered route references and rejects malformed configuration', async ({ page }) => {
+  const checks = await page.evaluate(async () => {
+    const { defaultAppConfig, validateAppConfig, createProvider } = await import('/harness/src/app-config.ts');
+    const rejected = (value: unknown) => { try { validateAppConfig(value); return false; } catch { return true; } };
+    let providers = defaultAppConfig(); for (let i = 2; i < 16; i++) providers = createProvider(providers, 'twitch');
+    let tooManyProviders = false; try { createProvider(providers, 'twitch'); } catch { tooManyProviders = true; }
+    const routes = defaultAppConfig(); routes.providers[0].routes = ['system', ...Array.from({ length: 7 }, () => crypto.randomUUID())];
+    const retained = validateAppConfig(routes).providers[0].routes;
+    const tooManyRoutes = structuredClone(routes); tooManyRoutes.providers[0].routes.push(crypto.randomUUID());
+    const streams = defaultAppConfig(); streams.providers[0].streams = Array.from({ length: 32 }, (_, index) => ({
+      id: crypto.randomUUID(), title: 'Owned public resource ' + index, availability: 'UNKNOWN' as const,
+      resource: { kind: 'episode', identity: 'owned-' + index, intent: 'VIDEO' as const },
+    }));
+    validateAppConfig(streams); const tooManyStreams = structuredClone(streams); tooManyStreams.providers[0].streams.push({ ...streams.providers[0].streams[0], id: crypto.randomUUID() });
+    const malformed = defaultAppConfig() as any; malformed.providers[0].unexpected = 'controlled';
+    const sparse = defaultAppConfig() as any; delete sparse.providers[0]; sparse.providers.extra = 'controlled';
+    return { count: providers.providers.length, tooManyProviders, ordered: JSON.stringify(retained) === JSON.stringify(routes.providers[0].routes),
+      tooManyRoutes: rejected(tooManyRoutes), tooManyStreams: rejected(tooManyStreams), malformed: rejected(malformed), sparse: rejected(sparse) };
+  });
+  expect(checks).toEqual({ count: 16, tooManyProviders: true, ordered: true, tooManyRoutes: true, tooManyStreams: true, malformed: true, sparse: true });
+});
+
+test('corrupt existing storage refuses adoption without replacing the record with defaults', async ({ page }) => {
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('setup', 'readwrite'); tx.objectStore('setup').put(new Map([['controlled', true]]), 'config');
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
+    };
+  }));
+  await page.reload(); await expect(page.getByRole('alert')).toHaveText('Provider setup could not be read. Nothing was replaced.');
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => new Promise(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, read = db.transaction('setup').objectStore('setup').get('config'); read.onsuccess = () => { db.close(); resolve(read.result instanceof Map); };
+    };
+  }))).toBe(true);
+});

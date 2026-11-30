@@ -75,8 +75,10 @@ export class ProviderDiagnosticQualityStore implements QualityStore {
     try { this.channel?.postMessage('committed'); } catch {}
     return result;
   }
-  subscribe(changed: () => void): void {
-    this.channel?.addEventListener('message', event => { if (event.data === 'committed') changed(); });
+  subscribe(changed: () => void): () => void {
+    const message = (event: MessageEvent) => { if (event.data === 'committed') changed(); };
+    this.channel?.addEventListener('message', message);
     window.addEventListener('focus', changed);
+    return () => { this.channel?.removeEventListener('message', message); window.removeEventListener('focus', changed); };
   }
 }

@@ -4,7 +4,7 @@ export type QualityDefaults = Record<string, QualityPreferences>;
 export interface QualityStore {
   read(): Promise<QualityDefaults>;
   save(id: string, kind: QualityKind, request: QualityRequest): Promise<QualityDefaults>;
-  subscribe(changed: () => void): void;
+  subscribe(changed: () => void): void | (() => void);
 }
 
 // A separate, public-fixture-only record. No account, route, grant, provider
@@ -78,8 +78,10 @@ export class FixtureQualityStore implements QualityStore {
     try { this.channel?.postMessage('committed'); } catch { /* Focus refresh remains. */ }
     return result;
   }
-  subscribe(changed: () => void): void {
-    this.channel?.addEventListener('message', event => { if (event.data === 'committed') changed(); });
+  subscribe(changed: () => void): () => void {
+    const message = (event: MessageEvent) => { if (event.data === 'committed') changed(); };
+    this.channel?.addEventListener('message', message);
     window.addEventListener('focus', changed);
+    return () => { this.channel?.removeEventListener('message', message); window.removeEventListener('focus', changed); };
   }
 }

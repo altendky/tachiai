@@ -55,6 +55,33 @@ test('renderer refuses stale, substituted, duplicate and unbound source inputs b
   expect(results).toEqual(Array(23).fill(true));
 });
 
+test('normal replay scope independently binds two selected episodes and a provider viewing window beyond setup', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { protectedReplayBinding } = await import('/harness/src/abema-protected-binding.ts');
+    const { abemaAppReplayScope } = await import('/harness/src/abema-app-scope.ts');
+    const checked = [], rejected = [];
+    for (const [index, id] of ['394-72_s10_p8529', '394-72_s10_p8530'].entries()) {
+      const scope = abemaAppReplayScope({ mode: 'app', episodeId: id,
+        sourceId: '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-00000000000' + (index + 1) });
+      const original = 'https://vod-abematv.akamaized.net/program/' + id + '/manifest.mpd';
+      const packet = { request: { episodeId: id, nonce: 'a'.repeat(32), uri: original + '?t=PUBLIC_TOKEN&enc=clear',
+        advertisement: { uri: original, systemId: '81376844-f976-481e-a84e-cc25d39b0b33', adMode: 4 }, mediaToken: 'PUBLIC_TOKEN',
+        protection: 'CUSTOM', adMode: 'CSAI', clockSampleNs: '1000000000', deadlineNs: '121000000000', expiresAtMs: 700000 },
+      userId: 'PUBLIC_USER', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=PUBLIC_TOKEN&ct=program&cid=' + id, deadlineMs: 600000 };
+      const binding = protectedReplayBinding(packet, 100, 100000, scope);
+      checked.push(binding.episodeId === id && binding.scope?.sourceId === scope.sourceId && Object.isFrozen(binding.scope) && binding.deadlineMs > 120000);
+      const mutations = [() => protectedReplayBinding(packet, 100, 100000),
+        () => protectedReplayBinding(packet, 100, 100000, { ...scope, episodeId: id + 'foreign' }),
+        () => protectedReplayBinding({ ...packet, licenseUri: packet.licenseUri + 'foreign' }, 100, 100000, scope),
+        () => protectedReplayBinding(packet, 100, 700000, scope),
+        () => protectedReplayBinding({ ...packet, request: { ...packet.request, deadlineNs: '122000000000' } }, 100, 100000, scope)];
+      rejected.push(...mutations.map(run => { try { run(); return false; } catch { return true; } }));
+    }
+    return { checked, rejected };
+  });
+  expect(result).toEqual({ checked: [true, true], rejected: Array(10).fill(true) });
+});
+
 for (const retirement of ['close', 'pagehide']) {
   test(retirement + ' before preparation permanently retires the proof page', async ({ page }) => {
     const result = await page.evaluate(async kind => {

@@ -1,0 +1,454 @@
+import './app-style.css';
+import { AppConfigStore, configuredSources, createProvider, isDefaultProvider, providerName, providerNames, resolveChoice, serviceTitle, streamTitle,
+  validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppProvider, type AppService, type AppSide } from './app-config';
+import { localPublicLink, samePublicResource } from './app-public-links';
+import type { AppAccounts } from './app-services';
+import { toCanvas } from 'qrcode';
+import { AppStreamDiscovery } from './app-discovery';
+import { AppRouteSettings } from './app-route-settings';
+
+// Supplied by a trusted entry module once normal playback is implemented.
+// Public setup is never interpreted as account, routing or playback authority.
+export interface AppPlayback {
+  available(source: AppConfiguredSource): boolean;
+  unavailableReason?(source: AppConfiguredSource): string;
+  watch(selection: Record<AppSide, AppChoice>, sources: readonly AppConfiguredSource[]): Promise<void>;
+  subscribe?(changed: () => void): () => void;
+  configChanged?(sources: readonly AppConfiguredSource[] | undefined): void;
+}
+type Screen = 'sources' | 'providers' | 'routes' | `provider/${string}`;
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
+  const value = document.createElement(tag); if (text !== undefined) value.textContent = text;
+  if (className) value.className = className; return value;
+};
+const button = (title: string, action: () => void, label = title, className?: string) => {
+  const value = node('button', title, className); value.type = 'button'; value.setAttribute('aria-label', label); value.onclick = action; return value;
+};
+const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const decodeScreen = (): Screen => {
+  const hash = location.hash.slice(1);
+  return hash === 'providers' || hash === 'routes' || hash.startsWith('provider/') && uuid(hash.slice(9)) ? hash as Screen : 'sources';
+};
+
+let started = false;
+export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): Promise<void> {
+  if (started) throw Error('App already started.'); started = true;
+  const store = new AppConfigStore(), owner = crypto.randomUUID();
+  let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
+  let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined, settingsRequest: AbortController | undefined;
+  let refreshing: string | undefined;
+  const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
+  const routes = new AppRouteSettings(() => render());
+  const busy = () => writes > 0 || watching || routes.pending;
+  const available = (source: AppConfiguredSource) => { try { return playback?.available(source) === true; } catch { return false; } };
+  const routeLabel = (route: string) => route === 'system' ? 'System network' : routes.label(route);
+  const inlineName = (provider: AppProvider) => { const names = providerNames(provider); return [names.primary, names.type].filter(Boolean).join(' · '); };
+  const closeMenus = () => {
+    for (const menu of document.querySelectorAll<HTMLElement>('.app-menu')) menu.hidden = true;
+    for (const control of document.querySelectorAll('[aria-expanded]')) control.setAttribute('aria-expanded', 'false');
+  };
+  const notice = () => { element('app-error').textContent = error; element('app-error').hidden = !error; };
+  const perform = async (update: (current: AppConfig) => AppConfig): Promise<boolean> => {
+    writes++; error = ''; render();
+    try { config = await store.change(update); accounts?.sync(config.providers); playback?.configChanged?.(configuredSources(config)); return true; }
+    catch { error = 'Changes could not be saved. Your previous setup is kept. Try the action again.'; return false; }
+    finally { writes--; render(); }
+  };
+  const discovery = accounts ? new AppStreamDiscovery(accounts, (provider, entry) => perform(value => {
+    const current = value.providers.find(item => item.id === provider.id);
+    if (!current || current.service !== provider.service || current.streams.length >= 32 || current.streams.some(stream => samePublicResource(stream.resource, entry.resource))) throw Error('Stream unavailable');
+    current.streams.push({ ...entry, id: crypto.randomUUID() }); return value;
+  }), () => render()) : undefined;
+  const read = async () => {
+    const version = ++readVersion;
+    try { const value = await store.read(); if (version === readVersion) { config = value; accounts?.sync(value.providers); playback?.configChanged?.(configuredSources(value)); error = ''; render(); } }
+    catch { if (version === readVersion) { config = undefined; playback?.configChanged?.(undefined); accounts?.suspend?.(); error = 'Provider setup could not be read. Nothing was replaced.'; render(); } }
+  };
+  const navigate = async (next: Screen, replace = false) => {
+    const version = ++navigationVersion;
+    await routes.whenIdle(); if (version !== navigationVersion) return;
+    routes.leave();
+    discovery?.leave();
+    settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined;
+    dragCancel?.(); closeMenus();
+    if (dialog.open) dialog.close();
+    // Drain accepted autosaves before another screen adopts public setup.
+    if (config) {
+      try { const value = await store.read(); if (version !== navigationVersion) return; config = value; }
+      catch { if (version === navigationVersion) { error = 'Provider setup could not be read. Nothing was replaced.'; notice(); } return; }
+    }
+    if (version !== navigationVersion) return;
+    const state = { ...(history.state && typeof history.state === 'object' ? history.state : {}),
+      tachiaiApp: { owner, screen: next, parent: replace ? null : screen } };
+    if (replace) history.replaceState(state, '', '#' + next); else history.pushState(state, '', '#' + next);
+    screen = next; render(); window.scrollTo(0, 0);
+  };
+  const back = () => {
+    if (routes.pending) return;
+    navigationVersion++;
+    discovery?.leave();
+    settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined;
+    if (dialog.open) { dialog.close(); return; }
+    const current = history.state?.tachiaiApp;
+    if (current?.owner === owner && current.screen === screen && current.parent) history.back();
+    else void navigate(screen.startsWith('provider/') ? 'providers' : 'sources', true);
+  };
+  const openDialog = (title: string, description?: string) => {
+    content.replaceChildren(node('h2', title)); content.firstElementChild!.id = 'app-dialog-title';
+    if (description) content.append(node('p', description));
+    if (!dialog.open) dialog.showModal();
+  };
+  const info = (title: string, description: string) => {
+    openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
+    actions.append(button('Done', () => dialog.close())); content.append(actions);
+  };
+  const helpButton = (title: string, description: string) => button('ⓘ', () => info(title, description), title + ' info', 'icon-button');
+  const section = (title: string, description: string) => {
+    const value = node('section', undefined, 'settings-section'), heading = node('div', undefined, 'section-heading');
+    heading.append(node('h2', title), helpButton(title, description)); value.append(heading); return { value, heading };
+  };
+  const menuButton = (title: string, items: Array<{ text: string; run: () => void; disabled?: boolean }>) => {
+    const anchor = node('div', undefined, 'menu-anchor'), menu = node('div', undefined, 'app-menu'); menu.hidden = true; menu.setAttribute('role', 'menu');
+    const trigger = button('⋮', () => {
+      const show = menu.hidden; closeMenus(); menu.hidden = !show; trigger.setAttribute('aria-expanded', String(show));
+    }, title, 'icon-button'); trigger.setAttribute('aria-expanded', 'false');
+    for (const item of items) {
+      const action = button(item.text, () => { closeMenus(); item.run(); }); action.setAttribute('role', 'menuitem'); action.disabled = item.disabled ?? false; menu.append(action);
+    }
+    anchor.append(trigger, menu); return anchor;
+  };
+  const reorderHandle = (title: string, ids: string[], id: string, list: HTMLElement, commit: (ids: string[]) => void) => {
+    const index = ids.indexOf(id), anchor = menuButton('Reorder ' + title, [
+      { text: 'Move earlier', run: () => { const next = [...ids]; next.splice(index - 1, 0, next.splice(index, 1)[0]); commit(next); }, disabled: index === 0 || busy() },
+      { text: 'Move later', run: () => { const next = [...ids]; next.splice(index + 1, 0, next.splice(index, 1)[0]); commit(next); }, disabled: index === ids.length - 1 || busy() },
+    ]);
+    const handle = anchor.querySelector('button')!; handle.textContent = '≡'; handle.classList.add('reorder-handle'); handle.disabled = ids.length < 2 || busy();
+    let gesture: { pointer: number; y: number; moved: boolean } | undefined, preview = [...ids], suppress = false;
+    const originalClick = handle.onclick;
+    handle.onclick = event => { if (suppress) { suppress = false; return; } originalClick?.call(handle, event); };
+    const cancel = () => {
+      const old = gesture; gesture = undefined; dragCancel = undefined;
+      handle.closest('.settings-row')?.classList.remove('dragging');
+      if (old && handle.hasPointerCapture(old.pointer)) handle.releasePointerCapture(old.pointer);
+      if (old?.moved) { suppress = true; render(); }
+    };
+    handle.onpointerdown = event => {
+      if (!event.isPrimary || event.button !== 0 || busy()) return;
+      closeMenus(); gesture = { pointer: event.pointerId, y: event.clientY, moved: false }; preview = [...ids]; dragCancel = cancel;
+      handle.setPointerCapture(event.pointerId);
+    };
+    handle.onpointermove = event => {
+      if (!gesture || gesture.pointer !== event.pointerId) return;
+      if (Math.abs(event.clientY - gesture.y) > 8) gesture.moved = true;
+      if (!gesture.moved) return;
+      handle.closest('.settings-row')?.classList.add('dragging');
+      const rows = [...list.children].filter((row): row is HTMLElement => row instanceof HTMLElement && !!row.dataset.id);
+      const target = rows.find(row => { const box = row.getBoundingClientRect(); return event.clientY >= box.top && event.clientY <= box.bottom; });
+      if (!target || target.dataset.id === id) return;
+      const from = preview.indexOf(id), to = preview.indexOf(target.dataset.id!);
+      preview.splice(to, 0, preview.splice(from, 1)[0]);
+      // Keep the captured handle attached while previewing. Moving its DOM
+      // ancestor would release pointer capture before the user's drop.
+      list.style.display = 'flex'; list.style.flexDirection = 'column';
+      for (const [index, key] of preview.entries()) { const row = rows.find(row => row.dataset.id === key); if (row) row.style.order = String(index); }
+    };
+    handle.onpointerup = event => {
+      if (!gesture || gesture.pointer !== event.pointerId) return;
+      const moved = gesture.moved, next = [...preview]; cancel();
+      if (moved && next.some((key, i) => key !== ids[i])) commit(next);
+    };
+    handle.onpointercancel = handle.onlostpointercapture = () => { if (gesture) cancel(); };
+    return anchor;
+  };
+  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig) => {
+    openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
+    actions.append(button('Cancel', () => dialog.close()), button('Delete', () => {
+      if (busy()) return;
+      void perform(update).then(ok => { if (ok) dialog.close(); else content.append(node('p', 'Deletion could not be saved. Try again.', 'error')); });
+    })); content.append(actions);
+  };
+  const editName = (provider: AppProvider) => {
+    openDialog('Edit provider name');
+    const field = node('label', undefined, 'name-field'), input = node('input'), hint = node('p', 'Changes save automatically.', 'name-hint');
+    field.append(node('span', 'Name'), input); input.type = 'text'; input.maxLength = 64; input.value = provider.customName ?? ''; input.placeholder = provider.defaultName;
+    let revision = 0;
+    input.oninput = () => {
+      const current = ++revision, name = input.value.trim(), effective = name || provider.defaultName;
+      const duplicate = config?.providers.some(other => other.id !== provider.id && other.service === provider.service && providerName(other).toLowerCase() === effective.toLowerCase());
+      if (!validName(effective) || duplicate) { input.setAttribute('aria-invalid', 'true'); hint.textContent = 'Use a unique name, up to 64 printable characters.'; return; }
+      input.removeAttribute('aria-invalid'); hint.textContent = 'Saving changes…';
+      void perform(value => {
+        const found = value.providers.find(item => item.id === provider.id); if (!found) throw Error('Provider unavailable');
+        found.customName = name || null; return value;
+      }).then(ok => { if (revision === current) hint.textContent = ok ? 'Changes save automatically.' : 'Changes could not be saved. Edit the name to retry.'; });
+    };
+    const actions = node('div', undefined, 'dialog-actions'); actions.append(button('Done', () => {
+      void store.read().then(() => dialog.close(), () => { hint.textContent = 'Changes could not be read. Try again.'; });
+    })); content.append(field, hint, actions); input.focus();
+  };
+  const addLink = (provider: AppProvider) => {
+    openDialog('Add by URL or channel');
+    const field = node('label', undefined, 'name-field'), input = node('input'), feedback = node('p');
+    field.append(node('span', 'Provider URL or channel'), input); input.type = 'text'; input.maxLength = 2048; input.autocomplete = 'off';
+    const preview = node('div'), actions = node('div', undefined, 'dialog-actions');
+    let resolved: ReturnType<typeof localPublicLink>, saving = false, committing = false;
+    const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
+    dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); }, { signal: lifetime.signal });
+    const submit = button('Add', () => {
+      if (saving) return;
+      if (!resolved) {
+        if (provider.service === 'abema' && !localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
+          feedback.textContent = 'Enter a supported public ABEMA URL.'; return;
+        }
+        const metadata = (accounts?.canDiscover?.(provider) ?? accounts?.observe(provider)?.connected) && accounts?.lookup;
+        saving = true; submit.disabled = true; input.disabled = true; feedback.textContent = 'Resolving stream…';
+        void (async () => {
+          try {
+            resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : localPublicLink(provider.service, input.value);
+            if (lifetime.signal.aborted) return;
+            if (!resolved) throw Error('Invalid link');
+            preview.append(node('strong', resolved.title), node('p', `${resolved.resource.intent === 'COLLECTION' ? 'Show / series · choose an item before playback' : resolved.resource.intent === 'CHANNEL' ? 'Ongoing channel' : resolved.resource.intent === 'BROADCAST' ? 'Specific broadcast' : 'On-demand video'} · Availability unknown`));
+            preview.append(button('Edit link', () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
+            const current = config?.providers.find(item => item.id === provider.id);
+            feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? 'This stream is already configured.' :
+              (current?.streams.length ?? 32) >= 32 ? 'Remove a configured stream before adding another.' : '';
+          } catch {
+            if (lifetime.signal.aborted) return;
+            resolved = undefined; input.disabled = false;
+            feedback.textContent = metadata ? 'Stream could not be resolved. Check the provider connection and try again.' : provider.service === 'twitch' ?
+              'Enter a public Twitch video URL. Channel lookup requires a connected account.' : 'Enter a supported public ABEMA URL.';
+          } finally { saving = false; if (!lifetime.signal.aborted) submit.disabled = !!resolved && !!feedback.textContent; }
+        })(); return;
+      }
+      const entry = resolved; saving = committing = true; submit.disabled = true; cancel.disabled = true; feedback.textContent = 'Saving stream…';
+      void perform(value => {
+        const current = value.providers.find(item => item.id === provider.id);
+        if (!current || current.service !== provider.service || current.streams.length >= 32 || current.streams.some(item => samePublicResource(item.resource, entry.resource))) throw Error('Stream unavailable');
+        current.streams.push({ ...entry, id: crypto.randomUUID() }); return value;
+      }).then(ok => {
+        saving = committing = false; cancel.disabled = false;
+        if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = 'Stream could not be saved. Nothing was replaced. Try again.'; }
+      });
+    });
+    const cancel = button('Cancel', () => { if (!committing) dialog.close(); });
+    input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submit.click(); } };
+    feedback.setAttribute('role', 'status'); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
+  };
+  const renderSources = () => {
+    const list = element('app-source-list'); list.replaceChildren();
+    if (!config) { list.append(node('p', error ? 'Provider setup is unavailable.' : 'Reading provider setup…')); if (error) list.append(button('Retry', () => { void read(); })); return; }
+    if (!config.providers.length) list.append(node('p', 'No providers configured. Add an instance in Providers.', 'muted'));
+    for (const provider of config.providers) {
+      const group = node('section', undefined, 'provider-source-group'), header = node('div', undefined, 'source-group-heading'), copy = node('div');
+      copy.append(node('h3', inlineName(provider)));
+      header.append(copy, node('div', provider.routes.length ? provider.routes.map(routeLabel).join(' → ') : 'Route choice required', 'group-description'));
+      for (const side of ['A', 'B'] as const) {
+        const selected = config.assignments[side]?.instanceId === provider.id && !!resolveChoice(config, config.assignments[side]);
+        const indicator = node('div', undefined, 'slot-heading');
+        indicator.setAttribute('aria-label', `${inlineName(provider)}: ${selected ? 'a stream is selected' : 'no stream selected'} for feed ${side}`);
+        if (selected) indicator.append(node('span', '−', 'selected-slot'));
+        header.append(indicator);
+      }
+      group.append(header);
+      if (!provider.streams.length) group.append(node('p', 'No configured streams. Add items in Providers.', 'muted'));
+      for (const stream of provider.streams) {
+        const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(stream, provider.service)));
+        if (stream.resource.intent === 'COLLECTION') title.append(node('small', 'Collection · choose a stream in Providers'));
+        row.append(title);
+        for (const side of ['A', 'B'] as const) {
+          const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
+          checkbox.setAttribute('aria-label', `Assign ${stream.title}${isDefaultProvider(provider) ? '' : ' using ' + inlineName(provider)} to feed ${side}`);
+          checkbox.checked = config.assignments[side]?.itemId === stream.id && config.assignments[side]?.instanceId === provider.id; checkbox.disabled = busy();
+          checkbox.onchange = () => { const checked = checkbox.checked; void perform(value => {
+            const existing = value.providers.find(item => item.id === provider.id)?.streams.some(item => item.id === stream.id);
+            if (!existing) throw Error('Stream unavailable');
+            if (checked) value.assignments[side] = { itemId: stream.id, instanceId: provider.id };
+            else if (value.assignments[side]?.itemId === stream.id && value.assignments[side]?.instanceId === provider.id) value.assignments[side] = null;
+            return value;
+          }); };
+          label.append(checkbox); row.append(label);
+        }
+        group.append(row);
+      }
+      list.append(group);
+    }
+  };
+  const renderProviders = (container: HTMLElement) => {
+    if (!config) { container.append(node('p', 'Provider setup is unavailable.')); return; }
+    if (!config.providers.length) container.append(node('p', 'No providers configured.'));
+    const list = node('div'), ids = config.providers.map(provider => provider.id);
+    const reorder = (next: string[]) => { void perform(value => {
+      if (next.length !== value.providers.length || next.some(id => !value.providers.some(provider => provider.id === id))) throw Error('Provider list changed');
+      value.providers = next.map(id => value.providers.find(provider => provider.id === id)!); return value;
+    }); };
+    for (const provider of config.providers) {
+      const row = node('div', undefined, 'settings-row'); row.dataset.id = provider.id;
+      const open = button('', () => { void navigate(`provider/${provider.id}`); }, 'Configure ' + inlineName(provider), 'row-open');
+      open.append(node('strong', inlineName(provider)), node('small', provider.routes.length ? provider.routes.map(routeLabel).join(' → ') : 'Route choice required'));
+      row.append(reorderHandle(inlineName(provider), ids, provider.id, list, reorder), open, menuButton('Options for ' + inlineName(provider), [
+        { text: 'Delete provider', disabled: busy(), run: () => removeConfirmation('Delete ' + providerName(provider) + '?',
+          'Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.', value => {
+            if (!value.providers.some(item => item.id === provider.id)) throw Error('Provider unavailable');
+            value.providers = value.providers.filter(item => item.id !== provider.id); return value;
+          }) },
+      ])); list.append(row);
+    }
+    container.append(list); const actions = node('div', undefined, 'button-stack');
+    for (const service of ['abema', 'twitch'] as const) {
+      const add = button('Add ' + serviceTitle(service) + ' instance', () => { void perform(value => createProvider(value, service)); }); add.disabled = busy() || config.providers.length >= 16; actions.append(add);
+    }
+    actions.append(button('Routes · import / setup', () => { void navigate('routes'); })); container.append(actions);
+  };
+  const renderProvider = (container: HTMLElement, provider: AppProvider) => {
+    const connection = section('Connection', 'Routes are tried in this order during startup. Only confirmed transport availability failures can try another configured route. System network includes any external VPN and is used only when explicitly listed. Saving a choice does not start a route.');
+    connection.value.append(node('p', accounts?.connectionStatus?.(provider) ?? (accounts?.observe(provider)?.connected ? 'Connected · System network' : 'Not verified'), 'muted'));
+    const list = node('div'), ids = [...provider.routes];
+    const reorder = (next: string[]) => { void perform(value => {
+      const current = value.providers.find(item => item.id === provider.id); if (!current || next.length !== current.routes.length || next.some(id => !current.routes.includes(id))) throw Error('Routes changed');
+      current.routes = next; return value;
+    }); };
+    if (!ids.length) list.append(node('p', 'Choose a route.'));
+    ids.forEach((route, index) => {
+      const row = node('div', undefined, 'settings-row'); row.dataset.id = route;
+      const remove = button('×', () => { if (!busy()) void perform(value => { const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes = current.routes.filter(item => item !== route); return value; }); }, 'Remove route: ' + routeLabel(route), 'icon-button');
+      remove.disabled = busy();
+      row.append(reorderHandle('route: ' + routeLabel(route), ids, route, list, reorder), node('span', `${index + 1}. ${routeLabel(route)}`, 'row-copy'),
+        remove);
+      list.append(row);
+    }); connection.value.append(list);
+    const addRoute = menuButton('Add ' + serviceTitle(provider.service) + ' route', [
+      ...routes.summaries().map(route => ({ text: route.name, disabled: busy() || provider.routes.includes(route.id) || provider.routes.length >= 8, run: () => { void perform(value => {
+        const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes.push(route.id); return value;
+      }); } })),
+      { text: 'System network', disabled: busy() || provider.routes.includes('system') || provider.routes.length >= 8, run: () => { void perform(value => {
+        const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes.push('system'); return value;
+      }); } }, { text: 'Setup / import routes', run: () => { void navigate('routes'); } },
+    ]); addRoute.querySelector('button')!.textContent = 'Add route'; addRoute.querySelector('button')!.classList.remove('icon-button'); connection.value.append(addRoute);
+    const account = section(serviceTitle(provider.service) + ' account', 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
+    const accountState = accounts?.observe(provider);
+    if (accountState && accounts) {
+      const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
+      const actions = node('div', undefined, 'account-actions');
+      const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
+      const connect = button(accountState.saved ? 'Reconnect Twitch' : 'Connect Twitch', () => run(() => accounts.connect(provider))); connect.disabled = busy() || accountState.busy;
+      const validate = button('Validate account', () => run(() => accounts.validate(provider))); validate.disabled = busy() || accountState.busy || !accountState.canForget;
+      const forget = button('Forget account', () => run(() => accounts.forget(provider))); forget.disabled = busy() || !accountState.canForget;
+      const cancel = button('Cancel', () => accounts.cancel(provider)); cancel.disabled = !accountState.canCancel;
+      actions.append(connect, validate, forget, cancel); account.value.append(actions);
+      if (accountState.challenge) {
+        const challenge = accountState.challenge, canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Twitch activation QR code'); canvas.className = 'activation-qr';
+        void toCanvas(canvas, challenge.url, { width: 256, margin: 4, errorCorrectionLevel: 'M' }).catch(() => { canvas.hidden = true; });
+        const link = node('a', 'Open Twitch activation'); link.href = challenge.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        account.value.append(canvas, node('p', 'Your activation code: ' + challenge.code), link);
+      }
+    } else {
+      const accountRow = node('div', undefined, 'settings-row'), connect = button(provider.service === 'abema' ? 'Connect by email' : 'Connect Twitch', () => {}); connect.disabled = true;
+      accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));
+    }
+    const streams = section('Configured streams', 'These are public resource identities. An item in this list is not a verified entitlement or a playback session. Removing a stream requires confirmation and does not change the other provider instances.');
+    const add = button('Add link', () => addLink(provider)); add.disabled = busy() || provider.streams.length >= 32; add.classList.add('compact-action'); streams.heading.insertBefore(add, streams.heading.lastElementChild);
+    const streamList = node('div'), streamIds = provider.streams.map(stream => stream.id);
+    const reorderStreams = (next: string[]) => { void perform(value => {
+      const current = value.providers.find(item => item.id === provider.id); if (!current || next.length !== current.streams.length || next.some(id => !current.streams.some(stream => stream.id === id))) throw Error('Streams changed');
+      current.streams = next.map(id => current.streams.find(stream => stream.id === id)!); return value;
+    }); };
+    if (!provider.streams.length) streamList.append(node('p', 'No configured streams.'));
+    for (const stream of provider.streams) {
+      const row = node('div', undefined, 'settings-row'); row.dataset.id = stream.id;
+      const copy = node('div', undefined, 'row-copy'); copy.append(node('span', streamTitle(stream, provider.service)), node('small', 'Availability unknown'));
+      const refresh = button('↻', () => {
+        if (!accounts?.refresh || refreshing) return;
+        const request = settingsRequest = new AbortController(), version = navigationVersion;
+        refreshing = stream.id; render();
+        void accounts.refresh(provider, stream.resource, AbortSignal.any([request.signal, AbortSignal.timeout(30000)])).then(async metadata => {
+          if (request.signal.aborted || version !== navigationVersion) return;
+          if (!samePublicResource(metadata.resource, stream.resource)) throw Error('Resource changed');
+          await perform(value => {
+            const current = value.providers.find(item => item.id === provider.id)?.streams.find(item => item.id === stream.id);
+            if (!current || !samePublicResource(current.resource, stream.resource)) throw Error('Stream changed');
+            current.title = metadata.title; return value;
+          });
+        }).catch(() => { if (!request.signal.aborted && version === navigationVersion) error = 'Stream metadata could not be refreshed. Your configured stream is kept.'; })
+          .finally(() => { if (settingsRequest === request) { settingsRequest = undefined; refreshing = undefined; render(); } });
+      }, 'Refresh ' + stream.title, 'icon-button'); refresh.disabled = busy() || !!refreshing || !accounts?.refresh || !(accounts.canDiscover?.(provider) ?? accounts.observe(provider)?.connected === true);
+      row.append(reorderHandle('stream: ' + stream.title, streamIds, stream.id, streamList, reorderStreams), copy, refresh,
+        button('×', () => removeConfirmation('Remove ' + streamTitle(stream, provider.service) + '?', 'Remove this stream from this provider’s configured streams?', value => {
+          const current = value.providers.find(item => item.id === provider.id); if (!current || !current.streams.some(item => item.id === stream.id)) throw Error('Stream unavailable');
+          current.streams = current.streams.filter(item => item.id !== stream.id); return value;
+        }), 'Remove ' + stream.title, 'icon-button')); streamList.append(row);
+    }
+    streams.value.append(streamList);
+    const find = section('Find streams', 'Browse, search or look up items to add to your configured streams. Results use this provider instance’s account and connection.');
+    if (discovery) discovery.render(find.value, provider);
+    else find.value.append(node('p', 'Stream discovery is not available yet.', 'muted'));
+    container.append(connection.value, account.value, streams.value, find.value);
+  };
+  const render = () => {
+    if (watching) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); return; }
+    const detail = screen.startsWith('provider/') ? config?.providers.find(provider => provider.id === screen.slice(9)) : undefined;
+    element('picker').hidden = screen !== 'sources'; element('app-settings').hidden = screen === 'sources';
+    element('app-title').textContent = screen === 'sources' ? 'Tachiai' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : detail ? providerNames(detail).primary : 'Provider unavailable';
+    const subtitle = element('app-subtitle'); subtitle.textContent = detail ? providerNames(detail).type ?? '' : ''; subtitle.hidden = !subtitle.textContent;
+    element('app-back').hidden = screen === 'sources'; element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' : 'Back to streams');
+    element<HTMLButtonElement>('app-back').disabled = routes.pending;
+    element('app-edit-name').hidden = !detail; element<HTMLButtonElement>('app-edit-name').onclick = () => { if (detail) editName(detail); };
+    element('app-more').hidden = !import.meta.env.DEV || screen !== 'sources';
+    for (const id of ['app-routes', 'app-providers']) element<HTMLButtonElement>(id).disabled = busy();
+    renderSources();
+    const settings = element('app-settings'); settings.replaceChildren();
+    if (screen === 'providers') renderProviders(settings);
+    if (screen === 'routes') {
+      routes.render(settings);
+    }
+    if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); settings.append(node('p', 'Selected provider instance is unavailable. Choose an existing instance.')); } }
+    let message = 'Provider setup must be read successfully before playback.', allowed = false;
+    if (config) {
+      const a = resolveChoice(config, config.assignments.A), b = resolveChoice(config, config.assignments.B);
+      message = !config.assignments.A || !config.assignments.B ? 'Choose a configured stream for each feed before opening the viewer.' :
+        !a || !b ? 'A selected item was removed. Choose another configured stream.' :
+          a.resource.intent === 'COLLECTION' || b.resource.intent === 'COLLECTION' ? 'A collection is selected. Choose a playable item in Providers.' :
+            !a.routes.length || !b.routes.length ? 'Choose the selected provider’s route in Providers before playback.' : 'Playback is not connected yet.';
+      if (a && b && a.routes.length && b.routes.length && a.resource.intent !== 'COLLECTION' && b.resource.intent !== 'COLLECTION' && playback) {
+        allowed = available(a) && available(b);
+        if (!allowed) message = !available(a) ? playback.unavailableReason?.(a) ?? message : playback.unavailableReason?.(b) ?? message;
+      }
+      if (allowed) message = '';
+    }
+    element('app-selection-status').textContent = message; element<HTMLButtonElement>('watch').disabled = !allowed || busy(); notice();
+  };
+  element('app-routes').onclick = () => { void navigate('routes'); };
+  element('app-providers').onclick = () => { void navigate('providers'); };
+  element('app-back').onclick = back;
+  element('app-help').onclick = () => info(screen === 'sources' ? 'Choose two streams' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : 'Provider settings',
+    screen === 'sources' ? 'Assign a configured stream to A and B, then choose Watch. Both feeds may use the same stream. Routes and Providers manage your setup.' :
+      screen === 'providers' ? 'Tap a provider to configure it. Drag its handle to save a new order, or use the handle menu. Delete removes that instance and its configured streams after confirmation; shared routes and other instances are kept.' :
+        screen === 'routes' ? 'Import and save routes here, then choose their order in each provider’s Connection section. No route is activated by saving configuration.' :
+          'Names and route choices save automatically. Each instance owns its configured streams, connection choices and account. Use Add link to preview a public resource before saving it.');
+  const developer = element('app-menu');
+  for (const [title, href] of [['Playback harness', './'], ['Controlled pair', './pair.html'], ['Owned mixed pair', './pair-owned-mixed.html']] as const) {
+    const link = node('a', title); link.href = href; developer.append(link);
+  }
+  element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
+  element('watch').onclick = () => {
+    if (!config || !playback || busy()) return;
+    const a = resolveChoice(config, config.assignments.A), b = resolveChoice(config, config.assignments.B);
+    if (!a || !b || !a.routes.length || !b.routes.length || !available(a) || !available(b)) return;
+    error = ''; watching = true; render();
+    try {
+      void playback.watch({ A: { itemId: a.id, instanceId: a.instanceId }, B: { itemId: b.id, instanceId: b.instanceId } }, configuredSources(config))
+        .catch(() => { error = 'Playback could not start. Review the selected provider connection.'; })
+        .finally(() => { watching = false; render(); });
+    } catch { watching = false; error = 'Playback could not start. Review the selected provider connection.'; render(); }
+  };
+  document.addEventListener('click', event => { if (!(event.target as Element).closest('.menu-anchor')) closeMenus(); });
+  dialog.addEventListener('close', () => content.replaceChildren());
+  window.addEventListener('keydown', event => { if (!watching && event.key === 'Escape' && !dialog.open) { closeMenus(); if (screen !== 'sources') { event.preventDefault(); back(); } } });
+  window.addEventListener('popstate', () => { if (watching) return; const version = ++navigationVersion; discovery?.leave(); settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined; dragCancel?.(); closeMenus(); if (dialog.open) dialog.close();
+    void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
+  window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); settingsRequest?.abort(); dragCancel?.(); });
+  window.addEventListener('blur', () => dragCancel?.());
+  store.subscribe(() => { dragCancel?.(); void read(); });
+  accounts?.subscribe(render); playback?.subscribe?.(render);
+  render(); await read();
+}

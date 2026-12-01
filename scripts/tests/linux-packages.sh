@@ -4,28 +4,35 @@
 # (the default on Ubuntu 24.04 and newer), installs, upgrades and purges the
 # deb, and runs Docker. Not for a developer machine.
 #
-#   linux-packages.sh <installers> <upgrade-installers>
+#   linux-packages.sh <apps/desktop>
 #
-# <installers> holds tachiai-linux-amd64.deb, tachiai-linux-x86_64.rpm and
-# linux-unpacked/; <upgrade-installers> holds the same packages at a newer
-# version.
+# It reads the packages and linux-unpacked/ in build/installers, and builds
+# test packages from the same app that point at a local repository signed
+# with a throwaway key:
 #
+# - The release packages subscribe to the published repository with the
+#   committed key.
 # - Without the deb, the restriction stops Chromium's sandbox: the unpacked
 #   build fails to start. This shows the restriction is really on.
-# - The deb installs and loads its AppArmor profile, survives an upgrade, and
-#   runs with the namespace sandbox: the renderer is in another user namespace
-#   and chrome-sandbox is not setuid. Purging removes the link and profile.
-# - The rpm installs, upgrades and is removed in a Fedora container.
+# - The installed deb subscribes to the repository. apt refuses the
+#   repository signed by another key, then upgrades through the real one.
+#   After the upgrade the AppArmor profile, link and subscription remain, and
+#   the app runs with the namespace sandbox: the renderer is in another user
+#   namespace and chrome-sandbox is not setuid. Purging removes all of them.
+# - The rpm does the same in a Fedora container through dnf.
 set -euo pipefail
 
-installers=$(realpath "$1")
-upgrade=$(realpath "$2")
+desktop=$(realpath "$1")
+installers=$desktop/build/installers
+scripts=$(dirname "$(realpath "$0")")/..
 deb=tachiai-linux-amd64.deb
 rpm=tachiai-linux-x86_64.rpm
 fedora_image='docker.io/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c'
+port=8873 other_port=8874
 profile=/etc/apparmor.d/tachiai
+sources=/etc/apt/sources.list.d/tachiai.sources
 work=$(mktemp -d)
-app_pid=
+app_pid= servers=()
 
 stop_app() {
   if [[ -n "$app_pid" ]]; then
@@ -35,12 +42,53 @@ stop_app() {
     app_pid=
   fi
 }
-cleanup() { stop_app; rm -rf "${work:?}"; }
+stop_servers() { for pid in "${servers[@]}"; do kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; done; servers=(); }
+cleanup() { stop_app; stop_servers; rm -rf "${work:?}"; }
 trap cleanup EXIT
 
 fail() { printf 'linux-packages: %s\n' "$*" >&2; exit 1; }
 
+# Serves a repository directory on a local port.
+serve() {
+  python3 -m http.server "$2" --bind 127.0.0.1 --directory "$1" > /dev/null 2>&1 &
+  servers+=($!)
+  for _ in $(seq 50); do curl -fs -o /dev/null "http://127.0.0.1:$2/" && return; sleep 0.1; done
+  fail 'a local repository server did not start'
+}
+
 profile_loaded() { sudo grep -q '^tachiai (unconfined)$' /sys/kernel/security/apparmor/profiles; }
+
+# Only one source file, so the runner's other sources are not refreshed.
+apt_only() { local list=$1; shift; sudo apt-get -o "Dir::Etc::SourceList=$list" -o Dir::Etc::SourceParts=- "$@"; }
+
+echo '== The release packages subscribe to the published repository'
+committed=$desktop/packaging/package-repository
+dpkg-deb --fsys-tarfile "$installers/$deb" | tar -xO ./opt/Tachiai/resources/package-repository/url | cmp - "$committed/url"
+dpkg-deb --fsys-tarfile "$installers/$deb" | tar -xO ./opt/Tachiai/resources/package-repository/tachiai-archive-keyring.asc |
+  cmp - "$committed/tachiai-archive-keyring.asc"
+
+echo '== Building test packages and repositories'
+export GNUPGHOME=$work/test-key other_home=$work/other-key
+mkdir -m 700 "$GNUPGHOME" "$other_home"
+gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'Tachiai test repository' rsa3072 sign never 2>/dev/null
+GNUPGHOME=$other_home gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'Another repository' rsa3072 sign never 2>/dev/null
+test_key=$(gpg --batch --armor --export-secret-keys)
+other_key=$(GNUPGHOME=$other_home gpg --batch --armor --export-secret-keys)
+cp -a "$installers/linux-unpacked" "$work/unpacked"
+printf 'http://127.0.0.1:%s\n' "$port" > "$work/unpacked/resources/package-repository/url"
+gpg --batch --armor --export > "$work/unpacked/resources/package-repository/tachiai-archive-keyring.asc"
+unset GNUPGHOME
+version=$(dpkg-deb --showformat '${Version}' --show "$installers/$deb")
+build=${version##*~pre.}
+for target in old:$build new:$((build + 1)); do
+  (cd "$desktop" && npx electron-builder --linux deb rpm --publish never --prepackaged "$work/unpacked" \
+    -c.extraMetadata.version="0.1.0-pre.${target#*:}" -c.directories.output="$work/${target%%:*}" > /dev/null)
+done
+PACKAGE_SIGNING_KEY=$test_key bash "$scripts/build-package-repository.sh" "$work/new/$deb" "$work/new/$rpm" "$work/repo" > /dev/null
+PACKAGE_SIGNING_KEY=$other_key bash "$scripts/build-package-repository.sh" "$work/new/$deb" "$work/new/$rpm" "$work/other" > /dev/null
+# The test repository, and the same packages signed by another key.
+serve "$work/repo" "$port"
+serve "$work/other" "$other_port"
 
 echo '== Restricting unprivileged user namespaces'
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=1
@@ -58,15 +106,24 @@ if [[ $status -eq 0 || $status -eq 124 ]] || ! grep -qi sandbox "$work/unpacked.
   fail "the unpacked build did not fail on the sandbox (exit $status)"
 fi
 
-echo '== Installing and upgrading the deb'
-sudo apt-get install --yes --no-install-recommends "$installers/$deb" > /dev/null
+echo '== Installing the deb and upgrading it through the repository'
+sudo apt-get install --yes --no-install-recommends "$work/old/$deb" > /dev/null
 old=$(dpkg-query -W -f '${Version}' tachiai)
-sudo apt-get install --yes --no-install-recommends "$upgrade/$deb" > /dev/null
+grep -qx "URIs: http://127.0.0.1:$port/apt" "$sources" || fail "$sources does not name the repository"
+sed "s/:$port/:$other_port/" "$sources" > "$work/other.sources"
+if apt_only "$work/other.sources" update > "$work/apt-other.log" 2>&1 && ! grep -q '^[WE]:' "$work/apt-other.log"; then
+  cat "$work/apt-other.log" >&2
+  fail 'apt accepted a repository signed by another key'
+fi
+apt_only "$sources" update > "$work/apt.log" 2>&1 || { cat "$work/apt.log" >&2; fail 'apt could not read the repository'; }
+if grep -q '^[WE]:' "$work/apt.log"; then cat "$work/apt.log" >&2; fail 'apt reported a problem with the repository'; fi
+sudo apt-get install --yes --no-install-recommends --only-upgrade tachiai > /dev/null
 new=$(dpkg-query -W -f '${Version}' tachiai)
 [[ "$new" != "$old" ]] || fail "the upgrade left version $old installed"
 sudo test -f "$profile" || fail "$profile is missing after the upgrade"
 profile_loaded || fail 'the AppArmor profile is not loaded after the upgrade'
 [[ "$(readlink -f /usr/bin/tachiai)" == /opt/Tachiai/tachiai ]] || fail '/usr/bin/tachiai is missing after the upgrade'
+[[ -f "$sources" ]] || fail "$sources is missing after the upgrade"
 # Setuid would mean the helper sandbox, not the namespaces the profile allows.
 [[ "$(stat -c %a /opt/Tachiai/chrome-sandbox)" == 755 ]] || fail 'chrome-sandbox is setuid'
 
@@ -104,17 +161,29 @@ sudo apt-get purge --yes tachiai > /dev/null
 sudo test ! -e "$profile" || fail "$profile remains after purge"
 if profile_loaded; then fail 'the AppArmor profile is still loaded after purge'; fi
 [[ ! -e /usr/bin/tachiai ]] || fail '/usr/bin/tachiai remains after purge'
+[[ ! -e "$sources" ]] || fail "$sources remains after purge"
 
-echo '== Installing, upgrading and removing the rpm (Fedora)'
-docker run --rm -v "$installers:/old:ro" -v "$upgrade:/new:ro" "$fedora_image" bash -euo pipefail -c "
-  dnf install --assumeyes --quiet /old/$rpm > /dev/null
+echo '== Installing the rpm and upgrading it through the repository (Fedora)'
+docker run --rm --network host -v "$work:/work:ro" "$fedora_image" bash -euo pipefail -c "
+  fail() { echo \"linux-packages (Fedora): \$*\" >&2; exit 1; }
+  dnf install --assumeyes --quiet /work/old/$rpm > /dev/null 2>&1
   old=\$(rpm -q tachiai)
-  dnf install --assumeyes --quiet /new/$rpm > /dev/null
+  repo=/etc/yum.repos.d/tachiai.repo
+  grep -qx 'baseurl=http://127.0.0.1:$port/rpm' \$repo || fail 'the repo file does not name the repository'
+  sed -e 's/^\[tachiai\]/[tachiai-other]/' -e 's/:$port/:$other_port/' \$repo > /etc/yum.repos.d/tachiai-other.repo
+  # Fedora skips a repository that fails to load, so nothing installs from it.
+  dnf upgrade --refresh --assumeyes --repo tachiai-other tachiai > /tmp/other.log 2>&1 || true
+  [[ \"\$(rpm -q tachiai)\" == \"\$old\" ]] || fail 'dnf upgraded from a repository signed by another key'
+  grep -q 'signature verification error' /tmp/other.log || { cat /tmp/other.log >&2; fail 'dnf did not reject the other key'; }
+  rm /etc/yum.repos.d/tachiai-other.repo
+  dnf upgrade --refresh --assumeyes tachiai > /tmp/upgrade.log 2>&1 || { cat /tmp/upgrade.log >&2; fail 'dnf could not upgrade through the repository'; }
   new=\$(rpm -q tachiai)
-  [[ \"\$new\" != \"\$old\" ]] || { echo \"the upgrade left \$old installed\" >&2; exit 1; }
-  [[ \"\$(readlink -f /usr/bin/tachiai)\" == /opt/Tachiai/tachiai ]] || { echo '/usr/bin/tachiai is missing after the upgrade' >&2; exit 1; }
+  [[ \"\$new\" != \"\$old\" ]] || fail \"the upgrade left \$old installed\"
+  [[ \"\$(readlink -f /usr/bin/tachiai)\" == /opt/Tachiai/tachiai ]] || fail '/usr/bin/tachiai is missing after the upgrade'
+  [[ -f \$repo ]] || fail 'the repo file is missing after the upgrade'
   test -f /usr/share/applications/tachiai.desktop
-  dnf remove --assumeyes --quiet tachiai > /dev/null
-  [[ ! -e /usr/bin/tachiai ]] || { echo '/usr/bin/tachiai remains after removal' >&2; exit 1; }
+  dnf remove --assumeyes --quiet tachiai > /dev/null 2>&1
+  [[ ! -e /usr/bin/tachiai ]] || fail '/usr/bin/tachiai remains after removal'
+  [[ ! -e \$repo ]] || fail 'the repo file remains after removal'
 "
 echo 'linux-packages: ok'

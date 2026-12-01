@@ -89,6 +89,10 @@ linux:
         - lib*.so*
     - from: build/native/linux-x86_64/licenses
       to: native-licenses
+    # The package repository's address and public key, which the deb and rpm
+    # install scripts subscribe the system to (#873).
+    - from: packaging/package-repository
+      to: package-repository
   # Package metadata for the deb and rpm (#873).
   synopsis: Play live or replay streams together, with adjustable timing
   maintainer: Kyle Altendorf <sda@fstab.net>
@@ -104,8 +108,10 @@ linux:
     - target: rpm
       arch: [x64]
 deb:
+  afterInstall: packaging/after-install.tpl
   afterRemove: packaging/after-remove.tpl
 rpm:
+  afterInstall: packaging/after-install.tpl
   afterRemove: packaging/after-remove.tpl
 # Check for updates reads the newest pre-release's metadata through GitHub's
 # latest-release redirect. The metadata is always the "latest" channel

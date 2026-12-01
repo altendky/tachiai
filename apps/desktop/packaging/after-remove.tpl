@@ -1,10 +1,14 @@
 #!/bin/bash
 
-# electron-builder 26.18.1's after-remove.tpl, run only for a real removal
-# (#873). Upgrades run the old package's removal script too: rpm runs it after
-# the new package's install script (with $1 of 1 or more), deb with "upgrade".
-# Without this guard an rpm upgrade would remove the link and AppArmor profile
-# the new package had just installed.
+# electron-builder 26.18.1's after-remove.tpl, run only for a real removal,
+# followed by removing the package repository subscription (#873).
+# tests/packaging.test.mjs checks that the stock part still matches the
+# installed electron-builder.
+#
+# Upgrades run the old package's removal script too: rpm runs it after the
+# new package's install script (with $1 of 1 or more), deb with "upgrade".
+# Without this guard an rpm upgrade would remove the link, AppArmor profile
+# and repository subscription the new package had just installed.
 case "$1" in
   upgrade | failed-upgrade | abort-install | abort-upgrade | disappear | [1-9]*) exit 0 ;;
 esac
@@ -34,3 +38,6 @@ if [ -f "$APPARMOR_PROFILE_DEST" ]; then
   fi
   rm -f "$APPARMOR_PROFILE_DEST"
 fi
+
+# Tachiai's package repository subscription, written by the install script.
+rm -f '/etc/apt/sources.list.d/${executable}.sources' '/etc/yum.repos.d/${executable}.repo' '/etc/zypp/repos.d/${executable}.repo'

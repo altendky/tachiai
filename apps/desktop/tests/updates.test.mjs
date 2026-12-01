@@ -46,9 +46,9 @@ test('a pre-release opens its own release page, anything else the latest', () =>
     assert.equal(releasePage(version), 'https://github.com/altendky/tachiai/releases/latest', version);
 });
 
-test('only Windows and the AppImage install updates in the app', () => {
+test('Windows and the AppImage install in the app, macOS opens the release page, deb and rpm use the system', () => {
   assert.equal(installMethod('win32', false), 'in-app');
   assert.equal(installMethod('linux', true), 'in-app');
-  assert.equal(installMethod('linux', false), 'download-page');
+  assert.equal(installMethod('linux', false), 'system');
   assert.equal(installMethod('darwin', false), 'download-page');
 });

@@ -127,7 +127,8 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     if (sandboxRefused) {
       dialog.showErrorBox('Tachiai', 'Tachiai cannot start because Chromium\'s sandbox is unavailable on this system. ' +
-        'On Linux it needs unprivileged user namespaces; see the install notes in the Tachiai README.');
+        'On Linux, install the .deb or .rpm package instead of the AppImage: on Ubuntu 24.04 and newer the sandbox ' +
+        'needs the AppArmor profile they install. See https://github.com/altendky/tachiai#install');
       app.quit();
       return;
     }

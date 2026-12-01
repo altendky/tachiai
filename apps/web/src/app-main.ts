@@ -451,6 +451,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       if (!result) { info('Check for updates', 'Updates could not be checked. Try again later.'); return; }
       if (result.status === 'current') { info('Check for updates', `Tachiai is up to date (${result.version}).`); return; }
       if (result.status === 'ready') { ready(result.version); return; }
+      if (result.install === 'system') {
+        info('Update available', `Version ${result.version} is available through your system's software updates. You have ${result.current}.`);
+        return;
+      }
       openDialog('Update available', `Version ${result.version} is available. You have ${result.current}.`);
       actions(button('Later', () => dialog.close()), button('Update', () => {
         if (result.install === 'download-page') {

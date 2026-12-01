@@ -220,8 +220,9 @@ npm run dist --prefix apps/desktop
 (`tachiai-win-x64.exe`), a DMG and zip on macOS (`tachiai-mac-arm64.*`), and
 on Linux an AppImage (`tachiai-linux-x86_64.AppImage`), a deb
 (`tachiai-linux-amd64.deb`) and an rpm (`tachiai-linux-x86_64.rpm`). The rpm
-needs `rpmbuild`, which `mise install` provides on x86_64 Linux. Build
-`apps/web` first.
+needs `rpmbuild`, which `mise install` provides on x86_64 Linux, with
+`rpmsign` and `createrepo_c` for the package repository. Build `apps/web`
+first.
 Each installer bundles that build under `resources/web` and the route
 processes beside it, which is where a packaged app looks for them.
 
@@ -239,16 +240,36 @@ processes beside it, which is where a packaged app looks for them.
   `--no-sandbox` by itself when it cannot create user namespaces, which is
   the default on Ubuntu 24.04 and newer, so there the AppImage does not start
   (#865).
-- **The deb and rpm** install the app under `/opt/Tachiai` with electron-builder's
-  scripts, which add an AppArmor profile, `/etc/apparmor.d/tachiai`, allowing
-  only the installed app to create user namespaces, so the sandbox works on
-  Ubuntu 24.04 and newer. On a system without user namespaces they make
-  `chrome-sandbox` setuid root instead.
-  [`packaging/after-remove.tpl`](packaging/after-remove.tpl) is electron-builder's
-  removal script, run only for a real removal: rpm runs the old package's
-  removal script after an upgrade installs the new one, which would otherwise
-  remove the new link and profile. They are not advertised until their signed
-  package repository exists (#873).
+- **The deb and rpm** (#873) install the app under `/opt/Tachiai`. Their
+  scripts in [`packaging/`](packaging/) are electron-builder's own, plus
+  Tachiai's additions; `tests/packaging.test.mjs` fails when electron-builder's
+  templates change, so they get reviewed.
+  - electron-builder's install script adds an AppArmor profile,
+    `/etc/apparmor.d/tachiai`, allowing only the installed app to create user
+    namespaces, so the sandbox works on Ubuntu 24.04 and newer. On a system
+    without user namespaces it makes `chrome-sandbox` setuid root instead.
+  - The install script then subscribes the system to Tachiai's signed
+    package repository (below): `/etc/apt/sources.list.d/tachiai.sources`, or
+    `tachiai.repo` under `/etc/yum.repos.d` and `/etc/zypp/repos.d`. It
+    reads the repository's address and public key from the package's
+    `resources/package-repository/`
+    ([`packaging/package-repository/`](packaging/package-repository/)).
+  - The removal script runs only for a real removal, and then also removes
+    the subscription. rpm runs the old package's removal script after an
+    upgrade installs the new one, which would otherwise remove the new link,
+    profile and subscription.
+- **Package repository.** For each pre-release that becomes the newest
+  release, `main` builds a signed APT and DNF repository from its deb and rpm
+  ([`scripts/build-package-repository.sh`](../../scripts/build-package-repository.sh))
+  and publishes it on GitHub Pages at <https://altendky.github.io/tachiai/>.
+  It holds only that version. APT reads suite `prerelease`, component
+  `main`, with `InRelease` signed; DNF reads signed rpms and a signed
+  `repomd.xml`. The signing key is OpenPGP RSA 4096 with fingerprint
+  `ED13 8214 BDAD B3A5 E525  CFD8 8FC4 17C8 706E B9D3`. Its primary key
+  certifies only and stays in the maintainer's 1Password; CI has only the
+  signing subkey, as `LINUX_PACKAGE_SIGNING_KEY` in the `linux-packages`
+  environment, which only `main` can use. A new key reaches users through a
+  package update that ships it, signed by the old one.
 - **Signing.** None yet. Windows SmartScreen and macOS Gatekeeper warn before
   the first launch; the [top-level README](../../README.md#install) has the
   steps.
@@ -261,9 +282,10 @@ processes beside it, which is where a packaged app looks for them.
   - On Windows and in the AppImage, **Update** downloads the new build. It
     installs on **Restart now**, or otherwise when the app next quits.
   - On macOS, **Update** opens the release page instead, because macOS
-    installs updates only into a signed app. deb and rpm installs also open
-    it until their package repository exists (#873); they never install
-    through electron-updater's admin prompt.
+    installs updates only into a signed app.
+  - In deb and rpm installs, a newer version is reported as available
+    through the system's software updates, with no **Update** button. They
+    never install through electron-updater's admin prompt.
 - **Unpackaged runs** have no update metadata, so they never show the action.
 
 ## Tests
@@ -312,10 +334,17 @@ Chromium sandbox.
 
 The Linux CI job also runs
 [`scripts/tests/linux-packages.sh`](../../scripts/tests/linux-packages.sh),
-which does exercise it. With Ubuntu's AppArmor restriction turned on, the
-unpacked build must fail on the sandbox. The deb must install, survive an
-upgrade to a newer build, and run its renderer in its own user namespace
-under the AppArmor profile, without a setuid helper. Purging it must remove
-the link and profile. The rpm installs, upgrades and is removed in a pinned
-Fedora container. The script changes the system it runs on, so it is for CI
-runners only.
+which does exercise it. It builds test packages of the same app that point at
+a local repository signed with a throwaway key.
+
+- The release packages must name the published repository and committed key.
+- With Ubuntu's AppArmor restriction turned on, the unpacked build must fail
+  on the sandbox.
+- The deb must subscribe to the repository, refuse the same repository signed
+  by another key, and upgrade through the real one. Its AppArmor profile, link
+  and subscription must survive the upgrade, and the app must run its renderer
+  in its own user namespace under the profile, without a setuid helper.
+  Purging must remove all of them.
+- The rpm does the same through dnf in a pinned Fedora container.
+
+The script changes the system it runs on, so it is for CI runners only.

@@ -1,6 +1,6 @@
 import { app, shell } from 'electron';
 import updater from 'electron-updater';
-import { installMethod, releasePage, type UpdateCheck, type UpdateService } from './update-ipc.js';
+import { installMethod, releasePage, type InstallMethod, type UpdateCheck, type UpdateService } from './update-ipc.js';
 
 // Updates happen only when the user asks: nothing checks on a timer or at
 // launch. An installed build reads the newest pre-release's metadata
@@ -25,10 +25,10 @@ export class Updates implements UpdateService {
 
   get supported(): boolean { return app.isPackaged && this.updater.isUpdaterActive(); }
 
-  // macOS installs updates only into a signed app, and deb and rpm installs
-  // must never install through electron-updater's admin prompt: both open the
-  // release page instead.
-  private get install(): 'in-app' | 'download-page' { return installMethod(this.platform, this.appImage); }
+  // macOS installs updates only into a signed app, so it opens the release
+  // page. deb and rpm installs update through the system's package manager
+  // and never through electron-updater's admin prompt.
+  private get install(): InstallMethod { return installMethod(this.platform, this.appImage); }
 
   async check(): Promise<UpdateCheck> {
     if (!this.supported) return { ok: false };
@@ -43,10 +43,11 @@ export class Updates implements UpdateService {
     } catch { return { ok: false }; }
   }
 
-  // Downloads the update a check found, or opens its release page.
+  // Downloads the update a check found, or opens its release page. A deb or
+  // rpm install has nothing to download here.
   async download(): Promise<{ ok: boolean }> {
     const version = this.available;
-    if (!this.supported || !version) return { ok: false };
+    if (!this.supported || !version || this.install === 'system') return { ok: false };
     if (this.install === 'download-page') {
       try { await shell.openExternal(releasePage(version)); return { ok: true }; } catch { return { ok: false }; }
     }

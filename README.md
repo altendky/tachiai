@@ -68,19 +68,40 @@ Desktop builds aren't signed yet, so each OS warns before the first launch.
   <https://github.com/altendky/tachiai/releases/latest/download/tachiai-mac-arm64.dmg>
   and drag Tachiai to Applications. The first time you open it, macOS blocks
   it; open **System Settings › Privacy & Security** and choose **Open Anyway**.
-- **Linux** (x64): download
-  <https://github.com/altendky/tachiai/releases/latest/download/tachiai-linux-x86_64.AppImage>,
-  make it executable (`chmod +x`) and run it. AppImages need FUSE 2 (`libfuse2`
-  on Debian and Ubuntu). Tachiai never runs without Chromium's sandbox, which
-  needs unprivileged user namespaces. Ubuntu 24.04 and newer
-  [restrict them](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)
-  unless an AppArmor profile allows them for the program, so there the
-  AppImage reports that the sandbox is unavailable and does not start
-  ([#865](https://github.com/altendky/tachiai/issues/865)).
+- **Linux** (x64): install the package for your distribution.
+  - Debian, Ubuntu and their derivatives: download
+    <https://github.com/altendky/tachiai/releases/latest/download/tachiai-linux-amd64.deb>
+    and install it with `sudo apt install ./tachiai-linux-amd64.deb`.
+  - Fedora, RHEL and openSUSE: download
+    <https://github.com/altendky/tachiai/releases/latest/download/tachiai-linux-x86_64.rpm>
+    and install it with `sudo dnf install ./tachiai-linux-x86_64.rpm` (on
+    openSUSE, `sudo zypper install`).
+
+  The package adds Tachiai's signed package repository, so updates arrive
+  through your system's software updates; removing the package removes the
+  repository. The first update through dnf or zypper asks you to trust
+  Tachiai's signing key, whose fingerprint is
+  `ED13 8214 BDAD B3A5 E525  CFD8 8FC4 17C8 706E B9D3`.
+
+  Tachiai never runs without Chromium's sandbox, which needs unprivileged user
+  namespaces. Ubuntu 24.04 and newer restrict them unless an AppArmor profile
+  allows them for the program
+  ([Canonical's explanation](https://discourse.ubuntu.com/t/understanding-apparmor-user-namespace-restriction/58007);
+  [Chromium's](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)).
+  The packages install such a profile for Tachiai alone.
+
+  On other distributions, the
+  [AppImage](https://github.com/altendky/tachiai/releases/latest/download/tachiai-linux-x86_64.AppImage)
+  runs without installing: make it executable (`chmod +x`) and run it.
+  AppImages need FUSE 2 (`libfuse2` on Debian and Ubuntu). An AppImage can't
+  bring an AppArmor profile, so on Ubuntu 24.04 and newer it reports that the
+  sandbox is unavailable and does not start; use the deb there.
 
 To update, choose **Check for updates** in the ⋮ menu on the streams screen.
-On Windows and Linux it installs the newer build; on macOS it opens the
-download page. Your providers, accounts and routes are kept.
+On Windows and in the AppImage it installs the newer build; on macOS it opens
+the download page; with the deb or rpm it tells you that the newer version is
+available through your system's software updates. Your providers, accounts and
+routes are kept.
 
 ## Android builds
 

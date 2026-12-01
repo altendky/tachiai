@@ -9,7 +9,10 @@ seeked = "seeked"
 trun = "trun"
 # Windows Security Support Provider DLL (secur32.dll).
 secur = "secur"
+# GnuPG --with-colons fingerprint record type.
+fpr = "fpr"
 
 [files]
-# Upstream notices, copyright names and patch context must remain verbatim.
-extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconnect-fixture/notices/**', 'apps/android/openconnect-fixture/COPYING.LGPL', 'apps/android/openconnect-fixture/patches/**', 'apps/android/routebridge/native/openvpn3-desktop.patch']
+# Upstream notices, copyright names and patch context must remain verbatim, and
+# key material is not prose.
+extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconnect-fixture/notices/**', 'apps/android/openconnect-fixture/COPYING.LGPL', 'apps/android/openconnect-fixture/patches/**', 'apps/android/routebridge/native/openvpn3-desktop.patch', 'apps/desktop/packaging/package-repository/*.asc']

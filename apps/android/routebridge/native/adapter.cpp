@@ -281,8 +281,26 @@ struct tachiai_ovpn final : cancellation_owner,
         spec.mtu == 0)
       return -1;
     int sockets[2];
+#if defined(__APPLE__)
+    // macOS: no SOCK_CLOEXEC for socketpair, and a 2 KiB default limit on
+    // local datagrams, below the largest MTU.
+    if (::socketpair(AF_UNIX, SOCK_DGRAM, 0, sockets) != 0)
+      return -1;
+    int buffer = 65536, on = 1;
+    for (int socket : sockets) {
+      if (::fcntl(socket, F_SETFD, FD_CLOEXEC) != 0 ||
+          ::setsockopt(socket, SOL_SOCKET, SO_SNDBUF, &buffer, sizeof(buffer)) != 0 ||
+          ::setsockopt(socket, SOL_SOCKET, SO_RCVBUF, &buffer, sizeof(buffer)) != 0 ||
+          ::setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on)) != 0) {
+        ::close(sockets[0]);
+        ::close(sockets[1]);
+        return -1;
+      }
+    }
+#else
     if (::socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, sockets) != 0)
       return -1;
+#endif
     peer = sockets[1];
     return sockets[0]; // Core owns sockets[0].
   }

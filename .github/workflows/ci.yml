@@ -733,6 +733,11 @@ jobs:
           name: native-sources-${{ github.sha }}
           path: apps/desktop/build/native-work/${{ matrix.native }}/downloads
 
+      # The OpenConnect patches need GNU patch; macOS ships BSD patch.
+      - name: Install GNU patch
+        if: matrix.native && runner.os == 'macOS'
+        run: brew install gpatch
+
       - name: Build and test the native route sidecar
         if: matrix.native
         env:

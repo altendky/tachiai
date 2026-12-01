@@ -77,6 +77,7 @@ export GOFLAGS=-mod=readonly GOTOOLCHAIN=local
 # Cross builds only (Windows): configure's --host, and the binary suffix.
 task_host=() task_exe='' task_threads=posix
 task_openssl_args=()
+task_patch_tool=patch
 
 case "$task_target" in
   linux-x86_64)
@@ -93,6 +94,9 @@ case "$task_target" in
     ;;
   darwin-arm64)
     export MACOSX_DEPLOYMENT_TARGET=12.0
+    # The patches need GNU patch, as Android's build uses; macOS's own BSD
+    # patch cannot place their minimal-context hunks (Homebrew: gpatch).
+    task_patch_tool=gpatch
     task_lib=dylib task_openssl_args=(darwin64-arm64-cc) task_link_libs=''
     task_sidecar_rpath='-Wl,-rpath,@executable_path'
     task_toolchain="macOS $MACOSX_DEPLOYMENT_TARGET"$'\n'"$(cc --version | head -n 1)"$'\n'"$(xcrun --show-sdk-version)"
@@ -173,7 +177,7 @@ task_rpath_names() {
 }
 
 # --- OpenConnect and its GnuTLS chain (shared, LGPL) -----------------------
-if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
+if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; then
   rm -rf "$task_oc" "$task_sources/openconnect"
   mkdir -p "$task_oc" "$task_sources/openconnect"
   while IFS=$'\t' read -r task_name _url _sha; do
@@ -189,6 +193,9 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
     # llvm-mingw's libtool names GMP's import library libgmp.lib; nettle and
     # GnuTLS link -lgmp, which looks for libgmp.dll.a.
     if [[ -f "$task_oc/lib/libgmp.lib" ]]; then cp "$task_oc/lib/libgmp.lib" "$task_oc/lib/libgmp.dll.a"; fi
+    # It also installs its DLL under lib/ (where libgmp.lib links to it),
+    # not bin/ with the others.
+    if [[ -f "$task_oc/lib/libgmp-10.dll" ]]; then mkdir -p "$task_oc/bin" && cp "$task_oc/lib/libgmp-10.dll" "$task_oc/bin/"; fi
     cd ../nettle-3.10.2
     ./configure "${task_host[@]}" --prefix="$task_oc" --libdir="$task_oc/lib" --disable-assembler --disable-fat --disable-openssl \
       --disable-documentation --disable-static --with-include-path="$task_oc/include" --with-lib-path="$task_oc/lib" > configure.log 2>&1
@@ -214,7 +221,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
       build
     fi
     cd ../openconnect-9.21
-    for task_patch in "$task_fixture"/patches/*.patch; do patch --batch --fuzz=0 -p1 -i "$task_patch"; done > patch.log
+    for task_patch in "$task_fixture"/patches/*.patch; do "$task_patch_tool" --batch --fuzz=0 -p1 -i "$task_patch"; done > patch.log
     CPPFLAGS="-DTACHIAI_CERTIFICATE_ONLY -I$task_oc/include" ./configure "${task_host[@]}" --prefix="$task_oc" \
       --disable-nls --disable-flask-tests --disable-vhost-net --disable-static --enable-shared \
       --without-lz4 --without-libproxy --without-stoken --without-libpcsclite --without-libpskc \
@@ -247,7 +254,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
 fi
 
 # --- OpenVPN3 and its static dependencies -----------------------------------
-if [[ "$(cat "$task_ovpn/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
+if [[ "$(cat "$task_ovpn/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; then
   rm -rf "$task_ovpn" "$task_sources/openvpn"
   mkdir -p "$task_ovpn" "$task_sources/openvpn"
   for task_name in openvpn3 asio openssl fmt lz4; do
@@ -256,7 +263,7 @@ if [[ "$(cat "$task_ovpn/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
   done
   # Desktop: no gateway hardware address reported (all), and on Windows packets
   # over a pipe handle.
-  patch --batch --fuzz=0 -p1 -d "$task_sources/openvpn/openvpn3" -i "$task_bridge/native/openvpn3-desktop.patch" > /dev/null
+  "$task_patch_tool" --batch --fuzz=0 -p1 -d "$task_sources/openvpn/openvpn3" -i "$task_bridge/native/openvpn3-desktop.patch" > /dev/null
   (
     cd "$task_sources/openvpn"
     mkdir -p openssl-build && cd openssl-build

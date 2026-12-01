@@ -11,7 +11,7 @@
  	size_t     *ret_required_buf_size,
 --- a/library.c
 +++ b/library.c
-@@ -1346,8 +1346,14 @@
+@@ -1348,8 +1348,14 @@
  
  #ifdef TACHIAI_CERTIFICATE_ONLY
  	/* Modified by Tachiai, 2026-10-09: no inherited cancellation handles. */

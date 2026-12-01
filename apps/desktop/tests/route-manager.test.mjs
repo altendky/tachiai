@@ -3,7 +3,6 @@
 // hosts are the .localhost fixture names, so no real provider is ever named or
 // reached.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { connect as open, createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -11,9 +10,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ROUTE_FIXTURE_HOSTS } from '../dist/policy.js';
 import { RouteManager } from '../dist/route-manager.js';
+import { childPids, executable } from './child-processes.mjs';
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '..', 'build');
-const paths = { dispatcher: () => join(build, 'route-dispatcher'), sidecar: () => join(build, 'route-sidecar') };
+const paths = { dispatcher: () => join(build, executable('route-dispatcher')), sidecar: () => join(build, executable('route-sidecar')) };
 const built = existsSync(paths.dispatcher()) && existsSync(paths.sidecar());
 const ROUTE = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', NATIVE = '1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', GONE = '2b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
 
@@ -66,7 +66,7 @@ const echoes = (socket, text) => new Promise(resolve => {
 const ended = socket => new Promise(resolve => { if (socket.destroyed || socket.readableEnded) resolve(true); socket.once('close', () => resolve(true)); });
 
 // Child processes of this test by binary name (process names cut off at 15 characters).
-const children = name => { try { return execFileSync('pgrep', ['-P', String(process.pid), '-f', `/${name}$`], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); } catch { return []; } };
+const children = name => childPids(process.pid, name);
 const until = async (check, ms = 10000) => { const end = Date.now() + ms; while (!await check()) { if (Date.now() > end) throw Error('Timed out'); await new Promise(r => setTimeout(r, 50)); } };
 
 test('providers with an imported route go only through it, fail closed otherwise, and everything else goes direct', { skip: !built && 'npm run build:sidecar first' }, async () => {

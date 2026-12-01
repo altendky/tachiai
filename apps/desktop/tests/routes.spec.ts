@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server, type Socket } from 'node:net';
@@ -6,19 +5,22 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { childPids as children, executable } from './child-processes.mjs';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
-const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'build', 'route-sidecar');
-const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', 'route-dispatcher');
+const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'build', executable('route-sidecar'));
+const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', executable('route-dispatcher'));
 const SECRET = 'PRIVATE_route_secret_1';
 
 interface Options { storage?: boolean; fixture?: boolean }
-// Never touches the user's keyring: Chromium's fixed-key store stands in,
-// which only the unpackaged test override accepts. The routing fixture uses
+// Never touches the user's keyring: on Linux Chromium's fixed-key store stands
+// in, which only the unpackaged test override accepts, and macOS uses a mock
+// keychain. Windows encrypts with the user's DPAPI key, which stores nothing.
+// The routing fixture uses
 // provider hosts under .localhost and sends loopback through the dispatcher.
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
-  return electron.launch({ args: ['--password-store=basic', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
+  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
     TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
     ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
     ...(options.fixture ? { TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE: '1' } : {}) } as Record<string, string> });
@@ -67,17 +69,17 @@ function trap() {
 }
 
 // The app page's CSP admits only real provider hosts, so fixture requests are
-// made by the app session itself: the same proxy, dispatcher, 407 answer and
-// request guard.
-const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(async ({ session }, url) => {
-  try { await session.fromPartition('persist:tachiai').fetch(url, { cache: 'no-store' }); return 'reached'; } catch { return 'failed'; }
+// made by a hidden window of the app session: the same proxy, dispatcher and
+// request guard, and the dispatcher's 407 is answered through app 'login' as
+// the app's own requests are. (The main process's session.fetch has no login
+// handler, so it would depend on credentials an earlier request cached.)
+const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(async ({ BrowserWindow, session }, url) => {
+  const window = new BrowserWindow({ show: false, webPreferences: { session: session.fromPartition('persist:tachiai'), sandbox: true, contextIsolation: true } });
+  try { await window.loadURL(url); return 'reached'; } catch { return 'failed'; } finally { window.destroy(); }
 }, url);
 
 // The app's route processes by binary name (process names cut off at 15 characters).
-const childPids = (app: ElectronApplication, name: string) => {
-  try { return execFileSync('pgrep', ['-P', String(app.process().pid), '-f', `/${name}$`], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); }
-  catch { return []; }
-};
+const childPids = (app: ElectronApplication, name: string): number[] => children(app.process().pid, name);
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 test.describe('desktop routes', () => {
@@ -145,6 +147,9 @@ test.describe('desktop routes', () => {
   });
 
   test('saved routes are unavailable rather than stored without OS secret storage', async () => {
+    // Only Linux can start without OS secret storage; the unit tests cover the
+    // other platforms' admission rules.
+    test.skip(process.platform !== 'linux', 'macOS and Windows always have OS secret storage');
     const app = await launch(userData, { storage: false });
     try {
       const page = await ready(app);

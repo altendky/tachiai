@@ -511,15 +511,15 @@ jobs:
         working-directory: apps/web
         run: npm test
 
-      # Electron loads the harness build above from its app scheme. The route
-      # tests run the route sidecar, built here with the mise Go toolchain.
-      - name: Test the desktop shell
+      # The desktop jobs load this build from the app scheme on each OS.
+      - name: Upload the interface build for the desktop jobs
         if: matrix.part == 'harness'
-        working-directory: apps/desktop
-        run: |
-          npm ci
-          npm run build:sidecar
-          xvfb-run --auto-servernum npm test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: web-interface-${{ github.sha }}
+          path: apps/web/build/dist
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Test local browser manifest CORS and owned snapshot cleanup
         if: matrix.part == 'abema'
@@ -593,10 +593,67 @@ jobs:
         if: matrix.part == 'providers'
         run: npm run test:twitch:pair --prefix apps/web
 
+  desktop:
+    name: Desktop / ${{ matrix.name }}
+    needs: web
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Linux
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+        with:
+          install_args: node go
+          cache: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-interface-${{ github.sha }}
+          path: apps/web/build/dist
+
+      - name: Install the virtual display and Electron's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xvfb libgtk-3-0 libnss3 libgbm1 libasound2t64
+
+      # npm runs package scripts with cmd.exe on Windows; the scripts need bash.
+      - name: Run package scripts with Git Bash
+        if: runner.os == 'Windows'
+        run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
+
+      # The Route library job runs these on Linux.
+      - name: Test the route engine
+        if: runner.os != 'Linux'
+        working-directory: apps/android/routebridge
+        run: go test ./...
+
+      # The route tests run the route sidecar and dispatcher built here.
+      - name: Test the desktop shell
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build:sidecar
+          npm test
+
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web]
+    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

@@ -40,7 +40,24 @@ const MaxBody = 1 << 20
 
 // dial opens direct connections. Tests replace it.
 var dial = func(ctx context.Context, address string) (net.Conn, error) {
-	return (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	var dialer net.Dialer
+	if host, port, err := net.SplitHostPort(address); err == nil && loopbackName(host) {
+		conn, err := dialer.DialContext(ctx, "tcp4", net.JoinHostPort("127.0.0.1", port))
+		if err == nil {
+			return conn, nil
+		}
+		return dialer.DialContext(ctx, "tcp6", net.JoinHostPort("::1", port))
+	}
+	return dialer.DialContext(ctx, "tcp", address)
+}
+
+// loopbackName reports a localhost name (RFC 6761), which always means this
+// machine. Chromium and the Linux and macOS resolvers answer these with
+// loopback, but Windows resolves only "localhost" itself, so the dispatcher
+// answers them directly and never asks DNS.
+func loopbackName(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
 // TunnelIdleTimeout closes a tunnel after neither direction has made progress

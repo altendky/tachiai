@@ -2,14 +2,15 @@
 # Runs a command against its own virtual X display, so Electron and headed
 # browser tests never open windows on the desktop. Xvfb comes from PATH (for
 # example an OS package) or from this repository's mise tools.
-# TACHIAI_HEADED=1 runs the command on the current display instead.
+# TACHIAI_HEADED=1 runs the command on the current display instead. Other
+# operating systems have no X display to replace, so the command runs as is.
 set -euo pipefail
 
 if [[ $# -eq 0 ]]; then
   echo "usage: $0 command [args...]" >&2
   exit 2
 fi
-if [[ ${TACHIAI_HEADED:-} == 1 ]]; then
+if [[ ${TACHIAI_HEADED:-} == 1 || $(uname -s) != Linux ]]; then
   exec "$@"
 fi
 

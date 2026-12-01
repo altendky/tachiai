@@ -5,7 +5,8 @@ package routebridge
 /*
 #cgo CFLAGS: -I${SRCDIR}/native
 #cgo LDFLAGS: -ltachiai_openvpn -lssl -lcrypto -lfmt -llz4
-#cgo !android LDFLAGS: -lstdc++ -lpthread
+#cgo !android,!darwin LDFLAGS: -lstdc++ -lpthread
+#cgo darwin LDFLAGS: -lc++
 #cgo android,arm64 LDFLAGS: -L${SRCDIR}/build/openvpn-native/arm64-v8a/prefix/lib
 #cgo android,amd64 LDFLAGS: -L${SRCDIR}/build/openvpn-native/x86_64/prefix/lib
 #cgo android LDFLAGS: -lc++_static -lc++abi -lunwind -ldl -lm -Wl,--exclude-libs,ALL

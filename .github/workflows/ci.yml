@@ -365,7 +365,7 @@ jobs:
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           # Every platform's build, or no release at all.
           for file in tachiai.apk routebridge-native-source.tar.xz \
-            tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip latest-mac.yml \
+            tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
             tachiai-linux-x86_64.AppImage tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
             test -f "$file"
           done
@@ -389,7 +389,7 @@ jobs:
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
             printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
-            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). \140tachiai-linux-x86_64-native-source.tar.xz\140 holds the source and recipes for the Linux build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). \140tachiai-linux-x86_64-native-source.tar.xz\140 and \140tachiai-darwin-arm64-native-source.tar.xz\140 hold the source and recipes for the Linux and macOS builds'"'"' OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
@@ -622,10 +622,13 @@ jobs:
         include:
           - os: ubuntu-latest
             name: Linux
+            native: linux-x86_64
           - os: macos-latest
             name: macOS
+            native: darwin-arm64
           - os: windows-latest
             name: Windows
+            native: ""
     defaults:
       run:
         shell: bash
@@ -663,19 +666,20 @@ jobs:
         working-directory: apps/android/routebridge
         run: go test ./...
 
-      # OpenVPN and OpenConnect for Linux (#862): built in the pinned
-      # manylinux_2_28 container and tested there. Only main saves the cache.
-      - name: Restore Linux native route builds
-        if: runner.os == 'Linux'
+      # OpenVPN and OpenConnect (#862): Linux builds in the pinned
+      # manylinux_2_28 container, macOS on the runner, and each is tested
+      # there. Only main saves the cache.
+      - name: Restore native route builds
+        if: matrix.native
         id: desktop-native
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
-            apps/desktop/build/native-work/linux-x86_64/downloads
-            apps/desktop/build/native-work/linux-x86_64/openconnect-prefix
-            apps/desktop/build/native-work/linux-x86_64/openvpn-prefix
-          key: desktop-native-linux-x86_64-${{ hashFiles('scripts/build-desktop-natives.sh', 'mise.lock', 'apps/android/openconnect-fixture/sources.tsv', 'apps/android/openconnect-fixture/patches/**', 'apps/android/openconnect-fixture/adapter.*', 'apps/android/openconnect-fixture/memory_file.*', 'apps/android/routebridge/native/**') }}
-          restore-keys: desktop-native-linux-x86_64-
+            apps/desktop/build/native-work/${{ matrix.native }}/downloads
+            apps/desktop/build/native-work/${{ matrix.native }}/openconnect-prefix
+            apps/desktop/build/native-work/${{ matrix.native }}/openvpn-prefix
+          key: desktop-native-${{ matrix.native }}-${{ hashFiles('scripts/build-desktop-natives.sh', 'mise.lock', 'apps/android/openconnect-fixture/sources.tsv', 'apps/android/openconnect-fixture/patches/**', 'apps/android/openconnect-fixture/adapter.*', 'apps/android/openconnect-fixture/memory_file.*', 'apps/android/routebridge/native/**') }}
+          restore-keys: desktop-native-${{ matrix.native }}-
 
       # The Android route library job caches the same pinned OpenConnect
       # archives. Reuse them, read-only, so a cold desktop cache need not
@@ -697,27 +701,27 @@ jobs:
           key: routebridge-native-${{ runner.os }}-ndk30.0.16248370-${{ hashFiles('scripts/build-android-openvpn.sh', 'scripts/build-android-openconnect.sh', 'apps/android/openconnect-fixture/**', 'apps/android/routebridge/native/**') }}
           restore-keys: routebridge-native-${{ runner.os }}-ndk30.0.16248370-
 
-      - name: Build and test the Linux native route sidecar
-        if: runner.os == 'Linux'
+      - name: Build and test the native route sidecar
+        if: matrix.native
         env:
           TACHIAI_NATIVE_TESTS: "1"
         run: |
-          downloads=apps/desktop/build/native-work/linux-x86_64/downloads
+          downloads=apps/desktop/build/native-work/${{ matrix.native }}/downloads
           mkdir -p "$downloads"
           for archive in apps/android/routebridge/build/openconnect-native/downloads/*.tar.* \
             apps/android/routebridge/build/openvpn-native/downloads/*.tar.gz; do
             if [[ -f "$archive" && ! -e "$downloads/${archive##*/}" ]]; then cp "$archive" "$downloads/"; fi
           done
-          bash scripts/build-desktop-natives.sh linux-x86_64
+          bash scripts/build-desktop-natives.sh ${{ matrix.native }}
 
-      - name: Save Linux native route builds
-        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
+      - name: Save native route builds
+        if: matrix.native && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
-            apps/desktop/build/native-work/linux-x86_64/downloads
-            apps/desktop/build/native-work/linux-x86_64/openconnect-prefix
-            apps/desktop/build/native-work/linux-x86_64/openvpn-prefix
+            apps/desktop/build/native-work/${{ matrix.native }}/downloads
+            apps/desktop/build/native-work/${{ matrix.native }}/openconnect-prefix
+            apps/desktop/build/native-work/${{ matrix.native }}/openvpn-prefix
           key: ${{ steps.desktop-native.outputs.cache-primary-key }}
 
       # The route tests run the route sidecar and dispatcher built here, and on

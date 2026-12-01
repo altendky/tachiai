@@ -13,7 +13,7 @@ const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'buil
 const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', executable('route-dispatcher'));
 // The OpenVPN and OpenConnect build, where scripts/build-desktop-natives.sh
 // made one for this OS.
-const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64' };
+const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64', 'darwin-arm64': 'darwin-arm64' };
 const nativeSidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE ??
   join(desktop, 'build', 'native', NATIVE_TARGETS[`${process.platform}-${process.arch}`] ?? 'none', 'route-sidecar-native');
 const nativeBuilt = existsSync(nativeSidecar);

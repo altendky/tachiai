@@ -41,6 +41,19 @@ win:
 mac:
   # Ad hoc signature only: Apple silicon refuses to run unsigned code.
   identity: "-"
+  # No hardened runtime while builds are ad hoc: its library validation would
+  # refuse the native sidecar's separately signed OpenConnect libraries, and
+  # it only matters for notarization, which needs a real identity.
+  hardenedRuntime: false
+  # OpenVPN and OpenConnect (scripts/build-desktop-natives.sh), as on Linux.
+  extraResources:
+    - from: build/native/darwin-arm64
+      to: .
+      filter:
+        - route-sidecar-native
+        - lib*.dylib
+    - from: build/native/darwin-arm64/licenses
+      to: native-licenses
   target:
     - target: dmg
       arch: [arm64]

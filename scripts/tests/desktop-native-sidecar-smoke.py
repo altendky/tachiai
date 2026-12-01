@@ -18,9 +18,9 @@ with tempfile.TemporaryDirectory() as directory:
     path = pathlib.Path(directory)
     def openssl(*args):
         subprocess.run(["openssl", *args], check=True, capture_output=True)
-    openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1",
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
             "-subj", "/CN=smoke-ca", "-keyout", str(path / "ca.key"), "-out", str(path / "ca.pem"))
-    openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+    openssl("req", "-newkey", "rsa:2048", "-nodes",
             "-subj", "/CN=smoke-client", "-keyout", str(path / "client.key"), "-out", str(path / "client.csr"))
     openssl("x509", "-req", "-in", str(path / "client.csr"), "-CA", str(path / "ca.pem"), "-CAkey", str(path / "ca.key"),
             "-CAcreateserial", "-days", "1", "-out", str(path / "client.pem"))

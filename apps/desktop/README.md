@@ -109,7 +109,7 @@ run against real providers yet.
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
-  OS (#862); Linux has one, macOS and Windows do not yet. Each route sidecar
+  OS (#862); Linux and macOS have one, Windows does not yet. Each route sidecar
   reports the kinds its build runs (`--kinds`); import refuses the others
   ([UX-016](../../docs/src/project/ux-variations.md)), and a provider assigned
   one refuses its traffic.
@@ -157,30 +157,39 @@ without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
 route binaries under `process.resourcesPath`.
 
-## OpenVPN and OpenConnect (Linux)
+## OpenVPN and OpenConnect (Linux and macOS)
 
 ```sh
-TACHIAI_NATIVE_TESTS=1 scripts/build-desktop-natives.sh linux-x86_64
+TACHIAI_NATIVE_TESTS=1 scripts/build-desktop-natives.sh linux-x86_64   # or darwin-arm64
 ```
 
 This builds `route-sidecar-native`, the route sidecar linked with OpenVPN3 and
-OpenConnect, from the same pinned sources and patches as Android, inside a
-pinned `manylinux_2_28` container (AlmaLinux 8, glibc 2.28), so it runs on
-glibc 2.28 and newer. It needs Docker.
+OpenConnect, from the same pinned sources and patches as Android. Linux builds
+in a pinned `manylinux_2_28` container (AlmaLinux 8, glibc 2.28), so the
+result runs on glibc 2.28 and newer; it needs Docker. macOS builds on Apple
+silicon with Apple's toolchain, for macOS 12 and newer.
 
 - OpenVPN3, OpenSSL, fmt and LZ4 are linked statically into the sidecar.
 - OpenConnect and its GnuTLS, Nettle, GMP, libxml2 and zlib libraries are
-  shared libraries beside it, which it finds through `$ORIGIN`; under the LGPL
-  they stay replaceable ([NATIVE-RELINKING.md](NATIVE-RELINKING.md)).
+  shared libraries beside it, which it finds through `$ORIGIN` on Linux and
+  `@rpath` with `@executable_path` on macOS, where they are signed ad hoc;
+  under the LGPL they stay replaceable ([NATIVE-RELINKING.md](NATIVE-RELINKING.md)).
+- Linux passes credentials to OpenConnect as sealed memory files, as Android
+  does. macOS has none, so patch 0012 has OpenConnect read them from the
+  adapter's own locked memory instead; neither ever writes them to disk.
 - The script checks that every library loads from beside the sidecar, that it
   reports all five kinds, and that an OpenVPN route stopped during startup
   closes at once with its cleanup confirmed. With `TACHIAI_NATIVE_TESTS=1` it
   also runs the native route engine tests, OpenConnect against an in-process
   gateway.
-- Output goes to `apps/desktop/build/native/linux-x86_64/`, where unpackaged
-  runs and the Linux installer find it, with
-  `tachiai-linux-x86_64-native-source.tar.xz`, the corresponding source and
+- Output goes to `apps/desktop/build/native/<target>/`, where unpackaged runs
+  and that OS's installer find it, with
+  `tachiai-<target>-native-source.tar.xz`, the corresponding source and
   recipes, which each pre-release carries.
+- macOS builds are signed ad hoc without the hardened runtime, whose library
+  validation would refuse the separately signed libraries; signing with a real
+  identity later needs the `disable-library-validation` entitlement so the
+  libraries stay replaceable.
 
 Main asks both sidecars for their kinds at startup and starts each route with
 the one that runs its kind. Startup may take up to 35 s for the native kinds,

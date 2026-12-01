@@ -1,44 +1,40 @@
-//go:build unix
-
 package routebridge
 
 import (
 	"encoding/binary"
-	"net"
 	"net/netip"
 	"sync"
-
-	"golang.org/x/sys/unix"
 )
 
-// packetBridge is an unregistered userspace packet transport. Its datagram
-// socket is owned here; it installs no device, system routes or DNS resolver.
-// The native tunnel peer must preserve one complete raw IP packet per datagram.
+// packetConn carries one complete raw IP packet per message between the
+// native tunnel peer and the bridge: a datagram socket on Unix, a
+// message-mode named pipe on Windows.
+type packetConn interface {
+	// ReadPacket reads one packet; truncated reports that it did not fit.
+	ReadPacket(buffer []byte) (n int, truncated bool, err error)
+	WritePacket(packet []byte) (int, error)
+	Close() error
+}
+
+// packetBridge is an unregistered userspace packet transport. Its packet
+// connection is owned here; it installs no device, system routes or DNS
+// resolver. The native tunnel peer must preserve one complete raw IP packet
+// per message.
 type packetBridge struct {
 	network                         *packetNetwork
-	packets                         *net.UnixConn
+	packets                         packetConn
 	stopOnce                        sync.Once
 	inboundDone, outboundDone, done chan struct{}
 }
 
-// newPacketBridge consumes packets even when configuration is rejected. DNS is
-// explicit; an empty list is useful for numeric-only peers, never host fallback.
-func newPacketBridge(packets *net.UnixConn, addresses, dns []netip.Addr, mtu int) (*packetBridge, error) {
+// newPacketBridgeConn consumes packets even when configuration is rejected.
+// DNS is explicit; an empty list is useful for numeric-only peers, never host
+// fallback.
+func newPacketBridgeConn(packets packetConn, addresses, dns []netip.Addr, mtu int) (*packetBridge, error) {
 	if packets == nil {
 		return nil, errConfig
 	}
 	valid := mtu >= 576 && mtu <= 9000 && len(addresses) > 0 && len(addresses) <= 16 && len(dns) <= 16
-	raw, err := packets.SyscallConn()
-	if err != nil {
-		packets.Close()
-		return nil, errConfig
-	}
-	if err := raw.Control(func(fd uintptr) {
-		kind, err := unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_TYPE)
-		valid = valid && err == nil && kind == unix.SOCK_DGRAM
-	}); err != nil {
-		valid = false
-	}
 	seen := make(map[netip.Addr]bool)
 	for _, address := range addresses {
 		valid = valid && !seen[address]
@@ -90,8 +86,8 @@ func (b *packetBridge) receive(mtu int) {
 	defer b.stop()
 	buffer := make([]byte, mtu)
 	for {
-		n, _, flags, _, err := b.packets.ReadMsgUnix(buffer, nil)
-		if err != nil || flags&unix.MSG_TRUNC != 0 || !completeIPPacket(buffer[:n]) {
+		n, truncated, err := b.packets.ReadPacket(buffer)
+		if err != nil || truncated || !completeIPPacket(buffer[:n]) {
 			return
 		}
 		b.network.writePacket(buffer[:n])
@@ -110,7 +106,7 @@ func (b *packetBridge) send(mtu int) {
 		if !completeIPPacket(buffer[:count]) {
 			return
 		}
-		n, err := b.packets.Write(buffer[:count])
+		n, err := b.packets.WritePacket(buffer[:count])
 		if err != nil || n != count {
 			return
 		}

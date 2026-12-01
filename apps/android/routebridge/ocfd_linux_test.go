@@ -10,6 +10,9 @@ import (
 	"testing"
 )
 
+// This platform can list its open descriptors.
+const ocFDInventorySupported = true
+
 // ocFDInventory lists this process's open descriptors with what each refers
 // to, so a test can find descriptors a native session left behind.
 func ocFDInventory(t *testing.T) map[string]bool {

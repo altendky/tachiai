@@ -27,6 +27,9 @@ The installed app keeps them in its resources folder, beside
   it ad hoc (`codesign --force --sign - <file>`), since Apple silicon runs only
   signed code. The app is signed ad hoc without the hardened runtime, so it
   loads a library with a different signature.
+- **Windows:** the install folder, beside `route-sidecar-native.exe`. Windows
+  loads a DLL from the executable's own folder first, so a replacement with
+  the same file name is used.
 
 Each library is an ordinary shared library with a stable name (a SONAME on
 Linux, an `@rpath` install name on macOS). The sidecar finds them beside
@@ -54,5 +57,6 @@ scripts/build-desktop-natives.sh <target>
 
 Linux builds run in the pinned `manylinux_2_28` container and need Docker;
 macOS builds run on Apple silicon with Xcode's command-line tools, CMake and
-GNU patch.
+GNU patch. Windows builds cross-compile on x86_64 Linux; the script downloads
+and verifies the pinned llvm-mingw toolchain it uses.
 The script verifies every archive's pinned hash before use.

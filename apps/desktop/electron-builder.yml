@@ -38,6 +38,15 @@ win:
   target:
     - target: nsis
       arch: [x64]
+  # OpenVPN and OpenConnect (scripts/build-desktop-natives.sh), as on Linux.
+  extraResources:
+    - from: build/native/windows-x86_64
+      to: .
+      filter:
+        - route-sidecar-native.exe
+        - "*.dll"
+    - from: build/native/windows-x86_64/licenses
+      to: native-licenses
 mac:
   # Ad hoc signature only: Apple silicon refuses to run unsigned code.
   identity: "-"

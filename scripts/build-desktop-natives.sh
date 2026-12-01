@@ -3,12 +3,15 @@
 # (route-sidecar-native) and the shared libraries it loads, for one desktop
 # target, from the same pinned sources as the Android build.
 #
-#   scripts/build-desktop-natives.sh linux-x86_64|darwin-arm64
+#   scripts/build-desktop-natives.sh linux-x86_64|darwin-arm64|windows-x86_64
 #
 # linux-x86_64 builds in a pinned manylinux_2_28 container (AlmaLinux 8,
 # glibc 2.28), so the result runs on glibc 2.28 and newer; Go comes from this
 # repository's toolchain on the host, mounted read-only. darwin-arm64 builds
 # on macOS itself with Apple's toolchain, for macOS 12 and newer.
+# windows-x86_64 cross-builds on Linux with a pinned llvm-mingw toolchain; it
+# cannot run what it builds, so it also builds the native Go test binaries
+# for a Windows machine to run (apps/desktop/build/native-tests/).
 #
 # Output, in apps/desktop/build/native/<target>/:
 #   route-sidecar-native       finds its libraries beside it ($ORIGIN on
@@ -31,11 +34,12 @@ task_failed() {
 trap 'task_failed "$LINENO" "$BASH_COMMAND"' ERR
 
 task_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-task_target="${1:?Pass a target: linux-x86_64 or darwin-arm64}"
+task_target="${1:?Pass a target: linux-x86_64, darwin-arm64 or windows-x86_64}"
 task_image='quay.io/pypa/manylinux_2_28_x86_64@sha256:d086f64cddcace250ef0f0073583c51b8298159303290a730c9f59bd91edfd2c'
 case "$task_target" in
   linux-x86_64) ;;
   darwin-arm64) [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]] || { echo "darwin-arm64 builds on Apple silicon macOS" >&2; exit 2; } ;;
+  windows-x86_64) [[ "$(uname -s)-$(uname -m)" == Linux-x86_64 ]] || { echo "windows-x86_64 cross-builds on x86_64 Linux" >&2; exit 2; } ;;
   *) echo "Unsupported target: $task_target" >&2; exit 2 ;;
 esac
 
@@ -67,15 +71,19 @@ task_downloads="$task_work/downloads"
 task_sources="$task_work/sources"
 task_oc="$task_work/openconnect-prefix"
 task_ovpn="$task_work/openvpn-prefix"
+task_tests="$task_root/apps/desktop/build/native-tests/$task_target"
 mkdir -p "$task_downloads" "$task_sources"
 export GOFLAGS=-mod=readonly GOTOOLCHAIN=local
+# Cross builds only (Windows): configure's --host, and the binary suffix.
+task_host=() task_exe='' task_threads=posix
+task_openssl_args=()
 task_patch_tool=patch
 
 case "$task_target" in
   linux-x86_64)
     export PATH="/opt/go/bin:$PATH"
     test "$(ldd --version | head -n 1 | awk '{print $NF}')" = 2.28
-    task_lib=so task_openssl=linux-x86_64
+    task_lib=so task_openssl_args=(linux-x86_64)
     # The libraries carry no runpath, so the linker follows their own
     # dependencies through -rpath-link (link time only; nothing is embedded).
     task_link_libs="-Wl,-rpath-link,$task_oc/lib"
@@ -89,7 +97,7 @@ case "$task_target" in
     # The patches need GNU patch, as Android's build uses; macOS's own BSD
     # patch cannot place their minimal-context hunks (Homebrew: gpatch).
     task_patch_tool=gpatch
-    task_lib=dylib task_openssl=darwin64-arm64-cc task_link_libs=''
+    task_lib=dylib task_openssl_args=(darwin64-arm64-cc) task_link_libs=''
     task_sidecar_rpath='-Wl,-rpath,@executable_path'
     task_toolchain="macOS $MACOSX_DEPLOYMENT_TARGET"$'\n'"$(cc --version | head -n 1)"$'\n'"$(xcrun --show-sdk-version)"
     # The scripts use GNU sha256sum's --check --status. macOS's own
@@ -98,6 +106,25 @@ case "$task_target" in
     printf '#!/bin/sh\nexec shasum -a 256 "$@"\n' > "$task_work/bin/sha256sum"
     chmod +x "$task_work/bin/sha256sum"
     export PATH="$task_work/bin:$PATH"
+    ;;
+  windows-x86_64)
+    task_mingw=llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
+    task_mingw_sha=919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
+    if [[ ! -x "$task_work/$task_mingw/bin/x86_64-w64-mingw32-gcc" ]]; then
+      curl --disable --fail --location --proto '=https' --tlsv1.2 --silent --show-error \
+        "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/$task_mingw.tar.xz" --output "$task_work/$task_mingw.tar.xz"
+      printf '%s  %s\n' "$task_mingw_sha" "$task_work/$task_mingw.tar.xz" | sha256sum --check --status
+      tar -xJf "$task_work/$task_mingw.tar.xz" -C "$task_work"
+      rm "${task_work:?}/${task_mingw:?}.tar.xz"
+    fi
+    export PATH="$task_work/$task_mingw/bin:$PATH"
+    task_triple=x86_64-w64-mingw32
+    export CC=$task_triple-gcc CXX=$task_triple-g++ AR=$task_triple-ar RANLIB=$task_triple-ranlib
+    export STRIP=$task_triple-strip WINDRES=$task_triple-windres
+    task_host=(--host=$task_triple) task_exe=.exe task_threads=win32 task_lib=dll
+    task_openssl_args=(mingw64 --cross-compile-prefix=$task_triple-)
+    task_link_libs='' task_sidecar_rpath=''
+    task_toolchain="$task_mingw $task_mingw_sha"$'\n'"$($CC --version | head -n 1)"
     ;;
 esac
 
@@ -118,6 +145,7 @@ task_inputs="$(
   printf '%s\n' "$task_target" "$task_toolchain" "$(go version)"
   cd "$task_root"
   sha256sum scripts/build-desktop-natives.sh apps/android/openconnect-fixture/sources.tsv \
+    apps/android/routebridge/native/openvpn3-desktop.patch apps/android/routebridge/native/packet_pipe.[ch] \
     apps/android/openconnect-fixture/patches/*.patch apps/android/openconnect-fixture/adapter.[ch] \
     apps/android/openconnect-fixture/memory_file.[ch] apps/android/routebridge/native/sources.tsv \
     apps/android/routebridge/native/CMakeLists.txt apps/android/routebridge/native/adapter.cpp \
@@ -160,30 +188,41 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
     export PKG_CONFIG_LIBDIR="$task_oc/lib/pkgconfig" PKG_CONFIG_PATH=''
     build() { make -j "$task_jobs" > build.log 2>&1; make install > install.log 2>&1; }
     cd "$task_sources/openconnect/gmp-6.3.0"
-    ./configure --prefix="$task_oc" --disable-assembly --disable-cxx --disable-static --enable-shared --with-pic > configure.log 2>&1
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --disable-assembly --disable-cxx --disable-static --enable-shared --with-pic > configure.log 2>&1
     task_no_runpath; build
+    # llvm-mingw's libtool names GMP's import library libgmp.lib; nettle and
+    # GnuTLS link -lgmp, which looks for libgmp.dll.a.
+    if [[ -f "$task_oc/lib/libgmp.lib" ]]; then cp "$task_oc/lib/libgmp.lib" "$task_oc/lib/libgmp.dll.a"; fi
+    # It also installs its DLL under lib/ (where libgmp.lib links to it),
+    # not bin/ with the others.
+    if [[ -f "$task_oc/lib/libgmp-10.dll" ]]; then mkdir -p "$task_oc/bin" && cp "$task_oc/lib/libgmp-10.dll" "$task_oc/bin/"; fi
     cd ../nettle-3.10.2
-    ./configure --prefix="$task_oc" --libdir="$task_oc/lib" --disable-assembler --disable-fat --disable-openssl \
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --libdir="$task_oc/lib" --disable-assembler --disable-fat --disable-openssl \
       --disable-documentation --disable-static --with-include-path="$task_oc/include" --with-lib-path="$task_oc/lib" > configure.log 2>&1
     build
     cd ../gnutls-3.8.13
-    ./configure --prefix="$task_oc" --disable-static --enable-shared --disable-doc --disable-tools \
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --disable-static --enable-shared --disable-doc --disable-tools \
       --disable-tests --disable-cxx --disable-nls --disable-libdane --disable-hardware-acceleration \
-      --disable-padlock --enable-threads=posix --with-included-libtasn1 --with-included-unistring \
+      --disable-padlock --enable-threads=$task_threads --with-included-libtasn1 --with-included-unistring \
       --without-p11-kit --without-tpm --without-tpm2 --without-idn --without-zlib --without-brotli \
       --without-zstd --with-system-priority-file= --with-default-trust-store-file= \
       --with-default-trust-store-dir= > configure.log 2>&1
     task_no_runpath; build
     cd ../libxml2-2.15.4
-    ./configure --prefix="$task_oc" --disable-static --enable-shared --without-python --without-iconv \
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --disable-static --enable-shared --without-python --without-iconv \
       --without-icu --without-zlib --without-http --without-modules > configure.log 2>&1
     task_no_runpath; build
     cd ../zlib-1.3.2
-    ./configure --prefix="$task_oc" --shared > configure.log 2>&1
-    build
+    if [[ "$task_target" == windows-x86_64 ]]; then
+      make -f win32/Makefile.gcc PREFIX=$task_triple- SHARED_MODE=1 BINARY_PATH="$task_oc/bin" \
+        INCLUDE_PATH="$task_oc/include" LIBRARY_PATH="$task_oc/lib" install > build.log 2>&1
+    else
+      ./configure --prefix="$task_oc" --shared > configure.log 2>&1
+      build
+    fi
     cd ../openconnect-9.21
     for task_patch in "$task_fixture"/patches/*.patch; do "$task_patch_tool" --batch --fuzz=0 -p1 -i "$task_patch"; done > patch.log
-    CPPFLAGS="-DTACHIAI_CERTIFICATE_ONLY -I$task_oc/include" ./configure --prefix="$task_oc" \
+    CPPFLAGS="-DTACHIAI_CERTIFICATE_ONLY -I$task_oc/include" ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" \
       --disable-nls --disable-flask-tests --disable-vhost-net --disable-static --enable-shared \
       --without-lz4 --without-libproxy --without-stoken --without-libpcsclite --without-libpskc \
       --without-gssapi --with-gnutls --without-openssl --with-gnutls-tss2=no --with-external-browser=no \
@@ -192,7 +231,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
     task_no_runpath
     make -j "$task_jobs" libopenconnect.la > build.log 2>&1
     make install-libLTLIBRARIES install-includeHEADERS > install.log 2>&1
-    task_adapter=(cc -std=c11 -Wall -Wextra -Werror -Wpedantic -fPIC -O2 -g
+    task_adapter=("${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wpedantic -fPIC -O2 -g
       -I "$task_oc/include" -I "$task_fixture" "$task_fixture/adapter.c" "$task_fixture/memory_file.c"
       -L "$task_oc/lib" -lopenconnect -lgnutls -pthread)
     case "$task_target" in
@@ -204,6 +243,11 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
         "${task_adapter[@]}" -dynamiclib -Wl,-undefined,error -install_name @rpath/libtachiai_openconnect.dylib \
           -o "$task_oc/lib/libtachiai_openconnect.dylib"
         codesign --force --sign - "$task_oc/lib/libtachiai_openconnect.dylib" ;;
+      windows-x86_64)
+        # Its own pthreads statically, so it needs no winpthread DLL.
+        "${task_adapter[@]}" -I "$task_bridge/native" "$task_bridge/native/packet_pipe.c" -shared \
+          -Wl,--out-implib,"$task_oc/lib/libtachiai_openconnect.dll.a" -lws2_32 -lbcrypt -ladvapi32 \
+          -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -o "$task_oc/bin/libtachiai_openconnect.dll" ;;
     esac
   )
   printf '%s\n' "$task_inputs" > "$task_oc/inputs.txt"
@@ -217,16 +261,22 @@ if [[ "$(cat "$task_ovpn/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]];
     mkdir -p "$task_sources/openvpn/$task_name"
     tar -xzf "$task_downloads/$task_name.tar.gz" --strip-components=1 -C "$task_sources/openvpn/$task_name"
   done
+  # Desktop: no gateway hardware address reported (all), and on Windows packets
+  # over a pipe handle.
+  "$task_patch_tool" --batch --fuzz=0 -p1 -d "$task_sources/openvpn/openvpn3" -i "$task_bridge/native/openvpn3-desktop.patch" > /dev/null
   (
     cd "$task_sources/openvpn"
     mkdir -p openssl-build && cd openssl-build
-    perl ../openssl/Configure "$task_openssl" -fPIC no-shared no-tests no-apps no-legacy no-engine no-dso \
+    env -u CC -u CXX -u AR -u RANLIB perl ../openssl/Configure "${task_openssl_args[@]}" -fPIC no-shared no-tests no-apps no-legacy no-engine no-dso \
       no-module no-autoload-config --prefix="$task_ovpn" --libdir=lib > configure.log 2>&1
     make -j "$task_jobs" > build.log 2>&1
     make install_sw > install.log 2>&1
   )
   task_cmake=(-G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
     -DCMAKE_INSTALL_PREFIX="$task_ovpn" -DCMAKE_INSTALL_LIBDIR=lib)
+  if [[ "$task_target" == windows-x86_64 ]]; then
+    task_cmake+=(-DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_RC_COMPILER="$WINDRES")
+  fi
   cmake -S "$task_sources/openvpn/fmt" -B "$task_sources/openvpn/fmt-build" "${task_cmake[@]}" \
     -DFMT_TEST=OFF -DFMT_DOC=OFF -DFMT_INSTALL=ON -DBUILD_SHARED_LIBS=OFF > /dev/null
   cmake --build "$task_sources/openvpn/fmt-build" --parallel "$task_jobs" > /dev/null
@@ -251,8 +301,16 @@ mkdir -p "$task_out/licenses"
   cd "$task_bridge"
   export CGO_ENABLED=1 CGO_CFLAGS="-I$task_oc/include"
   export CGO_LDFLAGS="-L$task_oc/lib -L$task_ovpn/lib $task_link_libs $task_sidecar_rpath"
+  if [[ "$task_target" == windows-x86_64 ]]; then export GOOS=windows GOARCH=amd64; fi
   go build -trimpath -ldflags='-s -w' -tags=openvpn_validation,openconnect_validation,tachiai_desktop \
-    -o "$task_out/route-sidecar-native" ./cmd/route-sidecar
+    -o "$task_out/route-sidecar-native$task_exe" ./cmd/route-sidecar
+  if [[ "$task_target" == windows-x86_64 ]]; then
+    # The native route engine tests, for a Windows machine to run.
+    rm -rf "${task_tests:?}"
+    mkdir -p "$task_tests"
+    go test -c -trimpath -tags=openvpn_validation,openconnect_validation,tachiai_desktop -o "$task_tests/routebridge.test.exe" .
+    go test -c -trimpath -tags=openvpn_validation,openconnect_validation,tachiai_desktop -o "$task_tests/route-sidecar.test.exe" ./cmd/route-sidecar
+  fi
 )
 # The shared libraries under the names the dynamic linker asks for.
 case "$task_target" in
@@ -271,6 +329,20 @@ case "$task_target" in
       strip -S "$task_out/$task_name"
       codesign --force --sign - "$task_out/$task_name"
     done ;;
+  windows-x86_64)
+    # Every DLL it imports that this build made, transitively, beside it.
+    task_pending=("$task_out/route-sidecar-native.exe")
+    while [[ ${#task_pending[@]} -gt 0 ]]; do
+      task_binary="${task_pending[0]}" task_pending=("${task_pending[@]:1}")
+      for task_name in $(llvm-objdump -p "$task_binary" | sed -n 's/^ *DLL Name: //p'); do
+        if [[ -f "$task_oc/bin/$task_name" && ! -e "$task_out/$task_name" ]]; then
+          cp "$task_oc/bin/$task_name" "$task_out/"
+          $STRIP --strip-debug "$task_out/$task_name"
+          task_pending+=("$task_out/$task_name")
+        fi
+      done
+    done
+    cp "$task_out/"*.dll "$task_tests/" ;;
 esac
 
 # --- Checks -----------------------------------------------------------------
@@ -296,13 +368,26 @@ case "$task_target" in
       [[ "$task_binary" == */route-sidecar-native ]] || ! otool -l "$task_binary" | grep -q LC_RPATH
       codesign --verify "$task_binary"
     done ;;
+  windows-x86_64)
+    # Beside it, or part of Windows; no toolchain runtime DLL.
+    for task_binary in "$task_out/route-sidecar-native.exe" "$task_out"/*.dll; do
+      for task_name in $(llvm-objdump -p "$task_binary" | sed -n 's/^ *DLL Name: //p'); do
+        [[ -e "$task_out/$task_name" ]] && continue
+        case "${task_name,,}" in
+          kernel32.dll|advapi32.dll|ws2_32.dll|bcrypt.dll|crypt32.dll|iphlpapi.dll|user32.dll|ole32.dll|rpcrt4.dll|shell32.dll|ntdll.dll|secur32.dll|ncrypt.dll|winmm.dll|api-ms-win-*|ucrtbase.dll) ;;
+          *) echo "Unexpected DLL in $task_binary: $task_name" >&2; exit 1 ;;
+        esac
+      done
+    done ;;
 esac
-test "$("$task_out/route-sidecar-native" --kinds)" = '{"kinds":["http-connect","openconnect","openvpn","socks5","wireguard"]}'
-python3 "$task_root/scripts/tests/desktop-native-sidecar-smoke.py" "$task_out/route-sidecar-native"
+if [[ "$task_target" != windows-x86_64 ]]; then
+  test "$("$task_out/route-sidecar-native" --kinds)" = '{"kinds":["http-connect","openconnect","openvpn","socks5","wireguard"]}'
+  python3 "$task_root/scripts/tests/desktop-native-sidecar-smoke.py" "$task_out/route-sidecar-native"
+fi
 # TACHIAI_NATIVE_TESTS=1: the native-tagged route engine tests, against these
 # libraries. OpenConnect runs against an in-process gateway; the OpenVPN
 # fixture tests need fixtures this script does not create and skip.
-if [[ "${TACHIAI_NATIVE_TESTS:-}" == 1 ]]; then
+if [[ "${TACHIAI_NATIVE_TESTS:-}" == 1 && "$task_target" != windows-x86_64 ]]; then
   (
     cd "$task_bridge"
     export CGO_ENABLED=1 CGO_CFLAGS="-I$task_oc/include"
@@ -335,10 +420,12 @@ cp "$task_downloads/"*.tar.* "$task_companion/downloads/"
     apps/android/openconnect-fixture/memory_file.[ch] apps/android/openconnect-fixture/fetch-sources.sh \
     apps/android/routebridge/native/sources.tsv apps/android/routebridge/native/CMakeLists.txt \
     apps/android/routebridge/native/adapter.cpp apps/android/routebridge/native/adapter.h \
+    apps/android/routebridge/native/packet_pipe.c apps/android/routebridge/native/packet_pipe.h \
+    apps/android/routebridge/native/openvpn3-desktop.patch \
     apps/desktop/NATIVE-RELINKING.md | tar -xf - -C "$task_companion/recipes"
 )
 printf '%s\n' "$task_inputs" > "$task_companion/build-inputs.txt"
-(cd "$task_out" && sha256sum route-sidecar-native lib*) > "$task_companion/artifacts.sha256"
+(cd "$task_out" && sha256sum route-sidecar-native* $(ls | grep -E '\.(so|dylib|dll)' || true)) > "$task_companion/artifacts.sha256"
 tar -C "$task_work/companion" -cJf "$task_root/apps/desktop/build/native/tachiai-$task_target-native-source.tar.xz" \
   "tachiai-$task_target-native-source"
 printf 'Desktop natives for %s: %s\n' "$task_target" "$task_out"

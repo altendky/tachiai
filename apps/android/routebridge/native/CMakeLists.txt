@@ -35,11 +35,18 @@ endif()
 add_library(tachiai_openvpn STATIC adapter.cpp
   ${OPENVPN3_SOURCE_DIR}/client/ovpncli.cpp
   ${OPENVPN3_SOURCE_DIR}/openvpn/crypto/data_epoch.cpp)
+if(WIN32)
+  # Windows packets travel over a message-mode pipe pair (packet_pipe.h).
+  target_sources(tachiai_openvpn PRIVATE packet_pipe.c)
+endif()
 target_include_directories(tachiai_openvpn SYSTEM PRIVATE ${OPENVPN3_SOURCE_DIR} ${ASIO_SOURCE_DIR}/asio/include)
 if(TACHIAI_OPENVPN_DEPENDENCY_PREFIX)
   target_include_directories(tachiai_openvpn SYSTEM PRIVATE ${TACHIAI_OPENVPN_DEPENDENCY_PREFIX}/include)
 endif()
-target_compile_definitions(tachiai_openvpn PRIVATE ASIO_STANDALONE USE_ASIO USE_OPENSSL HAVE_LZ4 USE_TUN_BUILDER OPENVPN_CORE_API_VISIBILITY_HIDDEN)
+# TACHIAI_NO_HWADDR: with openvpn3-desktop.patch, report no gateway hardware
+# address to the server, as on Linux and Android; TACHIAI_NO_WINDOWS_TUN: no
+# Windows TAP/DCO tun, since packets use the tun builder over a pipe.
+target_compile_definitions(tachiai_openvpn PRIVATE ASIO_STANDALONE USE_ASIO USE_OPENSSL HAVE_LZ4 USE_TUN_BUILDER OPENVPN_CORE_API_VISIBILITY_HIDDEN TACHIAI_NO_HWADDR TACHIAI_NO_WINDOWS_TUN)
 target_link_libraries(tachiai_openvpn PUBLIC ${TACHIAI_NATIVE_LIBRARIES})
 target_compile_options(tachiai_openvpn PRIVATE -Wall -Wextra)
 set_target_properties(tachiai_openvpn PROPERTIES POSITION_INDEPENDENT_CODE ON)

@@ -1,20 +1,29 @@
 #include "adapter.h"
+#ifdef _WIN32
+// Windows: the packet peer is a message-mode pipe handle (packet_pipe.h),
+// carried through the int ABI; kernel handles are 32-bit values.
+#include "packet_pipe.h"
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#else
 #include <arpa/inet.h>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 #include <atomic>
 #include <chrono>
 #include <client/ovpncli.hpp>
 #include <condition_variable>
 #include <cstring>
-#include <fcntl.h>
 #include <memory>
 #include <mutex>
 #include <openvpn/common/stop.hpp>
 #include <set>
 #include <sstream>
 #include <string>
-#include <sys/socket.h>
 #include <thread>
-#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -161,8 +170,13 @@ struct tachiai_ovpn final : cancellation_owner,
   }
   void close_peer() {
     if (peer >= 0) {
+#ifdef _WIN32
+      // Closing the bridge's end breaks the pipe for the core's reads.
+      ::CloseHandle(reinterpret_cast<HANDLE>(static_cast<intptr_t>(peer)));
+#else
       ::shutdown(peer, SHUT_RDWR);
       ::close(peer);
+#endif
       peer = -1;
     }
   }
@@ -280,6 +294,13 @@ struct tachiai_ovpn final : cancellation_owner,
     if (cancelled || spec.address_count == 0 || spec.dns_count == 0 ||
         spec.mtu == 0)
       return -1;
+#ifdef _WIN32
+    intptr_t pipe[2];
+    if (tachiai_packet_pipe(pipe) != 0)
+      return -1;
+    peer = static_cast<int>(pipe[1]);
+    return static_cast<int>(pipe[0]); // Core owns the tunnel's end.
+#else
     int sockets[2];
 #if defined(__APPLE__)
     // macOS: no SOCK_CLOEXEC for socketpair, and a 2 KiB default limit on
@@ -303,6 +324,7 @@ struct tachiai_ovpn final : cancellation_owner,
 #endif
     peer = sockets[1];
     return sockets[0]; // Core owns sockets[0].
+#endif
   }
   void tun_builder_teardown(bool) override {
     std::lock_guard lock(mutex);
@@ -419,7 +441,15 @@ extern "C" int tachiai_ovpn_take_packet_fd(tachiai_ovpn *client,
   if (client->state != TACHIAI_OVPN_CONNECTED || client->taken ||
       client->peer < 0)
     return -1;
+#ifdef _WIN32
+  HANDLE duplicate = nullptr;
+  const int fd = ::DuplicateHandle(::GetCurrentProcess(), reinterpret_cast<HANDLE>(static_cast<intptr_t>(client->peer)),
+                                   ::GetCurrentProcess(), &duplicate, 0, FALSE, DUPLICATE_SAME_ACCESS)
+                     ? static_cast<int>(reinterpret_cast<intptr_t>(duplicate))
+                     : -1;
+#else
   const int fd = ::fcntl(client->peer, F_DUPFD_CLOEXEC, 0);
+#endif
   if (fd >= 0) {
     *spec = client->spec;
     client->taken = true;

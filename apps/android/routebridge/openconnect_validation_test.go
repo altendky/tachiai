@@ -575,6 +575,9 @@ func TestOpenConnectOwnedValidHTTPFraming(t *testing.T) {
 }
 
 func TestOpenConnectDescriptorInventoryDetectsMaskedRetention(t *testing.T) {
+	if !ocFDInventorySupported {
+		t.Skip("This platform has no descriptor inventory")
+	}
 	initial := ocFDInventory(t)
 	read, write, err := os.Pipe()
 	if err != nil {

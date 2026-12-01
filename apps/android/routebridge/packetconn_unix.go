@@ -5,6 +5,7 @@ package routebridge
 import (
 	"net"
 	"net/netip"
+	"os"
 
 	"golang.org/x/sys/unix"
 )
@@ -27,6 +28,30 @@ func newPacketBridge(packets *net.UnixConn, addresses, dns []netip.Addr, mtu int
 	if packets == nil {
 		return nil, errConfig
 	}
+	if !datagramSocket(packets) {
+		packets.Close()
+		return nil, errConfig
+	}
+	return newPacketBridgeConn(unixPacketConn{packets}, addresses, dns, mtu)
+}
+
+// nativePacketConn takes ownership of a native tunnel peer's datagram socket.
+func nativePacketConn(fd int) (packetConn, error) {
+	file := os.NewFile(uintptr(fd), "owned-native-packet-transport")
+	connection, err := net.FileConn(file)
+	file.Close() // FileConn owns its duplicate; the transferred FD is consumed.
+	if err != nil {
+		return nil, errConnect
+	}
+	packets, ok := connection.(*net.UnixConn)
+	if !ok || !datagramSocket(packets) {
+		connection.Close()
+		return nil, errConnect
+	}
+	return unixPacketConn{packets}, nil
+}
+
+func datagramSocket(packets *net.UnixConn) bool {
 	datagram := false
 	if raw, err := packets.SyscallConn(); err == nil {
 		raw.Control(func(fd uintptr) {
@@ -34,9 +59,5 @@ func newPacketBridge(packets *net.UnixConn, addresses, dns []netip.Addr, mtu int
 			datagram = err == nil && kind == unix.SOCK_DGRAM
 		})
 	}
-	if !datagram {
-		packets.Close()
-		return nil, errConfig
-	}
-	return newPacketBridgeConn(unixPacketConn{packets}, addresses, dns, mtu)
+	return datagram
 }

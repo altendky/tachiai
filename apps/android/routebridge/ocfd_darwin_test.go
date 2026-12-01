@@ -9,6 +9,9 @@ import (
 	"testing"
 )
 
+// This platform can list its open descriptors.
+const ocFDInventorySupported = true
+
 // ocFDInventory lists this process's open descriptors with what each refers
 // to, so a test can find descriptors a native session left behind. macOS has
 // no /proc; /dev/fd lists the descriptors and fstat identifies each.

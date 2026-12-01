@@ -7,7 +7,9 @@ extend-ignore-re = ['\bue6666qo983tsx6so1t0vnawi233wa\b', '\b9FYQvU4hBaZZy1\b']
 seeked = "seeked"
 # ISO BMFF Track Run box type.
 trun = "trun"
+# Windows Security Support Provider DLL (secur32.dll).
+secur = "secur"
 
 [files]
 # Upstream notices, copyright names and patch context must remain verbatim.
-extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconnect-fixture/notices/**', 'apps/android/openconnect-fixture/COPYING.LGPL', 'apps/android/openconnect-fixture/patches/**']
+extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconnect-fixture/notices/**', 'apps/android/openconnect-fixture/COPYING.LGPL', 'apps/android/openconnect-fixture/patches/**', 'apps/android/routebridge/native/openvpn3-desktop.patch']

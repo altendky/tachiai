@@ -31,6 +31,15 @@ func newPipePacketConn(handle windows.Handle) *pipePacketConn {
 	return &pipePacketConn{handle: handle}
 }
 
+// nativePacketConn takes ownership of a native tunnel peer's pipe end
+// (packet_pipe.c), which arrives through the C int ABI.
+func nativePacketConn(fd int) (packetConn, error) {
+	if fd <= 0 {
+		return nil, errConnect
+	}
+	return newPipePacketConn(windows.Handle(uintptr(fd))), nil
+}
+
 func (p *pipePacketConn) begin() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

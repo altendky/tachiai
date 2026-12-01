@@ -612,9 +612,53 @@ jobs:
         if: matrix.part == 'providers'
         run: npm run test:twitch:pair --prefix apps/web
 
+  # The pinned OpenConnect archives for every desktop native build. Their
+  # official server can be very slow, so this reuses the Android route
+  # library's cache (its exact path list and key) and downloads only what is
+  # missing; fetch-sources.sh checks every pinned hash.
+  native-sources:
+    name: Desktop / Native sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Restore the Android native source archives
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            apps/android/routebridge/build/openvpn-native
+            !apps/android/routebridge/build/openvpn-native/sources
+            !apps/android/routebridge/build/openvpn-native/tmp
+            !apps/android/routebridge/build/openvpn-native/*/openssl
+            !apps/android/routebridge/build/openvpn-native/*/fmt
+            !apps/android/routebridge/build/openvpn-native/*/lz4
+            apps/android/routebridge/build/openconnect-native
+            !apps/android/routebridge/build/openconnect-native/downloads/android-*
+          key: routebridge-native-${{ runner.os }}-ndk30.0.16248370-${{ hashFiles('scripts/build-android-openvpn.sh', 'scripts/build-android-openconnect.sh', 'apps/android/openconnect-fixture/**', 'apps/android/routebridge/native/**') }}
+          restore-keys: routebridge-native-${{ runner.os }}-ndk30.0.16248370-
+
+      - name: Collect and verify the archives
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-sources"
+          for archive in apps/android/routebridge/build/openconnect-native/downloads/*.tar.*; do
+            if [[ -f "$archive" ]]; then cp "$archive" "$RUNNER_TEMP/native-sources/"; fi
+          done
+          apps/android/openconnect-fixture/fetch-sources.sh "$RUNNER_TEMP/native-sources"
+          rm -f "$RUNNER_TEMP/native-sources/"*.part
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: native-sources-${{ github.sha }}
+          path: ${{ runner.temp }}/native-sources/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   desktop:
     name: Desktop / ${{ matrix.name }}
-    needs: web
+    needs: [web, native-sources]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -681,38 +725,19 @@ jobs:
           key: desktop-native-${{ matrix.native }}-${{ hashFiles('scripts/build-desktop-natives.sh', 'mise.lock', 'apps/android/openconnect-fixture/sources.tsv', 'apps/android/openconnect-fixture/patches/**', 'apps/android/openconnect-fixture/adapter.*', 'apps/android/openconnect-fixture/memory_file.*', 'apps/android/routebridge/native/**') }}
           restore-keys: desktop-native-${{ matrix.native }}-
 
-      # The Android route library job caches the same pinned OpenConnect
-      # archives. Reuse them, read-only, so a cold desktop cache need not
-      # download them again; the build still checks every pinned hash. The
-      # path list must match that job's exactly.
-      - name: Restore the Android native source archives
-        if: runner.os == 'Linux' && steps.desktop-native.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      # The pinned OpenConnect archives, from the native sources job; the
+      # build checks every pinned hash again.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.native
         with:
-          path: |
-            apps/android/routebridge/build/openvpn-native
-            !apps/android/routebridge/build/openvpn-native/sources
-            !apps/android/routebridge/build/openvpn-native/tmp
-            !apps/android/routebridge/build/openvpn-native/*/openssl
-            !apps/android/routebridge/build/openvpn-native/*/fmt
-            !apps/android/routebridge/build/openvpn-native/*/lz4
-            apps/android/routebridge/build/openconnect-native
-            !apps/android/routebridge/build/openconnect-native/downloads/android-*
-          key: routebridge-native-${{ runner.os }}-ndk30.0.16248370-${{ hashFiles('scripts/build-android-openvpn.sh', 'scripts/build-android-openconnect.sh', 'apps/android/openconnect-fixture/**', 'apps/android/routebridge/native/**') }}
-          restore-keys: routebridge-native-${{ runner.os }}-ndk30.0.16248370-
+          name: native-sources-${{ github.sha }}
+          path: apps/desktop/build/native-work/${{ matrix.native }}/downloads
 
       - name: Build and test the native route sidecar
         if: matrix.native
         env:
           TACHIAI_NATIVE_TESTS: "1"
-        run: |
-          downloads=apps/desktop/build/native-work/${{ matrix.native }}/downloads
-          mkdir -p "$downloads"
-          for archive in apps/android/routebridge/build/openconnect-native/downloads/*.tar.* \
-            apps/android/routebridge/build/openvpn-native/downloads/*.tar.gz; do
-            if [[ -f "$archive" && ! -e "$downloads/${archive##*/}" ]]; then cp "$archive" "$downloads/"; fi
-          done
-          bash scripts/build-desktop-natives.sh ${{ matrix.native }}
+        run: bash scripts/build-desktop-natives.sh ${{ matrix.native }}
 
       - name: Save native route builds
         if: matrix.native && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
@@ -766,7 +791,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web, desktop]
+    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web, native-sources, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

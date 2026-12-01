@@ -188,7 +188,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
     export PKG_CONFIG_LIBDIR="$task_oc/lib/pkgconfig" PKG_CONFIG_PATH=''
     build() { make -j "$task_jobs" > build.log 2>&1; make install > install.log 2>&1; }
     cd "$task_sources/openconnect/gmp-6.3.0"
-    ./configure "${task_host[@]}" --prefix="$task_oc" --disable-assembly --disable-cxx --disable-static --enable-shared --with-pic > configure.log 2>&1
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --disable-assembly --disable-cxx --disable-static --enable-shared --with-pic > configure.log 2>&1
     task_no_runpath; build
     # llvm-mingw's libtool names GMP's import library libgmp.lib; nettle and
     # GnuTLS link -lgmp, which looks for libgmp.dll.a.
@@ -197,11 +197,11 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
     # not bin/ with the others.
     if [[ -f "$task_oc/lib/libgmp-10.dll" ]]; then mkdir -p "$task_oc/bin" && cp "$task_oc/lib/libgmp-10.dll" "$task_oc/bin/"; fi
     cd ../nettle-3.10.2
-    ./configure "${task_host[@]}" --prefix="$task_oc" --libdir="$task_oc/lib" --disable-assembler --disable-fat --disable-openssl \
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --libdir="$task_oc/lib" --disable-assembler --disable-fat --disable-openssl \
       --disable-documentation --disable-static --with-include-path="$task_oc/include" --with-lib-path="$task_oc/lib" > configure.log 2>&1
     build
     cd ../gnutls-3.8.13
-    ./configure "${task_host[@]}" --prefix="$task_oc" --disable-static --enable-shared --disable-doc --disable-tools \
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --disable-static --enable-shared --disable-doc --disable-tools \
       --disable-tests --disable-cxx --disable-nls --disable-libdane --disable-hardware-acceleration \
       --disable-padlock --enable-threads=$task_threads --with-included-libtasn1 --with-included-unistring \
       --without-p11-kit --without-tpm --without-tpm2 --without-idn --without-zlib --without-brotli \
@@ -209,7 +209,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
       --with-default-trust-store-dir= > configure.log 2>&1
     task_no_runpath; build
     cd ../libxml2-2.15.4
-    ./configure "${task_host[@]}" --prefix="$task_oc" --disable-static --enable-shared --without-python --without-iconv \
+    ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" --disable-static --enable-shared --without-python --without-iconv \
       --without-icu --without-zlib --without-http --without-modules > configure.log 2>&1
     task_no_runpath; build
     cd ../zlib-1.3.2
@@ -222,7 +222,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; t
     fi
     cd ../openconnect-9.21
     for task_patch in "$task_fixture"/patches/*.patch; do "$task_patch_tool" --batch --fuzz=0 -p1 -i "$task_patch"; done > patch.log
-    CPPFLAGS="-DTACHIAI_CERTIFICATE_ONLY -I$task_oc/include" ./configure "${task_host[@]}" --prefix="$task_oc" \
+    CPPFLAGS="-DTACHIAI_CERTIFICATE_ONLY -I$task_oc/include" ./configure ${task_host[@]+"${task_host[@]}"} --prefix="$task_oc" \
       --disable-nls --disable-flask-tests --disable-vhost-net --disable-static --enable-shared \
       --without-lz4 --without-libproxy --without-stoken --without-libpcsclite --without-libpskc \
       --without-gssapi --with-gnutls --without-openssl --with-gnutls-tss2=no --with-external-browser=no \

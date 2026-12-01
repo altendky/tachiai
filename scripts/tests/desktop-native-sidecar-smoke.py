@@ -35,17 +35,19 @@ line = json.dumps({"kind": "openvpn", "profile": profile, "username": "smoke_use
                    "password": "smoke_password_1234", "realm": "smoke_realm_123456", "allowedHosts": "owned.test"})
 # Only what the app passes: Windows networking needs SYSTEMROOT and WINDIR.
 environment = {name: value for name, value in os.environ.items() if name.upper() in ("SYSTEMROOT", "WINDIR")}
-process = subprocess.Popen([sidecar], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=environment, text=True)
-process.stdin.write(line + "\n")
+# Bytes, so the lines end in "\n" on Windows too, as the app writes them.
+process = subprocess.Popen([sidecar], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=environment)
+process.stdin.write((line + "\n").encode())
 process.stdin.flush()
 time.sleep(1)
 started = time.monotonic()
 try:
-    process.stdin.write("stop\n")
+    process.stdin.write(b"stop\n")
     process.stdin.flush()
 except BrokenPipeError:
-    sys.exit("native sidecar closed before it was stopped: " + process.stdout.read())
+    sys.exit("native sidecar closed before it was stopped: " + process.stdout.read().decode())
 output, _ = process.communicate(timeout=15)
+output = output.decode()
 elapsed = time.monotonic() - started
 records = [json.loads(text) for text in output.splitlines() if text]
 final = records[-1] if records else {}

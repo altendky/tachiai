@@ -437,10 +437,16 @@ jobs:
           name: desktop-installer-Linux-${{ github.sha }}
           path: installers
 
+      - name: Install apt-ftparchive
+        run: sudo apt-get install --yes apt-utils
+
+      # The packages' shipped key must be the signing key.
       - name: Build and sign the repository
         env:
           PACKAGE_SIGNING_KEY: ${{ secrets.LINUX_PACKAGE_SIGNING_KEY }}
-        run: bash scripts/build-package-repository.sh installers/tachiai-linux-amd64.deb installers/tachiai-linux-x86_64.rpm site
+        run: |
+          bash scripts/build-package-repository.sh installers/tachiai-linux-amd64.deb installers/tachiai-linux-x86_64.rpm site \
+            apps/desktop/packaging/package-repository/tachiai-archive-keyring.asc
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

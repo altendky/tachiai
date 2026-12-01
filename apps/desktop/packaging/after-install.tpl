@@ -92,6 +92,7 @@ EOF
 name=Tachiai
 baseurl=$REPOSITORY_URL/rpm
 enabled=1
+skip_if_unavailable=1
 gpgcheck=1
 repo_gpgcheck=1
 gpgkey=file://$REPOSITORY_KEY

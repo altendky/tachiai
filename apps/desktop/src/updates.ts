@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { app, shell } from 'electron';
 import updater from 'electron-updater';
 import { installMethod, releasePage, type InstallMethod, type UpdateCheck, type UpdateService } from './update-ipc.js';
@@ -12,8 +14,7 @@ export class Updates implements UpdateService {
   private available?: string;
   private downloaded = false;
 
-  // The AppImage runtime sets APPIMAGE; deb and rpm installs have none.
-  constructor(private readonly platform: string = process.platform, private readonly appImage: boolean = process.env.APPIMAGE !== undefined) {
+  constructor(private readonly platform: string = process.platform, private readonly packageType: string | undefined = linuxPackageType()) {
     this.updater.logger = null;
     this.updater.autoDownload = false;
     this.updater.allowDowngrade = false;
@@ -28,7 +29,7 @@ export class Updates implements UpdateService {
   // macOS installs updates only into a signed app, so it opens the release
   // page. deb and rpm installs update through the system's package manager
   // and never through electron-updater's admin prompt.
-  private get install(): InstallMethod { return installMethod(this.platform, this.appImage); }
+  private get install(): InstallMethod { return installMethod(this.platform, this.packageType); }
 
   async check(): Promise<UpdateCheck> {
     if (!this.supported) return { ok: false };
@@ -63,4 +64,12 @@ export class Updates implements UpdateService {
     this.updater.quitAndInstall(false, true);
     return { ok: true };
   }
+}
+
+// A deb or rpm install's package type, from the file electron-builder puts in
+// its resources (electron-updater reads the same file). Not an environment
+// variable such as APPIMAGE, which a child of another AppImage inherits.
+function linuxPackageType(): string | undefined {
+  if (process.platform !== 'linux' || !app.isPackaged) return undefined;
+  try { return readFileSync(join(process.resourcesPath, 'package-type'), 'utf8').trim(); } catch { return undefined; }
 }

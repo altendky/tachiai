@@ -47,8 +47,10 @@ test('a pre-release opens its own release page, anything else the latest', () =>
 });
 
 test('Windows and the AppImage install in the app, macOS opens the release page, deb and rpm use the system', () => {
-  assert.equal(installMethod('win32', false), 'in-app');
-  assert.equal(installMethod('linux', true), 'in-app');
-  assert.equal(installMethod('linux', false), 'system');
-  assert.equal(installMethod('darwin', false), 'download-page');
+  assert.equal(installMethod('win32', undefined), 'in-app');
+  assert.equal(installMethod('linux', undefined), 'in-app');
+  assert.equal(installMethod('linux', 'deb'), 'system');
+  assert.equal(installMethod('linux', 'rpm'), 'system');
+  assert.equal(installMethod('linux', 'pacman'), 'in-app');
+  assert.equal(installMethod('darwin', undefined), 'download-page');
 });

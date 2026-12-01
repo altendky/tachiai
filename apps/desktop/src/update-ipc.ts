@@ -22,10 +22,12 @@ export type InstallMethod = 'in-app' | 'download-page' | 'system';
 // How an update installs. Windows and the AppImage install in the app. An
 // unsigned macOS build can't replace itself, so it opens the release page.
 // deb and rpm installs update through the system's software updates from
-// Tachiai's package repository (#873), never through the app.
-export function installMethod(platform: string, appImage: boolean): InstallMethod {
+// Tachiai's package repository (#873), never through the app. packageType is
+// the package's resources/package-type, which electron-builder writes only
+// into deb and rpm packages.
+export function installMethod(platform: string, packageType: string | undefined): InstallMethod {
   if (platform === 'darwin') return 'download-page';
-  if (platform === 'linux' && !appImage) return 'system';
+  if (platform === 'linux' && (packageType === 'deb' || packageType === 'rpm')) return 'system';
   return 'in-app';
 }
 

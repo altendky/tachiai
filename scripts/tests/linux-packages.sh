@@ -63,6 +63,9 @@ apt_only() { local list=$1; shift; sudo apt-get -o "Dir::Etc::SourceList=$list" 
 
 echo '== The release packages subscribe to the published repository'
 committed=$desktop/packaging/package-repository
+# The committed key must parse and be the repository signing key.
+fingerprint=$(gpg --batch --show-keys --with-colons "$committed/tachiai-archive-keyring.asc" | awk -F: '$1 == "fpr" { print $10; exit }')
+[[ "$fingerprint" == ED138214BDADB3A5E525CFD88FC417C8706EB9D3 ]] || fail "the committed key is not the repository signing key (${fingerprint:-unreadable})"
 dpkg-deb --fsys-tarfile "$installers/$deb" | tar -xO ./opt/Tachiai/resources/package-repository/url | cmp - "$committed/url"
 dpkg-deb --fsys-tarfile "$installers/$deb" | tar -xO ./opt/Tachiai/resources/package-repository/tachiai-archive-keyring.asc |
   cmp - "$committed/tachiai-archive-keyring.asc"
@@ -170,9 +173,11 @@ docker run --rm --network host -v "$work:/work:ro" "$fedora_image" bash -euo pip
   old=\$(rpm -q tachiai)
   repo=/etc/yum.repos.d/tachiai.repo
   grep -qx 'baseurl=http://127.0.0.1:$port/rpm' \$repo || fail 'the repo file does not name the repository'
+  grep -qx 'skip_if_unavailable=1' \$repo || fail 'the repo file does not skip an unavailable repository'
   sed -e 's/^\[tachiai\]/[tachiai-other]/' -e 's/:$port/:$other_port/' \$repo > /etc/yum.repos.d/tachiai-other.repo
-  # Fedora skips a repository that fails to load, so nothing installs from it.
-  dnf upgrade --refresh --assumeyes --repo tachiai-other tachiai > /tmp/other.log 2>&1 || true
+  # skip_if_unavailable: dnf skips a repository that fails to verify, so
+  # nothing installs from it and other repositories keep working.
+  dnf upgrade --refresh --assumeyes --repo tachiai-other tachiai > /tmp/other.log 2>&1 || { cat /tmp/other.log >&2; fail 'dnf failed rather than skipping the repository'; }
   [[ \"\$(rpm -q tachiai)\" == \"\$old\" ]] || fail 'dnf upgraded from a repository signed by another key'
   grep -q 'signature verification error' /tmp/other.log || { cat /tmp/other.log >&2; fail 'dnf did not reject the other key'; }
   rm /etc/yum.repos.d/tachiai-other.repo

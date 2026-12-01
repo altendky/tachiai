@@ -420,7 +420,7 @@ Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.
 Provider traffic is routed as on Android: whenever a provider's first route
-is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its hosts,
+is an imported route of a kind this build runs, all of its hosts,
 including discovery and account requests, go only through that route. The
 app session's single proxy is a loopback route-dispatcher process. It sends
 each routed provider's hosts to that provider's route-sidecar process,
@@ -431,6 +431,16 @@ must use the same first route ([UX-014](ux-variations.md)); provider
 instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
+
+Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
+route-sidecar. Linux builds also ship route-sidecar-native, linked with the
+same pinned OpenVPN3 and OpenConnect sources and patches as Android and built
+in a pinned glibc 2.28 container; OpenConnect and its GnuTLS chain are
+replaceable shared libraries beside it, as on Android they are separate `.so`
+files. OpenConnect reports the real client OS to the gateway (`linux-64` on
+Linux) where Android reports `android`. macOS and Windows builds do not run
+OpenVPN or OpenConnect yet, so their import refuses them
+([UX-016](ux-variations.md), #862).
 
 Desktop installers (electron-builder: NSIS on Windows, DMG on macOS, AppImage
 on Linux) are published in the same `prerelease-N` GitHub releases as the

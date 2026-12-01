@@ -109,8 +109,8 @@ run against real providers yet.
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
-  OS (#862). The route sidecar reports the kinds its build runs
-  (`route-sidecar --kinds`); import refuses the others
+  OS (#862); Linux has one, macOS and Windows do not yet. Each route sidecar
+  reports the kinds its build runs (`--kinds`); import refuses the others
   ([UX-016](../../docs/src/project/ux-variations.md)), and a provider assigned
   one refuses its traffic.
 - **OS secret storage** for Twitch grants, and code signing (installers are
@@ -156,6 +156,35 @@ and, for tests
 without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
 route binaries under `process.resourcesPath`.
+
+## OpenVPN and OpenConnect (Linux)
+
+```sh
+TACHIAI_NATIVE_TESTS=1 scripts/build-desktop-natives.sh linux-x86_64
+```
+
+This builds `route-sidecar-native`, the route sidecar linked with OpenVPN3 and
+OpenConnect, from the same pinned sources and patches as Android, inside a
+pinned `manylinux_2_28` container (AlmaLinux 8, glibc 2.28), so it runs on
+glibc 2.28 and newer. It needs Docker.
+
+- OpenVPN3, OpenSSL, fmt and LZ4 are linked statically into the sidecar.
+- OpenConnect and its GnuTLS, Nettle, GMP, libxml2 and zlib libraries are
+  shared libraries beside it, which it finds through `$ORIGIN`; under the LGPL
+  they stay replaceable ([NATIVE-RELINKING.md](NATIVE-RELINKING.md)).
+- The script checks that every library loads from beside the sidecar, that it
+  reports all five kinds, and that an OpenVPN route stopped during startup
+  closes at once with its cleanup confirmed. With `TACHIAI_NATIVE_TESTS=1` it
+  also runs the native route engine tests, OpenConnect against an in-process
+  gateway.
+- Output goes to `apps/desktop/build/native/linux-x86_64/`, where unpackaged
+  runs and the Linux installer find it, with
+  `tachiai-linux-x86_64-native-source.tar.xz`, the corresponding source and
+  recipes, which each pre-release carries.
+
+Main asks both sidecars for their kinds at startup and starts each route with
+the one that runs its kind. Startup may take up to 35 s for the native kinds,
+and stopping a route cancels a native preparation still in progress.
 
 ## Installers and updates
 

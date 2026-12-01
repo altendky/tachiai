@@ -29,15 +29,26 @@ func line(kind, profile string) string {
 	return string(raw)
 }
 
-func TestConfigurationAcceptsOnlyTheThreePureGoKinds(t *testing.T) {
-	for _, kind := range []string{"wireguard", "http-connect", "socks5"} {
+func TestConfigurationAcceptsOnlyTheKindsThisBuildRuns(t *testing.T) {
+	kinds := []string{"wireguard", "http-connect", "socks5"}
+	if nativeBuild {
+		kinds = append(kinds, "openvpn", "openconnect")
+	}
+	for _, kind := range kinds {
 		if value, ok := decodeConfiguration([]byte(line(kind, "PRIVATE_PROFILE"))); !ok || value.Kind != kind {
 			t.Fatal("Valid configuration refused: " + kind)
 		}
 	}
+	if !nativeBuild {
+		for _, kind := range []string{"openvpn", "openconnect"} {
+			if _, ok := decodeConfiguration([]byte(line(kind, "PRIVATE_PROFILE"))); ok {
+				t.Fatal("Native kind accepted without a native build: " + kind)
+			}
+		}
+	}
 	valid := line("socks5", "PRIVATE_PROFILE")
 	for _, raw := range []string{
-		"", "null", "{}", line("openvpn", "PRIVATE_PROFILE"), line("openconnect", "PRIVATE_PROFILE"), line("", "PRIVATE_PROFILE"),
+		"", "null", "{}", line("telnet", "PRIVATE_PROFILE"), line("", "PRIVATE_PROFILE"),
 		line("socks5", ""), line("socks5", strings.Repeat("p", 8193)), valid + valid,
 		strings.TrimSuffix(valid, "}") + `,"kind":"wireguard"}`,
 		strings.TrimSuffix(valid, "}") + `,"leaseSeconds":900}`,
@@ -51,8 +62,12 @@ func TestConfigurationAcceptsOnlyTheThreePureGoKinds(t *testing.T) {
 	}
 }
 
-func TestThisBuildOffersOnlyThePureGoKinds(t *testing.T) {
-	if got := strings.Join(offeredKinds(), ","); got != "http-connect,socks5,wireguard" {
+func TestThisBuildOffersOnlyTheKindsItRuns(t *testing.T) {
+	want := "http-connect,socks5,wireguard"
+	if nativeBuild {
+		want = "http-connect,openconnect,openvpn,socks5,wireguard"
+	}
+	if got := strings.Join(offeredKinds(), ","); got != want {
 		t.Fatal("Unexpected offered kinds: " + got)
 	}
 }
@@ -93,12 +108,12 @@ type started struct {
 	port  int
 }
 
-func start(t *testing.T, raw string, build func(configuration) (routeowner.Route, error)) *started {
+func start(t *testing.T, raw string, build func(context.Context, configuration) (routeowner.Route, error)) *started {
 	t.Helper()
 	reader, writer := io.Pipe()
 	run := &started{input: writer, out: &output{records: make(chan routeowner.Record, 8)}, code: make(chan int, 1)}
 	go func() {
-		run.code <- routeowner.Run(context.Background(), reader, run.out, decode, build,
+		run.code <- routeowner.RunCancellable(context.Background(), reader, run.out, decode, build,
 			routeowner.Bounds{Input: time.Second, Startup: 5 * time.Second, Cleanup: 2 * time.Second})
 	}()
 	t.Cleanup(func() { writer.Close(); reader.Close() })
@@ -140,7 +155,7 @@ func (r *fixedRoute) Close() error { close(r.closed); return nil }
 func TestRouteHasNoLeaseAndClosesOnlyForItsOwner(t *testing.T) {
 	for _, owner := range []string{"STOP", "EOF"} {
 		route := &fixedRoute{closed: make(chan struct{})}
-		run := start(t, line("socks5", "PRIVATE_PROFILE"), func(configuration) (routeowner.Route, error) { return route, nil })
+		run := start(t, line("socks5", "PRIVATE_PROFILE"), func(context.Context, configuration) (routeowner.Route, error) { return route, nil })
 		select {
 		case <-route.closed:
 			t.Fatal("Route closed without its owner")

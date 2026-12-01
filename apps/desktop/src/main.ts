@@ -25,12 +25,18 @@ const webRoot = resolve(development && process.env.TACHIAI_DESKTOP_WEB_ROOT
 if (development && process.env.TACHIAI_DESKTOP_USER_DATA) app.setPath('userData', resolve(process.env.TACHIAI_DESKTOP_USER_DATA));
 // The route engine's processes: bundled with a packaged app; for unpackaged
 // runs, an override or the binaries `npm run build:sidecar` writes.
-const routeBinary = (base: string, override: string | undefined) => () => {
+const routeBinary = (base: string, override: string | undefined, built = join(here, '..', 'build')) => () => {
   const name = process.platform === 'win32' ? `${base}.exe` : base;
-  return app.isPackaged ? join(process.resourcesPath, name) : override ? resolve(override) : join(here, '..', 'build', name);
+  return app.isPackaged ? join(process.resourcesPath, name) : override ? resolve(override) : join(built, name);
 };
+// scripts/build-desktop-natives.sh writes the native sidecar and its libraries
+// here; only targets it supports have one.
+const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64' };
+const nativeTarget = NATIVE_TARGETS[`${process.platform}-${process.arch}`];
 const routePaths = {
   sidecar: routeBinary('route-sidecar', process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR),
+  nativeSidecar: routeBinary('route-sidecar-native', process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE,
+    join(here, '..', 'build', 'native', nativeTarget ?? 'none')),
   dispatcher: routeBinary('route-dispatcher', process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER),
 };
 // Routing tests only: provider hosts under .test, and loopback through the

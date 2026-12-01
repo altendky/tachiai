@@ -1,4 +1,4 @@
-//go:build openvpn_validation && cgo && !android
+//go:build openvpn_validation && cgo && !android && !tachiai_desktop
 
 package routebridge
 

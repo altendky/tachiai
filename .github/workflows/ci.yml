@@ -366,7 +366,7 @@ jobs:
           # Every platform's build, or no release at all.
           for file in tachiai.apk routebridge-native-source.tar.xz \
             tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip latest-mac.yml \
-            tachiai-linux-x86_64.AppImage latest-linux.yml; do
+            tachiai-linux-x86_64.AppImage tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
             test -f "$file"
           done
           # The desktop metadata names this build's version.
@@ -389,7 +389,7 @@ jobs:
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
             printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
-            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). \140tachiai-linux-x86_64-native-source.tar.xz\140 holds the source and recipes for the Linux build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
@@ -663,7 +663,65 @@ jobs:
         working-directory: apps/android/routebridge
         run: go test ./...
 
-      # The route tests run the route sidecar and dispatcher built here.
+      # OpenVPN and OpenConnect for Linux (#862): built in the pinned
+      # manylinux_2_28 container and tested there. Only main saves the cache.
+      - name: Restore Linux native route builds
+        if: runner.os == 'Linux'
+        id: desktop-native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            apps/desktop/build/native-work/linux-x86_64/downloads
+            apps/desktop/build/native-work/linux-x86_64/openconnect-prefix
+            apps/desktop/build/native-work/linux-x86_64/openvpn-prefix
+          key: desktop-native-linux-x86_64-${{ hashFiles('scripts/build-desktop-natives.sh', 'mise.lock', 'apps/android/openconnect-fixture/sources.tsv', 'apps/android/openconnect-fixture/patches/**', 'apps/android/openconnect-fixture/adapter.*', 'apps/android/openconnect-fixture/memory_file.*', 'apps/android/routebridge/native/**') }}
+          restore-keys: desktop-native-linux-x86_64-
+
+      # The Android route library job caches the same pinned OpenConnect
+      # archives. Reuse them, read-only, so a cold desktop cache need not
+      # download them again; the build still checks every pinned hash. The
+      # path list must match that job's exactly.
+      - name: Restore the Android native source archives
+        if: runner.os == 'Linux' && steps.desktop-native.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            apps/android/routebridge/build/openvpn-native
+            !apps/android/routebridge/build/openvpn-native/sources
+            !apps/android/routebridge/build/openvpn-native/tmp
+            !apps/android/routebridge/build/openvpn-native/*/openssl
+            !apps/android/routebridge/build/openvpn-native/*/fmt
+            !apps/android/routebridge/build/openvpn-native/*/lz4
+            apps/android/routebridge/build/openconnect-native
+            !apps/android/routebridge/build/openconnect-native/downloads/android-*
+          key: routebridge-native-${{ runner.os }}-ndk30.0.16248370-${{ hashFiles('scripts/build-android-openvpn.sh', 'scripts/build-android-openconnect.sh', 'apps/android/openconnect-fixture/**', 'apps/android/routebridge/native/**') }}
+          restore-keys: routebridge-native-${{ runner.os }}-ndk30.0.16248370-
+
+      - name: Build and test the Linux native route sidecar
+        if: runner.os == 'Linux'
+        env:
+          TACHIAI_NATIVE_TESTS: "1"
+        run: |
+          downloads=apps/desktop/build/native-work/linux-x86_64/downloads
+          mkdir -p "$downloads"
+          for archive in apps/android/routebridge/build/openconnect-native/downloads/*.tar.* \
+            apps/android/routebridge/build/openvpn-native/downloads/*.tar.gz; do
+            if [[ -f "$archive" && ! -e "$downloads/${archive##*/}" ]]; then cp "$archive" "$downloads/"; fi
+          done
+          bash scripts/build-desktop-natives.sh linux-x86_64
+
+      - name: Save Linux native route builds
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            apps/desktop/build/native-work/linux-x86_64/downloads
+            apps/desktop/build/native-work/linux-x86_64/openconnect-prefix
+            apps/desktop/build/native-work/linux-x86_64/openvpn-prefix
+          key: ${{ steps.desktop-native.outputs.cache-primary-key }}
+
+      # The route tests run the route sidecar and dispatcher built here, and on
+      # Linux the native sidecar built above.
       - name: Test the desktop shell
         working-directory: apps/desktop
         run: |
@@ -682,13 +740,21 @@ jobs:
           CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
 
+      # A flat artifact: the installer, its update metadata and, where this OS
+      # ships native route libraries, their corresponding source.
+      - name: Stage the desktop installer
+        run: |
+          mkdir -p "$RUNNER_TEMP/desktop-installer"
+          cp apps/desktop/build/installers/tachiai-* apps/desktop/build/installers/latest*.yml "$RUNNER_TEMP/desktop-installer/"
+          if compgen -G 'apps/desktop/build/native/tachiai-*-native-source.tar.xz' > /dev/null; then
+            cp apps/desktop/build/native/tachiai-*-native-source.tar.xz "$RUNNER_TEMP/desktop-installer/"
+          fi
+
       - name: Upload the desktop installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-installer-${{ runner.os }}-${{ github.sha }}
-          path: |
-            apps/desktop/build/installers/tachiai-*
-            apps/desktop/build/installers/latest*.yml
+          path: ${{ runner.temp }}/desktop-installer/
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

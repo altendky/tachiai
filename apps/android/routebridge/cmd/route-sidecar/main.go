@@ -87,15 +87,24 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 	return config, true
 }
 
-type constructor func(profile, username, password, realm, allowedHosts string) (*routebridge.Route, error)
+// A constructor's context ends as soon as startup is abandoned, so native
+// preparation can stop early.
+type constructor func(ctx context.Context, profile, username, password, realm, allowedHosts string) (*routebridge.Route, error)
+
+// pureGo adapts a constructor that builds without waiting on the network.
+func pureGo(build func(profile, username, password, realm, allowedHosts string) (*routebridge.Route, error)) constructor {
+	return func(_ context.Context, profile, username, password, realm, allowedHosts string) (*routebridge.Route, error) {
+		return build(profile, username, password, realm, allowedHosts)
+	}
+}
 
 // The kinds this build runs. The pure-Go transports are always here; OpenVPN
 // and OpenConnect need native builds per desktop OS and register themselves
 // only in builds that include them.
 var constructors = map[string]constructor{
-	"wireguard":    routebridge.NewWireGuard,
-	"http-connect": routebridge.NewHttpProxy,
-	"socks5":       routebridge.NewSocks5,
+	"wireguard":    pureGo(routebridge.NewWireGuard),
+	"http-connect": pureGo(routebridge.NewHttpProxy),
+	"socks5":       pureGo(routebridge.NewSocks5),
 }
 
 // offeredKinds is the sorted list "--kinds" reports, so the app offers only
@@ -109,12 +118,12 @@ func offeredKinds() []string {
 	return names
 }
 
-func makeRoute(config configuration) (routeowner.Route, error) {
+func makeRoute(ctx context.Context, config configuration) (routeowner.Route, error) {
 	build, ok := constructors[config.Kind]
 	if !ok {
 		return nil, os.ErrInvalid
 	}
-	route, err := build(config.Profile, config.Username, config.Password, config.Realm, config.AllowedHosts)
+	route, err := build(ctx, config.Profile, config.Username, config.Password, config.Realm, config.AllowedHosts)
 	if route == nil {
 		// Never return a typed nil inside the interface.
 		return nil, err
@@ -127,6 +136,7 @@ func decode(raw []byte) (configuration, time.Duration, bool) {
 	return config, 0, ok
 }
 
+// Native builds raise Startup above their 30 s preparation bound.
 var limits = routeowner.Bounds{Input: 5 * time.Second, Startup: 20 * time.Second, Cleanup: 5 * time.Second}
 
 func main() {
@@ -141,7 +151,7 @@ func main() {
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := routeowner.Run(ctx, os.Stdin, os.Stdout, decode, makeRoute, limits)
+	code := routeowner.RunCancellable(ctx, os.Stdin, os.Stdout, decode, makeRoute, limits)
 	stop()
 	// Blocked constructors/closers remain owned by this process until exit. Their
 	// unconfirmed receipt is never upgraded to a completed cleanup claim.

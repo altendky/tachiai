@@ -90,6 +90,9 @@ function createWindow(target: Session): BrowserWindow {
     minHeight: 480,
     backgroundColor: '#151719',
     title: 'Tachiai',
+    // Linux takes the window icon from the desktop entry when there is one; an
+    // AppImage run without one would otherwise show Electron's (#878).
+    ...(process.platform === 'linux' ? { icon: app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '..', 'packaging', 'icon.png') } : {}),
     show: false,
     webPreferences: {
       session: target,

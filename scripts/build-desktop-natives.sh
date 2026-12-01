@@ -19,8 +19,16 @@
 #   licenses/                  license texts and relinking notes
 # and apps/desktop/build/native/tachiai-<target>-native-source.tar.xz, the
 # corresponding source and recipes for the LGPL libraries.
-set -euo pipefail
-trap 'echo "build-desktop-natives.sh: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
+set -Eeuo pipefail
+# On failure, name the command and show the end of the newest build log, so a
+# CI failure explains itself.
+task_failed() {
+  echo "build-desktop-natives.sh: failed at line $1: $2" >&2
+  local log
+  log="$(ls -t "${task_work:-/nonexistent}"/sources/*/*/*.log "${task_work:-/nonexistent}"/sources/*/*/*/*.log 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$log" ]]; then echo "--- last lines of $log" >&2; tail -n 40 "$log" >&2; fi
+}
+trap 'task_failed "$LINENO" "$BASH_COMMAND"' ERR
 
 task_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 task_target="${1:?Pass a target: linux-x86_64 or darwin-arm64}"

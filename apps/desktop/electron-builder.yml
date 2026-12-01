@@ -1,0 +1,69 @@
+# Desktop installers. CI sets the version to the shared pre-release version
+# (extraMetadata.version) and never publishes from here: the pre-release job
+# attaches these files to the same GitHub release as the Android APK.
+appId: net.fstab.tachiai
+productName: Tachiai
+executableName: tachiai
+# Stable names, like tachiai.apk, so releases/latest/download links never change.
+artifactName: tachiai-${os}-${arch}.${ext}
+directories:
+  output: build/installers
+files:
+  - dist/**
+  - package.json
+# Where main.ts looks in a packaged app: the interface build under web/, and
+# the route processes beside it.
+extraResources:
+  - from: ../web/build/dist
+    to: web
+  - from: build
+    to: .
+    filter:
+      - route-sidecar
+      - route-dispatcher
+      - route-sidecar.exe
+      - route-dispatcher.exe
+asar: true
+# No Node through environment variables, inspector flags or ELECTRON_RUN_AS_NODE,
+# and only the integrity-checked app archive loads.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+mac:
+  # Ad hoc signature only: Apple silicon refuses to run unsigned code.
+  identity: "-"
+  target:
+    - target: dmg
+      arch: [arm64]
+    # electron-updater reads the zip's metadata; macOS still updates by download.
+    - target: zip
+      arch: [arm64]
+# Installed builds are named Tachiai (their profile directory and keychain
+# entry), and the window's WM_CLASS matches the desktop entry.
+extraMetadata:
+  name: tachiai
+  productName: Tachiai
+  desktopName: tachiai.desktop
+linux:
+  category: AudioVideo
+  syncDesktopName: true
+  target:
+    - target: AppImage
+      arch: [x64]
+# Check for updates reads the newest pre-release's metadata through GitHub's
+# latest-release redirect. The metadata is always the "latest" channel
+# (latest.yml, latest-mac.yml, latest-linux.yml), although the version is a
+# pre-release.
+detectUpdateChannel: false
+publish:
+  provider: generic
+  url: https://github.com/altendky/tachiai/releases/latest/download

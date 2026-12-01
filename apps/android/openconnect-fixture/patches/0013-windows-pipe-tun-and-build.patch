@@ -1,0 +1,50 @@
+--- a/compat.c
++++ b/compat.c
+@@ -27,7 +27,7 @@
+ #include <inttypes.h>
+ 
+ #ifdef _WIN32
+-#include <sec_api/stdlib_s.h> /* errno_t, size_t */
++#include <stdlib.h> /* errno_t, size_t; mingw-w64 no longer has sec_api/ */
+ #ifndef HAVE_GETENV_S_DECL
+ errno_t getenv_s(
+ 	size_t     *ret_required_buf_size,
+--- a/library.c
++++ b/library.c
+@@ -1346,8 +1346,14 @@
+ 
+ #ifdef TACHIAI_CERTIFICATE_ONLY
+ 	/* Modified by Tachiai, 2026-10-09: no inherited cancellation handles. */
++#ifdef _WIN32
++	/* Modified by Tachiai, 2026-12-01: Windows sockets are handles. */
++	if (!SetHandleInformation((HANDLE)(intptr_t)pipefd[0], HANDLE_FLAG_INHERIT, 0) ||
++	    !SetHandleInformation((HANDLE)(intptr_t)pipefd[1], HANDLE_FLAG_INHERIT, 0)) {
++#else
+ 	if (fcntl(pipefd[0], F_SETFD, FD_CLOEXEC) ||
+ 	    fcntl(pipefd[1], F_SETFD, FD_CLOEXEC)) {
++#endif
+ 		closesocket(pipefd[0]);
+ 		closesocket(pipefd[1]);
+ 		return CMD_PIPE_ERR;
+--- a/tun-win32.c
++++ b/tun-win32.c
+@@ -988,6 +988,19 @@
+ 	if (vpninfo->wintun)
+ 		return setup_wintun_fd(vpninfo, tun_fd);
+ 
++#ifdef TACHIAI_CERTIFICATE_ONLY
++	/* Modified by Tachiai, 2026-12-01: the handle is the adapter's own
++	 * message-mode pipe to an in-process packet bridge, never a TAP device,
++	 * so there is no media status to set. Packets use the same overlapped
++	 * ReadFile/WriteFile, one per message. */
++	vpninfo->tun_fh = (HANDLE)tun_fd;
++	vpninfo->tun_rd_overlap.hEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
++	if (!vpninfo->tun_rd_overlap.hEvent)
++		return -1;
++	monitor_read_fd(vpninfo, tun);
++	return 0;
++#endif
++
+ 	/* Toggle media status so that network location awareness picks up all the configuration
+ 	   that occurred and properly assigns the network so the user can adjust firewall
+ 	   settings. */

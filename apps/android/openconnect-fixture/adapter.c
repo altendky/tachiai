@@ -1,21 +1,36 @@
 #define _GNU_SOURCE 1
+#if defined(_WIN32)
+/* Windows: Winsock before openconnect.h, which uses SOCKET; packet ends are
+ * message-mode pipe handles rather than datagram sockets. */
+#define TOC_WINDOWS 1
+#define _WIN32_WINNT 0x0A00
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#endif
 #include "adapter.h"
 #include "memory_file.h"
+#if defined(TOC_WINDOWS)
+#include "packet_pipe.h"
+#endif
 #include <openconnect.h>
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
-#include <arpa/inet.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <netdb.h>
 #include <pthread.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <time.h>
+#if !defined(TOC_WINDOWS)
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 #if defined(__APPLE__)
 /* macOS: no SOCK_CLOEXEC for socketpair, no pthread_condattr_setclock, and a
@@ -27,8 +42,23 @@
 void openconnect_tachiai_set_credential_reader(int (*reader)(const char *name, const void **data, size_t *size));
 #endif
 
+/* A packet end: a file descriptor, or on Windows a pipe handle (kernel
+ * handles are 32-bit values, so they also travel through the int ABI). */
+typedef intptr_t toc_handle;
+static void close_handle(toc_handle handle) {
+#if defined(TOC_WINDOWS)
+    CloseHandle((HANDLE)handle);
+#else
+    close((int)handle);
+#endif
+}
+
+#if defined(TOC_WINDOWS)
+static int packet_pair(toc_handle pair[2]) { return tachiai_packet_pipe(pair); }
+#else
 /* A private datagram pair for packets, close-on-exec. */
-static int packet_pair(int pair[2]) {
+static int packet_pair(toc_handle handles[2]) {
+    int pair[2];
 #if defined(TOC_APPLE)
     if (socketpair(AF_UNIX, SOCK_DGRAM, 0, pair)) return -1;
     int buffer = 65536, on = 1;
@@ -39,15 +69,27 @@ static int packet_pair(int pair[2]) {
             close(pair[0]); close(pair[1]); return -1;
         }
     }
-    return 0;
 #else
-    return socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair);
+    if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair)) return -1;
 #endif
+    handles[0] = pair[0]; handles[1] = pair[1];
+    return 0;
 }
+#endif
 
 /* Waits on a CLOCK_MONOTONIC deadline. */
 static int wait_until(pthread_cond_t *changed, pthread_mutex_t *lock, const struct timespec *until) {
-#if defined(TOC_APPLE)
+#if defined(TOC_WINDOWS)
+    /* winpthreads waits on the real-time clock: the same remaining time. */
+    struct timespec now, real;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) || clock_gettime(CLOCK_REALTIME, &real)) return EINVAL;
+    long long remaining = (long long)(until->tv_sec - now.tv_sec) * 1000000000LL + (until->tv_nsec - now.tv_nsec);
+    if (remaining <= 0) return ETIMEDOUT;
+    long long target = (long long)real.tv_nsec + remaining % 1000000000LL;
+    real.tv_sec += (time_t)(remaining / 1000000000LL + target / 1000000000LL);
+    real.tv_nsec = (long)(target % 1000000000LL);
+    return pthread_cond_timedwait(changed, lock, &real);
+#elif defined(TOC_APPLE)
     struct timespec now, relative;
     if (clock_gettime(CLOCK_MONOTONIC, &now)) return EINVAL;
     relative.tv_sec = until->tv_sec - now.tv_sec;
@@ -79,7 +121,9 @@ struct toc_session {
     bool started, finished, joined, joining, cancelled;
     enum toc_status status;
     struct openconnect_info *vpn;
-    int command, packet, peer, files[3];
+    intptr_t command;
+    toc_handle packet, peer;
+    int files[3];
     char host[254], port[6], bootstrap[INET_ADDRSTRLEN];
     struct toc_snapshot snapshot;
 };
@@ -169,7 +213,7 @@ static int resolve(void *argument, const char *node, const char *service,
 static void release_native(struct toc_session *s) {
     s->command = -1;
     if (s->vpn) { openconnect_vpninfo_free(s->vpn); s->vpn = NULL; }
-    if (s->packet >= 0) { close(s->packet); s->packet = -1; }
+    if (s->packet >= 0) { close_handle(s->packet); s->packet = -1; }
     for (unsigned i = 0; i < 3; i++) if (s->files[i] >= 0) { toc_memory_close(s->files[i]); s->files[i] = -1; }
 }
 enum toc_status toc_create(const struct toc_profile *p, struct toc_session **output) {
@@ -198,8 +242,8 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
     if (pthread_mutex_init(&s->lock, NULL)) { free(s); return TOC_RESOURCE; }
     pthread_condattr_t attr;
     if (pthread_condattr_init(&attr)) { pthread_mutex_destroy(&s->lock); free(s); return TOC_RESOURCE; }
-#if defined(TOC_APPLE)
-    int cond_result = pthread_cond_init(&s->changed, &attr); /* wait_until times relatively */
+#if defined(TOC_APPLE) || defined(TOC_WINDOWS)
+    int cond_result = pthread_cond_init(&s->changed, &attr); /* wait_until converts the deadline */
 #else
     int cond_result = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
     if (!cond_result) cond_result = pthread_cond_init(&s->changed, &attr);
@@ -211,12 +255,13 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
         s->files[i] = toc_memory_file(fields[i + 1].data, fields[i + 1].size, paths[i]);
         if (s->files[i] < 0) goto fail;
     }
-    int pair[2];
+    toc_handle pair[2];
     if (packet_pair(pair)) goto fail;
     s->packet = pair[0]; s->peer = pair[1];
     s->vpn = openconnect_vpninfo_new("tachiai-internal-fixture", reject_cert, NULL, reject_form, quiet, s);
     if (!s->vpn) goto fail;
-    s->command = openconnect_setup_cmd_pipe(s->vpn);
+    /* A SOCKET on Windows, whose INVALID_SOCKET is -1 here too. */
+    s->command = (intptr_t)openconnect_setup_cmd_pipe(s->vpn);
     if (s->command < 0 || openconnect_set_protocol(s->vpn, "anyconnect") ||
         openconnect_set_reported_os(s->vpn, TOC_REPORTED_OS) || openconnect_set_http_auth(s->vpn, "") ||
         openconnect_set_compression_mode(s->vpn, OC_COMPRESSION_MODE_NONE) ||
@@ -229,7 +274,7 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
     return TOC_OK;
 fail:
     release_native(s);
-    if (s->peer >= 0) close(s->peer);
+    if (s->peer >= 0) close_handle(s->peer);
     pthread_cond_destroy(&s->changed); pthread_mutex_destroy(&s->lock); free(s);
     return TOC_RESOURCE;
 }
@@ -278,7 +323,7 @@ enum toc_status toc_take_packet_fd(struct toc_session *s, int *output) {
     *output = -1;
     pthread_mutex_lock(&s->lock);
     enum toc_status result = s->peer >= 0 && !s->started ? TOC_OK : TOC_BUSY;
-    if (result == TOC_OK) { *output = s->peer; s->peer = -1; }
+    if (result == TOC_OK) { *output = (int)s->peer; s->peer = -1; }
     pthread_mutex_unlock(&s->lock);
     return result;
 }
@@ -319,8 +364,12 @@ void toc_cancel(struct toc_session *s) {
         s->cancelled = true;
         if (s->command >= 0) {
             unsigned char command = OC_CMD_CANCEL;
+#if defined(TOC_WINDOWS)
+            int result = send((SOCKET)s->command, (const char *)&command, 1, 0);
+#else
             ssize_t result;
-            do { result = write(s->command, &command, 1); } while (result < 0 && errno == EINTR);
+            do { result = write((int)s->command, &command, 1); } while (result < 0 && errno == EINTR);
+#endif
             /* Exactly one write to a nonblocking empty private pipe. */
             if (result != 1) s->status = TOC_FAILED;
         }
@@ -347,7 +396,7 @@ enum toc_status toc_destroy(struct toc_session *s) {
     pthread_mutex_lock(&s->lock);
     if (s->started && !s->joined) { pthread_mutex_unlock(&s->lock); return TOC_BUSY; }
     release_native(s);
-    if (s->peer >= 0) close(s->peer);
+    if (s->peer >= 0) close_handle(s->peer);
     pthread_mutex_unlock(&s->lock);
     pthread_cond_destroy(&s->changed); pthread_mutex_destroy(&s->lock); free(s);
     return TOC_OK;

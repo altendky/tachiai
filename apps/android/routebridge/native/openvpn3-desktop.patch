@@ -1,0 +1,139 @@
+--- a/openvpn/client/cliopt.hpp
++++ b/openvpn/client/cliopt.hpp
+@@ -370,7 +370,7 @@
+             tunconf.tun_prop.remote_list = remote_list;
+             tunconf.stop = config.stop;
+             tunconf.allow_local_dns_resolvers = allow;
+-#if defined(OPENVPN_PLATFORM_WIN)
++#if defined(OPENVPN_PLATFORM_WIN) && !defined(TACHIAI_NO_WINDOWS_TUN)
+             if (config.clientconf.tunPersist)
+                 tunconf.tun_persist.reset(new TunWin::DcoTunPersist(true, TunWrapObjRetain::NO_RETAIN_NO_REPLACE, nullptr));
+ #endif
+--- a/openvpn/netconf/hwaddr.hpp
++++ b/openvpn/netconf/hwaddr.hpp
+@@ -19,7 +19,10 @@
+ #include <openvpn/common/platform.hpp>
+ #include <openvpn/addr/macaddr.hpp>
+ 
+-#if defined(OPENVPN_PLATFORM_WIN) && !defined(OPENVPN_PLATFORM_UWP)
++// Tachiai: TACHIAI_NO_HWADDR reports no gateway hardware address, as on
++// Linux and Android, so a VPN server learns nothing about the local network.
++#if defined(TACHIAI_NO_HWADDR)
++#elif defined(OPENVPN_PLATFORM_WIN) && !defined(OPENVPN_PLATFORM_UWP)
+ #include <openvpn/tun/win/tunutil.hpp>
+ #elif defined(OPENVPN_PLATFORM_MAC)
+ #include <openvpn/tun/mac/gw.hpp>
+@@ -30,7 +33,8 @@
+ namespace openvpn {
+ inline std::string get_hwaddr([[maybe_unused]] IP::Addr server_addr)
+ {
+-#if defined(OPENVPN_PLATFORM_WIN) && !defined(OPENVPN_PLATFORM_UWP)
++#if defined(TACHIAI_NO_HWADDR)
++#elif defined(OPENVPN_PLATFORM_WIN) && !defined(OPENVPN_PLATFORM_UWP)
+     const TunWin::Util::BestGateway dg{AF_INET};
+     if (dg.defined())
+     {
+--- a/openvpn/transport/dco.hpp
++++ b/openvpn/transport/dco.hpp
+@@ -26,7 +26,9 @@
+ #include <openvpn/tun/client/tunbase.hpp>
+ #include <openvpn/tun/client/tunprop.hpp>
+ 
+-#ifdef OPENVPN_PLATFORM_WIN
++// Tachiai: TACHIAI_NO_WINDOWS_TUN leaves out the Windows TAP/DCO tun, which
++// a tun builder over an in-process pipe never uses.
++#if defined(OPENVPN_PLATFORM_WIN) && !defined(TACHIAI_NO_WINDOWS_TUN)
+ #include <openvpn/tun/win/client/tunsetup.hpp>
+ #include <openvpn/tun/win/client/clientconfig.hpp>
+ #endif
+@@ -53,7 +55,7 @@
+ 
+     struct TunConfig
+     {
+-#ifdef OPENVPN_PLATFORM_WIN
++#if defined(OPENVPN_PLATFORM_WIN) && !defined(TACHIAI_NO_WINDOWS_TUN)
+         TunWin::SetupFactory::Ptr setup_factory;
+ 
+         TunWin::SetupBase::Ptr new_setup_obj(openvpn_io::io_context &io_context, bool allow_local_dns_resolvers)
+--- a/openvpn/tun/builder/client.hpp
++++ b/openvpn/tun/builder/client.hpp
+@@ -22,6 +22,11 @@
+ #include <openvpn/tun/persist/tunpersist.hpp>
+ #include <openvpn/common/scoped_fd.hpp>
+ #include <openvpn/tun/tunio.hpp>
++#ifdef _WIN32
++// Tachiai: on Windows the builder's "socket" is an overlapped message-mode
++// pipe handle to an in-process packet bridge, carried through the int ABI.
++#include <openvpn/win/scoped_handle.hpp>
++#endif
+ 
+ namespace openvpn::TunBuilderClient {
+ 
+@@ -34,15 +39,25 @@
+     BufferAllocated buf;
+ };
+ 
++#ifdef _WIN32
++typedef TunPersistTemplate<Win::ScopedHANDLE> TunPersist;
++typedef openvpn_io::windows::stream_handle TunStream;
++inline HANDLE tun_persist_object(const int sd) { return reinterpret_cast<HANDLE>(static_cast<intptr_t>(sd)); }
++inline int tun_builder_socket(const HANDLE handle) { return static_cast<int>(reinterpret_cast<intptr_t>(handle)); }
++#else
+ // our TunPersist class, specialized for Unix file descriptors
+ typedef TunPersistTemplate<ScopedFD> TunPersist;
++typedef openvpn_io::posix::stream_descriptor TunStream;
++inline int tun_persist_object(const int sd) { return sd; }
++inline int tun_builder_socket(const int sd) { return sd; }
++#endif
+ 
+ // A simplified tun interface where pre-existing
+ // socket is provided.
+ template <typename ReadHandler>
+-class Tun : public TunIO<ReadHandler, PacketFrom, openvpn_io::posix::stream_descriptor>
++class Tun : public TunIO<ReadHandler, PacketFrom, TunStream>
+ {
+-    typedef TunIO<ReadHandler, PacketFrom, openvpn_io::posix::stream_descriptor> Base;
++    typedef TunIO<ReadHandler, PacketFrom, TunStream> Base;
+ 
+   public:
+     typedef RCPtr<Tun> Ptr;
+@@ -56,7 +71,11 @@
+         const SessionStats::Ptr &stats_arg)
+         : Base(read_handler_arg, frame_arg, stats_arg)
+     {
+-        Base::stream = new openvpn_io::posix::stream_descriptor(io_context, socket);
++#ifdef _WIN32
++        Base::stream = new TunStream(io_context, reinterpret_cast<HANDLE>(static_cast<intptr_t>(socket)));
++#else
++        Base::stream = new TunStream(io_context, socket);
++#endif
+         Base::name_ = "tun";
+         Base::retain_stream = retain_sd_arg;
+         Base::tun_prefix = tun_prefix_arg;
+@@ -115,7 +134,7 @@
+ class Client : public TunClient
+ {
+     friend class ClientConfig;                                                      // calls constructor
+-    friend class TunIO<Client *, PacketFrom, openvpn_io::posix::stream_descriptor>; // calls tun_read_handler
++    friend class TunIO<Client *, PacketFrom, TunStream>; // calls tun_read_handler
+ 
+     typedef Tun<Client *> TunImpl;
+ 
+@@ -140,7 +159,7 @@
+                 // Check if persisted tun session matches properties of to-be-created session
+                 if (tun_persist->use_persisted_tun(server_addr, config->tun_prop, opt))
+                 {
+-                    sd = tun_persist->obj();
++                    sd = tun_builder_socket(tun_persist->obj());
+                     state = tun_persist->state();
+                     OPENVPN_LOG("TunPersist: reused tun context");
+ 
+@@ -179,7 +198,7 @@
+                 }
+ 
+                 // persist state
+-                if (tun_persist->persist_tun_state(sd, state))
++                if (tun_persist->persist_tun_state(tun_persist_object(sd), state))
+                     OPENVPN_LOG("TunPersist: saving tun context:\n"
+                                 << tun_persist->options());
+ 

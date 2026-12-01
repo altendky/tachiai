@@ -5,8 +5,9 @@ package routebridge
 /*
 #cgo CFLAGS: -I${SRCDIR}/native
 #cgo LDFLAGS: -ltachiai_openvpn -lssl -lcrypto -lfmt -llz4
-#cgo !android,!darwin LDFLAGS: -lstdc++ -lpthread
+#cgo !android,!darwin,!windows LDFLAGS: -lstdc++ -lpthread
 #cgo darwin LDFLAGS: -lc++
+#cgo windows LDFLAGS: -Wl,-Bstatic -lc++ -lunwind -lwinpthread -Wl,-Bdynamic -lws2_32 -liphlpapi -lcrypt32 -lbcrypt -ladvapi32 -luser32 -lole32 -lrpcrt4
 #cgo android,arm64 LDFLAGS: -L${SRCDIR}/build/openvpn-native/arm64-v8a/prefix/lib
 #cgo android,amd64 LDFLAGS: -L${SRCDIR}/build/openvpn-native/x86_64/prefix/lib
 #cgo android LDFLAGS: -lc++_static -lc++abi -lunwind -ldl -lm -Wl,--exclude-libs,ALL
@@ -21,7 +22,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -183,15 +183,8 @@ func newOpenVPNPacketTunnel(ctx context.Context, content string) (result *openVP
 	if fd < 0 {
 		return nil, errConnect
 	}
-	file := os.NewFile(uintptr(fd), "owned-native-packet-transport")
-	connection, err := net.FileConn(file)
-	file.Close() // Consume native's transferred FD; FileConn owns a duplicate.
+	packets, err := nativePacketConn(int(fd))
 	if err != nil {
-		return nil, errConnect
-	}
-	packets, ok := connection.(*net.UnixConn)
-	if !ok {
-		connection.Close()
 		return nil, errConnect
 	}
 	if spec.address_count < 1 || spec.address_count > 16 || spec.dns_count < 1 || spec.dns_count > 16 {
@@ -215,7 +208,7 @@ func newOpenVPNPacketTunnel(ctx context.Context, content string) (result *openVP
 		}
 		dns = append(dns, address)
 	}
-	bridge, err := newPacketBridge(packets, addresses, dns, int(spec.mtu))
+	bridge, err := newPacketBridgeConn(packets, addresses, dns, int(spec.mtu))
 	if err != nil {
 		return nil, errConnect
 	}

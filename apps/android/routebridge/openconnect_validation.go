@@ -18,7 +18,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -189,7 +188,7 @@ func newOpenConnectPacketTunnel(ctx context.Context, profile openConnectProfile)
 	ready := make(chan prepared, 1)
 	go func() {
 		var bridge *packetBridge
-		var packets *net.UnixConn
+		var packets packetConn
 		reported := false
 		report := func(err error) {
 			if !reported {
@@ -234,17 +233,8 @@ func newOpenConnectPacketTunnel(ctx context.Context, profile openConnectProfile)
 			report(errConnect)
 			return
 		}
-		file := os.NewFile(uintptr(fd), "owned-openconnect-packet-transport")
-		connection, err := net.FileConn(file)
-		file.Close() // FileConn owns its duplicate; original transferred FD consumed.
+		packets, err := nativePacketConn(int(fd))
 		if err != nil {
-			report(errConnect)
-			return
-		}
-		var ok bool
-		packets, ok = connection.(*net.UnixConn)
-		if !ok {
-			connection.Close()
 			report(errConnect)
 			return
 		}
@@ -296,7 +286,7 @@ func newOpenConnectPacketTunnel(ctx context.Context, profile openConnectProfile)
 		for index := range dns {
 			dns[index] = address(&spec.dns[index])
 		}
-		bridge, err = newPacketBridge(packets, []netip.Addr{address(&spec.ipv4)}, dns, int(spec.mtu))
+		bridge, err = newPacketBridgeConn(packets, []netip.Addr{address(&spec.ipv4)}, dns, int(spec.mtu))
 		packets = nil // newPacketBridge consumes the socket on success or failure.
 		if err != nil {
 			report(errConnect)

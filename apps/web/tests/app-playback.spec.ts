@@ -131,7 +131,8 @@ test('the desktop app routes each provider by its first route and waits for it b
       { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Native only', kind: 'openvpn', endpoint: '192.0.2.10:1194' }] }),
       add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
       assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
-      ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {} };
+      ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {},
+        kinds: async () => ['http-connect', 'socks5', 'wireguard'] };
     const account = { current: () => true, onInvalidated: () => () => {},
       async request(raw) {
         const url = new URL(raw); calls.events.push('account');

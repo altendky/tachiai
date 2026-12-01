@@ -13,12 +13,11 @@ interface DesktopRouteBridge {
   assign(assignments: Record<AppService, string>): Promise<unknown>;
   ready(provider: AppService, routeId: string): Promise<unknown>;
   subscribe(listener: () => void): () => void;
+  kinds(): Promise<unknown>;
 }
 
-const FAILURES: readonly AppRouteFailure[] = ['SIZE', 'TEXT', 'FORMAT', 'OPTION', 'PEERS', 'VALUE', 'STORAGE', 'LIMIT', 'NAME', 'MISSING', 'CONFLICT'];
+const FAILURES: readonly AppRouteFailure[] = ['SIZE', 'TEXT', 'FORMAT', 'OPTION', 'PEERS', 'VALUE', 'STORAGE', 'LIMIT', 'NAME', 'MISSING', 'CONFLICT', 'KIND'];
 const KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
-// The kinds the desktop route sidecar runs.
-const RUNNABLE: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard'];
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
@@ -37,12 +36,20 @@ function summaries(result: unknown): AppRouteSummary[] {
 // The route store and route starter used when the desktop bridge exists.
 export class DesktopAppRoutes {
   private known: AppRouteSummary[] = [];
+  // The kinds this desktop build runs, as main reports them; none until then.
+  private offered: readonly AppRouteKind[] = [];
   private assigned?: { key: string; sent: Promise<void> };
   private readonly listeners = new Set<() => void>();
   constructor(private readonly bridge: DesktopRouteBridge) {
     bridge.subscribe(() => { void this.summaries().catch(() => {}).finally(() => this.notify()); });
     void this.summaries().then(() => this.notify(), () => {});
+    void Promise.resolve().then(() => bridge.kinds()).then(value => {
+      if (Array.isArray(value) && value.length <= KINDS.length && new Set(value).size === value.length &&
+        value.every(kind => KINDS.includes(kind))) { this.offered = value as AppRouteKind[]; this.notify(); }
+    }, () => {});
   }
+  // Whether this desktop build runs a kind of route. Import refuses the others.
+  offers(kind: AppRouteKind): boolean { return this.offered.includes(kind); }
   private notify() { for (const listener of this.listeners) { try { listener(); } catch {} } }
   subscribe(changed: () => void): () => void { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
   private async call(request: Promise<unknown>): Promise<AppRouteSummary[]> {
@@ -56,7 +63,7 @@ export class DesktopAppRoutes {
   }
   remove(id: string): Promise<AppRouteSummary[]> { return this.call(this.bridge.remove(id)); }
   // A saved route this app can run for playback.
-  usable(id: string): boolean { return this.known.some(route => route.id === id && RUNNABLE.includes(route.kind)); }
+  usable(id: string): boolean { return this.known.some(route => route.id === id && this.offers(route.kind)); }
   // Reports each provider's first route, as Android routes it: the desktop
   // carries one route per provider, so instances that disagree refuse it.
   // Resolves once main has applied it, before any request for those providers.
@@ -82,6 +89,6 @@ let routes: DesktopAppRoutes | undefined;
 export function desktopAppRoutes(): DesktopAppRoutes | undefined {
   if (routes) return routes;
   const bridge = (globalThis as { tachiaiDesktop?: { routes?: DesktopRouteBridge } }).tachiaiDesktop?.routes;
-  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'subscribe'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
+  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'subscribe', 'kinds'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
   return routes = new DesktopAppRoutes(bridge);
 }

@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { ROUTE_CREDENTIAL, parseSidecarRecord } from './policy.js';
+import type { AppRouteKind } from '#shared/app-route-profile';
+import { ROUTE_CREDENTIAL, ROUTE_KINDS, parseSidecarRecord } from './policy.js';
 
 const READY_TIMEOUT_MS = 30000;
 const APPLY_TIMEOUT_MS = 5000;
@@ -21,6 +22,29 @@ const ENVIRONMENT = ['SYSTEMROOT', 'WINDIR'];
 export function routeEnvironment(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
   return Object.fromEntries(Object.entries(source).filter((entry): entry is [string, string] =>
     ENVIRONMENT.includes(entry[0].toUpperCase()) && typeof entry[1] === 'string'));
+}
+
+// The kinds a route-sidecar build runs, from its "--kinds" report: none when
+// the binary is missing, fails or answers with anything unexpected.
+export function routeKinds(path: string | undefined): Promise<AppRouteKind[]> {
+  if (!path || !existsSync(path)) return Promise.resolve([]);
+  return new Promise(resolve => {
+    try {
+      execFile(path, ['--kinds'], { env: routeEnvironment(), timeout: APPLY_TIMEOUT_MS, maxBuffer: LINE_LIMIT, windowsHide: true },
+        (error, stdout) => resolve(error ? [] : parseRouteKinds(stdout)));
+    } catch { resolve([]); }
+  });
+}
+
+export function parseRouteKinds(text: string): AppRouteKind[] {
+  try {
+    const value = JSON.parse(text) as unknown;
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).join(',') !== 'kinds') return [];
+    const kinds = (value as { kinds: unknown }).kinds;
+    if (!Array.isArray(kinds) || kinds.length > ROUTE_KINDS.length || new Set(kinds).size !== kinds.length ||
+      !kinds.every(kind => (ROUTE_KINDS as readonly unknown[]).includes(kind))) return [];
+    return kinds as AppRouteKind[];
+  } catch { return []; }
 }
 
 export interface ProxyCredentials { username: string; password: string; realm: string }

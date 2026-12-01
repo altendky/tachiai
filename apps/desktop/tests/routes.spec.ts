@@ -12,6 +12,12 @@ const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web
 const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'build', executable('route-sidecar'));
 const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', executable('route-dispatcher'));
 const SECRET = 'PRIVATE_route_secret_1';
+// A synthetic OpenVPN profile the shared parser accepts.
+const OPENVPN = ['client', 'dev tun', 'proto udp', 'remote 192.0.2.10 1194', 'remote-cert-tls server',
+  'verify-x509-name owned-vpn.example.test name', 'tls-version-min 1.2', 'nobind',
+  '<ca>', '-----BEGIN CERTIFICATE-----', 'c3ludGhldGljLWNh', '-----END CERTIFICATE-----', '</ca>',
+  '<cert>', '-----BEGIN CERTIFICATE-----', 'c3ludGhldGljLWNlcnQ=', '-----END CERTIFICATE-----', '</cert>',
+  '<key>', '-----BEGIN PRIVATE KEY-----', 'c3ludGhldGljLWtleQ==', '-----END PRIVATE KEY-----', '</key>', ''].join('\n');
 
 interface Options { storage?: boolean; fixture?: boolean }
 // Never touches the user's keyring: on Linux Chromium's fixed-key store stands
@@ -93,7 +99,8 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
-        .toEqual(['add', 'assign', 'list', 'ready', 'remove', 'subscribe']);
+        .toEqual(['add', 'assign', 'kinds', 'list', 'ready', 'remove', 'subscribe']);
+      expect(await bridge(page, 'kinds')).toEqual(existsSync(sidecar) ? ['http-connect', 'socks5', 'wireguard'] : []);
       expect(await page.evaluate(() => ({ require: typeof (globalThis as any).require, ipc: typeof (globalThis as any).ipcRenderer })))
         .toEqual({ require: 'undefined', ipc: 'undefined' });
       await page.evaluate(() => new Promise<void>(resolve => {
@@ -162,6 +169,7 @@ test.describe('desktop routes', () => {
   });
 
   test('the Routes screen saves and deletes through the desktop store unchanged', async () => {
+    test.skip(!existsSync(sidecar), 'Build the route processes first (npm run build:sidecar)');
     const app = await launch(userData);
     try {
       const page = await ready(app);
@@ -176,6 +184,12 @@ test.describe('desktop routes', () => {
       expect(await bridge(page, 'list')).toEqual({ ok: true, value: [expect.objectContaining({ name: 'Fixture', endpoint: '127.0.0.1:9' })] });
       await page.getByRole('button', { name: 'Delete Fixture' }).click();
       await page.locator('#app-dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.getByText('No saved routes.')).toBeVisible();
+      // This build runs no OpenVPN routes, so import refuses them and saves nothing.
+      await page.locator('input[type=file]').setInputFiles({ name: 'route.ovpn', mimeType: 'text/plain', buffer: Buffer.from(OPENVPN) });
+      await expect(page.getByRole('alert')).toHaveText('This kind of route is not available on this computer yet. Nothing was saved.');
+      await expect(page.getByLabel('Route name')).toHaveCount(0);
+      expect(await bridge(page, 'add', 'VPN', OPENVPN)).toEqual({ ok: false, category: 'KIND' });
       await expect(page.getByText('No saved routes.')).toBeVisible();
     } finally { await app.close(); }
   });

@@ -109,7 +109,10 @@ run against real providers yet.
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
-  OS (#862); a provider assigned one refuses its traffic.
+  OS (#862). The route sidecar reports the kinds its build runs
+  (`route-sidecar --kinds`); import refuses the others
+  ([UX-016](../../docs/src/project/ux-variations.md)), and a provider assigned
+  one refuses its traffic.
 - **OS secret storage** for Twitch grants, packaging (the route processes
   belong under `resources/`), signing and updates.
 

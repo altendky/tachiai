@@ -17,6 +17,7 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       remove: (id: unknown) => ipcRenderer.invoke('tachiai:routes:remove', id),
       assign: (assignments: unknown) => ipcRenderer.invoke('tachiai:routes:assign', assignments),
       ready: (provider: unknown, routeId: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider, routeId),
+      kinds: () => ipcRenderer.invoke('tachiai:routes:kinds'),
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };

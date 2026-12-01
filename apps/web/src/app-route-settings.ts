@@ -36,7 +36,13 @@ export class AppRouteSettings {
   }
   private preview(input: string | Uint8Array) {
     this.input = ''; this.manual = false; this.message = '';
-    try { this.draft = parseAppRoute(input); this.name = ''; } catch (error) { this.draft = undefined; this.error(error); }
+    try {
+      const draft = parseAppRoute(input);
+      // The desktop offers only the kinds its build runs.
+      const desktop = desktopAppRoutes();
+      if (desktop && !desktop.offers(draft.kind)) throw new AppRouteError('KIND');
+      this.draft = draft; this.name = '';
+    } catch (error) { this.draft = undefined; this.error(error); }
     this.changed();
   }
   render(container: HTMLElement) {

@@ -130,7 +130,7 @@ if (!app.requestSingleInstanceLock()) {
     }, () => {
       void routes.refresh();
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed);
-    });
+    }, kind => routes.kinds.includes(kind));
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);

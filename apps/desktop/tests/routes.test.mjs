@@ -11,7 +11,7 @@ import {
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
-import { routeEnvironment } from '../dist/route-process.js';
+import { parseRouteKinds, routeEnvironment } from '../dist/route-process.js';
 
 // The route engine's tests (internal/hostmatch) read the same cases, so main
 // and the dispatcher classify every host alike.
@@ -96,7 +96,8 @@ test('the routes bridge answers only the app window top frame, with exact argume
   const calls = [];
   const store = { list: async () => (calls.push(['list']), { ok: true, value: [] }), add: async (...args) => (calls.push(['add', ...args]), 'added'),
     remove: async id => (calls.push(['remove', id]), 'removed') };
-  const routes = { assign: async value => { calls.push(['assign', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true) };
+  const routes = { assign: async value => { calls.push(['assign', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true),
+    kinds: ['socks5', 'wireguard'] };
   const { ipc, handlers } = fakeIpc();
   installRouteIpc(ipc, windows, store, routes);
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => name !== ROUTE_CHANNELS.changed).sort());
@@ -107,6 +108,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
   assert.equal(await handlers.get(ROUTE_CHANNELS.remove)(app, id), 'removed');
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.assign)(app, { twitch: 'conflict', abema: id }), { ok: true });
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'abema', id), { ok: true });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.kinds)(app), ['socks5', 'wireguard']);
   assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['assign', { abema: id, twitch: 'conflict' }], ['ready', 'abema', id]]);
   calls.length = 0;
   const refused = [
@@ -122,7 +124,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
     [ROUTE_CHANNELS.list, { sender, senderFrame: null }],
     [ROUTE_CHANNELS.list, { sender: { id: 8, mainFrame: { processId: 1, routingId: 1 } }, senderFrame: frame(APP_ENTRY) }],
     // Wrong arity, types or sizes.
-    [ROUTE_CHANNELS.list, app, 'extra'],
+    [ROUTE_CHANNELS.list, app, 'extra'], [ROUTE_CHANNELS.kinds, app, 'extra'],
     [ROUTE_CHANNELS.add, app, 'Name'], [ROUTE_CHANNELS.add, app, 'Name', 'x', 'extra'], [ROUTE_CHANNELS.add, app, ' Name', 'x'],
     [ROUTE_CHANNELS.add, app, 'Name', 'x'.repeat(8193)], [ROUTE_CHANNELS.add, app, 'Name', { toString: () => 'x' }],
     [ROUTE_CHANNELS.remove, app, 'id'], [ROUTE_CHANNELS.remove, app],
@@ -164,6 +166,9 @@ test('the route store keeps only canonical profiles, encrypted, and returns summ
       value: { kind: 'socks5', configuration: 'socks5://PRIVATE_user:PRIVATE_pass@proxy.example.test:1080' } });
     assert.deepEqual(await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'), { ok: false, category: 'MISSING' });
     assert.deepEqual(await store.add('Bad', 'https://proxy.example.test:443'), { ok: false, category: 'FORMAT' });
+    // A kind this build does not run is not saved.
+    const limited = new RouteStore(directory, crypto, () => {}, kind => kind !== 'wireguard' && kind !== 'socks5');
+    assert.deepEqual(await limited.add('Other', 'socks5://PRIVATE_user:PRIVATE_pass@proxy.example.test:1080'), { ok: false, category: 'KIND' });
     assert.deepEqual(await store.add('', 'http://127.0.0.1:9'), { ok: false, category: 'NAME' });
     for (let index = 1; index < 8; index++) assert.equal((await store.add(`Route ${index}`, `http://127.0.0.1:${index}`)).ok, true);
     assert.deepEqual(await store.add('Ninth', 'http://127.0.0.1:9'), { ok: false, category: 'LIMIT' });
@@ -181,4 +186,12 @@ test('the route store keeps only canonical profiles, encrypted, and returns summ
       { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Raw', kind: 'http-connect', configuration: 'http://127.0.0.1:9 ' }] })));
     assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('a sidecar build reports only known kinds, once each, or none at all', () => {
+  assert.deepEqual(parseRouteKinds('{"kinds":["http-connect","socks5","wireguard"]}\n'), ['http-connect', 'socks5', 'wireguard']);
+  assert.deepEqual(parseRouteKinds('{"kinds":["openvpn","openconnect"]}'), ['openvpn', 'openconnect']);
+  for (const text of ['', 'null', '[]', '{}', '{"kinds":"socks5"}', '{"kinds":["socks5","socks5"]}', '{"kinds":["telnet"]}',
+    '{"kinds":["socks5"],"extra":1}', '{"kinds":[1]}', 'not json'])
+    assert.deepEqual(parseRouteKinds(text), [], text);
 });

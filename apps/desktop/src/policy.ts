@@ -223,9 +223,10 @@ export function withAllowedOrigin(headers: Record<string, string[]>, origin = AP
   return { ...Object.fromEntries(kept), ...granted };
 }
 
-// Links the app deliberately opens outside itself: provider activation and
-// public provider pages. They open in the user's default browser.
-const EXTERNAL_HOSTS = ['www.twitch.tv', 'twitch.tv', 'abema.tv'] as const;
+// Links the app deliberately opens outside itself: provider activation, public
+// provider pages, and the VPN services' pages where a route is set up (#877).
+// They open in the user's default browser.
+const EXTERNAL_HOSTS = ['www.twitch.tv', 'twitch.tv', 'abema.tv', 'account.protonvpn.com', 'windscribe.com'] as const;
 
 export function externalOpenAllowed(value: string): boolean {
   const url = parse(value);

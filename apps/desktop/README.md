@@ -99,7 +99,8 @@ run against real providers yet.
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,
   `<webview>`, downloads and new windows are refused. Provider links on
-  `www.twitch.tv`, `twitch.tv` and `abema.tv` (such as Twitch activation)
+  `www.twitch.tv`, `twitch.tv` and `abema.tv` (such as Twitch activation),
+  and the route setup pages on `account.protonvpn.com` and `windscribe.com`,
   open in the default browser. Only fullscreen and media-key permissions are
   granted, and only to the app.
 

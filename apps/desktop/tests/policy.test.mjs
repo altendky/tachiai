@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -136,9 +137,22 @@ test('filter patterns cover every rule', () => {
 test('external opens are limited to https provider pages', () => {
   assert.ok(externalOpenAllowed('https://www.twitch.tv/activate?device-code=ABCD1234'));
   assert.ok(externalOpenAllowed('https://abema.tv/video/episode/x'));
+  assert.ok(externalOpenAllowed('https://account.protonvpn.com/downloads'));
+  assert.ok(externalOpenAllowed('https://windscribe.com/myaccount#configgenerator-wireguard'));
   for (const url of ['http://www.twitch.tv/activate', 'https://www.twitch.tv.evil.example/', 'https://u@www.twitch.tv/',
-    'https://www.twitch.tv:444/', 'file:///etc/passwd', 'javascript:alert(1)', 'https://example.com/'])
+    'https://www.twitch.tv:444/', 'file:///etc/passwd', 'javascript:alert(1)', 'https://example.com/',
+    'http://windscribe.com/myaccount', 'https://windscribe.com.evil.example/', 'https://evilwindscribe.com/',
+    'https://protonvpn.com.evil.example/', 'https://u@account.protonvpn.com/'])
     assert.ok(!externalOpenAllowed(url), url);
+});
+
+// The route settings' setup links open in a new window, which the desktop
+// allows only for these hosts: an unlisted one would do nothing (#877).
+test('every route setup link opens in the browser', async () => {
+  const source = await readFile(new URL('../../web/src/app-route-settings.ts', import.meta.url), 'utf8');
+  const links = [...source.matchAll(/'(https:\/\/[^']+)'/g)].map(match => match[1]);
+  assert.ok(links.length >= 2, 'the setup links moved: update this test');
+  for (const url of links) assert.ok(externalOpenAllowed(url), url);
 });
 
 test('only fullscreen and media keys are granted, and only to the app', () => {

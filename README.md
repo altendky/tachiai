@@ -75,7 +75,8 @@ Desktop builds aren't signed yet, so each OS warns before the first launch.
   needs unprivileged user namespaces. Ubuntu 24.04 and newer
   [restrict them](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)
   unless an AppArmor profile allows them for the program, so there the
-  AppImage reports that the sandbox is unavailable and does not start.
+  AppImage reports that the sandbox is unavailable and does not start
+  ([#865](https://github.com/altendky/tachiai/issues/865)).
 
 To update, choose **Check for updates** in the ⋮ menu on the streams screen.
 On Windows and Linux it installs the newer build; on macOS it opens the

@@ -181,7 +181,8 @@ processes beside it, which is where a packaged app looks for them.
   Chromium's sandbox is turned off (`--no-sandbox` or
   `ELECTRON_DISABLE_SANDBOX`). electron-builder's AppImage launcher adds
   `--no-sandbox` by itself when it cannot create user namespaces, which is
-  the default on Ubuntu 24.04 and newer, so there the AppImage does not start.
+  the default on Ubuntu 24.04 and newer, so there the AppImage does not start
+  (#865 revisits Linux packaging).
 - **Signing.** None yet. Windows SmartScreen and macOS Gatekeeper warn before
   the first launch; the [top-level README](../../README.md#install) has the
   steps.

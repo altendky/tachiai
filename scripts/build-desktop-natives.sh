@@ -80,13 +80,12 @@ case "$task_target" in
     task_lib=dylib task_openssl=darwin64-arm64-cc task_link_libs=''
     task_sidecar_rpath='-Wl,-rpath,@executable_path'
     task_toolchain="macOS $MACOSX_DEPLOYMENT_TARGET"$'\n'"$(cc --version | head -n 1)"$'\n'"$(xcrun --show-sdk-version)"
-    # macOS has shasum, not sha256sum; fetch-sources.sh uses sha256sum.
-    if ! command -v sha256sum > /dev/null; then
-      mkdir -p "$task_work/bin"
-      printf '#!/bin/sh\nexec shasum -a 256 "$@"\n' > "$task_work/bin/sha256sum"
-      chmod +x "$task_work/bin/sha256sum"
-      export PATH="$task_work/bin:$PATH"
-    fi
+    # The scripts use GNU sha256sum's --check --status. macOS's own
+    # sha256sum (BSD) lacks them, so shasum stands in, first on the PATH.
+    mkdir -p "$task_work/bin"
+    printf '#!/bin/sh\nexec shasum -a 256 "$@"\n' > "$task_work/bin/sha256sum"
+    chmod +x "$task_work/bin/sha256sum"
+    export PATH="$task_work/bin:$PATH"
     ;;
 esac
 

@@ -37,7 +37,8 @@ and the desktop icon:
 
 The desktop icon, `apps/desktop/packaging/icon.png`, is the rounded square on
 macOS's icon grid: 824 px of a 1024 px canvas. electron-builder makes the
-macOS, Windows and Linux icons from it.
+macOS and Windows icons from it. Linux uses `apps/desktop/packaging/linux-icons/`,
+the same image rendered at the icon theme's sizes (16 to 512 px).
 
 The banner's text uses the locally installed Noto Sans, so its pixels can
 differ between machines; the committed PNG is the reference.

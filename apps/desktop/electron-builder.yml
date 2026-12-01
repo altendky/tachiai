@@ -79,6 +79,8 @@ extraMetadata:
   productName: Tachiai
   desktopName: tachiai.desktop
 linux:
+  # The icon theme's sizes, rendered from the same mark (#878).
+  icon: packaging/linux-icons
   category: AudioVideo
   syncDesktopName: true
   # OpenVPN and OpenConnect (scripts/build-desktop-natives.sh): the native

@@ -45,4 +45,10 @@ test('every desktop package and the Linux window use the 1024 px Tachiai icon (#
   const png = await readFile(join(desktop, 'packaging', 'icon.png'));
   assert.equal(png.subarray(1, 4).toString('latin1'), 'PNG');
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1024, 1024]);
+  // Linux installs a set at the hicolor theme's sizes, which has no 1024 px size.
+  assert.match(config, /\nlinux:\n(?: {2}#.*\n)* {2}icon: packaging\/linux-icons\n/);
+  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+    const icon = await readFile(join(desktop, 'packaging', 'linux-icons', `${size}x${size}.png`));
+    assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20)], [size, size], `${size} px`);
+  }
 });

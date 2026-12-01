@@ -88,12 +88,16 @@ test.describe('desktop routes', () => {
   test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-routes-')); });
   test.afterEach(async () => { await rm(userData, { recursive: true, force: true, maxRetries: 5 }); });
 
-  test('the routes bridge exists only in the app top frame', async () => {
+  test('the routes and updates bridges exist only in the app top frame', async () => {
     const app = await launch(userData);
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
         .toEqual(['add', 'assign', 'list', 'ready', 'remove', 'subscribe']);
+      // Unpackaged runs have no update feed, so the streams screen offers no check.
+      expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
+      expect(await page.evaluate(() => (window as any).tachiaiDesktop.updates.supported())).toBe(false);
+      await expect(page.locator('#app-more')).toBeHidden();
       expect(await page.evaluate(() => ({ require: typeof (globalThis as any).require, ipc: typeof (globalThis as any).ipcRenderer })))
         .toEqual({ require: 'undefined', ipc: 'undefined' });
       await page.evaluate(() => new Promise<void>(resolve => {
@@ -102,9 +106,9 @@ test.describe('desktop routes', () => {
       }));
       const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
       expect(await child.evaluate(() => ({ own: typeof (window as any).tachiaiDesktop,
-        reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes].map(read => {
+        reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes, () => (top as any).tachiaiDesktop.updates].map(read => {
           try { return typeof read(); } catch { return 'blocked'; }
-        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked'] });
+        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked'] });
       const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
         webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
         proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));

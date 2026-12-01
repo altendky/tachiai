@@ -110,8 +110,8 @@ run against real providers yet.
   #817) and, for most content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
   OS (#862); a provider assigned one refuses its traffic.
-- **OS secret storage** for Twitch grants, packaging (the route processes
-  belong under `resources/`), signing and updates.
+- **OS secret storage** for Twitch grants, and code signing (installers are
+  unsigned; macOS builds carry only an ad hoc signature).
 
 ## Running it
 
@@ -139,7 +139,10 @@ On Linux, Chromium's sandbox needs unprivileged user namespaces. Recent
 Ubuntu releases restrict them for unconfined programs, and Electron then
 falls back to its setuid helper, which refuses to start unless
 `node_modules/electron/dist/chrome-sandbox` is owned by root with mode 4755.
-Do not work around this with `--no-sandbox`.
+An AppImage can't use the setuid helper at all, so where user namespaces are
+restricted it needs an AppArmor profile that allows them; an installed build
+refuses to start without the sandbox. Do not work around either case with
+`--no-sandbox`.
 
 Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another interface build),
 `TACHIAI_DESKTOP_USER_DATA` (another profile directory),
@@ -150,6 +153,50 @@ and, for tests
 without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
 route binaries under `process.resourcesPath`.
+
+## Installers and updates
+
+```sh
+npm run build:sidecar --prefix apps/desktop
+npm run dist --prefix apps/desktop
+```
+
+`dist` builds this OS's installer with electron-builder
+([`electron-builder.yml`](electron-builder.yml)) into
+`apps/desktop/build/installers/`. The installers are an NSIS installer on Windows
+(`tachiai-win-x64.exe`), a DMG and zip on macOS (`tachiai-mac-arm64.*`) and an
+AppImage on Linux (`tachiai-linux-x86_64.AppImage`). Build `apps/web` first.
+Each installer bundles that build under `resources/web` and the route
+processes beside it, which is where a packaged app looks for them.
+
+- **Shared pre-releases.** CI packages every OS on every run. Each push to
+  `main` publishes the installers beside the Android APK in that commit's
+  `prerelease-N` release, all at version `0.1.0-pre.N`.
+- **Installed builds** use the app id `net.fstab.tachiai`, as Android does,
+  and keep their profile under the name Tachiai. Their Electron fuses turn
+  off `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and the inspector flags, encrypt
+  cookies, and load the app only from its archive, whose integrity Electron
+  checks on macOS and Windows.
+- **Never without the sandbox.** An installed build refuses to start when
+  Chromium's sandbox is turned off (`--no-sandbox` or
+  `ELECTRON_DISABLE_SANDBOX`). electron-builder's AppImage launcher adds
+  `--no-sandbox` by itself when it cannot create user namespaces, which is
+  the default on Ubuntu 24.04 and newer, so there the AppImage does not start
+  (#865 revisits Linux packaging).
+- **Signing.** None yet. Windows SmartScreen and macOS Gatekeeper warn before
+  the first launch; the [top-level README](../../README.md#install) has the
+  steps.
+- **Check for updates** is in the streams screen's ⋮ menu in installed
+  builds ([UX-015](../../docs/src/project/ux-variations.md)). It runs only
+  when chosen, never on a timer or at launch. The main process
+  (`src/updates.ts`) reads the `latest*.yml` metadata from the newest release
+  with electron-updater, on the system network and never through a provider
+  route, and it logs nothing.
+  - On Windows and Linux, **Update** downloads the new build. It installs on
+    **Restart now**, or otherwise when the app next quits.
+  - On macOS, **Update** opens the release page instead, because macOS
+    installs updates only into a signed app.
+- **Unpackaged runs** have no update metadata, so they never show the action.
 
 ## Tests
 
@@ -164,6 +211,8 @@ npm test --prefix apps/desktop
   (`internal/hostmatch/testdata/provider-hosts.json`), process records and
   environment, the bridge's sender and argument checks, encryption admission
   and the route store.
+- `tests/updates.test.mjs` checks that the updates bridge answers only the
+  app's top frame and that a pre-release opens its own release page.
 - `tests/route-manager.test.mjs` runs the route manager against the real
   dispatcher and sidecar: routed hosts reach only their route, others go
   direct, a route change closes the old direct tunnel and the session's

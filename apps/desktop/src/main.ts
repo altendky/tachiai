@@ -7,6 +7,8 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installUpdateIpc } from './update-ipc.js';
+import { Updates } from './updates.js';
 import {
   APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed,
   ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, frameNavigationAllowed, isAppUrl, permissionAllowed, routeCiphertextUsable, routeEncryptionUsable,
@@ -38,6 +40,12 @@ const routeFixture = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_FIXTU
 // fixed-key "basic_text" backend, and only when asked to.
 const allowBasicText = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_STORAGE === 'basic_text';
 
+// Provider pages must run in Chromium's sandbox, so an installed build never
+// runs without it. electron-builder's AppImage launcher adds --no-sandbox when
+// it cannot create user namespaces. Read before enableSandbox() changes the
+// command line. (Tests launch unpackaged runs without the sandbox.)
+const sandboxRefused = app.isPackaged && (app.commandLine.hasSwitch('no-sandbox') || process.argv.includes('--no-sandbox') ||
+  process.env.ELECTRON_DISABLE_SANDBOX !== undefined);
 protocol.registerSchemesAsPrivileged([APP_SCHEME_PRIVILEGES]);
 app.enableSandbox();
 // Routed requests must use their route's TCP proxy: QUIC would bypass it.
@@ -111,6 +119,12 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   void app.whenReady().then(async () => {
+    if (sandboxRefused) {
+      dialog.showErrorBox('Tachiai', 'Tachiai cannot start because Chromium\'s sandbox is unavailable on this system. ' +
+        'On Linux it needs unprivileged user namespaces; see the install notes in the Tachiai README.');
+      app.quit();
+      return;
+    }
     if (!existsSync(join(webRoot, 'app.html'))) {
       dialog.showErrorBox('Tachiai', `The interface build was not found at ${webRoot}. Build apps/web first.`);
       app.quit();
@@ -134,6 +148,7 @@ if (!app.requestSingleInstanceLock()) {
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
+    installUpdateIpc(ipcMain, appWindows, new Updates());
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     app.on('login', (event, contents, _details, authInfo, callback) => {
       const credentials = !contents || contents.session === appSession ? routes.credentials(authInfo) : undefined;

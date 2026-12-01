@@ -676,6 +676,10 @@ jobs:
       # the same pre-release version.
       - name: Package the desktop installer
         working-directory: apps/desktop
+        env:
+          # macOS signs ad hoc (no certificate or secret), so pull requests
+          # exercise the same signing step as main.
+          CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
 
       - name: Upload the desktop installer

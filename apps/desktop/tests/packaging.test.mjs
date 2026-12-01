@@ -37,3 +37,18 @@ test('deb and rpm both use these scripts and ship the repository key and address
   assert.match(config, /- from: packaging\/package-repository\n {6}to: package-repository\n/);
   assert.equal(await readFile(join(desktop, 'packaging', 'package-repository', 'url'), 'utf8'), 'https://altendky.github.io/tachiai\n');
 });
+
+test('every desktop package and the Linux window use the 1024 px Tachiai icon (#878)', async () => {
+  const config = await readFile(join(desktop, 'electron-builder.yml'), 'utf8');
+  assert.match(config, /\nicon: packaging\/icon\.png\n/);
+  assert.match(config, /- from: packaging\/icon\.png\n {6}to: icon\.png\n/);
+  const png = await readFile(join(desktop, 'packaging', 'icon.png'));
+  assert.equal(png.subarray(1, 4).toString('latin1'), 'PNG');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1024, 1024]);
+  // Linux installs a set at the hicolor theme's sizes, which has no 1024 px size.
+  assert.match(config, /\nlinux:\n(?: {2}#.*\n)* {2}icon: packaging\/linux-icons\n/);
+  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+    const icon = await readFile(join(desktop, 'packaging', 'linux-icons', `${size}x${size}.png`));
+    assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20)], [size, size], `${size} px`);
+  }
+});

@@ -15,6 +15,8 @@ Outputs:
 - design/icon/drafts.html: the variant comparison page.
 - design/icon/mark-{a,b,c}.svg: each variant as a standalone rounded square.
 - Android adaptive icon (variant A) and the TV banner under apps/android.
+- apps/desktop/packaging/icon.png: the desktop icon (variant A), 1024 px, and
+  apps/desktop/packaging/linux-icons/: the same at the Linux icon theme's sizes.
 
 The TV banner's text is rendered with the locally installed "Noto Sans"; the
 committed PNG is the reference.
@@ -241,6 +243,23 @@ def android_resources(ring_color: str) -> dict[Path, str]:
     }
 
 
+LINUX_ICON_SIZES = (16, 24, 32, 48, 64, 128, 256, 512)  # hicolor theme sizes
+
+
+def desktop_svg(ring_color: str, tokudawara: bool) -> str:
+    """The rounded-square mark on macOS's icon grid: 824 px of a 1024 px canvas,
+    with the rest transparent. electron-builder makes the macOS, Windows and
+    Linux icons from it, so the mark is the same size on every desktop."""
+    side = 2 * HS
+    margin = side * 100 / 824
+    view = f"{CX - HS - margin} {CY - HS - margin} {side + 2 * margin} {side + 2 * margin}"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}" width="1024" height="1024">'
+        f'<rect x="{CX - HS}" y="{CY - HS}" width="{side}" height="{side}" rx="{CORNER * side:.2f}" fill="{CLAY}"/>'
+        f"{svg_mark(ring_color, tokudawara, background=None)}</svg>\n"
+    )
+
+
 def main() -> None:
     (HERE / "drafts.html").write_text(drafts_page())
     for v, _, _, color, tok in VARIANTS:
@@ -254,6 +273,24 @@ def main() -> None:
         output_width=320,
         output_height=180,
     )
+    cairosvg.svg2png(
+        bytestring=desktop_svg(chosen[3], chosen[4]).encode(),
+        write_to=str(ROOT / "apps" / "desktop" / "packaging" / "icon.png"),
+        output_width=1024,
+        output_height=1024,
+    )
+    # Linux takes the icon theme's sizes from a set: given only the 1024 px
+    # file, electron-builder installs that one size, which the hicolor theme
+    # has no directory for.
+    linux = ROOT / "apps" / "desktop" / "packaging" / "linux-icons"
+    linux.mkdir(exist_ok=True)
+    for size in LINUX_ICON_SIZES:
+        cairosvg.svg2png(
+            bytestring=desktop_svg(chosen[3], chosen[4]).encode(),
+            write_to=str(linux / f"{size}x{size}.png"),
+            output_width=size,
+            output_height=size,
+        )
 
 
 if __name__ == "__main__":

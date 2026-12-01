@@ -10,6 +10,7 @@ export const ROUTE_CHANNELS = {
   remove: 'tachiai:routes:remove',
   assign: 'tachiai:routes:assign',
   ready: 'tachiai:routes:ready',
+  kinds: 'tachiai:routes:kinds',
   changed: 'tachiai:routes:changed',
 } as const;
 
@@ -32,6 +33,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
       return run(event.sender, args);
     });
   handle(ROUTE_CHANNELS.list, args => args.length === 0, () => store.list());
+  handle(ROUTE_CHANNELS.kinds, args => args.length === 0, async () => [...routes.kinds]);
   handle(ROUTE_CHANNELS.add, args => args.length === 2 && validRouteName(args[0]) && validRouteText(args[1]),
     (_sender, [name, text]) => store.add(name, text));
   handle(ROUTE_CHANNELS.remove, args => args.length === 1 && validRouteId(args[0]), (_sender, [id]) => store.remove(id));

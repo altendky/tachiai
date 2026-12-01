@@ -51,6 +51,12 @@ func TestConfigurationAcceptsOnlyTheThreePureGoKinds(t *testing.T) {
 	}
 }
 
+func TestThisBuildOffersOnlyThePureGoKinds(t *testing.T) {
+	if got := strings.Join(offeredKinds(), ","); got != "http-connect,socks5,wireguard" {
+		t.Fatal("Unexpected offered kinds: " + got)
+	}
+}
+
 type output struct {
 	mu      sync.Mutex
 	text    strings.Builder

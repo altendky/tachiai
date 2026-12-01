@@ -80,6 +80,8 @@ test('providers with an imported route go only through it, fail closed otherwise
   const manager = new RouteManager(session, paths, profile, ROUTE_FIXTURE_HOSTS, '<-loopback>');
   try {
     await manager.open();
+    // The pure-Go sidecar build runs these kinds only.
+    assert.deepEqual(manager.kinds, ['http-connect', 'socks5', 'wireguard']);
     const port = () => Number(/^127\.0\.0\.1:(\d+)$/.exec(proxies.at(-1).proxyRules)[1]);
     assert.deepEqual(proxies.at(-1), { mode: 'fixed_servers', proxyRules: `127.0.0.1:${port()}`, proxyBypassRules: '<-loopback>' });
     // The dispatcher challenges; main answers only its exact port and realm.

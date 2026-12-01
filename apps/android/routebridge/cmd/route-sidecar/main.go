@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -23,10 +24,6 @@ import (
 )
 
 var credential = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
-
-// The pure-Go transports. OpenVPN and OpenConnect need native builds per
-// desktop OS and are not offered here.
-var kinds = map[string]bool{"wireguard": true, "http-connect": true, "socks5": true}
 
 type configuration struct {
 	Kind         string
@@ -79,7 +76,7 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 		return configuration{}, false
 	}
 	var extra any
-	if decoder.Decode(&extra) != io.EOF || len(seen) != 6 || !kinds[config.Kind] ||
+	if decoder.Decode(&extra) != io.EOF || len(seen) != 6 || constructors[config.Kind] == nil ||
 		len(config.Profile) == 0 || len(config.Profile) > 8192 ||
 		len(config.AllowedHosts) == 0 || len(config.AllowedHosts) > 4096 ||
 		strings.ContainsRune(config.Profile, utf8.RuneError) || strings.ContainsRune(config.AllowedHosts, utf8.RuneError) ||
@@ -92,10 +89,24 @@ func decodeConfiguration(raw []byte) (configuration, bool) {
 
 type constructor func(profile, username, password, realm, allowedHosts string) (*routebridge.Route, error)
 
+// The kinds this build runs. The pure-Go transports are always here; OpenVPN
+// and OpenConnect need native builds per desktop OS and register themselves
+// only in builds that include them.
 var constructors = map[string]constructor{
 	"wireguard":    routebridge.NewWireGuard,
 	"http-connect": routebridge.NewHttpProxy,
 	"socks5":       routebridge.NewSocks5,
+}
+
+// offeredKinds is the sorted list "--kinds" reports, so the app offers only
+// routes this build can run.
+func offeredKinds() []string {
+	names := make([]string, 0, len(constructors))
+	for name := range constructors {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func makeRoute(config configuration) (routeowner.Route, error) {
@@ -119,6 +130,12 @@ func decode(raw []byte) (configuration, time.Duration, bool) {
 var limits = routeowner.Bounds{Input: 5 * time.Second, Startup: 20 * time.Second, Cleanup: 5 * time.Second}
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--kinds" {
+		json.NewEncoder(os.Stdout).Encode(struct {
+			Kinds []string `json:"kinds"`
+		}{offeredKinds()})
+		os.Exit(0)
+	}
 	if len(os.Args) != 1 {
 		json.NewEncoder(os.Stdout).Encode(routeowner.Record{Phase: "closed", Reason: "INPUT_REJECTED", Cleanup: "CONFIRMED"})
 		os.Exit(1)

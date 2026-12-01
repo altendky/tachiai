@@ -1,14 +1,12 @@
 import type { Session } from 'electron';
+import type { AppRouteKind } from '#shared/app-route-profile';
 import type { RouteProfile, RouteResult } from './route-store.js';
-import { RouteProcess, freshCredentials, type ProxyCredentials } from './route-process.js';
+import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
 import {
   ROUTE_PROVIDER_HOSTS, ROUTE_PROVIDERS, routeAllowedHosts, routeProviderOf, validRouteId,
   type RouteAssignment, type RouteAssignments, type RouteHosts, type RouteProvider,
 } from './policy.js';
 
-// The kinds the route sidecar runs. OpenVPN and OpenConnect need native
-// builds per desktop OS and are not offered.
-const SIDECAR_KINDS = ['wireguard', 'http-connect', 'socks5'];
 const DISPATCHER_RESTARTS = 3;
 const READY_WAIT_MS = 40000;
 
@@ -48,6 +46,9 @@ export class RouteManager {
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
   private closing = false;
+  // The kinds the sidecar build reports. OpenVPN and OpenConnect need native
+  // builds per desktop OS, so a build may not offer them.
+  private offered: readonly AppRouteKind[] = [];
   constructor(private readonly target: Session, private readonly paths: RoutePaths,
     private readonly profile: (id: string) => Promise<RouteResult<RouteProfile>>,
     private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {}
@@ -62,8 +63,12 @@ export class RouteManager {
   // Before any page loads: the dispatcher, refusing every provider until the
   // page reports its routes.
   async open(): Promise<void> {
+    this.offered = await routeKinds(this.paths.sidecar());
     await this.serial(async () => { await this.reconcile(); await this.startDispatcher(); });
   }
+
+  // The kinds of saved route this app can run.
+  get kinds(): readonly AppRouteKind[] { return this.offered; }
 
   private async startDispatcher(): Promise<boolean> {
     if (this.closing || this.dispatcher) return !!this.dispatcher;
@@ -144,7 +149,7 @@ export class RouteManager {
       await current?.process?.stop();
       if (!routeId) continue;
       const profile = await this.profile(routeId);
-      if (!profile.ok || !SIDECAR_KINDS.includes(profile.value.kind) || this.closing) {
+      if (!profile.ok || !this.offered.includes(profile.value.kind) || this.closing) {
         next.state = 'failed'; await this.pushTable(); this.changed(); continue;
       }
       const credentials = freshCredentials();

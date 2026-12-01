@@ -49,7 +49,10 @@ const summaries = (value: readonly Entry[]): RouteSummary[] =>
 export class RouteStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly file: string;
-  constructor(directory: string, private readonly encryption: RouteEncryption, private readonly changed: () => void) {
+  // offers(kind) says whether this build runs that kind; a route it cannot run
+  // is not saved.
+  constructor(directory: string, private readonly encryption: RouteEncryption, private readonly changed: () => void,
+    private readonly offers: (kind: AppRouteKind) => boolean = () => true) {
     this.file = join(directory, FILE);
   }
   private run<T>(work: () => Promise<T>): Promise<RouteResult<T>> {
@@ -92,6 +95,7 @@ export class RouteStore {
       if (!validRouteName(name)) fail('NAME');
       // Parsed again here: the stored text is this parser's canonical output.
       const profile = parseAppRoute(text), configuration = privateAppRouteConfiguration(profile);
+      if (!this.offers(profile.kind)) fail('KIND');
       const previous = await this.read();
       if (previous.length >= MAXIMUM_ROUTES) fail('LIMIT');
       return this.write([...previous, { id: randomUUID(), name, kind: profile.kind, configuration }]);

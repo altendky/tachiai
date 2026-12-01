@@ -2,7 +2,7 @@
 // never opens a socket, executes an option, or verifies a certificate/tunnel.
 export const APP_ROUTE_LIMIT = 8192;
 export type AppRouteKind = 'http-connect' | 'socks5' | 'wireguard' | 'openvpn' | 'openconnect';
-export type AppRouteFailure = 'SIZE' | 'TEXT' | 'FORMAT' | 'OPTION' | 'PEERS' | 'VALUE' | 'STORAGE' | 'LIMIT' | 'NAME' | 'MISSING' | 'CONFLICT';
+export type AppRouteFailure = 'SIZE' | 'TEXT' | 'FORMAT' | 'OPTION' | 'PEERS' | 'VALUE' | 'STORAGE' | 'LIMIT' | 'NAME' | 'MISSING' | 'CONFLICT' | 'KIND';
 const messages: Record<AppRouteFailure, string> = {
   SIZE: 'Configuration is too large. Maximum size is 8 KiB.', TEXT: 'Use a UTF-8 text configuration, not an archive or image.',
   FORMAT: 'Use a supported WireGuard, HTTP CONNECT, SOCKS5, OpenVPN or OpenConnect configuration.',
@@ -11,6 +11,7 @@ const messages: Record<AppRouteFailure, string> = {
   STORAGE: 'Saved routes could not be read or saved. Nothing was replaced.', LIMIT: 'At most eight routes may be saved within 8 KiB.',
   NAME: 'Use a name of 1 to 48 characters without hidden control characters.', MISSING: 'The selected saved route is unavailable.',
   CONFLICT: 'Saved routes changed during this action. Read them again before retrying.',
+  KIND: 'This kind of route is not available on this computer yet. Nothing was saved.',
 };
 export class AppRouteError extends Error {
   constructor(readonly category: AppRouteFailure) { super(messages[category]); this.name = 'AppRouteError'; }

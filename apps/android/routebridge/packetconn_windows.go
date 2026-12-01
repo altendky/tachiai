@@ -62,7 +62,9 @@ func (p *pipePacketConn) overlapped(operation func(done *uint32, overlapped *win
 	request := &windows.Overlapped{HEvent: event}
 	var done uint32
 	err = operation(&done, request)
-	if err == windows.ERROR_IO_PENDING {
+	// An overlapped request reports its count through the overlapped result,
+	// also when it completes at once with ERROR_MORE_DATA.
+	if err == windows.ERROR_IO_PENDING || err == windows.ERROR_MORE_DATA {
 		err = windows.GetOverlappedResult(p.handle, request, &done, true)
 	}
 	return done, err

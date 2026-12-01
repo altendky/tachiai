@@ -4,6 +4,9 @@
 appId: net.fstab.tachiai
 productName: Tachiai
 executableName: tachiai
+# The sumo ring mark, from design/icon/build.py. electron-builder makes the
+# macOS, Windows and Linux icons from it (#878).
+icon: packaging/icon.png
 # Stable names, like tachiai.apk, so releases/latest/download links never change.
 artifactName: tachiai-${os}-${arch}.${ext}
 directories:
@@ -76,6 +79,8 @@ extraMetadata:
   productName: Tachiai
   desktopName: tachiai.desktop
 linux:
+  # The icon theme's sizes, rendered from the same mark (#878).
+  icon: packaging/linux-icons
   category: AudioVideo
   syncDesktopName: true
   # OpenVPN and OpenConnect (scripts/build-desktop-natives.sh): the native
@@ -93,6 +98,9 @@ linux:
     # install scripts subscribe the system to (#873).
     - from: packaging/package-repository
       to: package-repository
+    # The window icon, for an AppImage run without a desktop entry (#878).
+    - from: packaging/icon.png
+      to: icon.png
   # Package metadata for the deb and rpm (#873).
   synopsis: Play live or replay streams together, with adjustable timing
   maintainer: Kyle Altendorf <sda@fstab.net>

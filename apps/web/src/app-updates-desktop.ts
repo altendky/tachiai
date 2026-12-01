@@ -10,7 +10,9 @@ interface DesktopUpdateBridge {
 
 export type DesktopUpdateCheck =
   | { status: 'current'; version: string }
-  | { status: 'available'; version: string; current: string; install: 'in-app' | 'download-page' }
+  // in-app: download and restart; download-page: macOS opens the release page;
+  // system: a deb or rpm install updates through the system's software updates.
+  | { status: 'available'; version: string; current: string; install: 'in-app' | 'download-page' | 'system' }
   // Already downloaded; it installs on restart or when the app quits.
   | { status: 'ready'; version: string };
 
@@ -31,7 +33,7 @@ export class DesktopAppUpdates {
     if (record(result, ['ok', 'status', 'version']) && result.ok === true && (result.status === 'current' || result.status === 'ready') && version(result.version))
       return { status: result.status, version: result.version };
     if (record(result, ['ok', 'status', 'version', 'current', 'install']) && result.ok === true && result.status === 'available' &&
-      version(result.version) && version(result.current) && (result.install === 'in-app' || result.install === 'download-page'))
+      version(result.version) && version(result.current) && (result.install === 'in-app' || result.install === 'download-page' || result.install === 'system'))
       return { status: 'available', version: result.version, current: result.current, install: result.install };
     return undefined;
   }

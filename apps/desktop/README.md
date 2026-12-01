@@ -217,8 +217,12 @@ npm run dist --prefix apps/desktop
 `dist` builds this OS's installer with electron-builder
 ([`electron-builder.yml`](electron-builder.yml)) into
 `apps/desktop/build/installers/`. The installers are an NSIS installer on Windows
-(`tachiai-win-x64.exe`), a DMG and zip on macOS (`tachiai-mac-arm64.*`) and an
-AppImage on Linux (`tachiai-linux-x86_64.AppImage`). Build `apps/web` first.
+(`tachiai-win-x64.exe`), a DMG and zip on macOS (`tachiai-mac-arm64.*`), and
+on Linux an AppImage (`tachiai-linux-x86_64.AppImage`), a deb
+(`tachiai-linux-amd64.deb`) and an rpm (`tachiai-linux-x86_64.rpm`). The rpm
+needs `rpmbuild`, which `mise install` provides on x86_64 Linux, with
+`rpmsign` and `createrepo_c` for the package repository. Build `apps/web`
+first.
 Each installer bundles that build under `resources/web` and the route
 processes beside it, which is where a packaged app looks for them.
 
@@ -235,7 +239,37 @@ processes beside it, which is where a packaged app looks for them.
   `ELECTRON_DISABLE_SANDBOX`). electron-builder's AppImage launcher adds
   `--no-sandbox` by itself when it cannot create user namespaces, which is
   the default on Ubuntu 24.04 and newer, so there the AppImage does not start
-  (#865 revisits Linux packaging).
+  (#865).
+- **The deb and rpm** (#873) install the app under `/opt/Tachiai`. Their
+  scripts in [`packaging/`](packaging/) are electron-builder's own, plus
+  Tachiai's additions; `tests/packaging.test.mjs` fails when electron-builder's
+  templates change, so they get reviewed.
+  - electron-builder's install script adds an AppArmor profile,
+    `/etc/apparmor.d/tachiai`, allowing only the installed app to create user
+    namespaces, so the sandbox works on Ubuntu 24.04 and newer. On a system
+    without user namespaces it makes `chrome-sandbox` setuid root instead.
+  - The install script then subscribes the system to Tachiai's signed
+    package repository (below): `/etc/apt/sources.list.d/tachiai.sources`, or
+    `tachiai.repo` under `/etc/yum.repos.d` and `/etc/zypp/repos.d`. It
+    reads the repository's address and public key from the package's
+    `resources/package-repository/`
+    ([`packaging/package-repository/`](packaging/package-repository/)).
+  - The removal script runs only for a real removal, and then also removes
+    the subscription. rpm runs the old package's removal script after an
+    upgrade installs the new one, which would otherwise remove the new link,
+    profile and subscription.
+- **Package repository.** For each pre-release that becomes the newest
+  release, `main` builds a signed APT and DNF repository from its deb and rpm
+  ([`scripts/build-package-repository.sh`](../../scripts/build-package-repository.sh))
+  and publishes it on GitHub Pages at <https://altendky.github.io/tachiai/>.
+  It holds only that version. APT reads suite `prerelease`, component
+  `main`, with `InRelease` signed; DNF reads signed rpms and a signed
+  `repomd.xml`. The signing key is OpenPGP RSA 4096 with fingerprint
+  `ED13 8214 BDAD B3A5 E525  CFD8 8FC4 17C8 706E B9D3`. Its primary key
+  certifies only and stays in the maintainer's 1Password; CI has only the
+  signing subkey, as `LINUX_PACKAGE_SIGNING_KEY` in the `linux-packages`
+  environment, which only `main` can use. A new key reaches users through a
+  package update that ships it, signed by the old one.
 - **Signing.** None yet. Windows SmartScreen and macOS Gatekeeper warn before
   the first launch; the [top-level README](../../README.md#install) has the
   steps.
@@ -245,10 +279,13 @@ processes beside it, which is where a packaged app looks for them.
   (`src/updates.ts`) reads the `latest*.yml` metadata from the newest release
   with electron-updater, on the system network and never through a provider
   route, and it logs nothing.
-  - On Windows and Linux, **Update** downloads the new build. It installs on
-    **Restart now**, or otherwise when the app next quits.
+  - On Windows and in the AppImage, **Update** downloads the new build. It
+    installs on **Restart now**, or otherwise when the app next quits.
   - On macOS, **Update** opens the release page instead, because macOS
     installs updates only into a signed app.
+  - In deb and rpm installs, a newer version is reported as available
+    through the system's software updates, with no **Update** button. They
+    never install through electron-updater's admin prompt.
 - **Unpackaged runs** have no update metadata, so they never show the action.
 
 ## Tests
@@ -265,7 +302,8 @@ npm test --prefix apps/desktop
   environment, the bridge's sender and argument checks, encryption admission
   and the route store.
 - `tests/updates.test.mjs` checks that the updates bridge answers only the
-  app's top frame and that a pre-release opens its own release page.
+  app's top frame, that a pre-release opens its own release page, and which
+  installs update in the app.
 - `tests/route-manager.test.mjs` runs the route manager against the real
   dispatcher and sidecar: routed hosts reach only their route, others go
   direct, a route change closes the old direct tunnel and the session's
@@ -293,3 +331,20 @@ on Linux, macOS (Apple silicon) and Windows runners (the `Desktop` jobs).
 The route tests need `npm run build:sidecar` first. Playwright always launches
 Electron with `--no-sandbox`, so these tests do not exercise the real
 Chromium sandbox.
+
+The Linux CI job also runs
+[`scripts/tests/linux-packages.sh`](../../scripts/tests/linux-packages.sh),
+which does exercise it. It builds test packages of the same app that point at
+a local repository signed with a throwaway key.
+
+- The release packages must name the published repository and committed key.
+- With Ubuntu's AppArmor restriction turned on, the unpacked build must fail
+  on the sandbox.
+- The deb must subscribe to the repository, refuse the same repository signed
+  by another key, and upgrade through the real one. Its AppArmor profile, link
+  and subscription must survive the upgrade, and the app must run its renderer
+  in its own user namespace under the profile, without a setuid helper.
+  Purging must remove all of them.
+- The rpm does the same through dnf in a pinned Fedora container.
+
+The script changes the system it runs on, so it is for CI runners only.

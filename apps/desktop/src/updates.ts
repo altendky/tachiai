@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { app, shell } from 'electron';
 import updater from 'electron-updater';
-import { releasePage, type UpdateCheck, type UpdateService } from './update-ipc.js';
+import { installMethod, releasePage, type InstallMethod, type UpdateCheck, type UpdateService } from './update-ipc.js';
 
 // Updates happen only when the user asks: nothing checks on a timer or at
 // launch. An installed build reads the newest pre-release's metadata
@@ -12,7 +14,7 @@ export class Updates implements UpdateService {
   private available?: string;
   private downloaded = false;
 
-  constructor(private readonly platform: string = process.platform) {
+  constructor(private readonly platform: string = process.platform, private readonly packageType: string | undefined = linuxPackageType()) {
     this.updater.logger = null;
     this.updater.autoDownload = false;
     this.updater.allowDowngrade = false;
@@ -24,9 +26,10 @@ export class Updates implements UpdateService {
 
   get supported(): boolean { return app.isPackaged && this.updater.isUpdaterActive(); }
 
-  // macOS installs updates only into a signed app. Until signing exists, macOS
-  // opens the release page for a manual download instead.
-  private get install(): 'in-app' | 'download-page' { return this.platform === 'darwin' ? 'download-page' : 'in-app'; }
+  // macOS installs updates only into a signed app, so it opens the release
+  // page. deb and rpm installs update through the system's package manager
+  // and never through electron-updater's admin prompt.
+  private get install(): InstallMethod { return installMethod(this.platform, this.packageType); }
 
   async check(): Promise<UpdateCheck> {
     if (!this.supported) return { ok: false };
@@ -41,10 +44,11 @@ export class Updates implements UpdateService {
     } catch { return { ok: false }; }
   }
 
-  // Downloads the update a check found, or on macOS opens its release page.
+  // Downloads the update a check found, or opens its release page. A deb or
+  // rpm install has nothing to download here.
   async download(): Promise<{ ok: boolean }> {
     const version = this.available;
-    if (!this.supported || !version) return { ok: false };
+    if (!this.supported || !version || this.install === 'system') return { ok: false };
     if (this.install === 'download-page') {
       try { await shell.openExternal(releasePage(version)); return { ok: true }; } catch { return { ok: false }; }
     }
@@ -60,4 +64,12 @@ export class Updates implements UpdateService {
     this.updater.quitAndInstall(false, true);
     return { ok: true };
   }
+}
+
+// A deb or rpm install's package type, from the file electron-builder puts in
+// its resources (electron-updater reads the same file). Not an environment
+// variable such as APPIMAGE, which a child of another AppImage inherits.
+function linuxPackageType(): string | undefined {
+  if (process.platform !== 'linux' || !app.isPackaged) return undefined;
+  try { return readFileSync(join(process.resourcesPath, 'package-type'), 'utf8').trim(); } catch { return undefined; }
 }

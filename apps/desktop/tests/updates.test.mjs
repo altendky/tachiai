@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { APP_ENTRY } from '../dist/policy.js';
-import { UPDATE_CHANNELS, installUpdateIpc, releasePage } from '../dist/update-ipc.js';
+import { UPDATE_CHANNELS, installMethod, installUpdateIpc, releasePage } from '../dist/update-ipc.js';
 
 const frame = (url, top = true, ids = [1, 1]) => ({ url, origin: new URL(url).protocol === 'tachiai:' ? `tachiai://${new URL(url).host}` : new URL(url).origin,
   parent: top ? null : {}, processId: ids[0], routingId: ids[1] });
@@ -44,4 +44,13 @@ test('a pre-release opens its own release page, anything else the latest', () =>
   assert.equal(releasePage('0.1.0-pre.1250'), 'https://github.com/altendky/tachiai/releases/tag/prerelease-1250');
   for (const version of ['0.1.0', '0.1.0-pre.0', '0.1.0-pre.1250/../x', '0.1.0-pre.12345678901', 'x'])
     assert.equal(releasePage(version), 'https://github.com/altendky/tachiai/releases/latest', version);
+});
+
+test('Windows and the AppImage install in the app, macOS opens the release page, deb and rpm use the system', () => {
+  assert.equal(installMethod('win32', undefined), 'in-app');
+  assert.equal(installMethod('linux', undefined), 'in-app');
+  assert.equal(installMethod('linux', 'deb'), 'system');
+  assert.equal(installMethod('linux', 'rpm'), 'system');
+  assert.equal(installMethod('linux', 'pacman'), 'in-app');
+  assert.equal(installMethod('darwin', undefined), 'download-page');
 });

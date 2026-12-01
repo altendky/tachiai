@@ -339,6 +339,9 @@ jobs:
     concurrency:
       group: prerelease
       cancel-in-progress: false
+    outputs:
+      latest: ${{ steps.publish.outputs.latest }}
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -352,6 +355,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish the pre-release and prune old ones
+        id: publish
         working-directory: prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -366,7 +370,7 @@ jobs:
           # Every platform's build, or no release at all.
           for file in tachiai.apk routebridge-native-source.tar.xz \
             tachiai-win-x64.exe tachiai-windows-x86_64-native-source.tar.xz latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
-            tachiai-linux-x86_64.AppImage tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
+            tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
             test -f "$file"
           done
           # The desktop metadata names this build's version.
@@ -389,7 +393,7 @@ jobs:
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
             printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
-            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). The \140tachiai-*-native-source.tar.xz\140 files hold the source and recipes for each desktop build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon), and on Linux \140tachiai-linux-amd64.deb\140 or \140tachiai-linux-x86_64.rpm\140, which add Tachiai'"'"'s signed package repository for updates, or \140tachiai-linux-x86_64.AppImage\140 for other distributions. The \140tachiai-*-native-source.tar.xz\140 files hold the source and recipes for each desktop build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
@@ -397,10 +401,90 @@ jobs:
           fi
           gh release create "prerelease-$VERSION_CODE" "${files[@]}" SHA256SUMS \
             --target "$COMMIT" --title "Pre-release $VERSION_CODE" "${notes[@]}" --latest="$latest"
+          printf 'latest=%s\ntag=prerelease-%s\n' "$latest" "$VERSION_CODE" >> "$GITHUB_OUTPUT"
           mapfile -t after < <(published)
           for old in "${after[@]:KEEP}"; do
             gh release delete "prerelease-$old" --yes --cleanup-tag
           done
+
+  # The signed APT and DNF repository on GitHub Pages (#873), from the newest
+  # pre-release's deb and rpm. Only the signing job can read the signing
+  # subkey (environment linux-packages, main only); only the deploy job can
+  # publish Pages.
+  package-repository:
+    name: Build package repository
+    if: needs.prerelease.outputs.latest == 'true'
+    needs: [prerelease]
+    runs-on: ubuntu-latest
+    environment: linux-packages
+    permissions:
+      contents: read
+    concurrency:
+      group: package-repository
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+        with:
+          install_args: conda:rpm-tools conda:createrepo_c
+          cache: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-installer-Linux-${{ github.sha }}
+          path: installers
+
+      - name: Install apt-ftparchive
+        run: sudo apt-get install --yes apt-utils
+
+      # The packages' shipped key must be the signing key.
+      - name: Build and sign the repository
+        env:
+          PACKAGE_SIGNING_KEY: ${{ secrets.LINUX_PACKAGE_SIGNING_KEY }}
+        run: |
+          bash scripts/build-package-repository.sh installers/tachiai-linux-amd64.deb installers/tachiai-linux-x86_64.rpm site \
+            apps/desktop/packaging/package-repository/tachiai-archive-keyring.asc
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  pages:
+    name: Publish package repository
+    needs: [prerelease, package-repository]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      # A newer build may have published while this one waited; the
+      # repository never goes back to an older one.
+      - name: Check this is still the newest pre-release
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prerelease.outputs.tag }}
+        run: |
+          latest=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+          if [[ "$latest" == "$TAG" ]]; then
+            echo newest=true >> "$GITHUB_OUTPUT"
+          else
+            echo "$latest is newer than $TAG; not publishing this repository."
+          fi
+
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: steps.newest.outputs.newest == 'true'
+        id: deploy
 
   core:
     name: Core / Rust and browser bindings
@@ -742,7 +826,9 @@ jobs:
 
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
-          install_args: node go
+          # rpmbuild packages the Linux rpm; the package test also builds a
+          # signed repository (#873).
+          install_args: node go ${{ runner.os == 'Linux' && 'conda:rpm-tools conda:createrepo_c' || '' }}
           cache: true
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -754,7 +840,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes xvfb libgtk-3-0 libnss3 libgbm1 libasound2t64
+          sudo apt-get install --yes xvfb libgtk-3-0 libnss3 libgbm1 libasound2t64 apt-utils
 
       # npm runs package scripts with cmd.exe on Windows; the scripts need bash.
       - name: Run package scripts with Git Bash
@@ -849,6 +935,13 @@ jobs:
           # exercise the same signing step as main.
           CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
+
+      # The deb and rpm (#873): install them, upgrade through a local signed
+      # repository and remove them, and check that the installed deb runs
+      # with Chromium's namespace sandbox under Ubuntu's AppArmor restriction.
+      - name: Test the Linux packages
+        if: runner.os == 'Linux'
+        run: bash scripts/tests/linux-packages.sh apps/desktop
 
       # A flat artifact: the installer, its update metadata and, where this OS
       # ships native route libraries, their corresponding source.

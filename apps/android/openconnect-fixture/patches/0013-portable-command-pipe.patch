@@ -1,0 +1,13 @@
+--- a/library.c
++++ b/library.c
+@@ -1336,7 +1336,9 @@
+ 	if (dumb_socketpair(pipefd, 0))
+ 		return CMD_PIPE_ERR;
+ #else
+-#ifdef TACHIAI_CERTIFICATE_ONLY
++#if defined(TACHIAI_CERTIFICATE_ONLY) && defined(__linux__)
++	/* Modified by Tachiai, 2026-12-01: pipe2 is Linux-only; elsewhere both ends
++	 * are marked close-on-exec just below. */
+ 	if (pipe2(pipefd, O_CLOEXEC) < 0)
+ #else
+ 	if (pipe(pipefd) < 0)

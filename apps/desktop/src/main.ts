@@ -31,7 +31,7 @@ const routeBinary = (base: string, override: string | undefined, built = join(he
 };
 // scripts/build-desktop-natives.sh writes the native sidecar and its libraries
 // here; only targets it supports have one.
-const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64' };
+const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64', 'darwin-arm64': 'darwin-arm64' };
 const nativeTarget = NATIVE_TARGETS[`${process.platform}-${process.arch}`];
 const routePaths = {
   sidecar: routeBinary('route-sidecar', process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR),

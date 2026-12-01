@@ -17,6 +17,49 @@
 #include <time.h>
 #include <unistd.h>
 
+#if defined(__APPLE__)
+/* macOS: no SOCK_CLOEXEC for socketpair, no pthread_condattr_setclock, and a
+ * 2 KiB default limit on local datagrams, below the largest MTU. */
+#define TOC_APPLE 1
+#endif
+#if !defined(__linux__)
+/* Patch 0012: OpenConnect reads in-memory credentials through this reader. */
+void openconnect_tachiai_set_credential_reader(int (*reader)(const char *name, const void **data, size_t *size));
+#endif
+
+/* A private datagram pair for packets, close-on-exec. */
+static int packet_pair(int pair[2]) {
+#if defined(TOC_APPLE)
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, pair)) return -1;
+    int buffer = 65536, on = 1;
+    for (unsigned i = 0; i < 2; i++) {
+        if (fcntl(pair[i], F_SETFD, FD_CLOEXEC) || setsockopt(pair[i], SOL_SOCKET, SO_SNDBUF, &buffer, sizeof(buffer)) ||
+            setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &buffer, sizeof(buffer)) ||
+            setsockopt(pair[i], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on))) {
+            close(pair[0]); close(pair[1]); return -1;
+        }
+    }
+    return 0;
+#else
+    return socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair);
+#endif
+}
+
+/* Waits on a CLOCK_MONOTONIC deadline. */
+static int wait_until(pthread_cond_t *changed, pthread_mutex_t *lock, const struct timespec *until) {
+#if defined(TOC_APPLE)
+    struct timespec now, relative;
+    if (clock_gettime(CLOCK_MONOTONIC, &now)) return EINVAL;
+    relative.tv_sec = until->tv_sec - now.tv_sec;
+    relative.tv_nsec = until->tv_nsec - now.tv_nsec;
+    if (relative.tv_nsec < 0) { relative.tv_sec--; relative.tv_nsec += 1000000000; }
+    if (relative.tv_sec < 0) return ETIMEDOUT;
+    return pthread_cond_timedwait_relative_np(changed, lock, &relative);
+#else
+    return pthread_cond_timedwait(changed, lock, until);
+#endif
+}
+
 /* The client OS reported to the gateway, which may apply OS-specific policy:
  * the platform this adapter runs on, in OpenConnect's own names. */
 #if defined(__ANDROID__)
@@ -42,7 +85,12 @@ struct toc_session {
 };
 static pthread_once_t tls_once = PTHREAD_ONCE_INIT;
 static int tls_result;
-static void tls_init(void) { tls_result = openconnect_init_ssl(); }
+static void tls_init(void) {
+#if !defined(__linux__)
+    openconnect_tachiai_set_credential_reader(toc_memory_reader);
+#endif
+    tls_result = openconnect_init_ssl();
+}
 static void quiet(void *data, int level, const char *format, ...) {
     (void)data; (void)level; (void)format;
 }
@@ -122,7 +170,7 @@ static void release_native(struct toc_session *s) {
     s->command = -1;
     if (s->vpn) { openconnect_vpninfo_free(s->vpn); s->vpn = NULL; }
     if (s->packet >= 0) { close(s->packet); s->packet = -1; }
-    for (unsigned i = 0; i < 3; i++) if (s->files[i] >= 0) { close(s->files[i]); s->files[i] = -1; }
+    for (unsigned i = 0; i < 3; i++) if (s->files[i] >= 0) { toc_memory_close(s->files[i]); s->files[i] = -1; }
 }
 enum toc_status toc_create(const struct toc_profile *p, struct toc_session **output) {
     if (!output) return TOC_INVALID;
@@ -138,7 +186,7 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
     struct in_addr bootstrap;
     if (strnlen(p->bootstrap_ipv4, INET_ADDRSTRLEN) >= INET_ADDRSTRLEN ||
         inet_pton(AF_INET, p->bootstrap_ipv4, &bootstrap) != 1) return TOC_INVALID;
-    if (strcmp(openconnect_get_version(), "9.21-tachiai-certificate-only-2")) return TOC_RESOURCE;
+    if (strcmp(openconnect_get_version(), "9.21-tachiai-certificate-only-3")) return TOC_RESOURCE;
     if (pthread_once(&tls_once, tls_init) || tls_result || !key_material(p)) return TOC_INVALID;
     struct toc_session *s = calloc(1, sizeof(*s));
     if (!s) return TOC_RESOURCE;
@@ -150,8 +198,12 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
     if (pthread_mutex_init(&s->lock, NULL)) { free(s); return TOC_RESOURCE; }
     pthread_condattr_t attr;
     if (pthread_condattr_init(&attr)) { pthread_mutex_destroy(&s->lock); free(s); return TOC_RESOURCE; }
+#if defined(TOC_APPLE)
+    int cond_result = pthread_cond_init(&s->changed, &attr); /* wait_until times relatively */
+#else
     int cond_result = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
     if (!cond_result) cond_result = pthread_cond_init(&s->changed, &attr);
+#endif
     pthread_condattr_destroy(&attr);
     if (cond_result) { pthread_mutex_destroy(&s->lock); free(s); return TOC_RESOURCE; }
     s->status = TOC_PENDING;
@@ -160,7 +212,7 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
         if (s->files[i] < 0) goto fail;
     }
     int pair[2];
-    if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair)) goto fail;
+    if (packet_pair(pair)) goto fail;
     s->packet = pair[0]; s->peer = pair[1];
     s->vpn = openconnect_vpninfo_new("tachiai-internal-fixture", reject_cert, NULL, reject_form, quiet, s);
     if (!s->vpn) goto fail;
@@ -254,7 +306,7 @@ enum toc_status toc_wait(struct toc_session *s, unsigned timeout_ms, struct toc_
     pthread_mutex_lock(&s->lock);
     int result = 0;
     while (s->started && s->status == TOC_PENDING && !result)
-        result = pthread_cond_timedwait(&s->changed, &s->lock, &until);
+        result = wait_until(&s->changed, &s->lock, &until);
     enum toc_status status = result == ETIMEDOUT ? TOC_TIMEOUT : result ? TOC_RESOURCE : s->status;
     if (status == TOC_READY && out) *out = s->snapshot;
     pthread_mutex_unlock(&s->lock);
@@ -283,7 +335,7 @@ enum toc_status toc_join(struct toc_session *s, unsigned timeout_ms) {
     if (s->joining) { pthread_mutex_unlock(&s->lock); return TOC_BUSY; }
     s->joining = true;
     int result = 0;
-    while (!s->finished && !result) result = pthread_cond_timedwait(&s->changed, &s->lock, &until);
+    while (!s->finished && !result) result = wait_until(&s->changed, &s->lock, &until);
     if (!result) result = pthread_join(s->worker, NULL);
     if (!result) s->joined = true;
     s->joining = false;

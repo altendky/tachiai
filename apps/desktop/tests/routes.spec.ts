@@ -13,7 +13,7 @@ const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'buil
 const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', executable('route-dispatcher'));
 // The OpenVPN and OpenConnect build, where scripts/build-desktop-natives.sh
 // made one for this OS.
-const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64' };
+const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64', 'darwin-arm64': 'darwin-arm64' };
 const nativeSidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE ??
   join(desktop, 'build', 'native', NATIVE_TARGETS[`${process.platform}-${process.arch}`] ?? 'none', 'route-sidecar-native');
 const nativeBuilt = existsSync(nativeSidecar);
@@ -190,8 +190,14 @@ test.describe('desktop routes', () => {
       await page.getByRole('button', { name: 'Paste / enter manually' }).click();
       await page.getByLabel('Route configuration').fill('http://127.0.0.1:9');
       await page.getByRole('button', { name: 'Preview import' }).click();
-      await page.getByLabel('Route name').fill('Fixture');
-      await page.getByRole('button', { name: 'Save route' }).click();
+      // The form may render again (the route kinds arriving, for one) while the
+      // name is typed, so fill until Save accepts it.
+      const save = page.getByRole('button', { name: 'Save route' });
+      await expect(async () => {
+        await page.getByLabel('Route name').fill('Fixture');
+        await expect(save).toBeEnabled({ timeout: 1000 });
+      }).toPass();
+      await save.click();
       await expect(page.getByText('Fixture · HTTP CONNECT proxy')).toBeVisible();
       expect(await bridge(page, 'list')).toEqual({ ok: true, value: [expect.objectContaining({ name: 'Fixture', endpoint: '127.0.0.1:9' })] });
       await page.getByRole('button', { name: 'Delete Fixture' }).click();

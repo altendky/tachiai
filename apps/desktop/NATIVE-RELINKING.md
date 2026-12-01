@@ -23,9 +23,14 @@ The installed app keeps them in its resources folder, beside
 - **Linux AppImage:** inside the image's `resources/` directory. Extract it
   with `--appimage-extract`, replace the files in `squashfs-root/resources/`,
   and run `squashfs-root/AppRun`.
+- **macOS:** `Tachiai.app/Contents/Resources/`. Replace the `.dylib`, then sign
+  it ad hoc (`codesign --force --sign - <file>`), since Apple silicon runs only
+  signed code. The app is signed ad hoc without the hardened runtime, so it
+  loads a library with a different signature.
 
-Each library is an ordinary shared library with a stable SONAME. The sidecar
-finds them beside itself (`$ORIGIN`), so a replacement with the same SONAME
+Each library is an ordinary shared library with a stable name (a SONAME on
+Linux, an `@rpath` install name on macOS). The sidecar finds them beside
+itself (`$ORIGIN`, `@executable_path`), so a replacement with the same name
 and a compatible ABI is used in place of the shipped one.
 
 ## Rebuilding
@@ -47,5 +52,7 @@ archives into `apps/desktop/build/native-work/<target>/downloads/` and run:
 scripts/build-desktop-natives.sh <target>
 ```
 
-Linux builds run in the pinned `manylinux_2_28` container and need Docker.
+Linux builds run in the pinned `manylinux_2_28` container and need Docker;
+macOS builds run on Apple silicon with Xcode's command-line tools, CMake and
+GNU patch.
 The script verifies every archive's pinned hash before use.

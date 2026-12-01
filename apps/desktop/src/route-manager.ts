@@ -8,7 +8,7 @@ import {
 } from './policy.js';
 
 const DISPATCHER_RESTARTS = 3;
-const READY_WAIT_MS = 40000;
+const READY_WAIT_MS = 45000;
 
 interface ProviderRoute {
   assignment: Assignment;
@@ -22,7 +22,9 @@ interface ProviderRoute {
 type Assignment = RouteAssignment | 'pending';
 
 export interface ProxyLogin { isProxy: boolean; scheme: string; host: string; port: number; realm: string }
-export interface RoutePaths { dispatcher(): string | undefined; sidecar(): string | undefined }
+// nativeSidecar is the build with OpenVPN and OpenConnect, where this OS has
+// one (#862); it may be absent.
+export interface RoutePaths { dispatcher(): string | undefined; sidecar(): string | undefined; nativeSidecar?(): string | undefined }
 
 // Routes provider traffic like Android: whenever a provider's first route is
 // an imported one, all of that provider's hosts go only through it.
@@ -49,6 +51,8 @@ export class RouteManager {
   // The kinds the sidecar build reports. OpenVPN and OpenConnect need native
   // builds per desktop OS, so a build may not offer them.
   private offered: readonly AppRouteKind[] = [];
+  // Kinds only the native build runs; the pure-Go build runs the rest.
+  private native: readonly AppRouteKind[] = [];
   constructor(private readonly target: Session, private readonly paths: RoutePaths,
     private readonly profile: (id: string) => Promise<RouteResult<RouteProfile>>,
     private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {}
@@ -63,7 +67,9 @@ export class RouteManager {
   // Before any page loads: the dispatcher, refusing every provider until the
   // page reports its routes.
   async open(): Promise<void> {
-    this.offered = await routeKinds(this.paths.sidecar());
+    const [pure, native] = await Promise.all([routeKinds(this.paths.sidecar()), routeKinds(this.paths.nativeSidecar?.())]);
+    this.native = native.filter(kind => !pure.includes(kind));
+    this.offered = [...pure, ...this.native];
     await this.serial(async () => { await this.reconcile(); await this.startDispatcher(); });
   }
 
@@ -154,7 +160,8 @@ export class RouteManager {
       }
       const credentials = freshCredentials();
       let process: RouteProcess | undefined;
-      process = await RouteProcess.start(this.paths.sidecar(), { kind: profile.value.kind, profile: profile.value.configuration,
+      const path = this.native.includes(profile.value.kind) ? this.paths.nativeSidecar?.() : this.paths.sidecar();
+      process = await RouteProcess.start(path, { kind: profile.value.kind, profile: profile.value.configuration,
         ...credentials, allowedHosts: routeAllowedHosts(provider, this.hosts) }, () => this.sidecarEnded(provider, process));
       if (process && !process.exited && !this.closing) { next.process = process; next.credentials = credentials; next.state = 'ready'; }
       else { await process?.stop(); next.state = 'failed'; }

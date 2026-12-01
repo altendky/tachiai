@@ -1,4 +1,4 @@
-//go:build openvpn_validation && cgo && !android
+//go:build openvpn_validation && cgo && !android && !tachiai_desktop
 
 package routebridge
 
@@ -8,7 +8,8 @@ package routebridge
 */
 import "C"
 
-// Owned host fixtures only. Android has neither these Go helpers nor C hooks.
+// Owned host fixtures only. Android and the shipped desktop sidecar
+// (tachiai_desktop) have neither these Go helpers nor C hooks.
 func holdNextOpenVPNFixtureWorker()     { C.tachiai_ovpn_test_hold_next_worker() }
 func openVPNFixtureWorkerWaiting() bool { return C.tachiai_ovpn_test_worker_waiting() == 1 }
 func releaseRetainedOpenVPNFixtureWorkers() bool {

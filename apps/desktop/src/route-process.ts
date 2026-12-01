@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import type { AppRouteKind } from '#shared/app-route-profile';
 import { ROUTE_CREDENTIAL, ROUTE_KINDS, parseSidecarRecord } from './policy.js';
 
-const READY_TIMEOUT_MS = 30000;
+// Above the native sidecar's 35 s startup bound (OpenVPN and OpenConnect).
+const READY_TIMEOUT_MS = 40000;
 const APPLY_TIMEOUT_MS = 5000;
 // Longer than the route processes' own 5 s cleanup bound.
 const STOP_TIMEOUT_MS = 7000;

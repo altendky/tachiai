@@ -33,11 +33,11 @@ fetch_source() {
   cp "$task_archive" "$task_build/source-payload/$task_name.tar.gz"
 }
 
-fetch_source openvpn3 OpenVPN/openvpn3 2f74c607f56294e39c9fab253f6dd87a2ed6e9ab 4e01b6047f1be3eedfc2592576f27333574d8ff974cc810062a42b5f15f2b084
-fetch_source asio chriskohlhoff/asio 231cb29bab30f82712fcd54faaea42424cc6e710 5def09efbd4be199dd6ddca53a2c99b9eef696f6b430910d896594b04ff59108
-fetch_source openssl openssl/openssl 67b5686b4419b4cb8caa502711c41815f5279751 f7c4a5e19fa02056e2bff4240bf474a3935207eb8fce6ee56175350acc6e2c32
-fetch_source fmt fmtlib/fmt e57ca2e3685b160617d3d95fcd9e789c4e06ca88 2d18d7b1c393791a180c8321cedd702093b5527625be955178bef8af2b1cf6db
-fetch_source lz4 lz4/lz4 ebb370ca83af193212df4dcbadcc5d87bc0de2f0 eb1a93e934d4fd29df6e2061ba0bf447568561764d758f4a5662c0e29370ffa9
+# Pinned sources shared with the desktop build: name, GitHub repository,
+# commit and archive SHA-256.
+while IFS=$'\t' read -r task_name task_repository task_commit task_hash; do
+  fetch_source "$task_name" "$task_repository" "$task_commit" "$task_hash"
+done < "$task_bridge/native/sources.tsv"
 
 # Changing a native input or the fixed toolchain/build configuration invalidates
 # both ABI outputs. An explicitly supplied validation cache predating this stamp
@@ -143,7 +143,7 @@ printf '%s\n' "$task_fingerprint" > "$task_build/build-inputs.txt"
 # distributable native artifact. Parent packaging embeds notices in the APK.
 cp "$0" "$task_build/source-payload/"
 cp "$task_bridge/native/"*.cpp "$task_bridge/native/"*.h "$task_bridge/native/CMakeLists.txt" \
-  "$task_bridge/native/README.md" "$task_build/source-payload/"
+  "$task_bridge/native/sources.tsv" "$task_bridge/native/README.md" "$task_build/source-payload/"
 cp "$task_bridge/licenses/"*.txt "$task_bridge/THIRD-PARTY-NOTICES.md" "$task_build/source-payload/"
 cp "$task_bridge/openvpn_validation.go" "$task_bridge/route_preparation.go" "$task_build/source-payload/"
 # A source companion is not a package inside the application's Go module.

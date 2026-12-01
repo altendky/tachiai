@@ -17,6 +17,18 @@
 #include <time.h>
 #include <unistd.h>
 
+/* The client OS reported to the gateway, which may apply OS-specific policy:
+ * the platform this adapter runs on, in OpenConnect's own names. */
+#if defined(__ANDROID__)
+#define TOC_REPORTED_OS "android"
+#elif defined(_WIN32)
+#define TOC_REPORTED_OS "win"
+#elif defined(__APPLE__)
+#define TOC_REPORTED_OS "mac-intel"
+#else
+#define TOC_REPORTED_OS "linux-64"
+#endif
+
 struct toc_session {
     pthread_mutex_t lock;
     pthread_cond_t changed;
@@ -154,7 +166,7 @@ enum toc_status toc_create(const struct toc_profile *p, struct toc_session **out
     if (!s->vpn) goto fail;
     s->command = openconnect_setup_cmd_pipe(s->vpn);
     if (s->command < 0 || openconnect_set_protocol(s->vpn, "anyconnect") ||
-        openconnect_set_reported_os(s->vpn, "android") || openconnect_set_http_auth(s->vpn, "") ||
+        openconnect_set_reported_os(s->vpn, TOC_REPORTED_OS) || openconnect_set_http_auth(s->vpn, "") ||
         openconnect_set_compression_mode(s->vpn, OC_COMPRESSION_MODE_NONE) ||
         openconnect_disable_dtls(s->vpn) || openconnect_disable_ipv6(s->vpn) ||
         openconnect_set_cafile(s->vpn, paths[0]) || openconnect_set_client_cert(s->vpn, paths[1], paths[2]) ||

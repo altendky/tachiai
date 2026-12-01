@@ -11,6 +11,13 @@ const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
 const sidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR ?? join(desktop, 'build', executable('route-sidecar'));
 const dispatcher = process.env.TACHIAI_DESKTOP_ROUTE_DISPATCHER ?? join(desktop, 'build', executable('route-dispatcher'));
+// The OpenVPN and OpenConnect build, where scripts/build-desktop-natives.sh
+// made one for this OS.
+const NATIVE_TARGETS: Record<string, string> = { 'linux-x64': 'linux-x86_64' };
+const nativeSidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE ??
+  join(desktop, 'build', 'native', NATIVE_TARGETS[`${process.platform}-${process.arch}`] ?? 'none', 'route-sidecar-native');
+const nativeBuilt = existsSync(nativeSidecar);
+const expectedKinds = [...(existsSync(sidecar) ? ['http-connect', 'socks5', 'wireguard'] : []), ...(nativeBuilt ? ['openconnect', 'openvpn'] : [])];
 const SECRET = 'PRIVATE_route_secret_1';
 // A synthetic OpenVPN profile the shared parser accepts.
 const OPENVPN = ['client', 'dev tun', 'proto udp', 'remote 192.0.2.10 1194', 'remote-cert-tls server',
@@ -28,6 +35,7 @@ interface Options { storage?: boolean; fixture?: boolean }
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
   return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
     TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
+    TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE: nativeSidecar,
     ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
     ...(options.fixture ? { TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE: '1' } : {}) } as Record<string, string> });
 }
@@ -100,7 +108,7 @@ test.describe('desktop routes', () => {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
         .toEqual(['add', 'assign', 'kinds', 'list', 'ready', 'remove', 'subscribe']);
-      expect(await bridge(page, 'kinds')).toEqual(existsSync(sidecar) ? ['http-connect', 'socks5', 'wireguard'] : []);
+      expect(await bridge(page, 'kinds')).toEqual(expectedKinds);
       // Unpackaged runs have no update feed, so the streams screen offers no check.
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
       expect(await page.evaluate(() => (window as any).tachiaiDesktop.updates.supported())).toBe(false);
@@ -189,11 +197,17 @@ test.describe('desktop routes', () => {
       await page.getByRole('button', { name: 'Delete Fixture' }).click();
       await page.locator('#app-dialog').getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(page.getByText('No saved routes.')).toBeVisible();
-      // This build runs no OpenVPN routes, so import refuses them and saves nothing.
       await page.locator('input[type=file]').setInputFiles({ name: 'route.ovpn', mimeType: 'text/plain', buffer: Buffer.from(OPENVPN) });
-      await expect(page.getByRole('alert')).toHaveText('This kind of route is not available on this computer yet. Nothing was saved.');
-      await expect(page.getByLabel('Route name')).toHaveCount(0);
-      expect(await bridge(page, 'add', 'VPN', OPENVPN)).toEqual({ ok: false, category: 'KIND' });
+      if (nativeBuilt) {
+        // The native build runs OpenVPN, so import offers to save it.
+        await expect(page.getByText('OpenVPN · Endpoint: 192.0.2.10:1194')).toBeVisible();
+        await page.getByRole('button', { name: 'Discard import' }).click();
+      } else {
+        // Without it, import refuses OpenVPN and saves nothing.
+        await expect(page.getByRole('alert')).toHaveText('This kind of route is not available on this computer yet. Nothing was saved.');
+        await expect(page.getByLabel('Route name')).toHaveCount(0);
+        expect(await bridge(page, 'add', 'VPN', OPENVPN)).toEqual({ ok: false, category: 'KIND' });
+      }
       await expect(page.getByText('No saved routes.')).toBeVisible();
     } finally { await app.close(); }
   });

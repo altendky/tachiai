@@ -56,6 +56,17 @@ extraMetadata:
 linux:
   category: AudioVideo
   syncDesktopName: true
+  # OpenVPN and OpenConnect (scripts/build-desktop-natives.sh): the native
+  # sidecar with its replaceable shared libraries beside it, and their
+  # licenses and relinking notes.
+  extraResources:
+    - from: build/native/linux-x86_64
+      to: .
+      filter:
+        - route-sidecar-native
+        - lib*.so*
+    - from: build/native/linux-x86_64/licenses
+      to: native-licenses
   target:
     - target: AppImage
       arch: [x64]

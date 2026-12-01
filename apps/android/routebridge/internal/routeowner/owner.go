@@ -22,6 +22,11 @@ type Route interface {
 	Close() error
 }
 
+// ErrCleanupUnconfirmed is a constructor error meaning its own partial work
+// could not be confirmed cleaned up; the route's receipt then stays
+// unconfirmed.
+var ErrCleanupUnconfirmed = errors.New("route cleanup unconfirmed")
+
 // Bounds limit waiting for input, building the route and cleaning it up.
 type Bounds struct {
 	Input, Startup, Cleanup time.Duration
@@ -48,14 +53,19 @@ type construction struct {
 	panic bool
 }
 
-func construct[C any](makeRoute func(C) (Route, error), config C) (result construction) {
+func construct[C any](ctx context.Context, makeRoute func(context.Context, C) (Route, error), config C) (result construction) {
 	defer func() {
 		if recover() != nil {
 			result.panic = true
 		}
 	}()
-	result.route, result.err = makeRoute(config)
+	result.route, result.err = makeRoute(ctx, config)
 	return result
+}
+
+// ignoringContext adapts a constructor that cannot be cancelled.
+func ignoringContext[C any](makeRoute func(C) (Route, error)) func(context.Context, C) (Route, error) {
+	return func(_ context.Context, config C) (Route, error) { return makeRoute(config) }
 }
 
 func closeRoute(route Route) (confirmed bool) {
@@ -99,7 +109,16 @@ func readLine(reader *bufio.Reader) inputLine {
 // positive lease, that lease ends. It returns the process exit status.
 func Run[C any](ctx context.Context, input io.Reader, output io.Writer, decode func([]byte) (C, time.Duration, bool),
 	makeRoute func(C) (Route, error), limit Bounds) int {
-	return RunUpdating(ctx, input, output, decode, makeRoute, limit, nil)
+	return run(ctx, input, output, decode, ignoringContext(makeRoute), limit, nil)
+}
+
+// RunCancellable is Run for a constructor that can be cancelled: its context
+// ends as soon as startup is abandoned (stop, stdin EOF, a signal, a lease or
+// the startup bound), so slow native preparation stops instead of being
+// waited for.
+func RunCancellable[C any](ctx context.Context, input io.Reader, output io.Writer, decode func([]byte) (C, time.Duration, bool),
+	makeRoute func(context.Context, C) (Route, error), limit Bounds) int {
+	return run(ctx, input, output, decode, makeRoute, limit, nil)
 }
 
 // RunUpdating is Run for a route that also accepts updates: once it is ready,
@@ -108,6 +127,11 @@ func Run[C any](ctx context.Context, input io.Reader, output io.Writer, decode f
 // any such line closes the route as INVALID_CONTROL, as in Run.
 func RunUpdating[C any](ctx context.Context, input io.Reader, output io.Writer, decode func([]byte) (C, time.Duration, bool),
 	makeRoute func(C) (Route, error), limit Bounds, update Update) int {
+	return run(ctx, input, output, decode, ignoringContext(makeRoute), limit, update)
+}
+
+func run[C any](ctx context.Context, input io.Reader, output io.Writer, decode func([]byte) (C, time.Duration, bool),
+	makeRoute func(context.Context, C) (Route, error), limit Bounds, update Update) int {
 	encoder := json.NewEncoder(output)
 	finish := func(reason string, confirmed bool) int {
 		cleanup := "UNCONFIRMED"
@@ -195,8 +219,10 @@ func RunUpdating[C any](ctx context.Context, input io.Reader, output io.Writer, 
 	abandoned := make(chan struct{})
 	defer close(abandoned)
 	startupEnd := time.Now().Add(limit.Startup)
+	building, cancelBuilding := context.WithCancel(ctx)
+	defer cancelBuilding()
 	go func() {
-		result := construct(makeRoute, config)
+		result := construct(building, makeRoute, config)
 		select {
 		case results <- result:
 		case <-abandoned:
@@ -208,6 +234,7 @@ func RunUpdating[C any](ctx context.Context, input io.Reader, output io.Writer, 
 		}
 	}()
 	shutdown := func(reason string, known *construction) int {
+		cancelBuilding()
 		cleanupEnd := time.Now().Add(limit.Cleanup)
 		deadline := time.NewTimer(time.Until(cleanupEnd))
 		defer deadline.Stop()
@@ -224,7 +251,7 @@ func RunUpdating[C any](ctx context.Context, input io.Reader, output io.Writer, 
 		if !time.Now().Before(cleanupEnd) {
 			return finish(reason, false)
 		}
-		if built.panic {
+		if built.panic || errors.Is(built.err, ErrCleanupUnconfirmed) {
 			return finish(reason, false)
 		}
 		if built.route == nil {

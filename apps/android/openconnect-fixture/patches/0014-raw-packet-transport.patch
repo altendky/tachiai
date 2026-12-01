@@ -1,0 +1,14 @@
+--- a/tun.c
++++ b/tun.c
+@@ -65,7 +65,10 @@
+  * systems let us enable that with the TUNSIFHEAD ioctl, and some of them
+  * (e.g. FreeBSD) _need_ it otherwise they'll interpret IPv6 packets as IPv4.
+  */
+-#if defined(__OpenBSD__) || defined(TUNSIFHEAD)
++/* Modified by Tachiai, 2026-12-01: the certificate-only build's tunnel
++ * handle is always the adapter's raw-packet transport to an in-process
++ * bridge, never a tun device, so packets carry no protocol family prefix. */
++#if (defined(__OpenBSD__) || defined(TUNSIFHEAD)) && !defined(TACHIAI_CERTIFICATE_ONLY)
+ #define TUN_HAS_AF_PREFIX 1
+ #endif
+ 

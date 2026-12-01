@@ -69,6 +69,7 @@ task_oc="$task_work/openconnect-prefix"
 task_ovpn="$task_work/openvpn-prefix"
 mkdir -p "$task_downloads" "$task_sources"
 export GOFLAGS=-mod=readonly GOTOOLCHAIN=local
+task_patch_tool=patch
 
 case "$task_target" in
   linux-x86_64)
@@ -85,6 +86,9 @@ case "$task_target" in
     ;;
   darwin-arm64)
     export MACOSX_DEPLOYMENT_TARGET=12.0
+    # The patches need GNU patch, as Android's build uses; macOS's own BSD
+    # patch cannot place their minimal-context hunks (Homebrew: gpatch).
+    task_patch_tool=gpatch
     task_lib=dylib task_openssl=darwin64-arm64-cc task_link_libs=''
     task_sidecar_rpath='-Wl,-rpath,@executable_path'
     task_toolchain="macOS $MACOSX_DEPLOYMENT_TARGET"$'\n'"$(cc --version | head -n 1)"$'\n'"$(xcrun --show-sdk-version)"
@@ -145,7 +149,7 @@ task_rpath_names() {
 }
 
 # --- OpenConnect and its GnuTLS chain (shared, LGPL) -----------------------
-if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
+if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; then
   rm -rf "$task_oc" "$task_sources/openconnect"
   mkdir -p "$task_oc" "$task_sources/openconnect"
   while IFS=$'\t' read -r task_name _url _sha; do
@@ -178,7 +182,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
     ./configure --prefix="$task_oc" --shared > configure.log 2>&1
     build
     cd ../openconnect-9.21
-    for task_patch in "$task_fixture"/patches/*.patch; do patch --batch --fuzz=0 -p1 -i "$task_patch"; done > patch.log
+    for task_patch in "$task_fixture"/patches/*.patch; do "$task_patch_tool" --batch --fuzz=0 -p1 -i "$task_patch"; done > patch.log
     CPPFLAGS="-DTACHIAI_CERTIFICATE_ONLY -I$task_oc/include" ./configure --prefix="$task_oc" \
       --disable-nls --disable-flask-tests --disable-vhost-net --disable-static --enable-shared \
       --without-lz4 --without-libproxy --without-stoken --without-libpcsclite --without-libpskc \
@@ -206,7 +210,7 @@ if [[ "$(cat "$task_oc/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
 fi
 
 # --- OpenVPN3 and its static dependencies -----------------------------------
-if [[ "$(cat "$task_ovpn/inputs.txt" 2>/dev/null)" != "$task_inputs" ]]; then
+if [[ "$(cat "$task_ovpn/inputs.txt" 2>/dev/null || true)" != "$task_inputs" ]]; then
   rm -rf "$task_ovpn" "$task_sources/openvpn"
   mkdir -p "$task_ovpn" "$task_sources/openvpn"
   for task_name in openvpn3 asio openssl fmt lz4; do

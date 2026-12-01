@@ -53,5 +53,6 @@ scripts/build-desktop-natives.sh <target>
 ```
 
 Linux builds run in the pinned `manylinux_2_28` container and need Docker;
-macOS builds run on Apple silicon with Xcode's command-line tools and CMake.
+macOS builds run on Apple silicon with Xcode's command-line tools, CMake and
+GNU patch.
 The script verifies every archive's pinned hash before use.

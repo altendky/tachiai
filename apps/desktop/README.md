@@ -167,7 +167,9 @@ This builds `route-sidecar-native`, the route sidecar linked with OpenVPN3 and
 OpenConnect, from the same pinned sources and patches as Android. Linux builds
 in a pinned `manylinux_2_28` container (AlmaLinux 8, glibc 2.28), so the
 result runs on glibc 2.28 and newer; it needs Docker. macOS builds on Apple
-silicon with Apple's toolchain, for macOS 12 and newer.
+silicon with Apple's toolchain, for macOS 12 and newer; it needs CMake and GNU
+patch (`brew install cmake gpatch`), since macOS's BSD patch cannot apply the
+OpenConnect patches.
 
 - OpenVPN3, OpenSSL, fmt and LZ4 are linked statically into the sidecar.
 - OpenConnect and its GnuTLS, Nettle, GMP, libxml2 and zlib libraries are

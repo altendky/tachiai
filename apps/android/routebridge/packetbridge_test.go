@@ -50,15 +50,6 @@ func fixturePacketBridge(t *testing.T, packets *net.UnixConn, address string, dn
 	return b
 }
 
-func waitPacketClosed(t *testing.T, done <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("Packet bridge did not stop")
-	}
-}
-
 func servePacketDNS(t *testing.T, b *packetBridge, queries *atomic.Int32) {
 	t.Helper()
 	udp, err := b.network.ListenUDP(&net.UDPAddr{IP: net.ParseIP("10.50.0.1"), Port: 53})

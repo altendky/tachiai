@@ -26,7 +26,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -388,34 +387,6 @@ func (f *ocGateway) Close() {
 		f.workers.Wait()
 	})
 }
-func ocFDInventory(t *testing.T) map[string]bool {
-	t.Helper()
-	entries, err := os.ReadDir("/proc/self/fd")
-	if err != nil {
-		t.Fatal("Owned descriptor inventory")
-	}
-	inventory := make(map[string]bool)
-	for _, entry := range entries {
-		path := "/proc/self/fd/" + entry.Name()
-		target, err := os.Readlink(path)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		} // Closed scan FD or concurrent close.
-		if err != nil {
-			t.Fatal("Owned descriptor target")
-		}
-		info, err := os.Stat(path)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			t.Fatal("Owned descriptor inode")
-		}
-		inventory[fmt.Sprintf("%s:%d:%s", entry.Name(), info.Sys().(*syscall.Stat_t).Ino, target)] = true
-	}
-	return inventory
-}
-
 func ocRetainedFD(before, after map[string]bool) []string {
 	var retained []string
 	for descriptor := range after {

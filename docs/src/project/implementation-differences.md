@@ -448,22 +448,25 @@ reports no gateway hardware address, as Android's does not. A build without
 the native sidecar refuses OpenVPN and OpenConnect at import
 ([UX-016](ux-variations.md), #862).
 
-Desktop installers (electron-builder: NSIS on Windows, DMG on macOS, AppImage
-on Linux) are published in the same `prerelease-N` GitHub releases as the
+Desktop installers (electron-builder: NSIS on Windows, DMG on macOS, and on
+Linux an AppImage, a deb and an rpm) are published in the same `prerelease-N` GitHub releases as the
 Android APK, built from the same commit with the same `0.1.0-pre.N` version.
 They are not signed yet; macOS builds carry only an ad hoc signature. Packaged
 builds bundle the interface build and the route processes as resources and
 turn off Electron's Node entry points (fuses). Update checks run only when the
 user chooses **Check for updates** ([UX-015](ux-variations.md)). The main
 process reads electron-updater metadata from the newest release, on the
-system network rather than a provider route, and on Windows and Linux
-downloads and installs the update. macOS opens the release page instead,
-because it installs updates only into a signed app. Android has no in-app
+system network rather than a provider route, and on Windows and in the
+AppImage downloads and installs the update. macOS opens the release page
+instead, because it installs updates only into a signed app; deb and rpm
+installs open it too until their package repository exists
+([#873](https://github.com/altendky/tachiai/issues/873)). Android has no in-app
 update; it updates by installing a newer APK. An installed desktop build
 refuses to start without Chromium's sandbox, so the AppImage does not start
 where user namespaces are restricted, as on Ubuntu 24.04 and newer (user
-decision, 2026-11-30; [#865](https://github.com/altendky/tachiai/issues/865)
-revisits Linux packaging).
+decision, 2026-11-30; [#865](https://github.com/altendky/tachiai/issues/865)).
+The deb and rpm install an AppArmor profile that allows only the installed app
+to create user namespaces, so the sandbox works there.
 
 [media-session]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/PrototypeActivity.kt#L888-L900
 [manifest]: https://github.com/altendky/tachiai/blob/d60ce4a3485305ae4681d8dca6b33cd8e48bb449/apps/android/app/src/main/AndroidManifest.xml#L9-L33

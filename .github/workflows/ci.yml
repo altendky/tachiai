@@ -366,7 +366,7 @@ jobs:
           # Every platform's build, or no release at all.
           for file in tachiai.apk routebridge-native-source.tar.xz \
             tachiai-win-x64.exe tachiai-windows-x86_64-native-source.tar.xz latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
-            tachiai-linux-x86_64.AppImage tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
+            tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
             test -f "$file"
           done
           # The desktop metadata names this build's version.
@@ -742,7 +742,8 @@ jobs:
 
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
         with:
-          install_args: node go
+          # rpmbuild packages the Linux rpm.
+          install_args: node go ${{ runner.os == 'Linux' && 'conda:rpm-tools' || '' }}
           cache: true
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -849,6 +850,18 @@ jobs:
           # exercise the same signing step as main.
           CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
+
+      # The deb and rpm (#873): install, upgrade to a newer build of the same
+      # app and remove them, and check that the installed deb runs with
+      # Chromium's namespace sandbox under Ubuntu's AppArmor restriction.
+      - name: Test the Linux packages
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: |
+          next="0.1.0-pre.$(( $(git rev-list --count HEAD) + 1 ))"
+          npx electron-builder --linux deb rpm --publish never --prepackaged build/installers/linux-unpacked \
+            -c.extraMetadata.version="$next" -c.directories.output=build/upgrade-test
+          bash ../../scripts/tests/linux-packages.sh build/installers build/upgrade-test
 
       # A flat artifact: the installer, its update metadata and, where this OS
       # ships native route libraries, their corresponding source.

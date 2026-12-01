@@ -14,6 +14,8 @@ uv = "0.13.10"
 "cargo:wasm-bindgen-cli" = "0.2.130"
 # Virtual X display for local Electron and headed browser tests (Linux only).
 "conda:xorg-xvfb-server" = { version = "21.1.26", os = ["linux"] }
+# rpmbuild for the desktop rpm package, and later rpmsign for its repository (#873).
+"conda:rpm-tools" = { version = "6.1.0", os = ["linux/x64"] }
 
 [tasks.docs]
 description = "Build the project documentation"

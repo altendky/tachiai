@@ -89,9 +89,24 @@ linux:
         - lib*.so*
     - from: build/native/linux-x86_64/licenses
       to: native-licenses
+  # Package metadata for the deb and rpm (#873).
+  synopsis: Play live or replay streams together, with adjustable timing
+  maintainer: Kyle Altendorf <sda@fstab.net>
+  vendor: Tachiai
+  # The deb and rpm install scripts add an AppArmor profile that lets the
+  # installed app create user namespaces, which Chromium's sandbox needs on
+  # Ubuntu 24.04 and newer. The AppImage can't run there (#865).
   target:
     - target: AppImage
       arch: [x64]
+    - target: deb
+      arch: [x64]
+    - target: rpm
+      arch: [x64]
+deb:
+  afterRemove: packaging/after-remove.tpl
+rpm:
+  afterRemove: packaging/after-remove.tpl
 # Check for updates reads the newest pre-release's metadata through GitHub's
 # latest-release redirect. The metadata is always the "latest" channel
 # (latest.yml, latest-mac.yml, latest-linux.yml), although the version is a

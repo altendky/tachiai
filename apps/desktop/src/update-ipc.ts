@@ -17,6 +17,16 @@ export function releasePage(version: string): string {
   return build ? `${RELEASES}/tag/prerelease-${build}` : `${RELEASES}/latest`;
 }
 
+// How an update installs. Windows and the AppImage install in the app. An
+// unsigned macOS build can't replace itself, and deb and rpm installs (#873)
+// update through the system until their package repository exists, so both
+// open the release page.
+export function installMethod(platform: string, appImage: boolean): 'in-app' | 'download-page' {
+  if (platform === 'darwin') return 'download-page';
+  if (platform === 'linux' && !appImage) return 'download-page';
+  return 'in-app';
+}
+
 export type UpdateCheck =
   | { ok: true; status: 'current'; version: string }
   | { ok: true; status: 'available'; version: string; current: string; install: 'in-app' | 'download-page' }

@@ -1,6 +1,6 @@
 import { app, shell } from 'electron';
 import updater from 'electron-updater';
-import { releasePage, type UpdateCheck, type UpdateService } from './update-ipc.js';
+import { installMethod, releasePage, type UpdateCheck, type UpdateService } from './update-ipc.js';
 
 // Updates happen only when the user asks: nothing checks on a timer or at
 // launch. An installed build reads the newest pre-release's metadata
@@ -12,7 +12,8 @@ export class Updates implements UpdateService {
   private available?: string;
   private downloaded = false;
 
-  constructor(private readonly platform: string = process.platform) {
+  // The AppImage runtime sets APPIMAGE; deb and rpm installs have none.
+  constructor(private readonly platform: string = process.platform, private readonly appImage: boolean = process.env.APPIMAGE !== undefined) {
     this.updater.logger = null;
     this.updater.autoDownload = false;
     this.updater.allowDowngrade = false;
@@ -24,9 +25,10 @@ export class Updates implements UpdateService {
 
   get supported(): boolean { return app.isPackaged && this.updater.isUpdaterActive(); }
 
-  // macOS installs updates only into a signed app. Until signing exists, macOS
-  // opens the release page for a manual download instead.
-  private get install(): 'in-app' | 'download-page' { return this.platform === 'darwin' ? 'download-page' : 'in-app'; }
+  // macOS installs updates only into a signed app, and deb and rpm installs
+  // must never install through electron-updater's admin prompt: both open the
+  // release page instead.
+  private get install(): 'in-app' | 'download-page' { return installMethod(this.platform, this.appImage); }
 
   async check(): Promise<UpdateCheck> {
     if (!this.supported) return { ok: false };
@@ -41,7 +43,7 @@ export class Updates implements UpdateService {
     } catch { return { ok: false }; }
   }
 
-  // Downloads the update a check found, or on macOS opens its release page.
+  // Downloads the update a check found, or opens its release page.
   async download(): Promise<{ ok: boolean }> {
     const version = this.available;
     if (!this.supported || !version) return { ok: false };

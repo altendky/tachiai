@@ -433,16 +433,19 @@ grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
-route-sidecar. Linux and macOS builds also ship route-sidecar-native, linked
+route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked
 with the same pinned OpenVPN3 and OpenConnect sources and patches as Android
-(Linux in a pinned glibc 2.28 container, macOS for macOS 12 and newer);
+(Linux in a pinned glibc 2.28 container, macOS for macOS 12 and newer, Windows
+cross-built with a pinned llvm-mingw);
 OpenConnect and its GnuTLS chain are replaceable shared libraries beside it,
 as on Android they are separate `.so` files. Linux passes credentials to
-OpenConnect as sealed memory files like Android; macOS, without them, through
-the adapter's locked memory (patch 0012). OpenConnect reports the real client
-OS to the gateway (`linux-64`, `mac-intel`) where Android reports `android`.
-Windows builds do not run OpenVPN or OpenConnect yet, so their import refuses
-them
+OpenConnect as sealed memory files like Android; macOS and Windows, without
+them, through the adapter's locked memory (patch 0012). On Windows the packets
+use an owner-only message-mode pipe instead of a datagram socket pair.
+OpenConnect reports the real client OS to the gateway (`linux-64`,
+`mac-intel`, `win`) where Android reports `android`, and desktop OpenVPN
+reports no gateway hardware address, as Android's does not. A build without
+the native sidecar refuses OpenVPN and OpenConnect at import
 ([UX-016](ux-variations.md), #862).
 
 Desktop installers (electron-builder: NSIS on Windows, DMG on macOS, AppImage

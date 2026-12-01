@@ -365,7 +365,7 @@ jobs:
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           # Every platform's build, or no release at all.
           for file in tachiai.apk routebridge-native-source.tar.xz \
-            tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
+            tachiai-win-x64.exe tachiai-windows-x86_64-native-source.tar.xz latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
             tachiai-linux-x86_64.AppImage tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
             test -f "$file"
           done
@@ -389,7 +389,7 @@ jobs:
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
             printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
-            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). \140tachiai-linux-x86_64-native-source.tar.xz\140 and \140tachiai-darwin-arm64-native-source.tar.xz\140 hold the source and recipes for the Linux and macOS builds'"'"' OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon) and \140tachiai-linux-x86_64.AppImage\140 (Linux). The \140tachiai-*-native-source.tar.xz\140 files hold the source and recipes for each desktop build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
@@ -656,9 +656,66 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  # Windows OpenVPN and OpenConnect, cross-built on Linux with the pinned
+  # llvm-mingw toolchain; the Windows desktop job runs and packages them.
+  windows-natives:
+    name: Desktop / Windows natives
+    needs: native-sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+        with:
+          install_args: go
+          cache: true
+
+      - name: Restore Windows native route builds
+        id: windows-natives
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            apps/desktop/build/native-work/windows-x86_64/downloads
+            apps/desktop/build/native-work/windows-x86_64/openconnect-prefix
+            apps/desktop/build/native-work/windows-x86_64/openvpn-prefix
+            apps/desktop/build/native-work/windows-x86_64/llvm-mingw-*
+          key: desktop-native-windows-x86_64-${{ hashFiles('scripts/build-desktop-natives.sh', 'mise.lock', 'apps/android/openconnect-fixture/sources.tsv', 'apps/android/openconnect-fixture/patches/**', 'apps/android/openconnect-fixture/adapter.*', 'apps/android/openconnect-fixture/memory_file.*', 'apps/android/routebridge/native/**') }}
+          restore-keys: desktop-native-windows-x86_64-
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-sources-${{ github.sha }}
+          path: apps/desktop/build/native-work/windows-x86_64/downloads
+
+      - name: Cross-build the Windows native route sidecar
+        run: bash scripts/build-desktop-natives.sh windows-x86_64
+
+      - name: Save Windows native route builds
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.windows-natives.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            apps/desktop/build/native-work/windows-x86_64/downloads
+            apps/desktop/build/native-work/windows-x86_64/openconnect-prefix
+            apps/desktop/build/native-work/windows-x86_64/openvpn-prefix
+            apps/desktop/build/native-work/windows-x86_64/llvm-mingw-*
+          key: ${{ steps.windows-natives.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-natives-${{ github.sha }}
+          path: |
+            apps/desktop/build/native/windows-x86_64
+            apps/desktop/build/native-tests/windows-x86_64
+            apps/desktop/build/native/tachiai-windows-x86_64-native-source.tar.xz
+          if-no-files-found: error
+          retention-days: 1
+
   desktop:
     name: Desktop / ${{ matrix.name }}
-    needs: [web, native-sources]
+    needs: [web, native-sources, windows-natives]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -672,7 +729,7 @@ jobs:
             native: darwin-arm64
           - os: windows-latest
             name: Windows
-            native: ""
+            native: windows-x86_64
     defaults:
       run:
         shell: bash
@@ -714,7 +771,7 @@ jobs:
       # manylinux_2_28 container, macOS on the runner, and each is tested
       # there. Only main saves the cache.
       - name: Restore native route builds
-        if: matrix.native
+        if: matrix.native && runner.os != 'Windows'
         id: desktop-native
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -728,7 +785,7 @@ jobs:
       # The pinned OpenConnect archives, from the native sources job; the
       # build checks every pinned hash again.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.native
+        if: matrix.native && runner.os != 'Windows'
         with:
           name: native-sources-${{ github.sha }}
           path: apps/desktop/build/native-work/${{ matrix.native }}/downloads
@@ -739,13 +796,13 @@ jobs:
         run: brew install gpatch
 
       - name: Build and test the native route sidecar
-        if: matrix.native
+        if: matrix.native && runner.os != 'Windows'
         env:
           TACHIAI_NATIVE_TESTS: "1"
         run: bash scripts/build-desktop-natives.sh ${{ matrix.native }}
 
       - name: Save native route builds
-        if: matrix.native && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
+        if: matrix.native && runner.os != 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -754,8 +811,27 @@ jobs:
             apps/desktop/build/native-work/${{ matrix.native }}/openvpn-prefix
           key: ${{ steps.desktop-native.outputs.cache-primary-key }}
 
-      # The route tests run the route sidecar and dispatcher built here, and on
-      # Linux the native sidecar built above.
+      # Windows natives are cross-built on Linux (windows-natives); they run
+      # here: the kinds report, the stop-during-startup smoke test and the
+      # native route engine tests.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: windows-natives-${{ github.sha }}
+          path: apps/desktop/build
+
+      - name: Test the Windows native route sidecar
+        if: runner.os == 'Windows'
+        run: |
+          native=apps/desktop/build/native/windows-x86_64
+          tests="$PWD/apps/desktop/build/native-tests/windows-x86_64"
+          test "$("$native/route-sidecar-native.exe" --kinds)" = '{"kinds":["http-connect","openconnect","openvpn","socks5","wireguard"]}'
+          python scripts/tests/desktop-native-sidecar-smoke.py "$native/route-sidecar-native.exe"
+          (cd apps/android/routebridge && "$tests/routebridge.test.exe" -test.timeout 10m)
+          (cd apps/android/routebridge/cmd/route-sidecar && "$tests/route-sidecar.test.exe" -test.timeout 10m)
+
+      # The route tests run the route sidecar and dispatcher built here, and the
+      # native sidecar built or downloaded above.
       - name: Test the desktop shell
         working-directory: apps/desktop
         run: |
@@ -796,7 +872,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web, native-sources, desktop]
+    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

@@ -109,7 +109,7 @@ run against real providers yet.
   ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
   #817) and, for most content, a Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
-  OS (#862); Linux and macOS have one, Windows does not yet. Each route sidecar
+  OS (#862); Linux, macOS and Windows have one. Each route sidecar
   reports the kinds its build runs (`--kinds`); import refuses the others
   ([UX-016](../../docs/src/project/ux-variations.md)), and a provider assigned
   one refuses its traffic.
@@ -157,10 +157,10 @@ without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
 route binaries under `process.resourcesPath`.
 
-## OpenVPN and OpenConnect (Linux and macOS)
+## OpenVPN and OpenConnect
 
 ```sh
-TACHIAI_NATIVE_TESTS=1 scripts/build-desktop-natives.sh linux-x86_64   # or darwin-arm64
+TACHIAI_NATIVE_TESTS=1 scripts/build-desktop-natives.sh linux-x86_64   # or darwin-arm64, windows-x86_64
 ```
 
 This builds `route-sidecar-native`, the route sidecar linked with OpenVPN3 and
@@ -169,16 +169,26 @@ in a pinned `manylinux_2_28` container (AlmaLinux 8, glibc 2.28), so the
 result runs on glibc 2.28 and newer; it needs Docker. macOS builds on Apple
 silicon with Apple's toolchain, for macOS 12 and newer; it needs CMake and GNU
 patch (`brew install cmake gpatch`), since macOS's BSD patch cannot apply the
-OpenConnect patches.
+OpenConnect patches. Windows cross-builds on x86_64 Linux with a pinned
+llvm-mingw toolchain, which the script downloads and verifies; it cannot run
+what it builds, so it also writes the native Go test binaries to
+`apps/desktop/build/native-tests/windows-x86_64/`, which CI runs on Windows.
+Windows needs two more OpenConnect patches (0015: a message pipe as the tunnel
+handle, and building with current mingw-w64) and one for OpenVPN3
+(`native/openvpn3-desktop.patch`: its tun builder over that pipe, no Windows
+TAP code, and no gateway hardware address reported on any desktop).
 
 - OpenVPN3, OpenSSL, fmt and LZ4 are linked statically into the sidecar.
 - OpenConnect and its GnuTLS, Nettle, GMP, libxml2 and zlib libraries are
   shared libraries beside it, which it finds through `$ORIGIN` on Linux and
-  `@rpath` with `@executable_path` on macOS, where they are signed ad hoc;
+  `@rpath` with `@executable_path` on macOS, where they are signed ad hoc, and
+  as DLLs beside the executable on Windows, which searches there first;
   under the LGPL they stay replaceable ([NATIVE-RELINKING.md](NATIVE-RELINKING.md)).
 - Linux passes credentials to OpenConnect as sealed memory files, as Android
-  does. macOS has none, so patch 0012 has OpenConnect read them from the
-  adapter's own locked memory instead; neither ever writes them to disk.
+  does. macOS and Windows have none, so patch 0012 has OpenConnect read them
+  from the adapter's own locked memory instead; none ever writes them to disk.
+- Packets travel between the native tunnel and the Go bridge over a datagram
+  socket pair, or on Windows an owner-only message-mode pipe pair.
 - The script checks that every library loads from beside the sidecar, that it
   reports all five kinds, and that an OpenVPN route stopped during startup
   closes at once with its cleanup confirmed. With `TACHIAI_NATIVE_TESTS=1` it

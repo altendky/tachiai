@@ -190,8 +190,14 @@ test.describe('desktop routes', () => {
       await page.getByRole('button', { name: 'Paste / enter manually' }).click();
       await page.getByLabel('Route configuration').fill('http://127.0.0.1:9');
       await page.getByRole('button', { name: 'Preview import' }).click();
-      await page.getByLabel('Route name').fill('Fixture');
-      await page.getByRole('button', { name: 'Save route' }).click();
+      // The form may render again (the route kinds arriving, for one) while the
+      // name is typed, so fill until Save accepts it.
+      const save = page.getByRole('button', { name: 'Save route' });
+      await expect(async () => {
+        await page.getByLabel('Route name').fill('Fixture');
+        await expect(save).toBeEnabled({ timeout: 1000 });
+      }).toPass();
+      await save.click();
       await expect(page.getByText('Fixture · HTTP CONNECT proxy')).toBeVisible();
       expect(await bridge(page, 'list')).toEqual({ ok: true, value: [expect.objectContaining({ name: 'Fixture', endpoint: '127.0.0.1:9' })] });
       await page.getByRole('button', { name: 'Delete Fixture' }).click();

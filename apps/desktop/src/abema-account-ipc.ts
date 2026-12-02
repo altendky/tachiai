@@ -3,6 +3,8 @@ import { validAbemaInstanceId } from './abema-account-policy.js';
 import type { AbemaAccounts } from './abema-account.js';
 import { fromAppFrame } from './route-ipc.js';
 
+const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 // The ABEMA account bridge's channels. The preload (preload.cts) uses the same names.
 export const ABEMA_ACCOUNT_CHANNELS = {
   status: 'tachiai:abema-account:status',
@@ -13,6 +15,7 @@ export const ABEMA_ACCOUNT_CHANNELS = {
   check: 'tachiai:abema-account:check',
   forget: 'tachiai:abema-account:forget',
   remove: 'tachiai:abema-account:remove',
+  myList: 'tachiai:abema-account:my-list',
   changed: 'tachiai:abema-account:changed',
 } as const;
 
@@ -35,4 +38,11 @@ export function installAbemaAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<Web
   // The app deleted this provider instance.
   handle(ABEMA_ACCOUNT_CHANNELS.remove, async id => ({ ok: await accounts.remove(id) }));
   handle(ABEMA_ACCOUNT_CHANNELS.cancel, id => ({ ok: accounts.cancel(id) }));
+  // One page of My List: the instance id and null, or the previous page's
+  // single-use token. Only entries' public identities and titles leave.
+  ipc.handle(ABEMA_ACCOUNT_CHANNELS.myList, (event, ...args: unknown[]) => {
+    if (!fromAppFrame(event, appWindows) || args.length !== 2 || !validAbemaInstanceId(args[0]) ||
+      args[1] !== null && (typeof args[1] !== 'string' || !TOKEN.test(args[1]))) throw Error('Refused');
+    return accounts.myList(args[0], args[1] as string | null);
+  });
 }

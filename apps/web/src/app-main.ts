@@ -4,7 +4,7 @@ import { AppConfigStore, configuredSources, createProvider, isDefaultProvider, p
 import { localPublicLink, samePublicResource } from './app-public-links';
 import type { AppAccounts } from './app-services';
 import { toCanvas } from 'qrcode';
-import { AppStreamDiscovery } from './app-discovery';
+import { AppStreamDiscovery, catalogAccessExplanation } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
 import { desktopAppRoutes } from './app-route-desktop';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
@@ -138,7 +138,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   };
   const openDialog = (title: string, description?: string) => {
     content.replaceChildren(node('h2', title)); content.firstElementChild!.id = 'app-dialog-title';
-    if (description) content.append(node('p', description));
+    if (description) for (const paragraph of description.split('\n\n')) content.append(node('p', paragraph));
     if (!dialog.open) dialog.showModal();
   };
   const info = (title: string, description: string) => {
@@ -346,7 +346,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts) => {
     const observed = bridge.observe(provider.id);
     const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
-      progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false };
+      progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
+      myList: observed ? 'NOT_VERIFIED' : 'CHECKING' };
     // The account uses this instance's route, so it needs one.
     const ready = observed !== undefined && observed !== 'failed' && provider.routes.length > 0, enabled = !busy();
     // Android validates the saved account each time this section opens.
@@ -468,7 +469,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
         }), 'Remove ' + stream.title, 'icon-button')); streamList.append(row);
     }
     streams.value.append(streamList);
-    const find = section('Find streams', 'Browse, search or look up items to add to your configured streams. Results use this provider instance’s account and connection.');
+    // As on Android, the help names each list this instance cannot access and why.
+    const lists = (accounts?.catalog?.(provider)?.collections ?? []).filter(item => item.access !== undefined && item.access !== 'AVAILABLE')
+      .map(item => `\n\n${item.title}: ${catalogAccessExplanation(item.access!)}`).join('');
+    const find = section('Find streams', 'Browse, search or look up items to add to your configured streams. Results use this provider instance’s account and connection.' + lists);
     if (discovery) discovery.render(find.value, provider);
     else find.value.append(node('p', 'Stream discovery is not available yet.', 'muted'));
     container.append(connection.value, account.value, streams.value, find.value);

@@ -6,19 +6,23 @@ import { expect, test, type Page } from '@playwright/test';
 const origin = 'http://127.0.0.1:4204';
 const ABEMA = '00000000-0000-0000-0000-000000000001';
 type State = Record<string, unknown>;
-const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false };
+const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
+  myList: 'AUTHORIZATION_REQUIRED' };
 
-async function open(page: Page, desktop = true) {
-  await page.addInitScript(({ desktop, idle }) => {
+async function open(page: Page, desktop = true, initial: State = idle) {
+  await page.addInitScript(({ desktop, initial }) => {
     const calls: string[] = [];
-    let state: Record<string, unknown> = idle, listener: (() => void) | undefined;
+    let state: Record<string, unknown> = initial, listener: (() => void) | undefined;
+    // My List pages main would send, by cursor (null for the first page).
+    const lists: Record<string, unknown> = {};
     const call = (name: string) => async (id: unknown) => (calls.push(`${name} ${id}`), { ok: true });
-    (globalThis as { abema?: unknown }).abema = { calls, set: (next: Record<string, unknown>) => { state = next; listener?.(); } };
+    (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
       status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'),
       check: call('check'), forget: call('forget'), remove: call('remove'), subscribe: (next: () => void) => { listener = next; return () => {}; },
+      myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
     } };
-  }, { desktop, idle });
+  }, { desktop, initial });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto(`app.html#provider/${ABEMA}`);
 }
@@ -79,4 +83,94 @@ test('deleting an ABEMA provider on desktop removes its account in the desktop a
   await page.getByRole('menuitem', { name: 'Delete provider', exact: true }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await calls(page)).at(-1)).toBe(`remove ${ABEMA}`);
+});
+
+// My List (#882) in Find streams, as Android's Manage streams presents it
+// (StreamManagementScreen.kt, AbemaAccountCollectionsCatalog.kt).
+const connected = { ...idle, status: 'CONNECTED', connected: true, saved: true, myList: 'AVAILABLE' };
+const entry = (kind: string, identity: string, intent: string, title: string) => ({ resource: { kind, identity, intent }, title, availability: 'UNKNOWN' });
+const NEXT = '11111111-2222-4333-8444-555555555555';
+const lists = (page: Page, value: Record<string, unknown>) => page.evaluate(value => {
+  Object.assign((globalThis as unknown as { abema: { lists: Record<string, unknown> } }).abema.lists, value);
+}, value);
+const findStreams = (page: Page) => page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'Find streams', exact: true }) });
+
+test('desktop adds the account\'s My List beside Channels; its entries page on and are added as listed', async ({ page }) => {
+  await open(page, true, connected);
+  await lists(page, {
+    null: { ok: true, entries: [entry('episode', 'ep-1', 'VIDEO', 'Saved episode'), entry('series', 'series-1', 'COLLECTION', 'Saved series')], cursor: NEXT },
+    [NEXT]: { ok: true, entries: [entry('slot', 'sumo/slot-1', 'BROADCAST', 'Saved broadcast')], cursor: null },
+  });
+  const find = findStreams(page);
+  await expect(find.getByRole('tab')).toHaveText(['Channels', 'My List']);
+  await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-description', 'Available');
+  await find.getByRole('tab', { name: 'My List', exact: true }).click();
+  await expect(find.getByRole('tab', { name: 'My List', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode', 'Saved series']);
+  await find.getByRole('button', { name: 'More items', exact: true }).click();
+  await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode', 'Saved series', 'Saved broadcast']);
+  await expect(find.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
+  expect((await calls(page)).filter(call => call.startsWith('myList'))).toEqual([`myList ${ABEMA} null`, `myList ${ABEMA} ${NEXT}`]);
+  // Added without a metadata request, as Android adds a browsed entry.
+  await find.getByRole('button', { name: 'Add Saved episode', exact: true }).click();
+  const configured = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'Configured streams', exact: true }) });
+  await expect(configured.getByText('Saved episode', { exact: true })).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Add Saved episode', exact: true })).toHaveText('✓');
+  // Help without a missing list says nothing about it.
+  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await expect(page.getByText(/^My List:/)).toHaveCount(0);
+});
+
+test('My List shows Android\'s access and failure explanations, and loses its entries with the account', async ({ page }) => {
+  await open(page, true, connected);
+  await lists(page, { null: { ok: true, entries: [entry('episode', 'ep-1', 'VIDEO', 'Saved episode')], cursor: null } });
+  const find = findStreams(page), tab = find.getByRole('tab', { name: /^My List/ });
+  await tab.click();
+  await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode']);
+  // Forget (or a refused list): the entries go and the reason shows.
+  await set(page, { ...idle, myList: 'AUTHORIZATION_REQUIRED' });
+  await expect(find.locator('.settings-row strong')).toHaveCount(0);
+  await expect(find.getByText('Catalog account access is required. Your configured streams are retained.', { exact: true })).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeVisible();
+  await expect(tab).toHaveText('My List ⓘ');
+  await expect(tab).toHaveAttribute('aria-description', 'Connect a catalog account to access this list.');
+  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await expect(page.getByText('My List: Connect a catalog account to access this list.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await set(page, { ...connected, status: 'RECONNECT_REQUIRED', connected: false, expired: true, myList: 'RECONNECT_REQUIRED' });
+  await expect(tab).toHaveAttribute('aria-description', 'Reconnect the catalog account to access this list.');
+  await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
+  await expect(page.getByText('My List: Reconnect the catalog account to access this list.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  // While it is being checked the tab waits; once available it is read again.
+  await set(page, { ...connected, myList: 'CHECKING' });
+  await expect(tab).toBeDisabled();
+  const before = (await calls(page)).filter(call => call.startsWith('myList')).length;
+  await set(page, connected);
+  await expect(find.locator('.settings-row strong')).toHaveText(['Saved episode']);
+  expect((await calls(page)).filter(call => call.startsWith('myList')).length).toBe(before + 1);
+  // Not verified: no request, and no retry, as on Android.
+  await set(page, { ...connected, myList: 'NOT_VERIFIED' });
+  await expect(find.getByText('Provider catalog access has not been verified.', { exact: true })).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toHaveCount(0);
+  // Failures main reports.
+  await set(page, connected);
+  await lists(page, { null: { ok: false, failure: 'RATE_LIMITED', retryAtMs: Date.now() + 3_600_000 } });
+  await tab.click();
+  await expect(find.getByText(/^The provider asked us to wait\. Retry after .+\.$/)).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeDisabled();
+  await lists(page, { null: { ok: false, failure: 'TEMPORARY', retryAtMs: null } });
+  await tab.click();
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+  await expect(find.getByRole('button', { name: 'Retry catalog', exact: true })).toBeEnabled();
+  // A malformed answer from main is a temporary failure, never an entry.
+  await lists(page, { null: { ok: true, entries: [{ ...entry('channel', 'abema-news', 'CHANNEL', 'Not a list kind') }], cursor: null } });
+  await find.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(find.getByText('The catalog could not be loaded. Retry; your configured streams are retained.', { exact: true })).toBeVisible();
+  await expect(find.locator('.settings-row strong')).toHaveCount(0);
+});
+
+test('a browser without the desktop app has no My List', async ({ page }) => {
+  await open(page, false);
+  await expect(findStreams(page).getByRole('tab')).toHaveText(['Channels']);
 });

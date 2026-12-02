@@ -23,7 +23,10 @@ export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs
 export type AccountJson = null | boolean | string | number | bigint | AccountJson[] | Map<string, AccountJson>;
 const LONG_MIN = -(2n ** 63n), LONG_MAX = 2n ** 63n - 1n;
 
-export function accountJsonObject(text: string, limit: number): Map<string, AccountJson> {
+// The account responses' bounds; My list uses Android's collection preflight's.
+export interface AccountJsonBounds { depth: number; nodes: number; array: number }
+const ACCOUNT_JSON_BOUNDS: AccountJsonBounds = { depth: 16, nodes: 4096, array: 1000 };
+export function accountJsonObject(text: string, limit: number, bounds: AccountJsonBounds = ACCOUNT_JSON_BOUNDS): Map<string, AccountJson> {
   if (text.length > limit || Buffer.byteLength(text, 'utf8') > limit) refused();
   let at = 0, nodes = 0;
   const peek = () => text[at];
@@ -68,7 +71,7 @@ export function accountJsonObject(text: string, limit: number): Map<string, Acco
     return refused();
   };
   const value = (depth: number): AccountJson => {
-    if (depth > 16 || ++nodes > 4096) refused();
+    if (depth > bounds.depth || ++nodes > bounds.nodes) refused();
     space();
     const c = peek();
     if (c === '{') {
@@ -85,7 +88,7 @@ export function accountJsonObject(text: string, limit: number): Map<string, Acco
       at++; space();
       const result: AccountJson[] = [];
       if (!take(']')) for (;;) {
-        if (result.length >= 1000) refused(); result.push(value(depth + 1)); space();
+        if (result.length >= bounds.array) refused(); result.push(value(depth + 1)); space();
         if (take(']')) break; if (!take(',')) refused();
       }
       return result;

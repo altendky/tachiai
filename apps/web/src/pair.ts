@@ -2,6 +2,7 @@ import { Harness, type CommandResult, type Observation, type PlayerFactory, type
 import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { playbackFailureView, type PlaybackFailure } from './playback-failure';
+import { PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -36,6 +37,8 @@ export interface PairObservation {
   qualityMessage?: 'save-failed' | 'read-failed' | 'video-saved' | 'audio-saved' | 'video-reset' | 'audio-reset';
   qualityApplication: Record<Side, CommandResult | undefined>;
   watchAllowed: boolean;
+  // The remembered pair offset, when this viewer saves them (#897).
+  pairOffset?: PairOffsetReadback;
 }
 
 export function gains(mix: Mix): Record<Side, number> {
@@ -104,6 +107,9 @@ export class PairFixture {
   private retirement?: Promise<void>;
   private released = false;
   private readonly unsubscribe: void | (() => void);
+  private offsetRun?: PairOffsetRun;
+  private offsetToken?: { a: unknown; b: unknown };
+  private offsetScheduled = false;
   get revision(): number { return this.generation; }
   get cleanupConfirmed(): boolean { return this.mode === 'sources' && !this.stopping && !this.cleanupFailed; }
 
@@ -117,7 +123,8 @@ export class PairFixture {
 
   constructor(core: TimingCore, mounts: Record<Side, HTMLElement>, sources: readonly Source[],
     private readonly changed: () => void,
-    store?: QualityStore, factory?: PlayerFactory, private readonly lifecycle?: PairLifecycle) {
+    store?: QualityStore, factory?: PlayerFactory, private readonly lifecycle?: PairLifecycle,
+    private readonly offsets?: PairOffsets) {
     if (sources.some(source => source.kind !== 'fixture') && (!store || !factory || !lifecycle))
       throw new Error('Provider presentation dependencies required.');
     this.store = store ?? new FixtureQualityStore(sources.map(source => source.id));
@@ -209,6 +216,10 @@ export class PairFixture {
       const observation = this.slots[side].current?.observe();
       if (observation?.state === 'ready' && observation.positionMs !== undefined) this.positions[side] = observation.positionMs;
     }
+    if (this.offsetRun && !this.offsetScheduled) {
+      this.offsetScheduled = true;
+      queueMicrotask(() => { this.offsetScheduled = false; this.processOffset(); });
+    }
     this.changed();
   }
 
@@ -226,12 +237,13 @@ export class PairFixture {
       results: { ...this.results },
       failures: { A: playbackFailureView(this.slots.A.failure), B: playbackFailureView(this.slots.B.failure) },
       desiredPlaying: this.desiredPlaying,
-      busy: this.timing !== undefined, stopping: this.stopping, retrying: { ...this.retrying },
+      busy: this.timing !== undefined || this.offsetRun?.busy === true, stopping: this.stopping, retrying: { ...this.retrying },
       mix: { ...this.mix }, primary: this.primary, floating: { ...this.floating }, fitVideo: this.fitVideo,
       requestedAdjustmentMs: this.adjustment, adjustmentValid: this.adjustmentValid, status: this.status,
       qualityStore: this.qualityStore, savingQuality: this.qualitySave !== undefined, qualityMessage: this.qualityMessage,
       qualityApplication: { ...this.qualityApplication },
       watchAllowed: this.watchAvailable(),
+      ...(this.offsetRun ? { pairOffset: this.offsetRun.readback(this.offsetBound() !== undefined) } : {}),
     };
   }
 
@@ -255,6 +267,9 @@ export class PairFixture {
     this.mix = { overall: 50, balance: 50, muteA: false, muteB: false };
     this.primary = 'A'; this.floating = { x: 1, y: 0 }; this.fitVideo = true;
     this.adjustment = 0; this.adjustmentValid = true;
+    this.offsetRun?.close(); this.offsetToken = undefined;
+    const selected = { A: this.selected.A!, B: this.selected.B! };
+    this.offsetRun = this.offsets ? new PairOffsetRun(this.offsets, selected, () => this.publish()) : undefined;
     this.positions = { A: undefined, B: undefined };
     this.results = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };
@@ -329,8 +344,10 @@ export class PairFixture {
     return outcome;
   }
 
-  async play(): Promise<CommandResult> {
-    if (this.mode !== 'viewer' || this.timing) return 'unavailable';
+  // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
+  async play(restoring = false): Promise<CommandResult> {
+    if (this.mode !== 'viewer' || this.timing || !restoring && this.offsetRun?.busy) return 'unavailable';
+    if (!restoring) this.offsetRun?.session?.skipStartup();
     this.desiredPlaying = true;
     const run = ++this.playGeneration, generation = this.generation;
     this.pendingPlay = run;
@@ -352,6 +369,11 @@ export class PairFixture {
   }
 
   pause(): boolean {
+    this.offsetRun?.session?.skipStartup();
+    return this.hold();
+  }
+
+  private hold(): boolean {
     this.desiredPlaying = false;
     ++this.playGeneration;
     let held = true;
@@ -398,45 +420,103 @@ export class PairFixture {
   async advance(side: Side, stepMs: number): Promise<CommandResult> {
     if (this.qualitySave) return 'unavailable';
     if (this.mode !== 'viewer' || this.timing || !TIMING_STEPS.some((value) => value === stepMs)) return 'unavailable';
+    // A settled Advance updates the pair's remembered offset (#897).
+    const delta = side === 'A' ? stepMs : -stepMs;
+    if (this.offsetRun?.busy) return 'unavailable';
+    const token = this.offsetBound(), session = this.offsetRun?.session;
+    const command = token && session?.planManual(token, delta);
+    if (token && session && !command) { this.publish(); return 'unavailable'; }
+    return this.shift(delta, command || undefined);
+  }
+
+  // Turns the remembered pair offset on or off, as Android's Offset control.
+  async setOffsetEnabled(enabled: boolean): Promise<CommandResult> {
+    if (this.mode !== 'viewer' || this.timing || this.qualitySave || this.offsetRun?.busy) return 'unavailable';
+    const token = this.offsetBound(), session = this.offsetRun?.session;
+    if (!token || !session) return 'unavailable';
+    const command = session.planToggle(token, enabled);
+    if (!command) { this.publish(); return 'unavailable'; }
+    return this.shift(command.deltaMs, command);
+  }
+
+  // The current pair's offset token, bound once both feeds are ready. A
+  // replaced feed is a new pair, whose applied offset is unknown.
+  private offsetBound(): object | undefined {
+    const session = this.offsetRun?.session, a = this.slots.A.current, b = this.slots.B.current;
+    if (!session || this.mode !== 'viewer' || !a || !b || this.retrying.A || this.retrying.B ||
+      a.observe().state !== 'ready' || b.observe().state !== 'ready') return undefined;
+    if (this.offsetToken?.a !== a || this.offsetToken.b !== b) { this.offsetToken = { a, b }; session.bind(this.offsetToken); }
+    return this.offsetToken;
+  }
+
+  // Once both feeds are prepared and ready, an enabled saved offset is tried once.
+  private processOffset(): void {
+    const run = this.offsetRun;
+    if (!run?.session || this.released) return;
+    run.saveIfNeeded();
+    const token = this.offsetBound();
+    if (!token || this.timing || this.qualitySave || !this.desiredPlaying || run.busy ||
+      SIDES.some((side) => this.preparing[side] !== undefined)) return;
+    const command = run.session.planStartup(token);
+    if (command) void this.shift(command.deltaMs, command, true);
+  }
+
+  // Moves A relative to B by deltaMs (positive advances A): one feed moves a
+  // full step forward, or else the other back; never a partial clamp.
+  private async shift(deltaMs: number, command?: PairOffsetCommand, restore = false): Promise<CommandResult> {
+    const run = this.offsetRun;
+    const settle = (outcome: CommandResult, accepted: boolean) => {
+      if (!command || !run?.session) return;
+      run.session.settle(command, outcome === 'completed' ? 'completed' : accepted ? 'uncertain' : 'refused');
+      run.saveIfNeeded();
+    };
     const a = this.slots.A.current, b = this.slots.B.current;
-    if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') return 'unavailable';
-    const owned = {}, generation = this.generation;
+    if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') { settle('unavailable', false); return 'unavailable'; }
+    const owned = {}, generation = this.generation, resume = restore && this.desiredPlaying;
     this.timing = owned;
     const current = () => this.generation === generation && this.timing === owned &&
       this.slots.A.current === a && this.slots.B.current === b;
+    let accepted = false, outcome: CommandResult = 'failed';
     try {
       // Explicit timing always holds both and never restores old Play.
-      if (!this.pause()) { this.status = 'failed'; return 'failed'; }
+      if (!this.hold()) { this.status = 'failed'; settle('failed', false); return 'failed'; }
+      if (deltaMs === 0) { outcome = 'completed'; settle(outcome, false); return outcome; }
+      const side: Side = deltaMs > 0 ? 'A' : 'B', stepMs = Math.abs(deltaMs);
       const named = side === 'A' ? a : b, other = side === 'A' ? b : a;
       const step = BigInt(stepMs);
-      const adjustment = this.adjustment + (side === 'A' ? stepMs : -stepMs);
-      if (!Number.isSafeInteger(adjustment)) { this.status = 'invalid'; return 'invalid'; }
+      const adjustment = this.adjustment + deltaMs;
+      if (!Number.isSafeInteger(adjustment)) { this.status = 'invalid'; settle('invalid', false); return 'invalid'; }
       const forward = named.relativePlan(step);
       const backward = forward.outcome === 'requested' ? undefined : other.relativePlan(-step);
       const chosen = forward.outcome === 'requested' ? { player: named, movement: step } :
         backward?.outcome === 'requested' ? { player: other, movement: -step } : undefined;
-      let outcome: CommandResult = 'outside-window';
+      outcome = 'outside-window';
       if (!chosen) {
         const refused = ['failed', 'cancelled', 'invalid', 'ad-blocked', 'unsupported', 'unavailable'] as const;
         outcome = refused.find(value => forward.outcome === value || backward?.outcome === value) ?? 'outside-window';
       }
       if (chosen) {
         // Exactly one attempt, including uncertain dispatch/settlement failure.
-        let accepted = false;
         outcome = await chosen.player.seekRelative(chosen.movement, true, () => {
           if (!accepted && current()) { accepted = true; this.adjustment = adjustment; this.publish(); }
         });
       }
-      if (!current()) return 'cancelled';
+      if (!current()) { settle('cancelled', accepted); return 'cancelled'; }
       this.status = outcome;
+      settle(outcome, accepted);
       return outcome;
     } catch {
-      if (!current()) return 'cancelled';
+      if (!current()) { settle('cancelled', accepted); return 'cancelled'; }
       this.status = 'failed';
+      outcome = 'failed'; settle(outcome, accepted);
       return 'failed';
     } finally {
+      const owner = current();
       if (this.timing === owned) this.timing = undefined;
       this.applyQuality();
+      // A saved-offset restore keeps the pair playing, as on Android, unless
+      // its movement could not be confirmed.
+      if (resume && owner && (outcome === 'completed' || !accepted)) void this.play(true);
       this.publish();
     }
   }
@@ -447,6 +527,7 @@ export class PairFixture {
     const generation = this.generation, restore = this.positions[side];
     this.retrying[side] = true;
     this.adjustmentValid = false;
+    if (this.offsetToken) { this.offsetToken = undefined; this.offsetRun?.session?.unbind(); }
     this.publish();
     try { return await this.prepare(side, generation, restore); }
     finally {
@@ -461,6 +542,7 @@ export class PairFixture {
     this.pendingPlay = undefined;
     this.preparing = { A: undefined, B: undefined };
     this.mode = 'sources'; this.desiredPlaying = false; this.timing = undefined; this.stopping = true;
+    this.offsetRun?.close(); this.offsetRun = undefined; this.offsetToken = undefined;
     this.overrides = { A: {}, B: {} }; this.qualitySave = undefined; this.qualityMessage = undefined;
     this.qualityApplication = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };

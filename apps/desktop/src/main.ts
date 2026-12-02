@@ -8,6 +8,8 @@ import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import { installPairOffsetIpc } from './pair-offset-ipc.js';
+import { PairOffsetStore } from './pair-offset-store.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
@@ -163,7 +165,7 @@ if (!app.requestSingleInstanceLock()) {
     installAppProtocol(appSession, webRoot, request => serveAbemaRuntime(abemaRuntime, request));
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
-    // Saved routes and ABEMA accounts share one OS-backed encryption and its checks.
+    // Saved routes, ABEMA accounts and pair offsets share one OS-backed encryption and its checks.
     const encryption = {
       available: async () => routeEncryptionUsable(process.platform, await safeStorage.isAsyncEncryptionAvailable(),
         process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : undefined, allowBasicText),
@@ -182,6 +184,7 @@ if (!app.requestSingleInstanceLock()) {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
+    installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
     // Through the app session, so ABEMA's route and request guard apply.
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,

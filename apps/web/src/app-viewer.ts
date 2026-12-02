@@ -2,6 +2,7 @@ import { mountSharedViewer, type SharedViewer } from './shared-viewer';
 import type { PairLifecycle, Side } from './pair';
 import type { PlayerFactory, PlayerSession, Source } from './player';
 import type { QualityStore } from './quality-store';
+import type { PairOffsets } from './pair-offset';
 
 export interface AppViewerExit { cleanupConfirmed: boolean; failed: boolean }
 export interface AppViewerOptions {
@@ -9,6 +10,7 @@ export interface AppViewerOptions {
   factory: PlayerFactory;
   qualityStore: QualityStore;
   lifecycle: PairLifecycle;
+  pairOffsets?: PairOffsets;
   onEnter?(): void;
   onExit?(result: AppViewerExit): void;
 }

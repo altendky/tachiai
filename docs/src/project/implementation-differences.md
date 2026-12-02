@@ -469,6 +469,26 @@ and clears its sign-in profile; Android's instance removal leaves its grant
 record and shared approval profile in place. The grant is not yet used for
 desktop playback or My list.
 
+Desktop remembers each pair's Timing offset
+([#897](https://github.com/altendky/tachiai/issues/897)) with Android's
+`PairOffsetIdentity` key (the same fields, length-prefixed encoding, canonical
+A/B orientation and SHA-256) and its 64-pair limit, offset, enabled state and
+correspondence. Android keeps the record in its Keystore-encrypted private
+store as a compact binary record of at most 8192 bytes; desktop keeps one
+JSON record of at most 64 KiB in the main process, encrypted with
+`safeStorage` with the same keyring checks as saved routes, and the page
+reads or saves one pair's record at a time through the preload. A Twitch
+stream the web app stores by login (`channel`) rather than Android's
+`broadcaster` id has a different key, so records are not portable between
+platforms. The browser applies a saved or toggled offset with the web
+viewer's relative step (one feed moves a full step forward, or else the other
+back, both paused), where Android uses its marked-alignment plan; a restore
+then resumes playback. The browser app without the desktop bridge has no
+protected store for these records, so it does not remember offsets and shows
+no Offset control. The web viewer has no Mark, timeline evidence, retry
+estimate or moved-feed recovery, so desktop never creates a correspondence or
+reapplies the offset after a feed retry.
+
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked
 with the same pinned OpenVPN3 and OpenConnect sources and patches as Android

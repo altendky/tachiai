@@ -178,13 +178,21 @@ run against real providers yet.
     route is replaced (including A → system → A), as Android's owner watch
     ends it.
   - Nothing here logs a URL, header, id or token.
+- **Pair offsets** (#897). The Timing offset each pair of specific streams
+  last settled on is remembered as on Android: up to 64 pairs, keyed by
+  Android's SHA-256 pair identity, encrypted with `safeStorage` like saved
+  routes, with the same keyring and ciphertext checks (`pair-offsets.bin`,
+  written atomically). A 65th pair, an unreadable record or unavailable OS
+  encryption is refused, never evicted, reset or stored weakly. The page reads
+  or saves one pair's record at a time by its key.
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the
   routes bridge, and only when it shows the app page
   (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
-  of its arguments; the preload also carries the ABEMA account bridge. ABEMA's frames are sandboxed (`allow-scripts
+  of its arguments; the preload also carries the ABEMA account and pair
+  offsets bridges. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,

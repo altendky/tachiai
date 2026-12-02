@@ -102,7 +102,7 @@ test.describe('desktop routes', () => {
   test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-routes-')); });
   test.afterEach(async () => { await rm(userData, { recursive: true, force: true, maxRetries: 5 }); });
 
-  test('the routes and updates bridges exist only in the app top frame', async () => {
+  test('the routes, pair offsets and updates bridges exist only in the app top frame', async () => {
     const app = await launch(userData);
     try {
       const page = await ready(app);
@@ -112,6 +112,7 @@ test.describe('desktop routes', () => {
       // Unpackaged runs have no update feed, so the streams screen offers no check.
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
       expect(await page.evaluate(() => (window as any).tachiaiDesktop.updates.supported())).toBe(false);
+      expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.pairOffsets).sort())).toEqual(['read', 'save']);
       await expect(page.locator('#app-more')).toBeHidden();
       expect(await page.evaluate(() => ({ require: typeof (globalThis as any).require, ipc: typeof (globalThis as any).ipcRenderer })))
         .toEqual({ require: 'undefined', ipc: 'undefined' });
@@ -121,9 +122,10 @@ test.describe('desktop routes', () => {
       }));
       const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
       expect(await child.evaluate(() => ({ own: typeof (window as any).tachiaiDesktop,
-        reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes, () => (top as any).tachiaiDesktop.updates].map(read => {
+        reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes, () => (top as any).tachiaiDesktop.updates,
+          () => (top as any).tachiaiDesktop.pairOffsets].map(read => {
           try { return typeof read(); } catch { return 'blocked'; }
-        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked'] });
+        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked'] });
       const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
         webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
         proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));
@@ -163,6 +165,39 @@ test.describe('desktop routes', () => {
         }
       } finally { await app.close(); }
     }
+  });
+
+  test('pair offsets round-trip in OS-encrypted storage, one pair at a time', async () => {
+    const key = 'ab'.repeat(32), other = 'cd'.repeat(32);
+    const offsets = (page: Page, method: string, ...args: unknown[]) => page.evaluate(async ({ method, args }) => {
+      try { return await (window as any).tachiaiDesktop.pairOffsets[method](...args); } catch { return 'refused'; }
+    }, { method, args });
+    for (const step of ['save', 'reopen'] as const) {
+      const app = await launch(userData);
+      try {
+        const page = await ready(app);
+        if (step === 'save') {
+          expect(await offsets(page, 'read', key)).toEqual({ ok: true, value: null });
+          expect(await offsets(page, 'save', key, { offsetMs: 26400, enabled: true })).toEqual({ ok: true, value: null });
+          expect(await offsets(page, 'save', other, { offsetMs: -5000, enabled: false })).toEqual({ ok: true, value: null });
+          expect(await offsets(page, 'save', key, { offsetMs: 86400001, enabled: true })).toBe('refused');
+          expect(await offsets(page, 'read', '../pair-offsets.bin')).toBe('refused');
+        } else {
+          expect(await offsets(page, 'read', key)).toEqual({ ok: true, value: { offsetMs: 26400, enabled: true } });
+          expect(await offsets(page, 'read', other)).toEqual({ ok: true, value: { offsetMs: -5000, enabled: false } });
+          const stored = (await readFile(join(userData, 'pair-offsets.bin'))).toString('latin1');
+          expect(stored).not.toContain(key); expect(stored).not.toContain('26400');
+        }
+      } finally { await app.close(); }
+    }
+    // Without OS secret storage nothing is read or saved.
+    test.skip(process.platform !== 'linux', 'macOS and Windows always have OS secret storage');
+    const app = await launch(userData, { storage: false });
+    try {
+      const page = await ready(app);
+      expect(await offsets(page, 'read', key)).toEqual({ ok: false, category: 'STORAGE' });
+      expect(await offsets(page, 'save', key, { offsetMs: 0, enabled: true })).toEqual({ ok: false, category: 'STORAGE' });
+    } finally { await app.close(); }
   });
 
   test('saved routes are unavailable rather than stored without OS secret storage', async () => {

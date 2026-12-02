@@ -33,15 +33,34 @@ export class BrowserAppPlayback implements AppPlayback {
   private failedCleanup = false;
   private active = false;
   private abemaReady = false;
+  private abemaConfigured = false;
+  private abemaProbe?: Promise<void>;
+  private abemaRetry?: ReturnType<typeof setTimeout>;
+  private readonly page = new AbortController();
   private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
   private readonly listeners = new Set<() => void>();
   constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes) {
-    const controller = new AbortController();
-    window.addEventListener('pagehide', () => controller.abort(), { once: true });
-    void abemaAppRuntimeAvailable({ signal: controller.signal }).then(ready => { this.abemaReady = ready; this.changed(); });
+    window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });
   }
   private changed = () => { for (const listener of this.listeners) listener(); };
-  configChanged(sources: readonly AppConfiguredSource[] | undefined) { this.configurationChanged?.(sources); }
+  configChanged(sources: readonly AppConfiguredSource[] | undefined) {
+    this.abemaConfigured = sources?.some(source => source.service === 'abema') === true;
+    this.probeAbema();
+    this.configurationChanged?.(sources);
+  }
+  // The runtime is checked once ABEMA is configured, after its route is
+  // reported: the desktop app fetches the pinned files then, through that
+  // route (#886). A failed check is retried a few times while ABEMA stays
+  // configured, since a route may take a while to start.
+  private probeAbema(attempt = 0) {
+    if (this.abemaReady || this.abemaProbe || !this.abemaConfigured || this.page.signal.aborted) return;
+    clearTimeout(this.abemaRetry); this.abemaRetry = undefined;
+    this.abemaProbe = abemaAppRuntimeAvailable({ signal: this.page.signal }).then(ready => {
+      this.abemaProbe = undefined;
+      if (ready) { this.abemaReady = true; this.changed(); }
+      else if (attempt < 3 && !this.page.signal.aborted) this.abemaRetry = setTimeout(() => this.probeAbema(attempt + 1), 30000);
+    });
+  }
   subscribe(changed: () => void) {
     this.listeners.add(changed); const off = this.accounts.subscribe(changed), offRoutes = this.routes?.subscribe(changed);
     return () => { this.listeners.delete(changed); off(); offRoutes?.(); };

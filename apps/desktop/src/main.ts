@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
+import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
@@ -45,6 +46,9 @@ const routeFixture = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_FIXTU
 // Tests run without an OS keyring; only unpackaged runs may accept Linux's
 // fixed-key "basic_text" backend, and only when asked to.
 const allowBasicText = development && process.env.TACHIAI_DESKTOP_TEST_ROUTE_STORAGE === 'basic_text';
+// ABEMA's pinned runtime files are fetched only by packaged builds, or by an
+// unpackaged run that asks, so tests never reach ABEMA (#886).
+const abemaRuntimeFetch = !routeFixture && (app.isPackaged || process.env.TACHIAI_DESKTOP_ABEMA_RUNTIME_FETCH === '1');
 
 // Provider pages must run in Chromium's sandbox, so an installed build never
 // runs without it. electron-builder's AppImage launcher adds --no-sandbox when
@@ -143,7 +147,8 @@ if (!app.requestSingleInstanceLock()) {
     hardenSession(session.defaultSession);
     const appSession = session.fromPartition(APP_PARTITION);
     hardenSession(appSession);
-    installAppProtocol(appSession, webRoot);
+    let abemaRuntime: AbemaRuntimeStore | undefined;
+    installAppProtocol(appSession, webRoot, request => serveAbemaRuntime(abemaRuntime, request));
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
     const store = new RouteStore(app.getPath('userData'), {
@@ -158,6 +163,10 @@ if (!app.requestSingleInstanceLock()) {
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
+    // Through the app session, so ABEMA's route and request guard apply.
+    abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
+      fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
+      admitted: url => !routes.blocks(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     app.on('login', (event, contents, _details, authInfo, callback) => {

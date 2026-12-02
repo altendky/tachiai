@@ -9,6 +9,9 @@ internal class ProviderInstanceRoutePlan(val profiles: Map<String, Result<Connec
     fun attemptedRoute(instanceId: String): SourceRouteChoice? = effective[instanceId]?.let { result ->
         result.getOrNull()?.choice ?: (result.exceptionOrNull() as? ProviderStartupStopped)?.route
     }
+    // Why an instance's startup selected no route, when it ran and stopped.
+    fun startupRejection(instanceId: String): ProviderStartupRejection? =
+        (effective[instanceId]?.exceptionOrNull() as? ProviderStartupStopped)?.rejection
 }
 
 internal fun captureProviderInstanceRoutePools(selection: ConfiguredPlaybackSelection,

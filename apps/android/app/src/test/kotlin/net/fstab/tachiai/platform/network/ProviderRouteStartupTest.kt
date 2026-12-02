@@ -435,13 +435,16 @@ class ProviderRouteStartupTest {
         val pool = Fixture().pool
         val plan = ProviderInstanceRoutePlan(emptyMap(), true, mapOf(
             "selected" to Result.success(pool.resolve()),
-            "stopped" to Result.failure(ProviderStartupStopped(ProviderStartupFailure.TRANSPORT, b)),
+            "stopped" to Result.failure(ProviderStartupStopped(ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION), b)),
             "unknown" to Result.failure(IllegalStateException("Startup stopped"))))
         assertEquals(a, plan.attemptedRoute("selected"))
         assertEquals(b, plan.attemptedRoute("stopped"))
         assertNull(plan.attemptedRoute("unknown"))
         assertNull(plan.attemptedRoute("absent"))
+        assertEquals(ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION), plan.startupRejection("stopped"))
+        for (id in listOf("selected", "unknown", "absent")) assertNull(plan.startupRejection(id))
         // The exception's text stays closed: no route name.
-        assertEquals("Provider startup stopped: TRANSPORT", ProviderStartupStopped(ProviderStartupFailure.TRANSPORT, b).message)
+        assertEquals("Provider startup stopped: TRANSPORT",
+            ProviderStartupStopped(ProviderStartupRejection(ProviderStartupFailure.TRANSPORT), b).message)
     }
 }

@@ -13,10 +13,11 @@ internal enum class ProviderStartupFailure {
     REGION, HTTP, RATE_LIMITED, MALFORMED, UNKNOWN, CANCELLED, DEADLINE, REVOKED, CLEANUP_UNCONFIRMED,
 }
 
-// A startup that selected no route. It keeps the user's route choice it last
-// tried (or the first configured one) only for that feed's route failure text.
-internal class ProviderStartupStopped(reason: ProviderStartupFailure, val route: SourceRouteChoice?) :
-    IllegalStateException("Provider startup stopped: ${reason.name}")
+// A startup that selected no route. It keeps its closed rejection and the
+// user's route choice it last tried (or the first configured one) only for
+// that feed's failure text and diagnostics.
+internal class ProviderStartupStopped(val rejection: ProviderStartupRejection, val route: SourceRouteChoice?) :
+    IllegalStateException("Provider startup stopped: ${rejection.reason.name}")
 
 // The configured route a startup last tried, or its first configured route.
 internal fun ProviderRoutePoolSnapshot.attemptedRoute(progress: ProviderStartupProgress): SourceRouteChoice? =

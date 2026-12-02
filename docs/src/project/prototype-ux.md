@@ -1278,7 +1278,10 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   route: "The route Tokyo 1 could not be prepared. Tachiai doesn't fall back to
   the System network." for an imported route, or "The System network connection
   could not be prepared." when the route is System network. Route names are
-  the configured display names, unquoted (user decision 2026-12-02).
+  the configured display names, unquoted (user decision 2026-12-02). A
+  provider startup refused for another reason, such as the saved Twitch
+  connection or ABEMA account, a TLS failure or a timeout, shows that reason's
+  existing message instead of naming the route.
 - **Unchanged.** Each attempt first confirms cleanup of the affected feeds'
   old sessions. The switched-away route then closes once no other feed uses it,
   so a route sharing its tunnel identity can start; an unconfirmed close stops

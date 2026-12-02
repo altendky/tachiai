@@ -16,6 +16,8 @@ import net.fstab.tachiai.platform.media.NativeMediaRequestException
 import net.fstab.tachiai.platform.media.NativeMediaRequestFailure
 import net.fstab.tachiai.platform.media.NativeFailureStage
 import net.fstab.tachiai.platform.media.NativePlayerReleaseTimeoutException
+import net.fstab.tachiai.platform.network.ProviderStartupFailure
+import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportExceptionKind
@@ -93,6 +95,11 @@ internal enum class FailureCategory {
     // #783: closed cleanup parts and first viewer cleanup causes.
     CACHED_CLEANUP_TRANSPORT_RECEIPT, CACHED_CLEANUP_BUNDLE_DISCONNECT, CACHED_CLEANUP_BUNDLE_CLOSE, CACHED_CLEANUP_SLOT_PROFILE_READ, CACHED_CLEANUP_SLOT_PROFILE_FINAL, CACHED_CLEANUP_SLOT_PROFILE_CANCEL_REJECTED, CACHED_CLEANUP_SOURCE_DISCONNECT, CACHED_CLEANUP_SOURCE_CLOSE, CACHED_CLEANUP_NATIVE_RECEIPT, CACHED_CLEANUP_NATIVE_DISPATCH, CACHED_CLEANUP_TRANSPORT_CANCEL, CACHED_CLEANUP_TRANSPORT_CANCEL_REJECTED, CACHED_CLEANUP_TRANSPORT_CLOSE, CACHED_CLEANUP_TRANSPORT_CLOSE_REJECTED, CACHED_CLEANUP_HELPER_DISPATCH, CACHED_CLEANUP_HELPER_DESTROY, CACHED_CLEANUP_ACCOUNT_CLIENT, CACHED_CLEANUP_ACCOUNT_CLEANUP_REJECTED, CACHED_CLEANUP_FINISH_STAGE,
     VIEWER_CLEANUP_CANCEL_PREPARATION, VIEWER_CLEANUP_PREPARATION_UNCONFIRMED, VIEWER_CLEANUP_FEED_CLOSE, VIEWER_CLEANUP_FEED_KNOWN_FAILED, VIEWER_CLEANUP_FEED_UNCONFIRMED, VIEWER_CLEANUP_HELPER_DESTROY, VIEWER_CLEANUP_HELPER_UNCONFIRMED, VIEWER_CLEANUP_ROUTE_RETIRE, VIEWER_CLEANUP_ROUTE_CLOSE, VIEWER_CLEANUP_PROXY_CLEAR, VIEWER_CLEANUP_TIMEOUT,
+    // Why a provider startup selected no route, one per ProviderStartupFailure.
+    STARTUP_TRANSPORT, STARTUP_CONFIGURATION_UNAVAILABLE, STARTUP_CHOICE_REQUIRED, STARTUP_AUTHENTICATION,
+    STARTUP_ENTITLEMENT, STARTUP_DRM, STARTUP_TLS, STARTUP_REGION, STARTUP_HTTP, STARTUP_RATE_LIMITED,
+    STARTUP_MALFORMED, STARTUP_UNKNOWN, STARTUP_CANCELLED, STARTUP_DEADLINE, STARTUP_REVOKED,
+    STARTUP_CLEANUP_UNCONFIRMED,
 }
 
 // An allowlist translates stack metadata into our own fixed vocabulary. There
@@ -237,6 +244,30 @@ internal data class SafeFailure(
             TwitchCatalogStoreFailure.CLIENT_MISMATCH -> FailureCategory.TWITCH_CATALOG_STORE_CLIENT_MISMATCH
         }
 
+        private fun startupCategory(value: ProviderStartupFailure): FailureCategory = when (value) {
+            ProviderStartupFailure.TRANSPORT -> FailureCategory.STARTUP_TRANSPORT
+            ProviderStartupFailure.CONFIGURATION_UNAVAILABLE -> FailureCategory.STARTUP_CONFIGURATION_UNAVAILABLE
+            ProviderStartupFailure.CHOICE_REQUIRED -> FailureCategory.STARTUP_CHOICE_REQUIRED
+            ProviderStartupFailure.AUTHENTICATION -> FailureCategory.STARTUP_AUTHENTICATION
+            ProviderStartupFailure.ENTITLEMENT -> FailureCategory.STARTUP_ENTITLEMENT
+            ProviderStartupFailure.DRM -> FailureCategory.STARTUP_DRM
+            ProviderStartupFailure.TLS -> FailureCategory.STARTUP_TLS
+            ProviderStartupFailure.REGION -> FailureCategory.STARTUP_REGION
+            ProviderStartupFailure.HTTP -> FailureCategory.STARTUP_HTTP
+            ProviderStartupFailure.RATE_LIMITED -> FailureCategory.STARTUP_RATE_LIMITED
+            ProviderStartupFailure.MALFORMED -> FailureCategory.STARTUP_MALFORMED
+            ProviderStartupFailure.UNKNOWN -> FailureCategory.STARTUP_UNKNOWN
+            ProviderStartupFailure.CANCELLED -> FailureCategory.STARTUP_CANCELLED
+            ProviderStartupFailure.DEADLINE -> FailureCategory.STARTUP_DEADLINE
+            ProviderStartupFailure.REVOKED -> FailureCategory.STARTUP_REVOKED
+            ProviderStartupFailure.CLEANUP_UNCONFIRMED -> FailureCategory.STARTUP_CLEANUP_UNCONFIRMED
+        }
+
+        // A provider startup's closed reason, with its transport evidence's
+        // category as the cause when it has one.
+        fun startup(value: ProviderStartupRejection): SafeFailure =
+            SafeFailure(startupCategory(value.reason), listOfNotNull(value.transport?.let(::transportCategory)))
+
         fun capture(error: Throwable?): SafeFailure {
             if (error == null) return SafeFailure(FailureCategory.NONE)
             fun category(value: Throwable): FailureCategory = when {
@@ -321,6 +352,8 @@ internal class FailureReporter(
     // Typed app-owned evidence has no throwable, stack, causes or arbitrary text.
     fun reportCategory(stage: FailureStage, category: FailureCategory, reason: PrototypeFailureReason? = null) =
         record(stage, { SafeFailure(category) }, false, reason)
+    fun reportFailure(stage: FailureStage, failure: SafeFailure, reason: PrototypeFailureReason? = null) =
+        record(stage, { failure }, false, reason)
     fun blocked(stage: FailureStage) = record(stage, { SafeFailure(FailureCategory.NONE) }, true, null)
     private fun record(stage: FailureStage, safe: () -> SafeFailure, blocked: Boolean, reason: PrototypeFailureReason?) {
         try {

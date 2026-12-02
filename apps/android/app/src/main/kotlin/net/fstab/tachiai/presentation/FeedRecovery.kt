@@ -11,6 +11,9 @@ internal enum class FeedRecoveryAction(val label: String) {
 // refusal, policy, licensing and unsafe cleanup never authorize repeated playback.
 internal fun PrototypeFeedFailure.recoveryAction(): FeedRecoveryAction? {
     if (httpStatus in setOf(401, 403)) return null
+    // A provider startup that selected no route left this feed no route
+    // session to retry on; a new viewer runs startup again.
+    if (startup != null) return null
     return when (reason) {
         PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE -> FeedRecoveryAction.CHECK_CONNECTION
         // Reopening the stream; an ended replay starts again from its beginning.

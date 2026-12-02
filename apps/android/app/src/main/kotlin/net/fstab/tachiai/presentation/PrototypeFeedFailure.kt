@@ -1,6 +1,8 @@
 package net.fstab.tachiai.presentation
 
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.platform.network.ProviderStartupFailure
+import net.fstab.tachiai.platform.network.ProviderStartupRejection
 
 internal enum class PrototypeFailureReason(val message: String) {
     LOGIN_MISSING("No saved Twitch login is available. Connect in Providers → Twitch."),
@@ -183,6 +185,41 @@ internal fun routeFailedFeed(route: SourceRouteChoice?) = PrototypeFeedFailure(P
 internal fun routesExhaustedFeed(configured: List<SourceRouteChoice>) = PrototypeFeedFailure(
     PrototypeFailureReason.ROUTES_EXHAUSTED, routes = configured.mapNotNull(PrototypeFailureRoute::of).distinct())
 
+// The existing feed reason for a provider startup that selected no route, or
+// null when the route itself failed: no route reached the provider
+// (TRANSPORT), its configuration is unavailable or missing, or the startup was
+// revoked or cancelled. An account, login or provider refusal keeps its own
+// message rather than naming a route (user decision 2026-12-02).
+internal fun providerStartupFailureReason(service: PrototypeService, startup: ProviderStartupRejection): PrototypeFailureReason? {
+    val twitch = service == PrototypeService.TWITCH
+    return when (startup.reason) {
+        ProviderStartupFailure.TLS -> PrototypeFailureReason.NETWORK_SECURITY_FAILED
+        ProviderStartupFailure.AUTHENTICATION ->
+            if (twitch) PrototypeFailureReason.CATALOG_CONNECTION_REQUIRED else PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE
+        // A Twitch startup validates the saved Twitch connection; an ABEMA
+        // startup checks the saved ABEMA account.
+        ProviderStartupFailure.HTTP, ProviderStartupFailure.UNKNOWN ->
+            if (twitch) PrototypeFailureReason.CATALOG_UNAVAILABLE else PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE
+        ProviderStartupFailure.MALFORMED ->
+            if (twitch) PrototypeFailureReason.CATALOG_UNAVAILABLE else PrototypeFailureReason.PREPARATION_FAILED
+        ProviderStartupFailure.RATE_LIMITED -> PrototypeFailureReason.CATALOG_RATE_LIMITED.takeIf { twitch }
+        ProviderStartupFailure.DRM -> PrototypeFailureReason.LICENSE_FAILED
+        ProviderStartupFailure.DEADLINE -> PrototypeFailureReason.PREPARATION_TIMEOUT
+        ProviderStartupFailure.CLEANUP_UNCONFIRMED -> PrototypeFailureReason.CLEANUP_FAILED
+        ProviderStartupFailure.TRANSPORT, ProviderStartupFailure.CONFIGURATION_UNAVAILABLE,
+        ProviderStartupFailure.CHOICE_REQUIRED, ProviderStartupFailure.REVOKED, ProviderStartupFailure.CANCELLED,
+        ProviderStartupFailure.ENTITLEMENT, ProviderStartupFailure.REGION -> null
+    }
+}
+
+// A feed whose provider startup selected no route: its refusal's own message,
+// or its named route when the route failed. Either keeps the closed rejection.
+internal fun providerStartupFeedFailure(service: PrototypeService, startup: ProviderStartupRejection?,
+    route: SourceRouteChoice?): PrototypeFeedFailure {
+    val reason = startup?.let { providerStartupFailureReason(service, it) }
+    return if (reason == null) routeFailedFeed(route).copy(startup = startup) else PrototypeFeedFailure(reason, startup = startup)
+}
+
 // Only closed reasons and bounded numeric diagnostics cross the provider boundary.
 // Never carry provider messages, exceptions, response bodies or source URLs here.
 // Route failures also carry the user's own route display names.
@@ -199,6 +236,9 @@ internal data class PrototypeFeedFailure(
     // ROUTE_FAILED's one route, or ROUTES_EXHAUSTED's configured routes in
     // order. Empty when unknown.
     val routes: List<PrototypeFailureRoute> = emptyList(),
+    // A provider startup that selected no route: its closed reason and
+    // transport evidence, for diagnostics. Such a feed has no route session.
+    val startup: ProviderStartupRejection? = null,
 ) {
     init {
         require(httpStatus == null || httpStatus in 100..599)

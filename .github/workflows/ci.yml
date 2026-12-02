@@ -206,19 +206,13 @@ jobs:
           fi
           ./gradlew --no-daemon lint :app:compileDebugAndroidTestKotlin "${task_diagnostic[@]}"
 
-  # Compose UI tests on a fresh, disposable emulator (#916), shaped like the
-  # tachiai-dev device: Pixel 6, Android 16/API 36 Google APIs x86-64, 4096 MiB,
-  # four cores, hardware keyboard, dark mode and three-button navigation.
-  # Nothing is cached: the repository's Actions cache is already at its limit.
-  android-device:
-    name: Android / Device tests
+  # Debug app and instrumented-test APKs, built once for every job that runs
+  # them. They are never kept or published, so they are signed with a
+  # throwaway debug key rather than the shared development key.
+  android-device-apks:
+    name: Android / Device test APKs
     needs: routebridge
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      # Instrumented classes known to pass on a clean device; add more once
-      # they do too.
-      DEVICE_TEST_CLASSES: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -226,11 +220,54 @@ jobs:
 
       - uses: ./.github/actions/setup-android
 
-      # These APKs are never kept or published, so they are signed with a
-      # throwaway debug key rather than the shared development key.
       - name: Build the debug app and its device tests
         working-directory: apps/android
         run: ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Upload the device test APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-device-apks-${{ github.sha }}
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Compose UI tests on fresh, disposable emulators (#916), one phone and one
+  # TV in parallel, shaped like the tachiai-dev and tachiai-tv-dev devices
+  # (apps/android/dev-*.toml): Android 16/API 36 x86-64, four cores, hardware
+  # keyboard and dark mode; the phone is a Pixel 6 with three-button
+  # navigation. Nothing is cached: the repository's Actions cache is already at
+  # its limit.
+  android-device:
+    name: Android / Device tests (${{ matrix.device }})
+    needs: android-device-apks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: phone
+            target: google_apis
+            profile: pixel_6
+            ram: 4096M
+            # Instrumented classes known to pass on a clean device; add more
+            # once they do too.
+            classes: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest
+          - device: tv
+            target: android-tv
+            profile: tv_1080p
+            ram: 2048M
+            classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest
+    steps:
+      - name: Download the device test APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-device-apks-${{ github.sha }}
+          path: ${{ runner.temp }}/apks
 
       - name: Enable KVM
         run: |
@@ -238,29 +275,36 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Each script line runs separately.
+      # Each script line runs separately. The run passes only when the
+      # instrumentation reports OK.
       - name: Run device tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          APKS: ${{ runner.temp }}/apks
+          RESULTS: ${{ runner.temp }}/instrumentation-${{ matrix.device }}.txt
+          DEVICE_TEST_CLASSES: ${{ matrix.classes }}
         with:
           api-level: 36
-          target: google_apis
+          target: ${{ matrix.target }}
           arch: x86_64
-          profile: pixel_6
-          ram-size: 4096M
+          profile: ${{ matrix.profile }}
+          ram-size: ${{ matrix.ram }}
           cores: 4
           enable-hw-keyboard: true
-          working-directory: apps/android
           script: |
             adb shell cmd uimode night yes
-            adb shell cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton
-            ./gradlew --no-daemon -x verifySharedDebugKeystore :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$DEVICE_TEST_CLASSES"
+            if [ "${{ matrix.device }}" = phone ]; then adb shell cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton; fi
+            adb install -r "$APKS/debug/app-debug.apk"
+            adb install -r "$APKS/androidTest/debug/app-debug-androidTest.apk"
+            adb shell am instrument -w -e class "$DEVICE_TEST_CLASSES" net.fstab.tachiai.test/androidx.test.runner.AndroidJUnitRunner | tee "$RESULTS"
+            grep -q '^OK (' "$RESULTS"
 
-      - name: Upload device test reports
+      - name: Upload device test output
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-device-test-reports-${{ github.sha }}
-          path: apps/android/app/build/reports/androidTests/connected/
+          name: android-device-test-output-${{ matrix.device }}-${{ github.sha }}
+          path: ${{ runner.temp }}/instrumentation-${{ matrix.device }}.txt
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1033,7 +1077,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-device, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-unit, android-checks, android-device-apks, android-device, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

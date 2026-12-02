@@ -12,10 +12,15 @@ export const APP_SCHEME_PRIVILEGES = {
 
 const refusal = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
 
-// Serves only files under the built web root, read-only.
-export function installAppProtocol(session: Session, root: string): void {
+// Serves only files under the built web root, read-only. `runtime` answers
+// ABEMA's runtime files from verified bytes (abema-runtime.ts) before the web
+// root is consulted.
+export function installAppProtocol(session: Session, root: string,
+  runtime?: (request: Request) => Promise<Response | undefined>): void {
   session.protocol.handle(APP_SCHEME, async request => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return refusal(405);
+    const served = await runtime?.(request).catch(() => refusal(404));
+    if (served) return served;
     const file = resolveAppAsset(root, request.url);
     if (!file) return refusal(404);
     try {

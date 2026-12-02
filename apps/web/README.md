@@ -71,6 +71,15 @@ It performs no download, refuses changed pins and publishes only generated
 static assets plus a public capability manifest. Without those assets the app
 does not offer ABEMA replay playback. Both source preparation and the child
 player recheck the actual bytes before executing the pinned factories.
+The app checks for them once an ABEMA source is configured, after its route is
+reported, and retries a failed check up to three times, 30 s apart.
+
+Release builds do not carry these files. The desktop app fetches the same five
+pinned files at run time through ABEMA's route, verifies and caches them, and
+serves the same names and manifest at `abema-app-runtime/` (see the
+[desktop README](../desktop/README.md)); a build prepared with `--from` is
+used instead when present and verified. A browser-hosted build without them
+offers no ABEMA playback.
 
 Vite resolves release Shaka imports to a generated logger-only derivative of
 the pinned 5.3.6 distribution. The dependency hash and exact logging binding are

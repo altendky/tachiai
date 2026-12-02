@@ -81,6 +81,18 @@ listener. Channel IDs/names are metadata, never proof of live state or entitleme
 See [the bounded catalog implementation](abema-catalog-access.md#public-channels-adapter)
 for snapshot limits, instance/route ownership and evidence boundaries.
 
+### Desktop runtime public bundles
+
+The desktop app fetches the web runtime's five pinned public files from their
+exact `https://abema.tv/assets/compat/` URLs in `providers/abema/bundles.json`
+under the general integration approval, as Android fetches its four (#886).
+`abema.tv` is already an ABEMA route host, and the request takes ABEMA's route
+or is refused. It is a cookie-free GET with no redirects, Origin or Referer, and
+every file must match its pinned size and SHA-256 before it is cached or
+served. No other path on `abema.tv` and no other host is admitted. The pinned
+identities remain the reviewed `bundles.json` process; the fetch establishes
+neither entitlement nor playback.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing

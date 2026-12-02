@@ -206,6 +206,64 @@ jobs:
           fi
           ./gradlew --no-daemon lint :app:compileDebugAndroidTestKotlin "${task_diagnostic[@]}"
 
+  # Compose UI tests on a fresh, disposable emulator (#916), shaped like the
+  # tachiai-dev device: Pixel 6, Android 16/API 36 Google APIs x86-64, 4096 MiB,
+  # four cores, hardware keyboard, dark mode and three-button navigation.
+  # Nothing is cached: the repository's Actions cache is already at its limit.
+  android-device:
+    name: Android / Device tests
+    needs: routebridge
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Instrumented classes known to pass on a clean device; add more once
+      # they do too.
+      DEVICE_TEST_CLASSES: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-android
+
+      # These APKs are never kept or published, so they are signed with a
+      # throwaway debug key rather than the shared development key.
+      - name: Build the debug app and its device tests
+        working-directory: apps/android
+        run: ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Each script line runs separately.
+      - name: Run device tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          cores: 4
+          enable-hw-keyboard: true
+          working-directory: apps/android
+          script: |
+            adb shell cmd uimode night yes
+            adb shell cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton
+            ./gradlew --no-daemon -x verifySharedDebugKeystore :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$DEVICE_TEST_CLASSES"
+
+      - name: Upload device test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-device-test-reports-${{ github.sha }}
+          path: apps/android/app/build/reports/androidTests/connected/
+          if-no-files-found: ignore
+          retention-days: 7
+
   android-release:
     name: Android / Release build
     needs: routebridge
@@ -975,7 +1033,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-unit, android-checks, android-device, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

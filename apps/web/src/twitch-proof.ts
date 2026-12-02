@@ -65,7 +65,7 @@ export interface TwitchLivePermission { status: 'not-forbidden' | 'forbidden' | 
 export interface TwitchDiagnostic { stage: TwitchDiagnosticStage; http?: number; reason?: TwitchRefusalReason;
   livePermission?: TwitchLivePermission; media?: TwitchMediaDiagnostic }
 const liveReasons = new Set(['NONE', 'UNAUTHORIZED', 'UNAUTHORIZED_ENTITLEMENTS', 'GEOBLOCKED', 'CHANNEL_RESTRICTED_BANNED_USER']);
-function livePermission(value: unknown): TwitchLivePermission {
+export function livePermission(value: unknown): TwitchLivePermission {
   if (value === undefined || value === null) return { status: 'unavailable', reason: 'absent' };
   if (typeof value !== 'object' || Array.isArray(value)) return { status: 'unavailable', reason: 'other' };
   const authorization = value as Record<string, unknown>, raw = authorization.forbiddenReasonCode;

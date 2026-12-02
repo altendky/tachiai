@@ -94,30 +94,33 @@ export class BrowserAppPlayback implements AppPlayback {
       source.resource.kind === 'channel' && source.resource.intent === 'CHANNEL' && /^[a-z0-9_]{1,64}$/.test(source.resource.identity) ||
       source.resource.kind === 'broadcaster' && source.resource.intent === 'CHANNEL' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity)) && this.accounts.get(source.instanceId)?.current() === true;
   }
-  async watch(selection: Record<AppSide, AppChoice>, sources: readonly AppConfiguredSource[]): Promise<void> {
+  async watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[]): Promise<void> {
     if (this.active || this.failedCleanup || this.viewer?.blocked) throw Error('Viewer unavailable.');
-    const chosen = (side: AppSide) => sources.find(source => source.instanceId === selection[side].instanceId && source.id === selection[side].itemId);
-    const a = chosen('A'), b = chosen('B');
-    if (!a || !b || !this.available(a) || !this.available(b)) throw Error('Selected stream unavailable.');
+    const chosen = (side: AppSide) => { const choice = selection[side];
+      return choice ? sources.find(source => source.instanceId === choice.instanceId && source.id === choice.itemId) : undefined; };
+    // One feed may play alone, as on Android (#888); the empty slot gets no
+    // player, preparation or route.
+    const a = chosen('A'), b = chosen('B'), feeds = [a, b].filter(source => source !== undefined);
+    if (!feeds.length || selection.A && (!a || !this.available(a)) || selection.B && (!b || !this.available(b))) throw Error('Selected stream unavailable.');
     // A desktop route carries all of its provider's hosts for the whole app,
     // so both feeds of one provider must use the same first route.
     const plan = new Map<AppService, string>();
-    for (const source of [a, b]) {
+    for (const source of feeds) {
       const route = source.routes[0], prior = plan.get(source.service);
       if (prior !== undefined && prior !== route) throw Error('Selected stream unavailable.');
       plan.set(source.service, route);
     }
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
-    const feedOwners = new Map([a, b].map(source => [appSourceId(source), new AbortController()]));
+    const feedOwners = new Map(feeds.map(source => [appSourceId(source), new AbortController()]));
     const retiredByAccount = new Set<string>();
     const store = new AppQualityStore([...catalogue.keys()]);
-    const accountOwners = new Map([a, b].filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
+    const accountOwners = new Map(feeds.filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
     const releases = [...accountOwners.keys()].map(id => this.accounts.retain?.(id));
     this.active = true;
     const current = () => !lifetime.signal.aborted;
     this.configurationChanged = updated => {
-      for (const source of [a, b]) {
+      for (const source of feeds) {
         const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(source));
         // Native public deletion does not revoke an already-running session.
         // A changed captured route/resource or unreadable setup cannot grant IO.
@@ -164,12 +167,12 @@ export class BrowserAppPlayback implements AppPlayback {
       onExit: result => { header.hidden = false; this.failedCleanup ||= !result.cleanupConfirmed; },
     });
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
-      for (const source of [a, b]) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
+      for (const source of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
     }));
     try {
       // Each provider's imported route carries its traffic before any feed.
       for (const [service, route] of plan) if (route !== 'system' && !await this.routes?.ready(service, route)) throw Error('Selected stream unavailable.');
-      await viewer.watch({ A: appSourceId(a), B: appSourceId(b) });
+      await viewer.watch({ A: a && appSourceId(a), B: b && appSourceId(b) });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;

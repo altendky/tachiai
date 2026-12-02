@@ -16,7 +16,8 @@ import { ABEMA_ACCOUNT_HELP, abemaCompactStatus, abemaProgressMessage, abemaStat
 export interface AppPlayback {
   available(source: AppConfiguredSource): boolean;
   unavailableReason?(source: AppConfiguredSource): string;
-  watch(selection: Record<AppSide, AppChoice>, sources: readonly AppConfiguredSource[]): Promise<void>;
+  // A or B may be null: one feed plays alone, as on Android (#888).
+  watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[]): Promise<void>;
   subscribe?(changed: () => void): () => void;
   configChanged?(sources: readonly AppConfiguredSource[] | undefined): void;
 }
@@ -461,14 +462,16 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); settings.append(node('p', 'Selected provider instance is unavailable. Choose an existing instance.')); } }
     let message = 'Provider setup must be read successfully before playback.', allowed = false;
     if (config) {
-      const a = resolveChoice(config, config.assignments.A), b = resolveChoice(config, config.assignments.B);
-      message = !config.assignments.A || !config.assignments.B ? 'Choose a configured stream for each feed before opening the viewer.' :
-        !a || !b ? 'A selected item was removed. Choose another configured stream.' :
-          a.resource.intent === 'COLLECTION' || b.resource.intent === 'COLLECTION' ? 'A collection is selected. Choose a playable item in Providers.' :
-            !a.routes.length || !b.routes.length ? 'Choose the selected provider’s route in Providers before playback.' : 'Playback is not connected yet.';
-      if (a && b && a.routes.length && b.routes.length && a.resource.intent !== 'COLLECTION' && b.resource.intent !== 'COLLECTION' && playback) {
-        allowed = available(a) && available(b);
-        if (!allowed) message = !available(a) ? playback.unavailableReason?.(a) ?? message : playback.unavailableReason?.(b) ?? message;
+      // One or two feeds, as Android's picker allows (#888); an empty slot is skipped.
+      const setup = config, chosen = (['A', 'B'] as const).filter(side => setup.assignments[side]).map(side => resolveChoice(setup, setup.assignments[side]));
+      message = !chosen.length ? 'Choose at least one configured stream before opening the viewer.' :
+        chosen.some(source => !source) ? 'A selected item was removed. Choose another configured stream.' :
+          chosen.some(source => source!.resource.intent === 'COLLECTION') ? 'A collection is selected. Choose a playable item in Providers.' :
+            chosen.some(source => !source!.routes.length) ? 'Choose the selected provider’s route in Providers before playback.' : 'Playback is not connected yet.';
+      if (chosen.length && chosen.every(source => source && source.routes.length && source.resource.intent !== 'COLLECTION') && playback) {
+        const blocked = chosen.find(source => !available(source!));
+        allowed = !blocked;
+        if (blocked) message = playback.unavailableReason?.(blocked) ?? message;
       }
       if (allowed) message = '';
     }
@@ -478,7 +481,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   element('app-providers').onclick = () => { void navigate('providers'); };
   element('app-back').onclick = back;
   element('app-help').onclick = () => info(screen === 'sources' ? 'Choose two streams' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : 'Provider settings',
-    screen === 'sources' ? 'Assign a configured stream to A and B, then choose Watch. Both feeds may use the same stream. Routes and Providers manage your setup.' :
+    screen === 'sources' ? 'Assign a configured stream to A, B or both, then choose Watch. Both feeds may use the same stream. Routes and Providers manage your setup.' :
       screen === 'providers' ? 'Tap a provider to configure it. Drag its handle to save a new order, or use the handle menu. Delete removes that instance and its configured streams after confirmation; shared routes and other instances are kept.' :
         screen === 'routes' ? 'Import and save routes here, then choose their order in each provider’s Connection section. No route is activated by saving configuration.' :
           'Names and route choices save automatically. Each instance owns its configured streams, connection choices and account. Use Add link to preview a public resource before saving it.');
@@ -536,10 +539,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   element('watch').onclick = () => {
     if (!config || !playback || busy()) return;
     const a = resolveChoice(config, config.assignments.A), b = resolveChoice(config, config.assignments.B);
-    if (!a || !b || !a.routes.length || !b.routes.length || !available(a) || !available(b)) return;
+    if (!a && !b || config.assignments.A && (!a || !a.routes.length || !available(a)) ||
+      config.assignments.B && (!b || !b.routes.length || !available(b))) return;
+    const choice = (source: typeof a) => source ? { itemId: source.id, instanceId: source.instanceId } : null;
     error = ''; watching = true; render();
     try {
-      void playback.watch({ A: { itemId: a.id, instanceId: a.instanceId }, B: { itemId: b.id, instanceId: b.instanceId } }, configuredSources(config))
+      void playback.watch({ A: choice(a), B: choice(b) }, configuredSources(config))
         .catch(() => { error = 'Playback could not start. Review the selected provider connection.'; })
         .finally(() => { watching = false; render(); });
     } catch { watching = false; error = 'Playback could not start. Review the selected provider connection.'; render(); }

@@ -17,7 +17,10 @@ the joint control returns to Play and becomes visible for a user retry, includin
 when a delayed refusal arrives after controls have hidden. A blocked
 feed does not clear the intent of a still-preparing feed or a playing partner.
 Each slot owns its own player and lifetime. The other ready feed can play while
-one selected fixture is unavailable.
+one selected fixture is unavailable. Watch also accepts a single selected feed,
+A or B, which then plays alone full-stage with overall volume and without the
+pair-only Timing, mix, Swap or floating-feed controls, as on Android
+([#888](https://github.com/altendky/tachiai/issues/888)).
 
 The controller follows the Android viewer's current pure presentation rules:
 

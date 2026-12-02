@@ -30,8 +30,8 @@ async function openViewer(page: Page) {
       onEnter() { record.entered++; document.querySelector('.app-header').hidden = true; if (flags.cancelOnEnter) void viewer.stop(); },
       onExit(receipt) { record.exited.push(receipt); document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
-    const start = () => {
-      const work = viewer.watch({ A: sources[0].id, B: sources[1].id });
+    const start = (selection = { A: sources[0].id, B: sources[1].id }) => {
+      const work = viewer.watch(selection);
       work.then(() => record.completions++, () => record.failures++); return work;
     };
     document.getElementById('watch').disabled = false;
@@ -71,6 +71,48 @@ test('app viewer reuses common controls with arbitrary identities and holds Watc
   await expect(page.locator('#advance-A button')).toHaveCount(5);
   await page.evaluate(() => (window as any).appViewerOwned.viewer.stop());
   expect(await page.evaluate(() => (window as any).appViewerOwned.record)).toMatchObject({ created: 4, closed: 4, completions: 2, subscriptions: 0 });
+});
+
+test('one selected feed plays alone full-stage without pair-only controls, as on Android', async ({ page }) => {
+  await openViewer(page);
+  await page.evaluate(() => { void (window as any).appViewerOwned.start({ B: 'another-instance:second-item' }); });
+  await expect.poll(() => page.evaluate(() => {
+    const videos = [...document.querySelectorAll('video')];
+    return videos.length === 1 && !videos[0].paused && videos[0].currentTime > 0.2;
+  }), { timeout: 15000 }).toBe(true);
+  expect(await page.evaluate(() => (window as any).appViewerOwned.record.created)).toBe(1);
+  await expect(page.locator('#pane-A')).toBeHidden(); await expect(page.locator('#pane-B video')).toHaveCount(1);
+  await expect(page.locator('#chip-B')).toHaveText('B · Owned configured stream 1');
+  expect(await page.locator('#pane-B').boundingBox()).toEqual(await page.locator('#stage').boundingBox());
+  if (await page.locator('#audio').isHidden()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await expect(page.locator('#timing')).toBeHidden();
+  await page.locator('#audio').click();
+  await expect(page.locator('#overall')).toBeVisible(); await expect(page.locator('#mute-B')).toBeVisible();
+  for (const id of ['#balance', '#toward-A', '#centre', '#toward-B', '#mute-A']) await expect(page.locator(id)).toBeHidden();
+  // The single feed takes overall volume directly.
+  await page.locator('#overall').fill('80');
+  await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).volume)).toBeCloseTo(0.8);
+  await page.locator('#mute-B').click();
+  await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).muted)).toBe(true);
+  await page.locator('#more').click();
+  await expect(page.locator('#swap')).toBeHidden(); await expect(page.locator('#status')).toBeVisible();
+  await page.locator('#quality').click();
+  await expect(page.locator('#quality-fields fieldset:visible')).toHaveCount(2);
+  await expect(page.locator('#quality-B-video')).toBeVisible(); await expect(page.locator('#quality-A-video')).toBeHidden();
+  // A tap on the lone feed shows or hides the controls; it never swaps.
+  await page.locator('#panel-back').click();
+  await page.locator('#pane-B').click({ position: { x: 20, y: 20 } });
+  await expect(page.locator('#dock')).toBeHidden();
+  await expect(page.locator('#pane-A')).toBeHidden();
+  expect(await page.locator('#pane-B').boundingBox()).toEqual(await page.locator('#stage').boundingBox());
+  await page.evaluate(() => (window as any).appViewerOwned.viewer.stop());
+  expect(await page.evaluate(() => (window as any).appViewerOwned.record)).toMatchObject({ created: 1, closed: 1, completions: 1, subscriptions: 0 });
+  // A later pair restores the pair controls.
+  await page.locator('#watch').click(); await playing(page);
+  if (await page.locator('#audio').isHidden()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await expect(page.locator('#timing')).toBeVisible(); await expect(page.locator('#pane-A')).toBeVisible();
+  await page.locator('#audio').click();
+  for (const id of ['#balance', '#centre', '#mute-A', '#mute-B']) await expect(page.locator(id)).toBeVisible();
 });
 
 test('app Stop coalesces during actual cleanup and refuses replacement until it finishes', async ({ page }) => {

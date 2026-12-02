@@ -157,8 +157,9 @@ including a consumer that was not waiting for the refresh. Adoption checks the
 exact predecessor, durable successor, user/client/scope, current owner, clocks
 and original validation timestamp. It does not accept an unrelated newer
 same-user record or restart hourly freshness. Same-pair validation may tighten
-the durable expiry without rotating identity. The original seven-day local
-retention cap for unknown provider expiry remains unchanged. Forced validation
+the durable expiry without rotating identity. Since 2026-12-02 an unknown
+provider expiry carries no local cap; see the
+[provider-limited lifetime](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02). Forced validation
 requires fresh provider evidence; a completed replacement receipt alone does
 not satisfy it. A stale unauthorized callback cannot spend another refresh.
 

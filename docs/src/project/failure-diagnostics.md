@@ -1543,14 +1543,16 @@ The startup wrapper performs enrollment and receipt export internally; a
 cancellation progress does not replace the captured startup result.
 
 Read-only startup means no refresh/device-authorization exchange; it can still
-persist a tighter provider expiry for a locally retained grant or mark certain
-invalid/expired grants for reconnection. The fixture keeps its strict
+persist a tighter provider expiry for the same grant or mark certain
+invalid grants for reconnection. Since 2026-12-02 it never marks a grant for
+reconnection because of its age; a provider-expired or rejected grant stays
+saved for the admitted path to refresh. The fixture keeps its strict
 `recordsUnchanged` pass condition. Its additional `recordMutation` reports
 `EXPECTED_EXPIRY_TIGHTENING` only when in-process before/after comparisons prove
 the sole changed ciphertext is the selected catalog record, with the same
-account, token pair, generation, revision, saved time and local-retention cap,
-and only a newly finite or reduced provider bound with non-increasing effective
-expiry. It otherwise reports `UNCHANGED` or `UNCLASSIFIED_MUTATION`. Those
+account, token pair, generation, revision and saved time, and only a newly
+finite or reduced provider bound. It otherwise reports `UNCHANGED` or
+`UNCLASSIFIED_MUTATION`. Those
 protected comparisons add one grant read before startup and one after cleanup;
 no compared values or filenames leave the app. Classification describes the
 final transition, not every intermediate write or the cause of startup failure,

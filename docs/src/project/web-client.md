@@ -13,6 +13,8 @@ supersedes the historical backend candidates below.
 The normal application is `/harness/app.html`, separate from the proof pages.
 It retains public provider/item identities, ordering, A/B selections and numeric
 quality defaults across reloads. Restoring settings never starts playback.
+Watch accepts one or two selected feeds, as Android's picker does, and a single
+feed plays alone ([#888](https://github.com/altendky/tachiai/issues/888)).
 Native-style route import previews all five formats and saves private encrypted
 profiles only after explicit Save. Deletion leaves missing selected references
 for repair. Twitch grants remain in a different private origin-local store;

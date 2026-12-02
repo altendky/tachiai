@@ -16,7 +16,7 @@ export interface SharedViewerOptions extends PairBootstrap {
 export interface SharedViewer {
   readonly pair: PairFixture;
   readonly ready: Promise<void>;
-  watch(selection: Readonly<Record<Side, string>>): Promise<void>;
+  watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
   dispose(): void;
 }
@@ -103,6 +103,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     };
     const bounds = pairBounds(next.stage.width, next.stage.height, landscape(), state.primary,
       state.floating, aspect('A'), aspect('B'), next.floatingRight, next.floatingBottom);
+    // A single feed fills the stage in every orientation; its empty slot has no pane.
+    if (!pair.paired) for (const side of SIDES) bounds[side] = { left: 0, top: 0, width: next.stage.width, height: next.stage.height };
     for (const side of SIDES) {
       const pane = element(`pane-${side}`), rect = bounds[side];
       Object.assign(pane.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
@@ -135,12 +137,22 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('fit-video').textContent = `Fit video: ${state.fitVideo ? 'on' : 'off'}`;
     element('fit-video').setAttribute('aria-pressed', String(state.fitVideo));
     element('more-menu').hidden = !menu;
+    // Pair-only controls are absent for a single feed, as in NativePairViewer:
+    // Timing, the A ↔ B mix, Centre mix, the other slot's mute and Swap.
+    const paired = state.mode !== 'viewer' || pair.paired;
+    element('timing').hidden = !paired;
+    element('dock').querySelector('nav')!.style.gridTemplateColumns = paired ? '' : 'repeat(5, minmax(48px, 1fr))';
+    for (const id of ['toward-A', 'centre', 'toward-B', 'swap']) element(id).hidden = !paired;
+    element('balance').closest('label')!.hidden = !paired;
     element('transport').textContent = state.desiredPlaying ? 'Pause' : 'Play';
     element<HTMLButtonElement>('transport').disabled = state.busy;
     element<HTMLInputElement>('overall').value = String(state.mix.overall);
     element<HTMLInputElement>('balance').value = String(state.mix.balance);
     for (const side of SIDES) {
-      const feed = state.feeds[side];
+      const feed = state.feeds[side], shown = paired || state.selected[side] !== undefined;
+      element(`pane-${side}`).hidden = !shown;
+      element(`mute-${side}`).hidden = !shown;
+      for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !shown;
       const label = fixtures.find((source) => source.id === state.selected[side])?.label ?? side;
       element(`chip-${side}`).textContent = `${side} · ${label}`;
       const message = element(`message-${side}`);
@@ -225,6 +237,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const reveal = () => { controls = true; clearIdle(); render(); };
   const hide = () => { stopRepeat(); clearIdle(); controls = false; panel = undefined; menu = false; render(); };
   const toggle = (name: typeof panel) => {
+    if (name === 'timing' && !pair.paired) return;
     stopRepeat(); menu = false; panel = panel === name ? undefined : name;
     element('panel-body').scrollTop = 0; reveal();
   };
@@ -375,7 +388,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (!current(event) || !gesture || !event.isPrimary) return;
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
       if (Math.hypot(dx, dy) > 8) gesture.moving = true;
-      if (!gesture.moving || !landscape() || side === pair.observe().primary) return;
+      if (!gesture.moving || !landscape() || !pair.paired || side === pair.observe().primary) return;
       const size = pane.getBoundingClientRect();
       const tx = (measuredLayout?.floatingRight ?? stage.clientWidth) - size.width;
       const ty = (measuredLayout?.floatingBottom ?? stage.clientHeight) - size.height;
@@ -386,7 +399,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const tap = !gesture.moving && event.isPrimary && event.button === 0;
       reset();
       if (tap) {
-        if (landscape() && side !== pair.observe().primary) { pair.swap(); reveal(); }
+        if (landscape() && pair.paired && side !== pair.observe().primary) { pair.swap(); reveal(); }
         else if (controls) hide(); else reveal();
       }
     };
@@ -425,7 +438,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     async watch(selection) {
       await ready;
       if (disposed || stopping) throw new Error('Viewer unavailable.');
-      if (pair.assign('A', selection.A) !== 'completed' || pair.assign('B', selection.B) !== 'completed')
+      if (pair.assign('A', selection.A ?? '') !== 'completed' || pair.assign('B', selection.B ?? '') !== 'completed')
         throw new Error('Viewer selection unavailable.');
       const result = await pair.watch();
       if (result === 'unavailable' || result === 'invalid') throw new Error('Viewer unavailable.');

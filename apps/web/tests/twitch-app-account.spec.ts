@@ -506,3 +506,45 @@ test('an unavailable-route manager exposes local Forget while saved authority st
   });
   expect(result).toMatchObject({ observed: { connected: false, saved: true, canForget: true }, after: { connected: false, saved: false, canForget: false }, noTransport: true, tombstone: true });
 });
+
+test('deleting a provider forgets its saved account, revoking over its system route', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
+  await page.evaluate(() => { const f = (window as any).accountTest; f.before = f.counts.revoke; f.manager.sync([]); });
+  await expect.poll(() => page.evaluate(async () => { const f = (window as any).accountTest; return (await f.store.read(f.id)).grant; })).toBeNull();
+  const result = await page.evaluate(() => { const f = (window as any).accountTest;
+    return { revoked: f.counts.revoke - f.before, current: f.peers[0].current(), admitted: f.manager.get(f.id) === undefined }; });
+  expect(result).toEqual({ revoked: 1, current: false, admitted: true });
+});
+
+test('deleting a provider while its activation is polling saves no late grant', async ({ page }) => {
+  await fixture(page, { holdToken: true });
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    f.manager = new BrowserAppAccounts({ createAccount: (id, store) => { const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account; } });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] }; f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).busy; })).toBe(false);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest; await f.manager.connect(f.provider); f.clock.mono += 1000; f.clock.wall += 1000; f.polling = f.peers[0].poll();
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.token)).toBe('function');
+  // The approved token is in flight when the provider is deleted.
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.manager.sync([]); f.gates.token();
+    const polled = await f.polling;
+    return { polled, current: f.peers[0].current() };
+  });
+  expect(result).toEqual({ polled: 'cancelled', current: false });
+  await expect.poll(() => page.evaluate(async () => { const f = (window as any).accountTest; return (await f.store.read(f.id))?.grant ?? null; })).toBeNull();
+  expect(await page.evaluate(() => (window as any).accountTest.counts.validate)).toBe(0);
+});

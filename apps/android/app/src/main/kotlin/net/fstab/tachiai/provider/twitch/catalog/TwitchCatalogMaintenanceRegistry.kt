@@ -12,6 +12,7 @@ internal class TwitchCatalogMaintenanceScope(
     private val client: String,
     private val scope: String,
 ) {
+    val instanceId: String get() = owner.instanceId
     override fun equals(other: Any?): Boolean = other is TwitchCatalogMaintenanceScope &&
         storage == other.storage && client == other.client && scope == other.scope &&
         owner.sameOwnership(other.owner)
@@ -61,6 +62,13 @@ internal class TwitchCatalogMaintenanceRegistry {
         { !entry.revoked.get() }, { revoke(scope, entry) }) {
         synchronized(lock) { check(entry.references > 0); entry.references-- }
         retire(scope, entry.coordinator)
+    }
+
+    // A deleted provider instance (#924): every scope it owns stops admitting
+    // maintenance and its bindings' requests, without rereading the registry.
+    fun revokeInstance(instanceId: String) {
+        val owned = synchronized(lock) { entries.filterKeys { it.instanceId == instanceId }.toList() }
+        for ((scope, entry) in owned) revoke(scope, entry)
     }
 
     private fun revoke(scope: TwitchCatalogMaintenanceScope, entry: Entry) {

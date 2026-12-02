@@ -108,7 +108,7 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
     .toEqual({ retained: 1, released: 1, requests: ['/helix/users', '/helix/streams', '/gql', '/helix/users'].sort() });
 });
 
-test('removing a provider preserves its saved account and captured viewer until release; route changes invalidate it', async ({ page, baseURL }) => {
+test('removing a provider preserves its captured viewer until release, then forgets its account; route changes invalidate it', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
@@ -122,13 +122,18 @@ test('removing a provider preserves its saved account and captured viewer until 
     const accounts = new BrowserAppAccounts({ createAccount: () => fake as any }), provider = defaultAppConfig().providers[1];
     accounts.sync([provider]); const release = accounts.retain(provider.id); accounts.sync([]);
     const before = { disposed, forgotten, current: fake.current(), newAdmission: accounts.get(provider.id) !== undefined };
-    release(); await Promise.resolve(); const after = { disposed, forgotten, current: fake.current() };
+    release(); await new Promise(resolve => setTimeout(resolve)); const after = { disposed, forgotten, current: fake.current() };
     valid = true; accounts.sync([provider]); accounts.retain(provider.id);
     accounts.sync([{ ...provider, routes: [] }]);
-    return { before, after, routeChange: { disposed, forgotten, current: fake.current() } };
+    const routeChange = { disposed, forgotten, current: fake.current() };
+    // Without a running viewer, deletion forgets the account at once (#924).
+    const unwatched = new BrowserAppAccounts({ createAccount: () => fake as any });
+    valid = true; unwatched.sync([provider]); unwatched.sync([]); await new Promise(resolve => setTimeout(resolve));
+    return { before, after, routeChange, deleted: { disposed, forgotten, current: fake.current() } };
   });
   expect(result).toEqual({ before: { disposed: 0, forgotten: 0, current: true, newAdmission: false },
-    after: { disposed: 1, forgotten: 0, current: false }, routeChange: { disposed: 2, forgotten: 0, current: false } });
+    after: { disposed: 1, forgotten: 1, current: false }, routeChange: { disposed: 2, forgotten: 1, current: false },
+    deleted: { disposed: 3, forgotten: 2, current: false } });
 });
 
 test('unknown public setup suspends background account validation and new admission without forgetting records', async ({ page, baseURL }) => {

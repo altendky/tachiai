@@ -115,7 +115,7 @@ export class AbemaAppRuntime {
     this.frame.src = url; document.body.append(this.frame);
     this.port = await connected;
   }
-  async run(phase: 'guest' | 'metadata' | 'selection', input: unknown): Promise<unknown> {
+  async run(phase: 'guest' | 'metadata' | 'selection' | 'live', input: unknown): Promise<unknown> {
     this.active(); const port = this.port; if (!port || this.jobs.size) throw refused();
     if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 2 * 1024 * 1024) throw refused();
     const id = crypto.randomUUID();

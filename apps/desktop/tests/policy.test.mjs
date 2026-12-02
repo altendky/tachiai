@@ -103,6 +103,19 @@ test('ABEMA setup and metadata requests are admitted only in their exact shapes'
   assert.equal(ruleOf(request(`${api}/v1/video/programs/394-72_s10_p8529`)), 'abema-program');
   assert.equal(ruleOf(request('https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/a:b.c~d-1')), 'abema-playback-resources');
   assert.equal(ruleOf(request('https://api.abema.io/v1/channels')), 'abema-channels');
+  assert.equal(ruleOf(request(`${api}/v1/media/slots/slot-1_A?include=payperview`)), 'abema-slot');
+  assert.equal(ruleOf(request('https://abema.tv/now-on-air/abema-news')), 'abema-region-page');
+  assert.equal(ruleOf(request('https://ds-glb-linear-abematv.akamaized.net/region')), 'abema-region-cdn');
+  assert.equal(ruleOf(request('https://ds-linear-abematv.akamaized.net/region')), 'abema-region-cdn');
+  for (const value of [
+    request(`${api}/v1/media/slots/slot-1`), request(`${api}/v1/media/slots/slot-1?include=payperview&x=1`),
+    request(`${api}/v1/media/slots/slot-1?include=other`), request(`${api}/v1/media/slots/-x?include=payperview`),
+    request(`${api}/v1/media/slots/a/b?include=payperview`), request(`${api}/v1/media/slots/a?include=payperview`, 'POST'),
+    request('https://abema.tv/now-on-air/abema-anime'), request('https://abema.tv/now-on-air/abema-news?x=1'),
+    request('https://abema.tv/now-on-air/abema-news', 'POST'), request('https://ds-glb-linear-abematv.akamaized.net/region?x=1'),
+    request('https://ds-glb-linear-abematv.akamaized.net/other'), request('https://vod-abematv.akamaized.net/region'),
+    request('https://ds-linear-abematv.akamaized.net/region', 'POST'),
+  ]) assert.equal(admitCors(value), undefined, `${value.method} ${value.url}`);
   for (const value of [
     request('https://abema.tv/api/auth/login/guest'), request('https://abema.tv/api/auth/login/guest?x=1', 'POST'),
     request('https://abema.tv/api/auth/login/other', 'POST'), request(`${api}/v1/users/a/b`), request(`${api}/v1/users/a?x=1`),
@@ -119,9 +132,12 @@ test('preflights are admitted only for a rule method and its listed headers', ()
     { rule: 'abema-guest', preflight: true, method: 'POST', headers: ['content-type'] });
   assert.deepEqual(admitCors(preflight(`${api}/v1/media/token?osName=pc`, 'GET', 'Authorization')),
     { rule: 'abema-media-token', preflight: true, method: 'GET', headers: ['authorization'] });
+  assert.deepEqual(admitCors(preflight(`${api}/v1/media/slots/s1?include=payperview`, 'GET', 'authorization')),
+    { rule: 'abema-slot', preflight: true, method: 'GET', headers: ['authorization'] });
   for (const value of [
     preflight('https://abema.tv/api/auth/login/guest', 'PUT', 'content-type'),
     preflight(`${api}/v1/users/a`, 'GET', 'authorization, x-extra'),
+    preflight('https://abema.tv/now-on-air/abema-news', 'GET', 'authorization'),
     preflight('https://usher.ttvnw.net/api/x.m3u8', 'GET', 'authorization'),
     request(`${api}/v1/users/a`, 'OPTIONS'),
   ]) assert.equal(admitCors(value), undefined, JSON.stringify(value.requestHeaders));
@@ -131,6 +147,8 @@ test('filter patterns cover every rule', () => {
   const patterns = corsUrlPatterns(PROVIDER_CORS_RULES);
   assert.ok(patterns.includes('https://*.ttvnw.net/*'));
   assert.ok(patterns.includes('https://abema.tv/api/auth/login/guest'));
+  for (const pattern of ['https://api.p-c3-e.abema-tv.com/v1/media/slots/*', 'https://abema.tv/now-on-air/abema-news',
+    'https://ds-glb-linear-abematv.akamaized.net/region', 'https://ds-linear-abematv.akamaized.net/region']) assert.ok(patterns.includes(pattern), pattern);
   assert.equal(new Set(patterns).size, patterns.length);
 });
 

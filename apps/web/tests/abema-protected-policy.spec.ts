@@ -344,3 +344,69 @@ test('production source/token/CID/license and bounded lifetime are independently
   });
   expect(result).toEqual({ valid: true, denied: Array(9).fill(true), rollback: 'EXPIRED' });
 });
+
+const liveSource = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000003';
+test('live channel and slot sources bind their own MPD path, legacy query and ct license; a channel has no provider window', async ({ page }) => {
+  const result = await page.evaluate(liveSource => {
+    const { make } = (window as any).protectedPolicyTest;
+    const token = 'PUBLIC_SYNTHETIC_TOKEN', channel = { mode: 'live', sourceId: liveSource, channelId: 'abema-news' };
+    const slot = { ...channel, slotId: 'SLOT_1' };
+    const channelUri = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1';
+    const channelLicense = 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&cid=abema-news&ct=channel';
+    const slotUri = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=' + token + '&enc=clear&dt=pc_unknown&ut=1&ccf=0';
+    const slotLicense = 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token + '&cid=SLOT_1&ct=slot';
+    const channelBinding = { uri: channelUri, licenseUri: channelLicense, episodeId: 'abema-news', scope: channel,
+      live: { type: 'channel', id: 'abema-news' }, deadlineMs: performance.now() + 2 ** 40, expiresAtMs: Infinity };
+    const slotBinding = { uri: slotUri, licenseUri: slotLicense, episodeId: 'SLOT_1', scope: slot,
+      live: { type: 'slot', id: 'SLOT_1' }, expiresAtMs: Date.now() + 60000 };
+    const accepted = (scope: unknown, binding: unknown) => { try { make({ production: true, scope, binding }).policy.close(); return true; } catch { return false; } };
+    const valid = [accepted(channel, channelBinding), accepted(slot, slotBinding),
+      // A slot airing now plays its channel.
+      accepted(slot, { ...channelBinding, scope: slot })];
+    const denied = [
+      { uri: channelUri.replace('enc=clear', 'enc=wv') }, { uri: channelUri.replace('dt=pc_chrome', 'dt=android') },
+      { uri: channelUri.replace('&ut=1', '') }, { uri: channelUri + '&extra=1' }, { uri: channelUri.replace('/channel/abema-news/', '/channel/abema-anime/') },
+      { uri: channelUri.replace(token, 'another') }, { licenseUri: channelLicense.replace('ct=channel', 'ct=slot') },
+      { licenseUri: channelLicense.replace('cid=abema-news', 'cid=abema-anime') }, { licenseUri: channelLicense + '&dt=x' },
+      { expiresAtMs: Date.now() + 60000 }, { live: undefined }, { live: { type: 'slot', id: 'abema-news' } }, { episodeId: 'abema-anime' },
+    ].map(change => !accepted(channel, { ...channelBinding, ...change }));
+    const slotDenied = [{ uri: slotUri.replace('&ccf=0', '') }, { licenseUri: slotLicense.replace('ct=slot', 'ct=channel') },
+      { expiresAtMs: Infinity }, { uri: slotUri.replace('/SLOT_1/', '/SLOT_2/') }].map(change => !accepted(slot, { ...slotBinding, ...change }));
+    return { valid, denied, slotDenied, replayScopeRefused: !accepted({ mode: 'app', sourceId: liveSource, episodeId: 'abema-news' }, channelBinding) };
+  }, liveSource);
+  expect(result).toEqual({ valid: [true, true, true], denied: Array(13).fill(true), slotDenied: Array(4).fill(true), replayScopeRefused: true });
+});
+
+test('a live manifest keeps refreshing within its rate and drops only top-level clock sources; a replay keeps both limits', async ({ page }) => {
+  const result = await page.evaluate(async liveSource => {
+    const { make, xml, shaka } = (window as any).protectedPolicyTest;
+    const scope = { mode: 'live', sourceId: liveSource, channelId: 'abema-news' };
+    const timed = (scheme: string) => xml().replace('<Period>', '<UTCTiming schemeIdUri="urn:mpeg:dash:utc:' + scheme + ':2014" value="https://time.invalid/"/><Period>');
+    let body = timed('http-xsdate'), now = 100;
+    const fetch = async () => new Response(body, { status: 200, headers: { 'Content-Type': 'application/dash+xml' } });
+    const live = (options = {}) => make({ scope, fetch, clock: { now: () => now, wall: () => Date.now() }, ...options,
+      binding: { episodeId: 'abema-news', scope, live: { type: 'channel', id: 'abema-news' }, expiresAtMs: Infinity, deadlineMs: 2 ** 40 } });
+    const load = async (f: any) => {
+      const request = { uris: [f.binding.uri], method: 'GET', body: null, headers: {} };
+      await f.policy.admit(shaka.net.NetworkingEngine.RequestType.MANIFEST, request);
+      return f.plugin()(request.uris[0], request, shaka.net.NetworkingEngine.RequestType.MANIFEST, () => {}, () => {}).promise;
+    };
+    const f = live(); let refreshes = 0;
+    for (; refreshes < 6; refreshes++) await load(f);
+    const response = await load(f), text = new TextDecoder().decode(response.data);
+    const stripped = !text.includes('UTCTiming') && text.includes('cenc:default_KID') && f.policy.boundary === 'NONE';
+    for (let count = 7; count < 60; count++) await load(f);
+    let rated = false; try { await load(f); } catch { rated = f.policy.boundary === 'LIMIT'; }
+    const later = live(); for (let count = 0; count < 60; count++) await load(later);
+    now += 60001; let recovered = false; try { await load(later); recovered = later.policy.boundary === 'NONE'; } catch {}
+    body = xml().replace('<Period>', '<Period><UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-xsdate:2014" value="https://time.invalid/"/>');
+    const nested = live(); let nestedRefused = false; try { await load(nested); } catch { nestedRefused = nested.policy.auxiliaryReason === 'UTC_TIMING'; }
+    body = timed('http-xsdate');
+    const replay = make({ fetch }); let replayRefused = false; try { await load(replay); } catch { replayRefused = replay.policy.auxiliaryReason === 'UTC_TIMING'; }
+    body = xml(); const counted = make({ fetch }); let fourth = false;
+    for (let count = 0; count < 3; count++) await load(counted);
+    try { await load(counted); } catch { fourth = counted.policy.boundary === 'LIMIT'; }
+    return { stripped, rated, recovered, nestedRefused, replayRefused, fourth };
+  }, liveSource);
+  expect(result).toEqual({ stripped: true, rated: true, recovered: true, nestedRefused: true, replayRefused: true, fourth: true });
+});

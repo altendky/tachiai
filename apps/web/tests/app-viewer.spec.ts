@@ -119,3 +119,36 @@ test('app unknown cleanup stays blocked and retained after Stop and repeated cal
     await own.viewer.stop().catch(() => {}); try { await own.start(); return false; } catch { return true; } })).toBe(true);
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.created)).toBe(2);
 });
+
+test('a feed refused with a provider notice shows Android\'s message for it; others keep the generic failure', async ({ page }) => {
+  const origin = new URL(test.info().project.use.baseURL as string).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { createAppViewer } from '/harness/src/app-viewer.ts';
+    import { ProviderDefaultQuality } from '/harness/src/provider-quality.ts';
+    const notices = { 'owned:a': 'channel-not-open', 'owned:b': undefined };
+    const sources = Object.keys(notices).map(id => ({ id, label: 'Owned ' + id, kind: 'provider' }));
+    const viewer = createAppViewer({ sources, qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
+      lifecycle: { canWatch: () => true, retire: async () => {} },
+      factory: (source, _core, changed) => {
+        let state = 'loading';
+        const observe = () => ({ id: source.id, state, paused: true, seeking: false, width: 0, height: 0, volume: 1, muted: true, seekable: false,
+          qualities: [], quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' } });
+        return { surface: document.createElement('div'), observe,
+          load: async () => { state = 'failed'; changed(); return 'failed'; },
+          failure: () => state === 'failed' ? { stage: 'stream', phase: 'channel', ...(notices[source.id] ? { notice: notices[source.id] } : {}) } : undefined,
+          play: async () => 'unavailable', pause() {}, relativePlan: () => ({ outcome: 'unavailable' }), seekRelative: async () => 'unavailable',
+          setGain() {}, setQuality: () => 'unavailable', setQualityPreferences: () => 'unavailable', dispose: async () => {} };
+      },
+      onEnter() { document.querySelector('.app-header').hidden = true; }, onExit() { document.querySelector('.app-header').hidden = false; } });
+    window.appViewerNotice = { viewer };
+    document.getElementById('watch').disabled = false;
+    document.getElementById('watch').onclick = () => { void viewer.watch({ A: 'owned:a', B: 'owned:b' }).catch(() => {}); };
+  ` }));
+  await page.goto('app.html');
+  await expect.poll(() => page.evaluate(() => !!(window as any).appViewerNotice)).toBe(true);
+  await page.locator('#watch').click();
+  await expect(page.locator('#message-A span')).toHaveText('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.', { useInnerText: true });
+  await expect(page.locator('#message-B span')).toHaveText('Playback failed.');
+  await page.evaluate(() => (window as any).appViewerNotice.viewer.stop().catch(() => {}));
+});

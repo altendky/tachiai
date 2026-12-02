@@ -439,6 +439,20 @@ instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
 
+Guest ABEMA live channels and broadcast slots
+([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's
+guest legacy channel path and its slot checks (`native-bootstrap.js`), split
+across the desktop owners: the app page reads the channel list, the public
+region page, its CDN check and the slot, while the network-denied worker runs
+only the unchanged legacy selector (`21470.tw`) and names the ClearKey
+endpoint (`78307.rC`). The licence goes through the same browser ClearKey owner
+and unchanged response helper as desktop episodes, with `ct=channel` or
+`ct=slot`. Android's Media3 parser replaces a live manifest's `UTCTiming` with
+the device clock; desktop removes a live manifest's top-level standard
+`UTCTiming` elements before its manifest audit, so Shaka also uses the device
+clock, and admits live manifest refreshes at up to 60 a minute instead of the
+replay's three fetches. A channel has no provider viewing window on either.
+
 ABEMA account connection by email sign-in
 ([#882](https://github.com/altendky/tachiai/issues/882)) ports Android's
 approval browser to the Electron main process. Android's WebView runs in a

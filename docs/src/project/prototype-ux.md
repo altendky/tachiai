@@ -1001,13 +1001,17 @@ Replays and on-demand items remember where you were
 - **Retry** keeps resuming a failed replay at this session's last position.
   A Retry before the feed ever prepared resumes the saved position.
 
-**What is saved.** Each feed of a replay view saves its own position: a view
-where every selected feed is a replay. A replay paired with a live feed is
-positioned relative to it through Timing, so neither is saved or resumed. Live
-feeds are never saved. A position is taken only while the feed is ready and
-outside an advertisement. Positions are written about every 10 seconds while
-they change, and at once on Pause, Stop, leaving the viewer or going to the
-background; a paused feed's unchanged position is not written again.
+**What is saved.** Each replay feed saves its own position: alone, paired
+with another replay, or paired with a live feed (user decision, 2026-12-02).
+In a replay-and-live view the replay resumes, saves and is forgotten exactly as
+in a replay view, and its notice uses the pair form for that feed alone, for
+example "Resumed A at 2:14:05. Start over is in ⋯ More."; Start over itself
+stays hidden while a feed is live, so there Play again is what forgets it.
+Live feeds are never saved; they play live. A position is taken only while
+the feed is ready and outside an advertisement. Positions are written about
+every 10 seconds while they change, and at once on Pause, Stop, leaving the
+viewer or going to the background; a paused feed's unchanged position is not
+written again.
 
 **Pairs and the saved offset.** Each feed resumes its own position. A saved
 pair offset is relative to both feeds at their starts, and a resumed pair
@@ -1021,6 +1025,16 @@ work from absolute positions and are unchanged. A pair with no saved offset
 keeps both resumed positions, and Timing shows their difference as the
 applied offset. Without a resume, startup is unchanged.
 
+A replay paired with a live feed keeps its resumed position instead (user
+decision, 2026-12-02). Restoring the saved offset would move the replay, since
+the live feed plays live, so the viewer does not restore it at startup, and a
+later Retry does not restore it either, as after Back to live. The saved
+offset is kept unchanged, and Timing shows the resumed replay's position
+relative to the live feed as the applied offset, with **Apply offset**
+available. Apply offset or a Timing change applies and saves as usual, after
+which a Retry restores the offset again. Without a resume, the saved offset is
+restored at startup as before.
+
 **Storage.** One encrypted, app-private, no-backup record holds at most 200
 items, most recently saved first; the least recent beyond that is dropped.
 Each item is a SHA-256 hash of its public catalog identity (provider, kind,
@@ -1031,10 +1045,11 @@ other stores. Unlike settings, an unreadable or invalid record reads as empty
 and the next save replaces it, so it never blocks playback. Logs name only
 fixed outcomes, never item identities.
 
-The store, resume and save decisions, the resumed pair baseline and Start over
-have JVM tests, including concurrent saves from two processes. A new
-instrumentation test for Start over in More compiles; it has not been run on a
-device for this change.
+The store, resume and save decisions, the resumed pair baseline, the
+replay-and-live offset precedence and Start over have JVM tests, including
+concurrent saves from two processes. A new instrumentation test for Start over
+in More compiles; it has not been run on a device for this change. The
+replay-and-live resume has not been observed on a device.
 
 ### Manual quality preferences
 

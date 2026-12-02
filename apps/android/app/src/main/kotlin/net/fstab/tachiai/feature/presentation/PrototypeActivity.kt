@@ -50,6 +50,7 @@ import net.fstab.tachiai.presentation.ReplayResumeStatus
 import net.fstab.tachiai.presentation.ReplayResumed
 import net.fstab.tachiai.presentation.START_OVER_MS
 import net.fstab.tachiai.presentation.formatPlaybackTime
+import net.fstab.tachiai.presentation.pairOffsetRestoresAfterResume
 import net.fstab.tachiai.presentation.pairOffsetResumeBaselineMs
 import net.fstab.tachiai.presentation.rememberedReplayPositionMs
 import net.fstab.tachiai.presentation.replayPositionKeys
@@ -1642,10 +1643,20 @@ open class PrototypeActivity : ComponentActivity() {
             return
         }
         if (pairOffsetOwner !== pair) {
+            val first = !state.bound
+            val resumedFromSaved = replayResumeFromSaved.any { it }
             // A resumed replay pair starts from its resumed displacement (#655 part 2).
-            state.bind(pair, pairOffsetResumeBaselineMs(replayResumeFromSaved.any { it },
+            state.bind(pair, pairOffsetResumeBaselineMs(resumedFromSaved,
                 runCatching { pair.a.timingSnapshot() }.getOrNull(), runCatching { pair.b.timingSnapshot() }.getOrNull()))
             pairOffsetOwner = pair
+            // A replay paired with a live feed keeps its resumed position: the
+            // saved offset is not restored at startup or by a later retry
+            // until Timing changes it (user, 2026-12-02).
+            if (first && !pairOffsetRestoresAfterResume(resumedFromSaved, selection)) {
+                pairOffsetSkipStartup = true
+                retryIntentPolicy.replayResumeKept()
+                Log.d("TachiaiPrototype", "timing=OFFSET_RESTORE_SKIPPED reason=REPLAY_RESUMED")
+            }
             if (pairOffsetBaselineLost) state.invalidate(pair, "Waiting to restore the previous offset after feed recovery.")
             if (pairOffsetSkipStartup) state.skipStartup()
         }

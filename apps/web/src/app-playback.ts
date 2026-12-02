@@ -10,6 +10,7 @@ import { abemaAppRuntimeAvailable } from './abema-app-runtime';
 import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
+import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 
 export interface AppPlaybackAccount extends TwitchAccountRequests {
   current(): boolean;
@@ -42,7 +43,9 @@ export class BrowserAppPlayback implements AppPlayback {
   private readonly page = new AbortController();
   private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
   private readonly listeners = new Set<() => void>();
-  constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes) {
+  // Remembered pair offsets (#897): the desktop app's store, or the browser's.
+  constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes,
+    private readonly offsets?: PairOffsetStore) {
     window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });
   }
   private changed = () => { for (const listener of this.listeners) listener(); };
@@ -135,6 +138,15 @@ export class BrowserAppPlayback implements AppPlayback {
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const,
         label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
       qualityStore: store,
+      ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {
+        const feed = (id: string): PairOffsetFeed => {
+          const source = catalogue.get(id);
+          if (!source) throw Error('Selected stream unavailable.');
+          return { instanceId: source.instanceId, providerId: source.service, resourceKind: source.resource.kind,
+            identity: source.resource.identity, intent: source.resource.intent, kind: source.resource.intent === 'VIDEO' ? 'REPLAY' : 'LIVE' };
+        };
+        return PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B));
+      } } } : {}),
       lifecycle: { canWatch: () => current() && [...accountOwners.values()].every(account => account.current()), retire },
       factory: (publicSource, core, changed) => {
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId);

@@ -5,6 +5,7 @@ import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } f
 import { controlDockWidth, reservingPanel, viewerLayout, type ViewerLayout } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
+import { pairOffsetAction, pairOffsetView } from './pair-offset';
 import { PLAYBACK_NOTICE_TEXT } from './playback-failure';
 import './pair-style.css';
 
@@ -203,6 +204,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       }
     }
     element('adjustment').textContent = `${state.adjustmentValid ? 'Requested adjustment' : 'Timing anchor invalid after recovery'}: ${state.requestedAdjustmentMs} ms · not measured synchronization.`;
+    renderOffset(state);
     element('observations').textContent = JSON.stringify(state, null, 2);
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
       state.qualityStore === 'failed' ? 'Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry.' :
@@ -282,8 +284,31 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     reset.onclick = () => { void pair.saveQualityDefault(side, kind, true); reveal(); };
     generated.push(field); field.append(legend, select, readback, capability, save, reset); element('quality-fields').append(field);
   }
+  // Remembered pair offset (#897): Android's Offset control and its readback.
+  const offsetToggle = document.createElement('button'), offsetReadback = document.createElement('p');
+  offsetToggle.id = 'pair-offset'; offsetReadback.id = 'pair-offset-readback'; offsetToggle.hidden = offsetReadback.hidden = true;
+  offsetReadback.style.whiteSpace = 'pre-line';
+  offsetToggle.onclick = () => {
+    const value = pair.observe().pairOffset, enabled = value && pairOffsetAction(value);
+    if (enabled !== undefined) void pair.setOffsetEnabled(enabled);
+    reveal();
+  };
+  generated.push(offsetToggle, offsetReadback); element('timing-panel').append(offsetToggle, offsetReadback);
+  const renderOffset = (state: ReturnType<PairFixture['observe']>) => {
+    const value = state.pairOffset;
+    offsetToggle.hidden = offsetReadback.hidden = !value;
+    if (!value) return;
+    const view = pairOffsetView(value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
+    offsetToggle.textContent = view.toggle;
+    offsetToggle.setAttribute('aria-pressed', String(view.on));
+    offsetToggle.setAttribute('aria-label', `Pair offset for ${a} and ${b}: ${view.toggle}`);
+    offsetToggle.setAttribute('aria-description', view.stateDescription);
+    offsetToggle.disabled = state.busy || pairOffsetAction(value) === undefined ||
+      !SIDES.every(side => state.feeds[side]?.state === 'ready');
+    offsetReadback.textContent = view.text;
+  };
   pair = new PairFixture(core, { A: element('mount-A'), B: element('mount-B') }, fixtures, render,
-    bootstrap.qualityStore, bootstrap.factory, bootstrap.lifecycle);
+    bootstrap.qualityStore, bootstrap.factory, bootstrap.lifecycle, bootstrap.pairOffsets);
   if (bootstrap.picker !== false) for (const source of fixtures) {
     const row = document.createElement('tr'), name = document.createElement('th');
     name.scope = 'row'; name.textContent = source.label; row.append(name);

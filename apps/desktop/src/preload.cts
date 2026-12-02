@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account and updates bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, pair offsets and updates bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -45,6 +45,11 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         accountListeners.add(call);
         return () => { accountListeners.delete(call); };
       },
+    },
+    // Remembered pair offsets (pair-offset-store.ts), one pair's record at a time.
+    pairOffsets: {
+      read: (key: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:read', key),
+      save: (key: unknown, preference: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:save', key, preference),
     },
     // Check for updates, only when the user asks (updates.ts).
     updates: {

@@ -6,5 +6,5 @@
     "declaration": true
   },
   "include": [],
-  "files": ["../web/src/app-route-profile.ts"]
+  "files": ["../web/src/app-route-profile.ts", "../web/src/pair-offset-record.ts"]
 }

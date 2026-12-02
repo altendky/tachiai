@@ -1,12 +1,15 @@
 import type { PlayerFactory, Source } from './player';
 import type { QualityStore } from './quality-store';
 import type { PairLifecycle } from './pair';
+import type { PairOffsets } from './pair-offset';
 
 export interface PairBootstrap {
   readonly sources: readonly (Source & { readonly label: string })[];
   readonly factory?: PlayerFactory;
   readonly qualityStore?: QualityStore;
   readonly lifecycle?: PairLifecycle;
+  // Remembered pair offsets, where this viewer saves them (the app, #897).
+  readonly pairOffsets?: PairOffsets;
 }
 
 let configured: PairBootstrap | undefined;

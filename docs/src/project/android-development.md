@@ -14,9 +14,10 @@ deployment, UI inspection, debugging and playback experiments. Agents preserve
 its authorization, routes and app data and use the explicitly verified emulator
 target. Do not run a second emulator alongside it. Tests that reset state must
 not run on this persistent device; use JVM tests, compile instrumentation fixtures,
-and make non-destructive device checks. A later clean-device test run needs a
-separately agreed schedule that preserves this device's data and avoids concurrent
-emulator memory usage.
+and make non-destructive device checks. Clean-device instrumented tests run in
+CI instead: the **Android / Device tests** job runs the classes listed in its
+`DEVICE_TEST_CLASSES` on a disposable emulator
+([#916](https://github.com/altendky/tachiai/issues/916)).
 
 An explicit request to install/deploy to the phone or debug something on the
 phone overrides that default for the requested task. Verify the physical device

@@ -25,6 +25,7 @@ import net.fstab.tachiai.presentation.ProviderSetup
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
 import net.fstab.tachiai.presentation.SourceSetup
+import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
 import net.fstab.tachiai.presentation.defaultSourceSetups
 import net.fstab.tachiai.presentation.defaultProviderInstances
 import net.fstab.tachiai.presentation.legacyConfiguredSources
@@ -307,8 +308,10 @@ class PrototypeSourcePickerTest {
         }
     }
 
-    private fun assignment(source: PrototypeSource, slot: String) =
-        compose.onNodeWithContentDescription("Assign ${source.title} to feed $slot")
+    // Saved former built-ins show their display title, as a naturally selected channel does.
+    private fun assignment(source: PrototypeSource, slot: String) = assignment(configuredSourceDisplayTitle(item(source)), slot)
+    private fun assignment(title: String, slot: String) =
+        compose.onNodeWithContentDescription("Assign $title to feed $slot")
 
     @Test fun providerTreeKeepsOptionsBelowTheirHeadings() {
         compose.setContent { TachiaiPrototypeTheme(television = false) { PrototypeSourcePicker(null, configuredSources = configured) {} } }
@@ -550,7 +553,7 @@ class PrototypeSourcePickerTest {
         } }
         compose.onNodeWithText(original.entry.title).assertExists()
         compose.onNodeWithText(PrototypeSource.ABEMA_LIVE.optionTitle).assertDoesNotExist()
-        assignment(PrototypeSource.ABEMA_LIVE, "A").assertIsOn()
+        assignment(unsupported.entry.title, "A").assertIsOn()
         compose.onNodeWithText("Watch").assertIsNotEnabled()
     }
 }

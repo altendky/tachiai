@@ -10,7 +10,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
+import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
+import net.fstab.tachiai.platform.storage.RevisionedPrivateSecret
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
@@ -31,6 +33,29 @@ class TwitchCatalogGrantStoreTest {
             bytes = plaintext.copyOf(); writes++
         }
     }
+    // Names each record's revision, as the Android store does (#745), and
+    // counts the reads that would decrypt.
+    private class RevisionedMemory : PrivateSecretStore {
+        @Volatile var bytes: ByteArray? = null
+        @Volatile var failRevision = false
+        var decrypts = 0
+        override fun read() = readRevisioned().plaintext
+        override fun readRevisioned(): RevisionedPrivateSecret {
+            decrypts++; val value = bytes
+            return RevisionedPrivateSecret(value?.copyOf(), PrivateSecretRevision.of(value))
+        }
+        override fun revision(): PrivateSecretRevision {
+            if (failRevision) throw IOException("fixture storage failure")
+            return PrivateSecretRevision.of(bytes)
+        }
+        override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
+    }
+    private fun clearedRecord(id: String) = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(2)
+            listOf(id, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE, UUID.randomUUID().toString(), "CLEARED").forEach(out::writeUTF)
+        }
+    }.toByteArray()
     private fun replacement(token: String = "fixture-access", refresh: String = "fixture-refresh", user: String = "123",
         lifetime: Long = 7_200_000L) = TwitchCatalogReplacement(
         TwitchCatalogCredentials(token, refresh, lifetime),
@@ -476,5 +501,60 @@ class TwitchCatalogGrantStoreTest {
         assertTrue(first.forget(expectedRevision, old.generation))
         assertEquals(TwitchCatalogGrantState.CLEARED, first.read()!!.state)
         assertNull(first.read()!!.credentials)
+    }
+
+    @Test fun admissionDecryptsAnUnchangedRecordOnlyOnce() {
+        val memory = RevisionedMemory(); val grantStore = store(memory)
+        val ready = connect(grantStore)
+        val before = memory.decrypts
+        repeat(50) { assertTrue(grantStore.isStoredCurrent(ready)); assertTrue(grantStore.isStoredPairCurrent(ready)) }
+        assertEquals(1, memory.decrypts - before)
+    }
+
+    @Test fun anotherProcessesWriteIsSeenOnTheNextAdmission() {
+        val memory = RevisionedMemory(); val id = UUID.randomUUID().toString(); val grantStore = store(memory, id)
+        val ready = connect(grantStore)
+        assertTrue(grantStore.isStoredCurrent(ready))
+        // Written behind this process's back, so its local revision is unchanged.
+        memory.bytes = clearedRecord(id)
+        assertFalse(grantStore.isStoredCurrent(ready)); assertFalse(grantStore.isStoredPairCurrent(ready))
+        memory.bytes = null
+        assertFalse(grantStore.isStoredCurrent(ready))
+    }
+
+    @Test fun reusedSummariesStillExpireByTheClock() {
+        val memory = RevisionedMemory(); var now = 1_000_000L
+        val grantStore = TwitchCatalogGrantStore(memory, UUID.randomUUID().toString(), wallMs = { now })
+        val ready = connect(grantStore, replacement(lifetime = 60_000L))
+        assertTrue(grantStore.isStoredCurrent(ready))
+        val decrypts = memory.decrypts
+        now += 60_000L
+        assertFalse(grantStore.isStoredCurrent(ready))
+        now = 999_999L // A clock rolled back before the save is refused too.
+        assertFalse(grantStore.isStoredCurrent(ready))
+        assertEquals(decrypts, memory.decrypts)
+    }
+
+    @Test fun admissionFailsClosedWhenTheRevisionCannotBeReadOrAClearIsPending() {
+        val memory = RevisionedMemory(); val lock = temporary.newFile("grant.lock")
+        val grantStore = TwitchCatalogGrantStore(memory, UUID.randomUUID().toString(), lock, wallMs = { 1_000_000L })
+        val ready = connect(grantStore)
+        assertTrue(grantStore.isStoredCurrent(ready))
+        memory.failRevision = true
+        assertEquals(TwitchCatalogStoreFailure.STORAGE,
+            assertThrows(TwitchCatalogStoreException::class.java) { grantStore.isStoredCurrent(ready) }.failure)
+        memory.failRevision = false
+        assertTrue(grantStore.isStoredCurrent(ready))
+        java.io.File(lock.parentFile, "grant.lock.forget-pending").writeBytes(byteArrayOf(0, 0, 0, 1))
+        assertEquals(TwitchCatalogStoreFailure.STORAGE,
+            assertThrows(TwitchCatalogStoreException::class.java) { grantStore.isStoredCurrent(ready) }.failure)
+    }
+
+    @Test fun anInvalidatedRevisionRefusesBeforeAnyRead() {
+        val memory = RevisionedMemory(); val grantStore = store(memory)
+        val ready = connect(grantStore)
+        assertTrue(grantStore.isStoredCurrent(ready))
+        grantStore.invalidate()
+        assertFalse(grantStore.isStoredCurrent(ready))
     }
 }

@@ -96,6 +96,9 @@ internal class BoundedNativePlayer(
             }
         }
     private val liveRecorder = liveCache?.let(::NativeHlsLiveRecorder)
+    // #895: whether this feed has played since its last seek.
+    private var playedSinceSeek = true
+    private var liveTargetOffsetMs: Long? = null
     val player: ExoPlayer
     private val quality = NativePlayerQuality(context).also { owned -> cleanup.own(40, ownerThread = true) {
         observeNativeFailure(NativeFailureStage.QUALITY_RELEASE, observedFailure) { owned.close() }
@@ -144,6 +147,7 @@ internal class BoundedNativePlayer(
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo,
                 newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) playedSinceSeek = false
                 timingSnapshot()?.let { onTimingDiscontinuity(it, reason) }
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -180,16 +184,26 @@ internal class BoundedNativePlayer(
             player.duration.takeIf { it != C.TIME_UNSET }, player.currentPosition)?.let(cache::setBehindLiveMs)
         // A playing feed whose loaded media all lies before its window start
         // needs history that is no longer listed: resume it from the oldest
-        // listed point, as Play does, instead of failing behind live.
+        // listed point, as Play does, instead of failing behind live (#895:
+        // or at its live default when it has not played since its last seek).
+        if (player.isPlaying) playedSinceSeek = true
         val position = player.currentPosition
         val buffered = player.bufferedPosition
         val duration = player.duration
-        if (player.playWhenReady && !player.isPlayingAd && duration != C.TIME_UNSET && duration > 0 &&
-            position < 0 && buffered != C.TIME_UNSET && buffered <= 0) {
-            val target = minOf(LIVE_OLDEST_RESUME_MARGIN_MS, duration / 2)
-            android.util.Log.d("TachiaiLiveRewind", "oldestResume playing positionMs=$position bufferedMs=$buffered " +
-                "durationMs=$duration targetMs=$target")
-            player.seekTo(target)
+        val resume = nativeStaleLiveResume(position, buffered.takeIf { it != C.TIME_UNSET },
+            duration.takeIf { it != C.TIME_UNSET }, player.playWhenReady, player.isPlayingAd, playedSinceSeek)
+        when (resume) {
+            null -> Unit
+            is NativeStaleLiveResume.Oldest -> {
+                android.util.Log.d("TachiaiLiveRewind", "oldestResume playing positionMs=$position bufferedMs=$buffered " +
+                    "durationMs=$duration targetMs=${resume.targetMs}")
+                player.seekTo(resume.targetMs)
+            }
+            NativeStaleLiveResume.LiveDefault -> {
+                android.util.Log.d("TachiaiLiveRewind", "liveDefaultResume playing positionMs=$position " +
+                    "bufferedMs=$buffered durationMs=$duration")
+                seekToLiveStart(timingSnapshot())
+            }
         }
     }
 
@@ -212,6 +226,7 @@ internal class BoundedNativePlayer(
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .apply { liveTargetOffsetMs?.let { target ->
                     require(target in 1_000..60_000)
+                    this@BoundedNativePlayer.liveTargetOffsetMs = target
                     setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(target)
                         .setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
                 } }
@@ -266,10 +281,21 @@ internal class BoundedNativePlayer(
     }
 
     override fun seekLiveDefault(): NativeSeekPlan {
-        val plan = nativeLiveDefaultPlan(timingSnapshot())
+        val snapshot = timingSnapshot()
+        val plan = nativeLiveDefaultPlan(snapshot)
         if (plan.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.CLAMPED) && timingActive())
-            player.seekToDefaultPosition()
+            seekToLiveStart(snapshot)
         return plan
+    }
+
+    // #895: a configured live target is kept within the window even when
+    // Media3's clock-based default would start the feed near its oldest point.
+    private fun seekToLiveStart(snapshot: NativeTimingSnapshot?) {
+        val start = nativeConfiguredLiveStartMs(snapshot?.durationMs, snapshot?.defaultPositionMs, liveTargetOffsetMs)
+        if (start == null) { player.seekToDefaultPosition(); return }
+        android.util.Log.d("TachiaiLiveRewind", "liveStart byWindow durationMs=${snapshot?.durationMs} " +
+            "defaultMs=${snapshot?.defaultPositionMs} startMs=$start")
+        player.seekTo(start)
     }
 
     override fun setTimingPlaying(playing: Boolean): Boolean {

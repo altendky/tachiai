@@ -110,4 +110,51 @@ class NativeLiveRewindTest {
         assertNull(nativeOldestResumePlan(mapOf(NativeMixedSide.A to stale, NativeMixedSide.B to live.copy(positionMs = 190_000))))
         assertNull(nativeOldestResumePlan(mapOf(NativeMixedSide.A to stale, NativeMixedSide.B to live.copy(positionMs = null))))
     }
+
+    @Test fun `a playing feed behind its window resumes at the oldest point only after it has played`() {
+        assertEquals(NativeStaleLiveResume.Oldest(LIVE_OLDEST_RESUME_MARGIN_MS),
+            nativeStaleLiveResume(-350, -304, 32_000, playWhenReady = true, playingAd = false, playedSinceSeek = true))
+        assertEquals(NativeStaleLiveResume.Oldest(3_000),
+            nativeStaleLiveResume(-350, -304, 6_000, playWhenReady = true, playingAd = false, playedSinceSeek = true))
+        assertEquals(NativeStaleLiveResume.LiveDefault,
+            nativeStaleLiveResume(-1_000, -1_000, 32_000, playWhenReady = true, playingAd = false, playedSinceSeek = false))
+        // Paused, in an ad, still loaded or still inside the window: nothing to do.
+        assertNull(nativeStaleLiveResume(-350, -304, 32_000, playWhenReady = false, playingAd = false, playedSinceSeek = true))
+        assertNull(nativeStaleLiveResume(-350, -304, 32_000, playWhenReady = true, playingAd = true, playedSinceSeek = true))
+        assertNull(nativeStaleLiveResume(-350, 1_000, 32_000, playWhenReady = true, playingAd = false, playedSinceSeek = true))
+        assertNull(nativeStaleLiveResume(0, 0, 32_000, playWhenReady = true, playingAd = false, playedSinceSeek = true))
+        assertNull(nativeStaleLiveResume(-350, null, 32_000, playWhenReady = true, playingAd = false, playedSinceSeek = true))
+        assertNull(nativeStaleLiveResume(-350, -304, null, playWhenReady = true, playingAd = false, playedSinceSeek = true))
+    }
+
+    // #895: Twitch's 32 s window slides 6 s per playlist refresh while a feed
+    // resumed at the oldest point is still loading it. It must not be sent
+    // back to the same margin forever.
+    @Test fun `a window that slides while the resumed feed buffers does not loop at the oldest point`() {
+        val durationMs = 32_000L
+        var positionMs = -350L
+        var bufferedMs = -304L
+        var playedSinceSeek = true
+        val resumes = mutableListOf<NativeStaleLiveResume>()
+        repeat(20) {
+            when (val resume = nativeStaleLiveResume(positionMs, bufferedMs, durationMs, true, false, playedSinceSeek)) {
+                null -> Unit
+                is NativeStaleLiveResume.Oldest -> { resumes += resume; positionMs = resume.targetMs; playedSinceSeek = false }
+                NativeStaleLiveResume.LiveDefault -> { resumes += resume; positionMs = durationMs - 6_000; playedSinceSeek = false }
+            }
+            // Nothing loads while the window slides by one refresh.
+            positionMs -= 6_000
+            bufferedMs = positionMs
+        }
+        assertEquals(NativeStaleLiveResume.Oldest(LIVE_OLDEST_RESUME_MARGIN_MS), resumes.first())
+        assertEquals(1, resumes.count { it is NativeStaleLiveResume.Oldest })
+        assertTrue(resumes.drop(1).all { it == NativeStaleLiveResume.LiveDefault })
+        // A live default resume waits for the whole window to pass it: 26 s
+        // here, rather than a new seek every refresh.
+        assertEquals(listOf(NativeStaleLiveResume.Oldest(5_000)) + List(4) { NativeStaleLiveResume.LiveDefault }, resumes)
+
+        // Once the resumed feed plays, a later fall behind the window may use
+        // the oldest point again.
+        assertEquals(NativeStaleLiveResume.Oldest(5_000), nativeStaleLiveResume(-200, -200, durationMs, true, false, true))
+    }
 }

@@ -481,10 +481,20 @@ connection** dialog is a fallback for a grant that reached the app process
 without the app finishing it, such as a return while the app was in the
 background; on desktop the main process both observes the grant and sees the
 window close, and verifies at once, so that state cannot occur and the dialog
-is not ported. Deleting a desktop ABEMA instance also deletes its saved grant
-and clears its sign-in profile; Android's instance removal leaves its grant
-record and shared approval profile in place. The grant is not yet used for
-desktop playback or My list.
+is not ported. Deleting an ABEMA instance on either platform ends its
+sign-ins and deletes its saved grant
+([#893](https://github.com/altendky/tachiai/issues/893)). Android uses its
+Forget path: the grant's leases and in-flight saves or renewals lose their
+store revision at once, its renewal jobs and timer stop, its pending sign-in
+handoffs are dropped and the cleared record is written on the account worker.
+Desktop clears the instance's own sign-in profile at once. Android's approval
+WebView profile is shared by every ABEMA instance, and their automatic renewal
+reuses its remembered login, so Android clears it only when the deleted
+instance was the last ABEMA instance: a durable marker makes the approval
+process clear it, with **Sign in again**'s reset but without its status line,
+before its next sign-in page loads. Automatic renewal never resets the profile,
+and a WebView without the complete-deletion API keeps the marker and loads as
+before. The grant is not yet used for desktop playback or My list.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked

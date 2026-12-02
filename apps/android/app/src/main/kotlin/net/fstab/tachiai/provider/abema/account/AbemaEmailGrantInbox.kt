@@ -31,6 +31,9 @@ internal class AbemaEmailGrantInbox(private val elapsedMs: () -> Long, private v
         pending.values.any { it.manual && now >= 0 && now < it.deadline }
     }
     fun unregister(nonce: String) { synchronized(lock) { pending.remove(nonce) } }
+    // A deleted provider instance (#893): its pending handoffs end, so a late
+    // grant for it reaches no receiver.
+    fun unregisterInstance(instanceId: String) { synchronized(lock) { pending.values.removeAll { it.instanceId == instanceId } } }
     fun deliver(nonce: String, instanceId: String, ownerProof: String, deadlineElapsedMs: Long,
         grant: AbemaAccountGrant): Boolean {
         if (!validAbemaEmailHandoff(nonce, instanceId, ownerProof, deadlineElapsedMs)) return false

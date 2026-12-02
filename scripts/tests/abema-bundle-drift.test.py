@@ -173,6 +173,25 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(result["status"], "unreadable", result)
                 self.assertTrue(result["reason"])
 
+    def test_missing_runtime_reason_describes_the_page(self):
+        manifest = Site().manifest()
+        variant = Site()
+        variant.urls[drift.PAGE] = variant.page.replace(".app.js", ".app-mobile.js").replace(
+            "<head>", '<head><title>ABEMA `x`</title><script src="https://cdn.example/a/b.js?token=secret"></script>'
+                      '<script src="javascript:void 0"></script>').encode()
+        reason = drift.check(manifest, variant.fetch)["reason"]
+        self.assertIn("page title `ABEMA x`", reason)
+        self.assertIn("/assets/compat/ scripts: 900, 9328, app-mobile, framework, youboralib;", reason)
+        self.assertIn("other script directories: (unrecognised), https://cdn.example/a/)", reason)
+        self.assertNotIn("token", reason)
+        self.assertNotIn("b.js", reason)
+
+        error = Site()
+        error.urls[drift.PAGE] = b"<html>maintenance</html>"
+        self.assertEqual(drift.check(manifest, error.fetch)["reason"],
+                         "the page has no /assets/compat/<hash>.app.js runtime script "
+                         "(no page title; /assets/compat/ scripts: none; other script directories: none)")
+
     def test_fetch_failure_is_not_a_result(self):
         site = Site()
         del site.urls[drift.PREFIX + "c" * 16 + ".9328.js"]

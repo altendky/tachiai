@@ -178,7 +178,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # This job lints every variant, compiles device tests and runs unit
+      # tests, so its Gradle cache holds the other Android jobs' dependencies.
       - uses: ./.github/actions/setup-android
+        with:
+          save-gradle-cache: "true"
 
       - name: Lint, compile device tests and run diagnostic-only unit tests
         working-directory: apps/android

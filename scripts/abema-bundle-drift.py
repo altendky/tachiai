@@ -50,6 +50,9 @@ MARKER = re.compile(r"<!-- (abema-bundle-(?:drift|check)) state=(\w+) key=(\w*) 
 
 FILE = re.compile(r"([0-9a-f]{16})\.([\w.-]+)\.js")
 SCRIPT = re.compile(r'<script\b[^>]*?\ssrc="/assets/compat/([0-9a-f]{16}\.[\w.-]+\.js)"')
+SOURCE = re.compile(r'<script\b[^>]*?\ssrc="([^"]*)"')
+TITLE = re.compile(r"<title\b[^>]*>([^<]*)</title>", re.IGNORECASE)
+DIRECTORY = re.compile(r"(?:https?://[\w.-]+)?/[\w./-]*")
 PUBLIC_PATH = re.compile(r'\.p="/assets/compat/"')
 ASYNC_MAP = re.compile(r'\.u=(\w+)=>""\+\(\{([^{}]*)\}\)\[\1\]\+"\."\+\(\(\{([^{}]*)\}\)\[\1\]\|\|\1\)\+"\.bundle\.js"')
 ASYNC_DIGESTS = re.compile(r'(\d+):"([0-9a-f]{16})"')
@@ -78,6 +81,24 @@ def entries_of(ids):
     return re.findall(r'"(\d+)"', ids)
 
 
+def described(page, files):
+    """A stable summary of a page without the runtime script, to tell an error or variant page from a new layout.
+
+    It names the title, the /assets/compat/ labels and the directories of other scripts, never file names or queries.
+    """
+    title = TITLE.search(page)
+    title = " ".join(re.sub(r"[`<>]", "", title.group(1)).split())[:80] if title else ""
+    directories = set()
+    for source in SOURCE.findall(page):
+        if not source.startswith("/assets/compat/"):
+            path, slash, _ = re.split(r"[?#]", source, maxsplit=1)[0].rpartition("/")
+            path += slash
+            directories.add(path if DIRECTORY.fullmatch(path) and len(path) <= 80 else "(unrecognised)")
+    listed = lambda values: ", ".join(sorted(values)[:20]) or "none"
+    return (f"page title `{title}`" if title else "no page title") + \
+        f"; /assets/compat/ scripts: {listed(files)}; other script directories: {listed(directories)}"
+
+
 def located(page, runtime):
     """Return {label: file name} for the page's entry scripts and the runtime's async chunks, and the entry chunk IDs."""
     files = {}
@@ -85,7 +106,7 @@ def located(page, runtime):
         if files.setdefault(label(name), name) != name:
             raise Unreadable(f"the page names two files labelled {label(name)!r}")
     if "app" not in files:
-        raise Unreadable("the page has no /assets/compat/<hash>.app.js runtime script")
+        raise Unreadable(f"the page has no /assets/compat/<hash>.app.js runtime script ({described(page, files)})")
     if runtime is None:
         return files, []
     if not PUBLIC_PATH.search(runtime):

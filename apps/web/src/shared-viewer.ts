@@ -81,12 +81,17 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     viewer.style.height = `${Math.max(0, window.innerHeight - usableTop)}px`;
     const { width, height } = viewer.getBoundingClientRect();
     dock.style.width = `${controlDockWidth(width, landscape(), panel !== undefined)}px`;
+    // Lifting the cap to measure leaves nothing to scroll, which resets the
+    // panel's scroll. This runs on every render during playback, so a reader
+    // further down a panel such as Status was thrown back to the top.
+    const scrollTop = body.scrollTop;
     body.style.maxHeight = 'none';
     const toolbarHeight = dock.querySelector('nav')!.getBoundingClientRect().height;
     dock.style.setProperty('--toolbar-height', `${toolbarHeight}px`);
     const next = viewerLayout(width, height, landscape(), panel !== undefined, controls, state.fitVideo,
       toolbarHeight, body.getBoundingClientRect().height, reservingPanel(panel));
     body.style.maxHeight = `${next.bodyCap}px`;
+    body.scrollTop = scrollTop;
     if (measuredLayout && [next.stage.width, next.stage.height, next.floatingRight, next.floatingBottom].some((value, i) =>
       value !== [measuredLayout!.stage.width, measuredLayout!.stage.height, measuredLayout!.floatingRight, measuredLayout!.floatingBottom][i])) resetPointers();
     measuredLayout = next;

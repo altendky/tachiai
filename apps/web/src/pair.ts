@@ -269,8 +269,9 @@ export class PairFixture {
     this.primary = 'A'; this.floating = { x: 1, y: 0 }; this.fitVideo = true;
     this.adjustment = 0; this.adjustmentValid = true;
     this.offsetRun?.close(); this.offsetToken = undefined;
-    const selected = { A: this.selected.A!, B: this.selected.B! };
-    this.offsetRun = this.offsets ? new PairOffsetRun(this.offsets, selected, () => this.publish()) : undefined;
+    // Only a pair has a remembered offset; a single feed has none, as on Android.
+    const { A, B } = this.selected;
+    this.offsetRun = this.offsets && A !== undefined && B !== undefined ? new PairOffsetRun(this.offsets, { A, B }, () => this.publish()) : undefined;
     this.positions = { A: undefined, B: undefined };
     this.results = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };

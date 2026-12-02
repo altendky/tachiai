@@ -166,9 +166,9 @@ async function openViewer(page: Page) {
     const sources = ['instance-a:first-item', 'instance-b:second-item'].map((id, i) =>
       ({ id, label: 'Owned stream '+(i ? 'B' : 'A'), kind: 'fixture', manifest: '/harness/media/'+(i ? 'b' : 'a')+'/manifest.mpd' }));
     const feed = id => ({ instanceId: id.split(':')[0], providerId: 'twitch', resourceKind: 'video', identity: id.split(':')[1], intent: 'VIDEO', kind: 'REPLAY' });
-    const records = new Map(), flags = { failRead: false, failSave: false }, saves = [];
+    const records = new Map(), flags = { failRead: false, failSave: false }, saves = [], reads = [];
     const store = {
-      async read(key) { if (flags.failRead) throw Error('Synthetic'); return records.has(key) ? structuredClone(records.get(key)) : null; },
+      async read(key) { reads.push(key); if (flags.failRead) throw Error('Synthetic'); return records.has(key) ? structuredClone(records.get(key)) : null; },
       async save(key, value) { if (flags.failSave) throw Error('Synthetic'); saves.push(key); records.set(key, structuredClone(value)); },
     };
     let stopped = Promise.resolve();
@@ -180,8 +180,9 @@ async function openViewer(page: Page) {
       onEnter() { document.querySelector('.app-header').hidden = true; },
       onExit() { document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
-    window.offsetsOwned = { viewer, records, flags, saves, sources,
+    window.offsetsOwned = { viewer, records, flags, saves, reads, sources,
       start: (swap = false) => { stopped = viewer.watch(swap ? { A: sources[1].id, B: sources[0].id } : { A: sources[0].id, B: sources[1].id }).catch(() => {}); },
+      single: () => { stopped = viewer.watch({ A: sources[0].id, B: undefined }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
   ` }));
   await page.goto('app.html');
@@ -248,6 +249,19 @@ test('a settled Advance is saved for the pair and restored when it is opened aga
   await advance(page, 'A', 0.5);
   await expect(readback(page)).toHaveText('Offset value: advance B by 0.5 s relative to A.\nApplied offset: advance B by 0.5 s relative to A.\nPair offset saved.');
   expect(await saved(page)).toEqual([[key, { offsetMs: 500, enabled: true }]]);
+});
+
+test('a single feed has no remembered offset and never reads or saves one', async ({ page }) => {
+  await openViewer(page);
+  await page.evaluate(() => (window as any).offsetsOwned.single());
+  await expect.poll(() => page.evaluate(() => {
+    const videos = [...document.querySelectorAll('video')];
+    return videos.length === 1 && !videos[0].paused && videos[0].currentTime > 0.2;
+  }), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#timing')).toBeHidden();
+  await expect(page.locator('#pair-offset')).toBeHidden();
+  expect(await page.evaluate(() => { const owned = (window as any).offsetsOwned; return { reads: owned.reads.length, saves: owned.saves.length }; }))
+    .toEqual({ reads: 0, saves: 0 });
 });
 
 test('storage failures keep the offset for the session and never replace saved data', async ({ page }) => {

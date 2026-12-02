@@ -30,6 +30,25 @@ test('Twitch live source binds verified broadcaster, current stream and post-tok
   expect(result.calls).toEqual(Array(2).fill(['/helix/users', '/helix/streams', '/gql', '/helix/users']).flat());
 });
 
+test('Twitch live accepts a next-page cursor beside its one stream and refuses a malformed page (#887)', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
+    const prepare = async (pagination: unknown) => {
+      const account = { request: async (raw: string) => {
+        const url = new URL(raw);
+        if (url.hostname === 'gql.twitch.tv')
+          return Response.json({ data: { streamPlaybackAccessToken: { signature: 'signed', value: 'opaque', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'sample', type: 'live' }], pagination });
+        return Response.json({ data: [{ id: '123', login: 'sample', display_name: 'Sample' }] });
+      } };
+      try { return new URL(await prepareTwitchAppSource(account, { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal)).hostname; }
+      catch { return 'refused'; }
+    };
+    return { cursor: await prepare({ cursor: 'eyJiIjpudWxsfQ' }), extra: await prepare({ cursor: 'next', other: 1 }), wrongType: await prepare({ cursor: 7 }), list: await prepare([]) };
+  });
+  expect(result).toEqual({ cursor: 'usher.ttvnw.net', extra: 'refused', wrongType: 'refused', list: 'refused' });
+});
+
 test('Twitch resource parsing and explicit live refusal never dispatch an alternate source', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { twitchPublicInput, TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');

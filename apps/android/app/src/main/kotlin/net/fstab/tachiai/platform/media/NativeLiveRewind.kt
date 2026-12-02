@@ -64,6 +64,39 @@ internal fun nativeLiveDelayExceeded(sample: NativeTimingSnapshot, movementMs: L
 // inside the window, so the next eviction does not immediately pass it again.
 internal const val LIVE_OLDEST_RESUME_MARGIN_MS = 5_000L
 
+// #895: Media3 places an HLS live window's default position by the device
+// clock: the configured target behind "now", where the window's end in
+// wall-clock time comes from the playlist's first program date-time plus the
+// listed durations. When the playlist's dates run ahead of the device clock,
+// that default slides back toward the oldest segment, which a 32 s Twitch
+// window cannot afford. A default more than one target further behind the
+// window's end than the configured target is replaced by a start that far
+// behind the end within the window itself; otherwise Media3's default stands.
+internal fun nativeConfiguredLiveStartMs(durationMs: Long?, defaultPositionMs: Long?, targetOffsetMs: Long?): Long? {
+    if (durationMs == null || durationMs <= 0 || defaultPositionMs == null || targetOffsetMs == null || targetOffsetMs <= 0)
+        return null
+    val start = (durationMs - targetOffsetMs).coerceAtLeast(0)
+    return start.takeIf { defaultPositionMs < start - targetOffsetMs }
+}
+
+// #895: where a playing live feed whose loaded media all lies before its
+// window start resumes. The first time, just inside the oldest listed point,
+// as Play does. A feed that falls behind again before it has played since its
+// last seek could not load that point before the window moved past it, so it
+// resumes at its live start instead of the same margin again.
+internal sealed interface NativeStaleLiveResume {
+    data class Oldest(val targetMs: Long) : NativeStaleLiveResume
+    data object LiveDefault : NativeStaleLiveResume
+}
+
+internal fun nativeStaleLiveResume(positionMs: Long, bufferedMs: Long?, durationMs: Long?, playWhenReady: Boolean,
+    playingAd: Boolean, playedSinceSeek: Boolean): NativeStaleLiveResume? {
+    if (!playWhenReady || playingAd || durationMs == null || durationMs <= 0 || bufferedMs == null) return null
+    if (positionMs >= 0 || bufferedMs > 0) return null
+    return if (playedSinceSeek) NativeStaleLiveResume.Oldest(minOf(LIVE_OLDEST_RESUME_MARGIN_MS, durationMs / 2))
+        else NativeStaleLiveResume.LiveDefault
+}
+
 internal data class NativeOldestResumeTarget(val side: NativeMixedSide, val targetMs: Long)
 internal data class NativeOldestResumePlan(val targets: List<NativeOldestResumeTarget>, val keepsOffset: Boolean,
     val stale: Set<NativeMixedSide>)

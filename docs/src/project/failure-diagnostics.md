@@ -169,7 +169,15 @@ when its turn came), `recordFetchFailed` (network, HTTP, admission or
 cancellation) and `recordNotStored` (fetched but not kept: no longer listed,
 evicted on arrival or incomplete). A playing feed whose
 loaded media all lies before its window logs `oldestResume playing` with its
-positions when it is moved to the oldest listed point. No playlist or segment
+positions when it is moved to the oldest listed point. If it falls behind its
+window again before it has played since that seek, it logs `liveDefaultResume
+playing` and moves to its live start instead, so a window that slides faster
+than the oldest point loads cannot return it there indefinitely
+([#895](https://github.com/altendky/tachiai/issues/895)). A live HLS feed with a
+configured target (Twitch) whose clock-based default position lies more than
+one target further behind the window's end than its target logs `liveStart
+byWindow` with its window, default and start positions when it starts the
+target behind the window's end instead. No playlist or segment
 URL, header or media is logged. A live ABEMA feed logs `recordedRendition
 pinned=true bandwidth=…` when adaptive selection is held on its recorded
 rendition behind the provider's window, and `pinned=false` when it is

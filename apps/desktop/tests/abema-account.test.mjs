@@ -450,6 +450,41 @@ test('Cancel during verification drops it; a stalled check reaches its time limi
   assert.equal(view().status, 'TEMPORARY');
 });
 
+test('an action publishes its progress before it returns to the page; Connect while a check runs is refused without a window', async () => {
+  const store = memoryStore();
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
+  const { value, window, time, view, changes } = await accounts({ profile: 'hang' }, store);
+  // The check made when the section opens is busy from the start, as Android's
+  // runAction publishes Reading… synchronously.
+  let before = changes();
+  const checking = value.check(INSTANCE, true);
+  assert.deepEqual([view().progress, view().busy], ['READING', true]);
+  assert.ok(changes() > before);
+  await settle(); await settle();
+  assert.deepEqual([view().progress, view().busy], ['CHECKING', true]);
+  // Android disables Connect by email while busy and its controller refuses
+  // the action; nothing opens and the check's progress stays.
+  before = changes();
+  assert.equal(await value.connect(INSTANCE), false);
+  assert.equal(await value.connect(INSTANCE, true), false);
+  assert.equal(await value.check(INSTANCE), false);
+  assert.deepEqual([window.windows, view().progress, view().busy, view().canCancel, changes()], [0, 'CHECKING', true, false, before]);
+  // The check ends at its time limit; Connect is then admitted.
+  time.advance(15_000);
+  assert.equal(await checking, false);
+  assert.deepEqual([view().status, view().progress, view().busy], ['TEMPORARY', 'IDLE', false]);
+  // Through the bridge, Opening sign-in… is published before the answer.
+  const sender = { id: 7, mainFrame: { processId: 1, routingId: 1 } }, handlers = new Map();
+  installAbemaAccountIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, new Set([sender]), value);
+  const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
+  before = changes();
+  assert.deepEqual(handlers.get(ABEMA_ACCOUNT_CHANNELS.connect)(app, INSTANCE), { ok: true });
+  assert.deepEqual([view().progress, view().busy, view().canCancel], ['PREPARING', true, true]);
+  assert.ok(changes() > before);
+  await settle();
+  assert.deepEqual([window.windows, view().progress, view().busy, view().canCancel], [1, 'WAITING_APPROVAL', false, true]);
+});
+
 test('checking validates the saved account; expiry needs reconnection; Forget deletes only the grant', async () => {
   const store = memoryStore();
   store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 3 });

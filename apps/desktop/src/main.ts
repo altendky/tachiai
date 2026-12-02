@@ -99,7 +99,14 @@ let accounts: AbemaAccounts | undefined;
 // Ends every ABEMA sign-in and closes its window, so it never outlives the app.
 const closeAccounts = () => { accounts?.close(); approvals?.close(); };
 
+// Linux takes the window icon from the desktop entry when there is one; an
+// AppImage run without one would otherwise show Electron's (#878). The ABEMA
+// sign-in window uses the same.
+const windowIcon = () => process.platform === 'linux'
+  ? app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '..', 'packaging', 'icon.png') : undefined;
+
 function createWindow(target: Session): BrowserWindow {
+  const icon = windowIcon();
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -107,9 +114,7 @@ function createWindow(target: Session): BrowserWindow {
     minHeight: 480,
     backgroundColor: '#151719',
     title: 'Tachiai',
-    // Linux takes the window icon from the desktop entry when there is one; an
-    // AppImage run without one would otherwise show Electron's (#878).
-    ...(process.platform === 'linux' ? { icon: app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '..', 'packaging', 'icon.png') } : {}),
+    ...(icon ? { icon } : {}),
     show: false,
     webPreferences: {
       session: target,
@@ -185,7 +190,7 @@ if (!app.requestSingleInstanceLock()) {
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
-    approvals = new AbemaApprovalBrowsers(routes, development);
+    approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
     accounts = new AbemaAccounts(new AbemaAccountStore(app.getPath('userData'), encryption), approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     });

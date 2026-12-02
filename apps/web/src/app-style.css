@@ -54,6 +54,10 @@
 .row-open small { display: block; color: var(--muted); margin-top: 4px; }
 .reorder-handle { touch-action: none; color: var(--muted) !important; cursor: grab !important; }
 .settings-row.dragging { background: var(--surface); border-radius: 10px; }
+.license-entry { display: block; width: 100%; min-height: 48px; border: 0 !important; padding: 12px 4px !important; text-align: left; overflow-wrap: anywhere; }
+#app-settings h3 { margin: 16px 0 4px; font-size: 1rem; overflow-wrap: anywhere; }
+#app-settings p { overflow-wrap: anywhere; user-select: text; }
+.license-text { margin: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; line-height: 1.45; user-select: text; }
 .button-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 24px; }
 .menu-anchor { position: relative; }
 .app-menu { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); min-width: 200px; max-width: calc(100vw - 48px); padding: 6px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px #0008; }

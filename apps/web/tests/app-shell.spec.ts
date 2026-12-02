@@ -236,3 +236,30 @@ test('corrupt existing storage refuses adoption without replacing the record wit
     };
   }))).toBe(true);
 });
+
+test('Open-source licenses lists the shipped notices and opens their full text', async ({ page }) => {
+  await page.getByRole('button', { name: 'More options', exact: true }).click();
+  const items = page.locator('#app-menu [role="menuitem"]');
+  await expect(items.last()).toHaveText('Open-source licenses');
+  await items.last().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Open-source licenses', exact: true })).toBeVisible();
+  await expect(page.getByText('Tachiai is licensed under MIT OR Apache-2.0, at your option.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Source code: https://github.com/altendky/tachiai', { exact: true })).toBeVisible();
+  // A browser build has no release number, so it names no release.
+  await expect(page.getByText(/^Corresponding source for this build/)).toHaveCount(0);
+  const index = await (await page.request.get('licenses/index.json')).json() as { files: string[] };
+  for (const group of new Set(index.files.map(file => file.split('/')[0]))) await expect(page.getByRole('heading', { level: 3, name: group, exact: true })).toBeVisible();
+  await expect(page.locator('#app-settings .license-entry')).toHaveCount(2 + index.files.length);
+  await page.locator('#app-settings .license-entry').filter({ hasText: /^LICENSE-APACHE$/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'LICENSE-APACHE', exact: true })).toBeVisible();
+  await expect(page.locator('.license-text')).toContainText('Apache License');
+  await page.getByRole('button', { name: 'Back to open-source licenses', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Open-source licenses', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tachiai', exact: true })).toBeVisible();
+  // A path the build doesn't ship is never fetched as a notice.
+  await page.goto('app.html#licenses/' + encodeURIComponent('qrcode/../../app.html'));
+  await expect(page.getByRole('heading', { level: 1, name: 'Tachiai', exact: true })).toBeVisible();
+  await page.goto('app.html#licenses/' + encodeURIComponent('qrcode/NOT-SHIPPED'));
+  await expect(page.getByText('This notice is not part of this build.', { exact: true })).toBeVisible();
+});

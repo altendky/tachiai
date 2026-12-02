@@ -20,7 +20,7 @@ export interface AppPlayback {
   subscribe?(changed: () => void): () => void;
   configChanged?(sources: readonly AppConfiguredSource[] | undefined): void;
 }
-type Screen = 'sources' | 'providers' | 'routes' | `provider/${string}`;
+type Screen = 'sources' | 'providers' | 'routes' | `provider/${string}` | 'licenses' | `licenses/${string}`;
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const value = document.createElement(tag); if (text !== undefined) value.textContent = text;
@@ -32,8 +32,38 @@ const button = (title: string, action: () => void, label = title, className?: st
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const decodeScreen = (): Screen => {
   const hash = location.hash.slice(1);
-  return hash === 'providers' || hash === 'routes' || hash.startsWith('provider/') && uuid(hash.slice(9)) ? hash as Screen : 'sources';
+  return hash === 'providers' || hash === 'routes' || hash === 'licenses' || hash.startsWith('provider/') && uuid(hash.slice(9)) ||
+    hash.startsWith('licenses/') && licensePath(hash.slice(9)) !== undefined ? hash as Screen : 'sources';
 };
+// A notice file, as its path under licenses/; the hash carries it encoded.
+const licensePath = (encoded: string) => {
+  let path: string; try { path = decodeURIComponent(encoded); } catch { return undefined; }
+  return path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\\p{Cc}]/u.test(part)) ? path : undefined;
+};
+const LICENSES_TITLE = 'Open-source licenses';
+const OWN_LICENSES = ['tachiai-core-licenses/tachiai/LICENSE-MIT', 'tachiai-core-licenses/tachiai/LICENSE-APACHE'];
+// Shipped notice files (#879): the web build's generated index, plus the
+// desktop package's own notices when the desktop app serves them.
+interface LicenseGroup { name: string; files: Array<{ path: string; label: string }> }
+async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: number }> {
+  const list = async (url: string) => {
+    const response = await fetch(url, { cache: 'no-cache' }); if (!response.ok) throw Error('Unavailable');
+    const value = await response.json() as { files?: unknown; release?: unknown };
+    if (!Array.isArray(value.files) || value.files.some(file => typeof file !== 'string' || licensePath(encodeURIComponent(file)) === undefined)) throw Error('Invalid');
+    return { files: value.files as string[], release: Number.isSafeInteger(value.release) && value.release as number > 0 ? value.release as number : undefined };
+  };
+  const { files: web } = await list('./licenses/index.json');
+  const { files: desktop, release } = await list('./licenses/desktop/index.json').catch(() => ({ files: [] as string[], release: undefined }));
+  const groups = new Map<string, LicenseGroup>();
+  const add = (name: string, path: string, label: string) => {
+    if (!groups.has(name)) groups.set(name, { name, files: [] }); groups.get(name)!.files.push({ path, label });
+  };
+  for (const file of web) { const [root, ...rest] = file.split('/'); add(root, file, rest.join('/') || root); }
+  for (const file of desktop) { const [root, ...rest] = file.split('/'); add(root === 'native' ? 'native-licenses' : root, 'desktop/' + file, rest.join('/')); }
+  for (const group of groups.values()) group.files.sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+  return { groups: [...groups.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0), release };
+}
+const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
 let started = false;
 export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): Promise<void> {
@@ -41,7 +71,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   const store = new AppConfigStore(), owner = crypto.randomUUID();
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
   let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined, settingsRequest: AbortController | undefined;
-  let refreshing: string | undefined, updatesSupported = false, updateDialog: object | undefined;
+  let refreshing: string | undefined, updateDialog: object | undefined;
+  let licenses: Promise<{ groups: LicenseGroup[]; release?: number }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render());
   // Desktop only: ABEMA account connection by email sign-in (#882), with
@@ -102,7 +133,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     if (dialog.open) { dialog.close(); return; }
     const current = history.state?.tachiaiApp;
     if (current?.owner === owner && current.screen === screen && current.parent) history.back();
-    else void navigate(screen.startsWith('provider/') ? 'providers' : 'sources', true);
+    else void navigate(screen.startsWith('provider/') ? 'providers' : screen.startsWith('licenses/') ? 'licenses' : 'sources', true);
   };
   const openDialog = (title: string, description?: string) => {
     content.replaceChildren(node('h2', title)); content.firstElementChild!.id = 'app-dialog-title';
@@ -441,16 +472,60 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     else find.value.append(node('p', 'Stream discovery is not available yet.', 'muted'));
     container.append(connection.value, account.value, streams.value, find.value);
   };
+  // Open-source licenses (#879): Tachiai's own license, where the source is,
+  // and every notice file this build ships. Entries open their full text.
+  const licenseLabel = (path: string) => OWN_LICENSES.includes(path) ? path.split('/').at(-1)! :
+    path.startsWith('desktop/') ? path.split('/').slice(2).join('/') : path.split('/').slice(1).join('/') || path;
+  const licenseEntry = (path: string) => button(licenseLabel(path), () => { void navigate(`licenses/${encodeURIComponent(path)}`); }, undefined, 'license-entry');
+  const awaitLicenses = (container: HTMLElement, show: (value: { groups: LicenseGroup[]; release?: number }) => void) => {
+    const version = navigationVersion; licenses ??= loadLicenses(); const pending = licenses;
+    container.append(node('p', 'Loading…', 'muted'));
+    void pending.then(value => { if (version === navigationVersion) { container.replaceChildren(); show(value); } }, () => {
+      if (pending === licenses) licenses = undefined;
+      if (version === navigationVersion) container.replaceChildren(node('p', 'The third-party notices could not be read.', 'muted'));
+    });
+  };
+  const renderLicenses = (container: HTMLElement) => {
+    const own = node('section', undefined, 'settings-section'); own.append(node('h2', 'Tachiai'), node('p', 'Tachiai is licensed under MIT OR Apache-2.0, at your option.'));
+    for (const path of OWN_LICENSES) own.append(licenseEntry(path));
+    const source = node('section', undefined, 'settings-section'), sourceBody = node('div');
+    source.append(node('h2', 'Source code'), sourceBody);
+    const notices = node('section', undefined, 'settings-section'), noticeBody = node('div');
+    notices.append(node('h2', 'Third-party notices'), noticeBody);
+    container.append(own, source, notices);
+    awaitLicenses(noticeBody, ({ groups, release }) => {
+      sourceBody.append(node('p', 'Source code: https://github.com/altendky/tachiai'));
+      if (release !== undefined) sourceBody.append(node('p', `Corresponding source for this build, including its native components: https://github.com/altendky/tachiai/releases/tag/prerelease-${release}`));
+      for (const group of groups) {
+        noticeBody.append(node('h3', group.name));
+        for (const file of group.files) noticeBody.append(licenseEntry(file.path));
+      }
+    });
+  };
+  const renderLicense = (container: HTMLElement, path: string) => {
+    const body = node('div'); container.append(body);
+    awaitLicenses(body, ({ groups }) => {
+      if (!OWN_LICENSES.includes(path) && !groups.some(group => group.files.some(file => file.path === path))) { body.append(node('p', 'This notice is not part of this build.', 'muted')); return; }
+      const version = navigationVersion, text = node('pre', undefined, 'license-text'); text.textContent = 'Loading…'; body.append(text);
+      void fetch(licenseUrl(path), { cache: 'no-cache' }).then(response => { if (!response.ok) throw Error('Unavailable'); return response.arrayBuffer(); })
+        .then(bytes => { if (version === navigationVersion) text.textContent = new TextDecoder().decode(bytes); },
+          () => { if (version === navigationVersion) text.textContent = 'This notice could not be read.'; });
+    });
+  };
   const render = () => {
     if (watching) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); return; }
     const detail = screen.startsWith('provider/') ? config?.providers.find(provider => provider.id === screen.slice(9)) : undefined;
     element('picker').hidden = screen !== 'sources'; element('app-settings').hidden = screen === 'sources';
-    element('app-title').textContent = screen === 'sources' ? 'Tachiai' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : detail ? providerNames(detail).primary : 'Provider unavailable';
+    const license = screen.startsWith('licenses/') ? licensePath(screen.slice(9)) : undefined;
+    element('app-title').textContent = screen === 'sources' ? 'Tachiai' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' :
+      screen === 'licenses' ? LICENSES_TITLE : license !== undefined ? licenseLabel(license) : detail ? providerNames(detail).primary : 'Provider unavailable';
     const subtitle = element('app-subtitle'); subtitle.textContent = detail ? providerNames(detail).type ?? '' : ''; subtitle.hidden = !subtitle.textContent;
-    element('app-back').hidden = screen === 'sources'; element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' : 'Back to streams');
+    element('app-back').hidden = screen === 'sources'; element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' :
+      license !== undefined ? 'Back to ' + LICENSES_TITLE.toLowerCase() : 'Back to streams');
+    element('app-help').hidden = screen.startsWith('licenses');
     element<HTMLButtonElement>('app-back').disabled = routes.pending;
     element('app-edit-name').hidden = !detail; element<HTMLButtonElement>('app-edit-name').onclick = () => { if (detail) editName(detail); };
-    element('app-more').hidden = !(import.meta.env.DEV || updatesSupported) || screen !== 'sources';
+    element('app-more').hidden = screen !== 'sources';
     for (const id of ['app-routes', 'app-providers']) element<HTMLButtonElement>(id).disabled = busy();
     renderSources();
     const settings = element('app-settings'); settings.replaceChildren();
@@ -458,6 +533,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     if (screen === 'routes') {
       routes.render(settings);
     }
+    // Kept across renders, so a notice is fetched once and keeps its place.
+    if (screen === 'licenses' || license !== undefined) {
+      if (licenseView?.screen !== screen) {
+        const value = node('div'); licenseView = { screen, value };
+        if (license !== undefined) renderLicense(value, license); else renderLicenses(value);
+      }
+      settings.append(licenseView.value);
+    } else licenseView = undefined;
     if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); settings.append(node('p', 'Selected provider instance is unavailable. Choose an existing instance.')); } }
     let message = 'Provider setup must be read successfully before playback.', allowed = false;
     if (config) {
@@ -526,11 +609,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       }));
     });
   };
+  // Open-source licenses stays the last entry on every implementation (#879).
+  const licensesItem = button(LICENSES_TITLE, () => { closeMenus(); void navigate('licenses'); }); licensesItem.setAttribute('role', 'menuitem');
+  developer.append(licensesItem);
   const desktopUpdates = desktopAppUpdates();
   if (desktopUpdates) void desktopUpdates.supported().then(supported => {
     if (!supported) return;
     const item = button('Check for updates', () => { closeMenus(); checkForUpdates(desktopUpdates); }); item.setAttribute('role', 'menuitem');
-    developer.append(item); updatesSupported = true; render();
+    developer.insertBefore(item, licensesItem);
   });
   element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
   element('watch').onclick = () => {

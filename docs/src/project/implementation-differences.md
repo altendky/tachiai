@@ -422,6 +422,13 @@ profile directory and serves the verified files and capability manifest at
 `abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
 the default browser. Pages get no Node access; the app's own top frame gets
 one narrow preload for saved routes and update checks.
+The Open-source licenses screen reads the web build's notices from
+`licenses/index.json`, which the web build generates. Desktop adds the
+package's own notices, which live outside the web root, at
+`licenses/desktop/`: the main process lists `native-licenses` and Electron's
+license files from disk on each request and serves only listed files, as
+plain text, at the app origin. Android enumerates its license asset
+directories instead.
 
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's

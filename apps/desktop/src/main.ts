@@ -8,6 +8,7 @@ import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
@@ -160,7 +161,12 @@ if (!app.requestSingleInstanceLock()) {
     const appSession = session.fromPartition(APP_PARTITION);
     hardenSession(appSession);
     let abemaRuntime: AbemaRuntimeStore | undefined;
-    installAppProtocol(appSession, webRoot, request => serveAbemaRuntime(abemaRuntime, request));
+    // The desktop's own notices for the Open-source licenses screen (#879).
+    // Unpackaged runs have none unless a test supplies a fixture.
+    const licenseRoots = app.isPackaged ? packagedLicenseRoots(process.resourcesPath, app.getVersion())
+      : development && process.env.TACHIAI_DESKTOP_LICENSES ? { native: resolve(process.env.TACHIAI_DESKTOP_LICENSES) } : undefined;
+    installAppProtocol(appSession, webRoot, async request =>
+      await serveDesktopLicenses(licenseRoots, request) ?? serveAbemaRuntime(abemaRuntime, request));
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
     // Saved routes and ABEMA accounts share one OS-backed encryption and its checks.

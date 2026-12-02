@@ -169,7 +169,15 @@ when its turn came), `recordFetchFailed` (network, HTTP, admission or
 cancellation) and `recordNotStored` (fetched but not kept: no longer listed,
 evicted on arrival or incomplete). A playing feed whose
 loaded media all lies before its window logs `oldestResume playing` with its
-positions when it is moved to the oldest listed point. No playlist or segment
+positions when it is moved to the oldest listed point. If it falls behind its
+window again before it has played since that seek, it logs `liveDefaultResume
+playing` and moves to its live start instead, so a window that slides faster
+than the oldest point loads cannot return it there indefinitely
+([#895](https://github.com/altendky/tachiai/issues/895)). A live HLS feed with a
+configured target (Twitch) whose clock-based default position lies more than
+one target further behind the window's end than its target logs `liveStart
+byWindow` with its window, default and start positions when it starts the
+target behind the window's end instead. No playlist or segment
 URL, header or media is logged. A live ABEMA feed logs `recordedRendition
 pinned=true bandwidth=…` when adaptive selection is held on its recorded
 rendition behind the provider's window, and `pinned=false` when it is
@@ -1789,6 +1797,10 @@ loader interruption are checked between fragments. Partial failures and final
 admission refusal discard the delivery and close the request. Manifests and
 ABEMA retain their existing read behavior.
 
+[#895](https://github.com/altendky/tachiai/issues/895) later let a batch read
+past Media3's request and keep the rest for its next reads, with the same
+admission: see the next section.
+
 Before this change, a fresh production fixture on persistent `tachiai-dev`
 (Android 16/API 36, x86-64, WebView 133.0.6943.137 installed) delivered 12,201,388
 bytes from an existing configured Twitch Rocket League replay through its saved
@@ -1817,6 +1829,52 @@ cover byte/range/time/fragment bounds, zero/EOF, source reuse, interruption,
 revocation and sanitized partial failures; device transfer-listener tests verify
 that rejected batches do not publish bytes. The separate quality-switch
 admission refusal and broader sustained-failure acceptance remain under #297.
+
+### Twitch batches for fragmented MP4 (#895) — 2026-12-01
+
+On the user's SHIELD Android TV (Android 11), a live Twitch feed played next to
+an ABEMA replay stayed at its lowest rendition (284×160, 216 kb/s), played
+1–2 s at a time and buffered. Its bandwidth estimate was 46–58 kb/s, while
+ABEMA on the same device and System network reached 1080p.
+
+Twitch live playlists now use fragmented MP4 (`EXT-X-MAP`). Media3 reads such
+segments one sample at a time, so its reads averaged about 104 bytes. Each
+read made two durable admissions, before and after it, and on the SHIELD each
+admission took 9–10 ms. About 7 ms of that was the catalog grant store's
+keystore decryption. Temporary numbers-only request logs showed:
+
+| Twitch media requests | Before (60 s of playback) | After (80 s from Watch) |
+| --- | --- | --- |
+| Segments completed | 11 | 47 |
+| Bytes | 292,546 | 16,459,473 |
+| Admissions | 5,634 (59.2 s) | 2,338 (31.1 s) |
+| Input reads | 2,823 (25 ms) | 3,534 (7.8 s) |
+| Bandwidth estimate | 46 kb/s | 3.3–5.8 Mb/s |
+| Video | 284×160 | 852×480, at times 1280×720 |
+
+Admission took 97% of request time before the change. That capped delivery
+at about 40 kb/s, below every rendition.
+
+A coalesced batch now reads up to 16 KiB, or the response's remaining
+length, whatever the size of Media3's read. Media3 gets what it asked for,
+and the rest stays in the request's private batch buffer. Later reads
+take those bytes without another admission or input read, until the batch is
+empty. The batch's limits are unchanged: 16 KiB, 16 fragments and the 100 ms
+bound on starting another fragment. So is its admission: a fresh durable
+admission before and after the batch's input reads, before any of its bytes
+reach Media3 or an accepted-byte callback. A refused or failed batch returns
+none of its bytes. Every read still checks the playback budget and loader
+interruption first. Closing the request discards an unreturned batch.
+
+The batch buffer holds at most 16 KiB of one response, in memory, while it is
+being returned. Nothing is written, logged or kept after the request closes.
+
+After the change, the same pair played on the SHIELD for about 160 s with
+`playbackHealth slot=B health=PROGRESSING` throughout and no buffering after
+startup. The 80 s run above buffered once, for about 1 s, after 65 s of
+playback. Admission still took about 70% of request time. At about 13 ms per
+admission under two-feed load, that limits Twitch to roughly 5 Mb/s, so
+adaptive selection moves between 480p and 720p.
 
 ## Verification boundaries
 

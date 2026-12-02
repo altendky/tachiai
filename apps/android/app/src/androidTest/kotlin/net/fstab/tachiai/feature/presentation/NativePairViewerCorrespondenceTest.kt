@@ -66,7 +66,7 @@ class NativePairViewerCorrespondenceTest {
         val correspondences = mutableListOf<Pair<Long, PairOffsetCorrespondence>>()
         var legacyMarkedCalls = 0
         var relativeCalls = 0
-        val viewer = NativePairViewer(context, playerA, playerB, "Alpha", "Beta", { currentPair },
+        val viewer = NativePairViewer(context, playerA, playerB, "A · Alpha", "B · Beta", { currentPair },
             {}, {}, { relativeCalls++ }, {}, {}, {}, {},
             onMarkedAlignment = { legacyMarkedCalls++; NativeSeekPlan(NativeSeekOutcome.REQUESTED) },
             onMarkedCorrespondence = { delta, value ->

@@ -17,11 +17,14 @@ internal enum class PrototypeFailureReason(val message: String) {
     HTTP_REJECTED("The provider rejected a playback request."),
     NETWORK_FAILED("A playback network request failed. Check your connection."),
     NETWORK_SECURITY_FAILED("A secure playback connection could not be established."),
-    ROUTE_FAILED("The selected route could not be prepared. No System-network fallback was used."),
+    // The feed names its route (user decision 2026-12-02); this text is only
+    // the fallback when no route is known.
+    ROUTE_FAILED("The selected route could not be prepared."),
     // A playback route switch (#271) retired this feed; its pane shows progress.
     ROUTE_SWITCHING("Switching to another configured route."),
-    // One pass through the configured routes found none working (#271).
-    ROUTES_EXHAUSTED("No configured route is working. No System-network fallback was used."),
+    // One pass through the configured routes found none working (#271). The
+    // feed names them (user decision 2026-12-02); this text is the fallback.
+    ROUTES_EXHAUSTED("No configured route is working."),
     MEDIA_BLOCKED("A media destination was blocked by this prototype's network policy."),
     MEDIA_APPROVAL_REQUIRED("A new media destination is blocked pending approval."),
     UNSUPPORTED_MEDIA("This prototype cannot play the media format or provider configuration."),
@@ -137,8 +140,52 @@ internal class PrototypeFeedFailureLatch {
     }
 }
 
+// A route a feed's route failure names: the System network, or an imported
+// route by the user's own display name. Never an endpoint, credential,
+// profile content, proof or identity.
+internal sealed interface PrototypeFailureRoute {
+    val title: String
+    data object SystemNetwork : PrototypeFailureRoute { override val title get() = SourceRouteChoice.system.title }
+    data class Imported(override val title: String) : PrototypeFailureRoute {
+        init { require(validSourceSetupName(title)) }
+        override fun toString() = "Imported(redacted)"
+    }
+    companion object {
+        fun of(choice: SourceRouteChoice): PrototypeFailureRoute? = when (choice.mode) {
+            SourceRouteMode.SYSTEM -> SystemNetwork
+            SourceRouteMode.SAVED_CONNECTION -> Imported(choice.title)
+            SourceRouteMode.SOURCE_DEFAULT -> null
+        }
+    }
+}
+
+private const val NO_SYSTEM_NETWORK_FALLBACK = "Tachiai doesn't fall back to the System network."
+
+// Feed text for a route failure (user decision 2026-12-02). ROUTE_FAILED names
+// its one route; ROUTES_EXHAUSTED names every configured route in order.
+internal fun routeFailureMessage(reason: PrototypeFailureReason, routes: List<PrototypeFailureRoute>): String? = when {
+    routes.isEmpty() -> null
+    reason == PrototypeFailureReason.ROUTE_FAILED -> when (val route = routes.single()) {
+        PrototypeFailureRoute.SystemNetwork -> "The System network connection could not be prepared."
+        is PrototypeFailureRoute.Imported -> "The route ${route.title} could not be prepared. $NO_SYSTEM_NETWORK_FALLBACK"
+    }
+    reason == PrototypeFailureReason.ROUTES_EXHAUSTED ->
+        "No configured route is working (${routes.joinToString(", ") { it.title }})." +
+            if (PrototypeFailureRoute.SystemNetwork in routes) "" else " $NO_SYSTEM_NETWORK_FALLBACK"
+    else -> null
+}
+
+// A feed whose one route could not be prepared, named when known.
+internal fun routeFailedFeed(route: SourceRouteChoice?) = PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED,
+    routes = listOfNotNull(route?.let(PrototypeFailureRoute::of)))
+
+// A feed whose provider's configured routes, in order, all failed.
+internal fun routesExhaustedFeed(configured: List<SourceRouteChoice>) = PrototypeFeedFailure(
+    PrototypeFailureReason.ROUTES_EXHAUSTED, routes = configured.mapNotNull(PrototypeFailureRoute::of).distinct())
+
 // Only closed reasons and bounded numeric diagnostics cross the provider boundary.
 // Never carry provider messages, exceptions, response bodies or source URLs here.
+// Route failures also carry the user's own route display names.
 internal data class PrototypeFeedFailure(
     val reason: PrototypeFailureReason,
     val httpStatus: Int? = null,
@@ -149,16 +196,21 @@ internal data class PrototypeFeedFailure(
     // A provider's scheduled start for a show that isn't live yet (#587). A
     // bounded number only; never a title, identity or provider payload.
     val scheduledStartEpochMs: Long? = null,
+    // ROUTE_FAILED's one route, or ROUTES_EXHAUSTED's configured routes in
+    // order. Empty when unknown.
+    val routes: List<PrototypeFailureRoute> = emptyList(),
 ) {
     init {
         require(httpStatus == null || httpStatus in 100..599)
         require(playerCode == null || playerCode in 1000..9999)
         require(scheduledStartEpochMs == null ||
             reason == PrototypeFailureReason.NOT_LIVE_YET && scheduledStartEpochMs in 1..MAX_SCHEDULED_START_EPOCH_MS)
+        require(routes.isEmpty() || reason == PrototypeFailureReason.ROUTE_FAILED && routes.size == 1 ||
+            reason == PrototypeFailureReason.ROUTES_EXHAUSTED && routes.size <= MAX_PROVIDER_ROUTES && routes.distinct() == routes)
     }
 
     val message: String get() = buildString {
-        append(reason.message)
+        append(routeFailureMessage(reason, routes) ?: reason.message)
         httpStatus?.let { append(" HTTP ").append(it).append('.') }
         playerCode?.let { append(" Player error ").append(it).append('.') }
     }

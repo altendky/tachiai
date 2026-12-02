@@ -3,7 +3,13 @@ package net.fstab.tachiai.platform.network
 import net.fstab.tachiai.presentation.*
 
 internal class ProviderInstanceRoutePlan(val profiles: Map<String, Result<ConnectionProfile?>>, val abemaCompatible: Boolean,
-    val effective: Map<String, Result<ProviderEffectiveRoute>> = emptyMap())
+    val effective: Map<String, Result<ProviderEffectiveRoute>> = emptyMap()) {
+    // The route choice an instance's startup selected or stopped on, for that
+    // feed's route failure text. Null when no route is known.
+    fun attemptedRoute(instanceId: String): SourceRouteChoice? = effective[instanceId]?.let { result ->
+        result.getOrNull()?.choice ?: (result.exceptionOrNull() as? ProviderStartupStopped)?.route
+    }
+}
 
 internal fun captureProviderInstanceRoutePools(selection: ConfiguredPlaybackSelection,
     readInstances: () -> List<ProviderInstance>,

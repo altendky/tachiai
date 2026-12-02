@@ -1259,9 +1259,12 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   continues past it. Opening a new viewer still runs startup selection in
   configured order.
 - **Exhausted.** When one pass finds no working route, the affected feeds stop
-  with **No configured route is working.** and **Retry**. Retry walks the whole
-  list from the top once. There is no endless cycling and never a System-network
-  or direct fallback.
+  with **Retry** and a message naming the provider's configured routes in
+  order, for example "No configured route is working (Tokyo 1, Tokyo 2).
+  Tachiai doesn't fall back to the System network." The second sentence
+  appears only when System network is not one of those routes. Retry walks the
+  whole list from the top once. There is no endless cycling and never a
+  System-network or direct fallback.
 - **Messaging.** During the switch the failed pane says, for example,
   "Tokyo 1 isn't responding. Trying Tokyo 2…", using the routes' configured
   names and updating as the walk tries each route; its Retry is disabled. Once
@@ -1271,6 +1274,11 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   (`A route: Tokyo 2`) matches the pane: `trying Tokyo 2…` until the moved feed
   is ready, `switching…` before a route is named, `none working` after
   exhaustion, then the current route (user decision 2026-11-26).
+- **Route failures.** A feed whose route could not be prepared names that
+  route: "The route Tokyo 1 could not be prepared. Tachiai doesn't fall back to
+  the System network." for an imported route, or "The System network connection
+  could not be prepared." when the route is System network. Route names are
+  the configured display names, unquoted (user decision 2026-12-02).
 - **Unchanged.** Each attempt first confirms cleanup of the affected feeds'
   old sessions. The switched-away route then closes once no other feed uses it,
   so a route sharing its tunnel identity can start; an unconfirmed close stops

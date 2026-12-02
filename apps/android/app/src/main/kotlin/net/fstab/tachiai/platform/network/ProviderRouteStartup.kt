@@ -6,11 +6,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
+import net.fstab.tachiai.presentation.SourceRouteChoice
 
 internal enum class ProviderStartupFailure {
     TRANSPORT, CONFIGURATION_UNAVAILABLE, CHOICE_REQUIRED, AUTHENTICATION, ENTITLEMENT, DRM, TLS,
     REGION, HTTP, RATE_LIMITED, MALFORMED, UNKNOWN, CANCELLED, DEADLINE, REVOKED, CLEANUP_UNCONFIRMED,
 }
+
+// A startup that selected no route. It keeps the user's route choice it last
+// tried (or the first configured one) only for that feed's route failure text.
+internal class ProviderStartupStopped(reason: ProviderStartupFailure, val route: SourceRouteChoice?) :
+    IllegalStateException("Provider startup stopped: ${reason.name}")
+
+// The configured route a startup last tried, or its first configured route.
+internal fun ProviderRoutePoolSnapshot.attemptedRoute(progress: ProviderStartupProgress): SourceRouteChoice? =
+    (candidates.getOrNull(progress.ordinal - 1) ?: candidates.firstOrNull())?.choice
 
 internal data class ProviderStartupRejection(val reason: ProviderStartupFailure,
     val transport: ProviderTransportEvidence? = null) {

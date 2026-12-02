@@ -306,6 +306,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   element('quality').onclick = () => { menu = false; toggle('quality'); };
   element('panel-back').onclick = () => { toggle(panel); };
   element('fit-video').onclick = () => { pair.toggleFitVideo(); reveal(); };
+  // Copies exactly what the Status panel shows, which already excludes URLs
+  // and tokens. TV implementations have no Copy button (#908).
+  element('status-copy').onclick = () => {
+    void navigator.clipboard?.writeText(element('observations').textContent ?? '').catch(() => {});
+    reveal();
+  };
   element('centre').onclick = () => { pair.setMix({ balance: 50 }); reveal(); };
   for (const key of ['overall', 'balance'] as const) {
     element<HTMLInputElement>(key).oninput = () => { pair.setMix({ [key]: Number(element<HTMLInputElement>(key).value) }); reveal(); };

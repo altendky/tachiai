@@ -421,7 +421,10 @@ WebView host; desktop adds the `dash.js` player bundle, caches under the
 profile directory and serves the verified files and capability manifest at
 `abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
 the default browser. Pages get no Node access; the app's own top frame gets
-one narrow preload for saved routes and update checks.
+one narrow preload for saved routes and update checks. For the Status panel's
+**Copy** button ([#908](https://github.com/altendky/tachiai/issues/908)), the app
+origin alone may write to the clipboard; it cannot read it, and provider frames
+get neither. Android copies through its `ClipboardManager`.
 
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's

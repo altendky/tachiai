@@ -245,7 +245,9 @@ export function externalOpenAllowed(value: string): boolean {
     (EXTERNAL_HOSTS as readonly string[]).includes(url.hostname);
 }
 
-const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem'] as const;
+// The Status panel's Copy button writes plain text to the clipboard (#908).
+// Only the app's own page has this origin: app-origin subframes never load.
+const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem', 'clipboard-sanitized-write'] as const;
 // Provider frames play protected media, so they may use media keys; nothing else.
 const PROVIDER_FRAME_PERMISSIONS = ['mediaKeySystem'] as const;
 

@@ -243,7 +243,12 @@ internal class AbemaApprovalBrowserRuntime(
                 override fun shouldInterceptRequest(resource: WebResourceRequest) = intercept(resource)
             })
             onBrowser(browser)
-            if (request.resetBrowserSession) prepareFreshSession() else prepareRoute()
+            // A pending reset from deleting the last ABEMA instance (#893) uses
+            // the same reset, without Sign in again's status line, before a
+            // user's approval. Automatic renewal still never resets the profile.
+            val profileReset = !request.resetBrowserSession && !request.automaticReturn &&
+                runCatching { profileResetMarker.pending() }.getOrDefault(true)
+            if (request.resetBrowserSession || profileReset) prepareFreshSession(announce = !profileReset) else prepareRoute()
             watchOwner()
         } catch (_: Throwable) { refuse(Phase.BROWSER_START, Reason.EXCEPTION) }
     }
@@ -269,12 +274,17 @@ internal class AbemaApprovalBrowserRuntime(
         }
         return mismatch == null && current()
     }
-    private fun prepareFreshSession() {
+    private val profileResetMarker by lazy {
+        AbemaApprovalProfileResetMarker(java.io.File(applicationContext.noBackupFilesDir, ABEMA_APPROVAL_PROFILE_RESET_FILE))
+    }
+    private fun prepareFreshSession(announce: Boolean = true) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            // A pending reset cannot complete here; it stays for a later WebView.
+            if (!announce) { prepareRoute(); return }
             status("Fresh sign-in is unavailable with this WebView. Return to Tachiai.")
             return
         }
-        status("Clearing ABEMA’s remembered browser login…")
+        if (announce) status("Clearing ABEMA’s remembered browser login…")
         val began = SystemClock.elapsedRealtime()
         fun eligible() = !ending && request.current(SystemClock.elapsedRealtime()) &&
             SystemClock.elapsedRealtime() - began in 0 until 5000
@@ -288,6 +298,8 @@ internal class AbemaApprovalBrowserRuntime(
                 if (ending) return@completion
                 if (!cleared || !eligible()) { close(false); return@completion }
                 workers.execute {
+                    // The profile is cleared, so no deleted instance's login remains (#893).
+                    runCatching { profileResetMarker.clear() }
                     val matches = runCatching(::sameOwner).getOrDefault(false)
                     main.post ownership@{
                         if (ending) return@ownership

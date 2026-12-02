@@ -21,6 +21,8 @@ import net.fstab.tachiai.platform.network.RoutedHttpsConnection
 import net.fstab.tachiai.platform.network.ProviderTransportException
 import net.fstab.tachiai.platform.network.ProviderTransportFailure
 
+private const val MEDIA_BATCH_BYTES = 16 * 1024
+
 private class NativeMediaCleanupException : IOException("Native media cleanup unconfirmed")
 
 // Media3 adds this metadata hint to progressive loads, including video. It is
@@ -105,6 +107,11 @@ internal class BoundedMediaRequests(
         private var tee: ByteArrayOutputStream? = null
         private var teeUri: URI? = null
         private var teeExpected = -1L
+        // #895: what the last coalesced batch read and admitted, not yet
+        // returned to Media3.
+        private var batch: ByteArray? = null
+        private var batchStart = 0
+        private var batchEnd = 0
         private val diagnosticOwner = transportDiagnostics?.let { AtomicReference<Any?>() }
         private val limit get() = if (type == C.DATA_TYPE_MANIFEST) 512 * 1024L else mediaResponseLimitBytes
         private fun requestCancelled(error: Exception) = Thread.currentThread().isInterrupted ||
@@ -162,6 +169,7 @@ internal class BoundedMediaRequests(
             }
             try {
                 check(connection == null && !transferOpen)
+                batchStart = 0; batchEnd = 0
                 openingCosts = readCosts?.open(when (type) {
                     C.DATA_TYPE_MANIFEST -> NativeMediaReadCostType.MANIFEST
                     C.DATA_TYPE_MEDIA -> NativeMediaReadCostType.MEDIA
@@ -325,7 +333,10 @@ internal class BoundedMediaRequests(
                 require(offset >= 0 && length > 0 && offset <= buffer.size - length)
                 val coalesce = coalesceMediaReads && type == C.DATA_TYPE_MEDIA
                 if (coalesce) checkReadActivity()
-                checkActive()
+                // #895: bytes a batch already read and admitted are returned
+                // without admitting them again.
+                val admitted = batchStart < batchEnd
+                if (!admitted) checkActive()
                 cached?.let { body ->
                     if (!body.hasRemaining()) {
                         costs?.bodyComplete(); costs?.readFinished(reading, eof = true)
@@ -341,17 +352,24 @@ internal class BoundedMediaRequests(
                     costs?.readFinished(reading)
                     return count
                 }
-                if (remaining == 0L || inputEnded) {
+                if (!admitted && (remaining == 0L || inputEnded)) {
                     if (remaining <= 0L) costs?.bodyComplete()
                     finishTee()
                     costs?.readFinished(reading, eof = true)
                     return C.RESULT_END_OF_INPUT
                 }
                 val requested = if (remaining < 0) length else minOf(length.toLong(), remaining).toInt()
-                val count = if (coalesce) readMediaBatch(buffer, offset, requested)
-                    else readInput(buffer, offset, requested)
-                checkActive()
-                if (coalesce) checkReadActivity()
+                val count = when {
+                    admitted -> takeBatch(buffer, offset, requested)
+                    coalesce -> {
+                        val filled = readMediaBatch(if (remaining < 0) MEDIA_BATCH_BYTES
+                            else minOf(remaining, MEDIA_BATCH_BYTES.toLong()).toInt())
+                        checkActive()
+                        checkReadActivity()
+                        if (filled > 0) { batchStart = 0; batchEnd = filled; takeBatch(buffer, offset, requested) } else filled
+                    }
+                    else -> readInput(buffer, offset, requested).also { checkActive() }
+                }
                 if (count < 0) {
                     if (remaining < 0) costs?.bodyComplete()
                     finishTee()
@@ -368,7 +386,7 @@ internal class BoundedMediaRequests(
                 if (remaining == 0L) finishTee()
                 if (transferOpen && count > 0) bytesTransferred(count)
                 report(if (type == C.DATA_TYPE_MANIFEST) NativeMediaEvent.MANIFEST_BYTES else NativeMediaEvent.MEDIA_BYTES, responseHttp)
-                if (remaining == 0L || (inputEnded && remaining < 0L)) costs?.bodyComplete()
+                if (remaining == 0L || (inputEnded && remaining < 0L && batchStart == batchEnd)) costs?.bodyComplete()
                 costs?.readFinished(reading)
                 return count
             } catch (error: Exception) {
@@ -403,11 +421,21 @@ internal class BoundedMediaRequests(
                 throw NativeMediaRequestException(NativeMediaRequestFailure.CANCELLED)
         }
 
-        private fun readMediaBatch(buffer: ByteArray, offset: Int, length: Int): Int {
-            // Fill only the caller's current buffer: no read-ahead or retained
-            // authorization. Fresh durable admission brackets the entire batch,
-            // before any accepted-byte callback or return to Media3.
-            val requested = minOf(length, 16 * 1024)
+        private fun takeBatch(buffer: ByteArray, offset: Int, length: Int): Int {
+            val count = minOf(length, batchEnd - batchStart)
+            System.arraycopy(checkNotNull(batch), batchStart, buffer, offset, count)
+            batchStart += count
+            return count
+        }
+
+        // Reads up to `requested` bytes into this source's batch buffer. Fresh
+        // durable admission brackets the entire batch, before any of its bytes
+        // reach Media3 or an accepted-byte callback. #895: Media3 reads
+        // fragmented MP4 one sample at a time, often about 100 bytes, so later
+        // reads take the rest of an admitted batch instead of admitting again.
+        // Nothing is read beyond the response's remaining length or one batch.
+        private fun readMediaBatch(requested: Int): Int {
+            val buffer = batch ?: ByteArray(MEDIA_BATCH_BYTES).also { batch = it }
             val started = clockMs()
             var total = 0
             repeat(16) {
@@ -415,7 +443,7 @@ internal class BoundedMediaRequests(
                 // Bounds starting another fragment, not an in-flight socket
                 // read (which retains the existing ten-second timeout).
                 if (total > 0 && clockMs() - started !in 0L until 100L) return total
-                val count = readInput(buffer, offset + total, requested - total)
+                val count = readInput(buffer, total, requested - total)
                 checkReadActivity()
                 if (count < 0) {
                     inputEnded = true
@@ -430,6 +458,7 @@ internal class BoundedMediaRequests(
         override fun close() {
             diagnosticOwner?.set(null)
             cached = null; tee = null; teeUri = null
+            batch = null; batchStart = 0; batchEnd = 0
             lease?.close(); lease = null
             val request = connection
             val stream = input

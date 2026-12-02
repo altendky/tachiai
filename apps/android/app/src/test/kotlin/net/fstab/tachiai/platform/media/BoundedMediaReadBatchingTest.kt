@@ -73,7 +73,7 @@ class BoundedMediaReadBatchingTest {
         override fun close() { source.close(); requests.close() }
     }
 
-    @Test fun fragmentedMediaFillsOnlyTheCallerSliceWithFreshAdmissionBeforeAndAfterDelivery() {
+    @Test fun fragmentedMediaFillsOnlyTheCallerSliceWithFreshAdmissionBeforeAndAfterTheBatch() {
         Fixture().use { fixture ->
             fixture.open()
             val buffer = ByteArray(15) { 99 }
@@ -81,9 +81,62 @@ class BoundedMediaReadBatchingTest {
             assertArrayEquals(ByteArray(9) { it.toByte() }, buffer.copyOfRange(2, 11))
             assertTrue(buffer.take(2).all { it == 99.toByte() })
             assertTrue(buffer.drop(11).all { it == 99.toByte() })
-            assertEquals(listOf(9, 6, 3), fixture.requested)
+            // The batch reads the whole 32-byte body and its end, not just the caller's nine bytes.
+            assertEquals(16 * 1024, fixture.requested.first())
             assertEquals(2, fixture.admissions)
-            assertEquals(3, fixture.inputReads)
+            assertEquals(12, fixture.inputReads)
+        }
+    }
+
+    // #895: Media3 reads fragmented MP4 one sample at a time, often about 100
+    // bytes. Two durable admissions per sample capped a SHIELD at ~40 kb/s.
+    @Test fun smallReadsTakeTheRestOfAnAdmittedBatchWithoutAnotherAdmissionOrInputRead() {
+        Fixture(body = ByteArray(1_000) { (it % 113).toByte() }, fragment = 400).use { fixture ->
+            fixture.open()
+            val returned = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(100)
+            while (true) {
+                val count = fixture.source.read(buffer, 0, 100)
+                if (count == C.RESULT_END_OF_INPUT) break
+                returned.write(buffer, 0, count)
+            }
+            assertArrayEquals(fixture.body, returned.toByteArray())
+            // One batch: three fragments and the end of input, admitted before
+            // and after; then the end-of-input call's own admission.
+            assertEquals(4, fixture.inputReads)
+            assertEquals(3, fixture.admissions)
+        }
+    }
+
+    @Test fun aStoppedBudgetOrInterruptionStopsReturningAnAdmittedBatch() {
+        for (interrupt in listOf(false, true)) {
+            Fixture().use { fixture ->
+                fixture.open()
+                assertEquals(4, fixture.source.read(ByteArray(4), 0, 4))
+                if (interrupt) Thread.currentThread().interrupt() else fixture.active = false
+                try {
+                    val error = assertThrows(IOException::class.java) { fixture.source.read(ByteArray(4), 0, 4) }
+                    assertEquals("Native media read failed", error.message)
+                    assertEquals(2, fixture.admissions)
+                    assertTrue(fixture.disconnected)
+                } finally { Thread.interrupted() }
+            }
+        }
+    }
+
+    @Test fun closingDiscardsAnUnreturnedBatchAndTheNextRequestIsAdmittedAfresh() {
+        Fixture().use { fixture ->
+            fixture.open()
+            val buffer = ByteArray(4)
+            assertEquals(4, fixture.source.read(buffer, 0, 4))
+            fixture.source.close()
+            fixture.open(length = 6)
+            assertEquals(4, fixture.source.read(buffer, 0, 4))
+            assertArrayEquals(byteArrayOf(0, 1, 2, 3), buffer)
+            assertEquals(2, fixture.admissions)
+            assertEquals(2, fixture.source.read(buffer, 0, 4))
+            assertArrayEquals(byteArrayOf(4, 5), buffer.copyOfRange(0, 2))
+            assertEquals(C.RESULT_END_OF_INPUT, fixture.source.read(buffer, 0, 4))
         }
     }
 

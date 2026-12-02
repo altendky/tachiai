@@ -43,7 +43,7 @@ export class BrowserAppPlayback implements AppPlayback {
   private readonly page = new AbortController();
   private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
   private readonly listeners = new Set<() => void>();
-  // Remembered pair offsets: only the desktop app has a store for them (#897).
+  // Remembered pair offsets (#897): the desktop app's store, or the browser's.
   constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes,
     private readonly offsets?: PairOffsetStore) {
     window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });

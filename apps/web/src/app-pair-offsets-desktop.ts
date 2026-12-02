@@ -4,8 +4,8 @@ import type { PairOffsetStore } from './pair-offset';
 // The desktop app's pair offsets bridge (apps/desktop/src/preload.cts). Saved
 // offsets live in the desktop main process, encrypted with OS storage, as
 // Android keeps them in its encrypted private store (#897). The page reads and
-// writes one pair's record at a time by its opaque key. A browser has no
-// bridge and no protected store for these, so it does not remember offsets.
+// writes one pair's record at a time by its opaque key. The browser app,
+// without this bridge, keeps them in its own store (app-pair-offset-store.ts).
 interface DesktopPairOffsetBridge {
   read(key: string): Promise<unknown>;
   save(key: string, preference: PairOffsetPreference): Promise<unknown>;

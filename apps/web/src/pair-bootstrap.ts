@@ -8,7 +8,7 @@ export interface PairBootstrap {
   readonly factory?: PlayerFactory;
   readonly qualityStore?: QualityStore;
   readonly lifecycle?: PairLifecycle;
-  // Remembered pair offsets, where this app saves them (the desktop app, #897).
+  // Remembered pair offsets, where this viewer saves them (the app, #897).
   readonly pairOffsets?: PairOffsets;
 }
 

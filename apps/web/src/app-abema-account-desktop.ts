@@ -84,6 +84,12 @@ export class DesktopAbemaAccounts {
   private readonly reading = new Set<string>();
   // Changed while being read: read again once that read ends.
   private readonly stale = new Set<string>();
+  // An action asked of main, shown at once as busy with the progress main
+  // publishes when it admits that action (Android publishes it synchronously),
+  // until a state read begun after main answered arrives. Until then the page
+  // offers no action main would refuse.
+  private readonly acting = new Map<string, { progress: AbemaAccountProgress; answered?: number }>();
+  private reads = 0;
   private readonly listeners = new Set<() => void>();
   constructor(private readonly bridge: DesktopAbemaAccountBridge) {
     bridge.subscribe(() => { for (const id of new Set([...this.views.keys(), ...this.reading])) this.read(id); });
@@ -93,8 +99,11 @@ export class DesktopAbemaAccounts {
   private read(instanceId: string) {
     if (this.reading.has(instanceId)) { this.stale.add(instanceId); return; }
     this.reading.add(instanceId);
+    const read = ++this.reads;
     void Promise.resolve().then(() => this.bridge.status(instanceId)).then(value => view(value), () => undefined).then(value => {
       this.reading.delete(instanceId);
+      const action = this.acting.get(instanceId);
+      if (action?.answered !== undefined && read > action.answered) this.acting.delete(instanceId);
       this.views.set(instanceId, value ?? 'failed'); this.notify();
       if (this.stale.delete(instanceId)) this.read(instanceId);
     });
@@ -104,19 +113,24 @@ export class DesktopAbemaAccounts {
   observe(instanceId: string): AbemaAccountView | 'failed' | undefined {
     if (!uuid(instanceId)) return 'failed';
     if (!this.views.has(instanceId)) this.read(instanceId);
-    return this.views.get(instanceId);
+    const value = this.views.get(instanceId), action = this.acting.get(instanceId);
+    return action && value && value !== 'failed' ? { ...value, progress: action.progress, busy: true } : value;
   }
-  private async act(run: Promise<unknown>): Promise<boolean> {
-    try { const result = await run; return !!result && typeof result === 'object' && (result as { ok?: unknown }).ok === true; }
+  private async act(run: () => Promise<unknown>, instanceId?: string, progress?: AbemaAccountProgress): Promise<boolean> {
+    const action: { progress: AbemaAccountProgress; answered?: number } | undefined =
+      instanceId !== undefined && progress !== undefined && uuid(instanceId) ? { progress } : undefined;
+    if (action) { this.acting.set(instanceId!, action); this.notify(); }
+    try { const result = await run(); return !!result && typeof result === 'object' && (result as { ok?: unknown }).ok === true; }
     catch { return false; }
+    finally { if (action && this.acting.get(instanceId!) === action) { action.answered = this.reads; this.read(instanceId!); } }
   }
   // The check made when the account section opens (Android's load).
-  load(instanceId: string) { return this.act(this.bridge.load(instanceId)); }
-  connect(instanceId: string) { return this.act(this.bridge.connect(instanceId)); }
-  signInAgain(instanceId: string) { return this.act(this.bridge.signInAgain(instanceId)); }
-  cancel(instanceId: string) { return this.act(this.bridge.cancel(instanceId)); }
-  check(instanceId: string) { return this.act(this.bridge.check(instanceId)); }
-  forget(instanceId: string) { return this.act(this.bridge.forget(instanceId)); }
+  load(instanceId: string) { return this.act(() => this.bridge.load(instanceId), instanceId, 'READING'); }
+  connect(instanceId: string) { return this.act(() => this.bridge.connect(instanceId), instanceId, 'PREPARING'); }
+  signInAgain(instanceId: string) { return this.act(() => this.bridge.signInAgain(instanceId), instanceId, 'PREPARING'); }
+  cancel(instanceId: string) { return this.act(() => this.bridge.cancel(instanceId)); }
+  check(instanceId: string) { return this.act(() => this.bridge.check(instanceId), instanceId, 'CHECKING'); }
+  forget(instanceId: string) { return this.act(() => this.bridge.forget(instanceId), instanceId, 'FORGETTING'); }
   // One page of the account's My List; main makes the request over ABEMA's
   // route with the saved account, which never comes here.
   async myList(instanceId: string, cursor: string | undefined): Promise<AppCatalogPage> {
@@ -127,7 +141,7 @@ export class DesktopAbemaAccounts {
   }
   // The provider instance was deleted: main ends any sign-in, deletes its
   // saved account and clears its sign-in browser.
-  remove(instanceId: string) { this.views.delete(instanceId); return this.act(this.bridge.remove(instanceId)); }
+  remove(instanceId: string) { this.views.delete(instanceId); this.acting.delete(instanceId); return this.act(() => this.bridge.remove(instanceId)); }
 }
 
 let accounts: DesktopAbemaAccounts | undefined;

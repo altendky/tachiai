@@ -57,8 +57,9 @@ export interface AbemaApprovalReply { status: number; body?: string; retryAfter?
 // What a 200 must be: at most `limit` bytes of a content type `contentType` accepts.
 export interface AbemaApprovalResponseRule { limit: number; contentType: (value: string | undefined) => boolean }
 export interface AbemaApprovalHost {
-  // Opens the sign-in window, which loads ABEMA's account page over the
-  // route. `fresh` (Sign in again) first clears its cookies, storage and cache.
+  // Opens the sign-in window at once, which then loads ABEMA's account page
+  // over the route. `fresh` (Sign in again) first clears its cookies, storage
+  // and cache.
   open(attempt: AbemaApprovalAttempt, fresh: boolean): Promise<AbemaApprovalWindow | undefined>;
   // One GET over the route with only the bearer. A 200 carries its checked
   // body; `response` defaults to the account responses' rule (Android's
@@ -244,7 +245,10 @@ export class AbemaAccounts {
   // check made when the account section opens (Reading…); otherwise Checking….
   async check(instanceId: string, initial = false): Promise<boolean> {
     const entry = this.entry(instanceId);
-    await entry.loading;
+    // Once the saved account is read, the action is admitted (or refused) and
+    // its progress published before this returns to the page, as Android's
+    // runAction publishes it synchronously.
+    if (!entry.loaded) await entry.loading;
     const run = this.begin(entry, initial ? 'READING' : 'CHECKING');
     if (run === undefined) return false;
     const began = this.clock.now(), deadline = began + CHECK_MS, epoch = entry.epoch;
@@ -291,7 +295,7 @@ export class AbemaAccounts {
   // browser storage, so ABEMA asks for a sign-in.
   async connect(instanceId: string, fresh = false): Promise<boolean> {
     const entry = this.entry(instanceId);
-    await entry.loading;
+    if (!entry.loaded) await entry.loading;
     const run = this.begin(entry, 'PREPARING');
     if (run === undefined) return false;
     entry.flow = true; this.publish();

@@ -9,25 +9,34 @@ type State = Record<string, unknown>;
 const idle = { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
   myList: 'AUTHORIZATION_REQUIRED' };
 
-async function open(page: Page, desktop = true, initial: State = idle) {
-  await page.addInitScript(({ desktop, initial }) => {
+async function open(page: Page, desktop = true, initial: State = idle, hold = false) {
+  await page.addInitScript(({ desktop, initial, hold }) => {
     const calls: string[] = [];
     let state: Record<string, unknown> = initial, listener: (() => void) | undefined;
     // My List pages main would send, by cursor (null for the first page).
     const lists: Record<string, unknown> = {};
-    const call = (name: string) => async (id: unknown) => (calls.push(`${name} ${id}`), { ok: true });
-    (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); } };
+    // While held, main has not answered the actions asked of it yet.
+    let held: (() => void)[] | undefined = hold ? [] : undefined;
+    const call = (name: string) => async (id: unknown) => {
+      calls.push(`${name} ${id}`);
+      if (held) await new Promise<void>(resolve => held!.push(resolve));
+      return { ok: true };
+    };
+    (globalThis as { abema?: unknown }).abema = { calls, lists, set: (next: Record<string, unknown>) => { state = next; listener?.(); },
+      hold: () => { held ??= []; }, release: () => { const waiting = held ?? []; held = undefined; for (const resolve of waiting) resolve(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
       status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'),
       check: call('check'), forget: call('forget'), remove: call('remove'), subscribe: (next: () => void) => { listener = next; return () => {}; },
       myList: async (id: unknown, cursor: unknown) => { calls.push(`myList ${id} ${cursor}`); return lists[String(cursor)] ?? { ok: false, failure: 'TEMPORARY', retryAtMs: null }; },
     } };
-  }, { desktop, initial });
+  }, { desktop, initial, hold });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto(`app.html#provider/${ABEMA}`);
 }
 const calls = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { calls: string[] } }).abema.calls);
 const set = (page: Page, state: State) => page.evaluate(state => (globalThis as unknown as { abema: { set(value: unknown): void } }).abema.set(state), state);
+const hold = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { hold(): void } }).abema.hold());
+const release = (page: Page) => page.evaluate(() => (globalThis as unknown as { abema: { release(): void } }).abema.release());
 
 test('desktop shows Android\'s ABEMA account section, checks the saved account on opening and offers its actions', async ({ page }) => {
   await open(page);
@@ -67,6 +76,54 @@ test('desktop shows Android\'s ABEMA account section, checks the saved account o
     await set(page, state);
     await expect(status).toHaveText(text);
   }
+});
+
+test('desktop shows an account action at once and offers no action while main is busy, as Android does', async ({ page }) => {
+  await open(page, true, idle, true);
+  const section = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'ABEMA account', exact: true }) });
+  const status = section.locator('span[role=status]'), connect = section.getByRole('button', { name: 'Connect by email', exact: true });
+  // The check made on opening is Reading… from the moment it is asked for,
+  // before main answers; Connect by email waits for it.
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
+  await expect(status).toHaveText('Reading…');
+  await expect(connect).toBeDisabled();
+  await expect(section.getByRole('button', { name: 'ABEMA account actions', exact: true })).toBeEnabled();
+  await release(page);
+  await expect(status).toHaveText('Not connected');
+  await expect(connect).toBeEnabled();
+  // A check main reports keeps it unavailable too.
+  for (const [state, text] of [[{ ...idle, progress: 'READING', busy: true }, 'Reading…'], [{ ...idle, progress: 'CHECKING', busy: true }, 'Checking…']] as const) {
+    await set(page, state);
+    await expect(status).toHaveText(text);
+    await expect(connect).toBeDisabled();
+  }
+  await set(page, idle);
+  await expect(connect).toBeEnabled();
+  // Connect by email answers at once with Opening sign-in…, and cannot be
+  // asked for again while main has not answered, whatever main last reported.
+  await hold(page);
+  await connect.click();
+  await expect(status).toHaveText('Opening sign-in…');
+  await expect(connect).toBeDisabled();
+  await set(page, idle);
+  await expect(status).toHaveText('Opening sign-in…');
+  await expect(connect).toBeDisabled();
+  expect((await calls(page)).filter(call => call.startsWith('connect'))).toEqual([`connect ${ABEMA}`]);
+  // Main's state then shows: here the sign-in window is open.
+  await set(page, { ...idle, progress: 'WAITING_APPROVAL', canCancel: true });
+  await release(page);
+  await expect(status).toHaveText('Sign-in in progress');
+  await expect(section.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
+  // An action main refused shows main's state again.
+  await set(page, idle);
+  await hold(page);
+  await section.getByRole('button', { name: 'ABEMA account actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Check connection', exact: true }).click();
+  await expect(status).toHaveText('Checking…');
+  await expect(connect).toBeDisabled();
+  await release(page);
+  await expect(status).toHaveText('Not connected');
+  await expect(connect).toBeEnabled();
 });
 
 test('a browser without the desktop app keeps the unavailable placeholder', async ({ page }) => {

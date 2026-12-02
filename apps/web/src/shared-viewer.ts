@@ -80,12 +80,17 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     viewer.style.height = `${Math.max(0, window.innerHeight - usableTop)}px`;
     const { width, height } = viewer.getBoundingClientRect();
     dock.style.width = `${controlDockWidth(width, landscape(), panel !== undefined)}px`;
+    // Lifting the cap to measure leaves nothing to scroll, which resets the
+    // panel's scroll. This runs on every render during playback, so a reader
+    // further down a panel such as Status was thrown back to the top.
+    const scrollTop = body.scrollTop;
     body.style.maxHeight = 'none';
     const toolbarHeight = dock.querySelector('nav')!.getBoundingClientRect().height;
     dock.style.setProperty('--toolbar-height', `${toolbarHeight}px`);
     const next = viewerLayout(width, height, landscape(), panel !== undefined, controls, state.fitVideo,
       toolbarHeight, body.getBoundingClientRect().height, reservingPanel(panel));
     body.style.maxHeight = `${next.bodyCap}px`;
+    body.scrollTop = scrollTop;
     if (measuredLayout && [next.stage.width, next.stage.height, next.floatingRight, next.floatingBottom].some((value, i) =>
       value !== [measuredLayout!.stage.width, measuredLayout!.stage.height, measuredLayout!.floatingRight, measuredLayout!.floatingBottom][i])) resetPointers();
     measuredLayout = next;
@@ -184,17 +189,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       }
     }
     element('adjustment').textContent = `${state.adjustmentValid ? 'Requested adjustment' : 'Timing anchor invalid after recovery'}: ${state.requestedAdjustmentMs} ms · not measured synchronization.`;
-    // Playback updates the state many times a second. Rewriting the text
-    // resets the scroll of the dock and panel holding it, so a viewer reading
-    // further down the Status panel was thrown back to the top: keep their
-    // positions, and leave unchanged text alone.
-    const observations = element('observations'), text = JSON.stringify(state, null, 2);
-    if (observations.textContent !== text) {
-      const scrolled: Array<[HTMLElement, number]> = [];
-      for (let node = observations.parentElement; node; node = node.parentElement) if (node.scrollTop > 0) scrolled.push([node, node.scrollTop]);
-      observations.textContent = text;
-      for (const [node, top] of scrolled) node.scrollTop = top;
-    }
+    element('observations').textContent = JSON.stringify(state, null, 2);
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
       state.qualityStore === 'failed' ? 'Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry.' :
         state.mode === 'sources' && state.status === 'stopped' ? 'Timing core ready' : state.status;

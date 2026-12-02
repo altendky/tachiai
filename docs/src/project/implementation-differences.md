@@ -338,6 +338,16 @@ action and external status output. The browser's owned diagnostic header stays
 outside its measured usable viewer. This adds no fullscreen/orientation-lock mechanism,
 provider behavior or platform-specific UX exception.
 
+### Single-feed viewer
+
+With one selected feed ([#888](https://github.com/altendky/tachiai/issues/888)),
+Android's viewer adds only the selected feed's view and removes the pair-only
+controls from its layouts. The browser viewer keeps both slots' DOM panes and
+controllers, hides the empty slot's pane, mute and quality fields and the
+pair-only controls, never opens a player for that slot, and narrows its
+toolbar grid to the five remaining buttons. Both give the selected feed the
+whole stage and overall gain directly. This adds no UX exception.
+
 ### Controlled browser session history
 
 The fixture projects the common Back layers into owned browser history entries;

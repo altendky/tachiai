@@ -14,7 +14,8 @@ export interface AppViewerOptions {
 }
 export interface AppViewer {
   readonly blocked: boolean;
-  watch(selection: Readonly<Record<Side, string>>): Promise<void>;
+  // An undefined side has no feed: one selected feed plays alone (#888).
+  watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
 }
 

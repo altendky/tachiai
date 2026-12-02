@@ -1,4 +1,4 @@
-import { Harness, type CommandResult, type Observation, type PlayerFactory, type Source, type TimingCore } from './player';
+import { Harness, type CommandResult, type Observation, type PlayerFactory, type PlayerSession, type Source, type TimingCore } from './player';
 import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { playbackFailureView, type PlaybackFailure } from './playback-failure';
@@ -46,6 +46,33 @@ export function gains(mix: Mix): Record<Side, number> {
     A: mix.muteA ? 0 : mix.overall / 100 * Math.min(1, (100 - mix.balance) / 50),
     B: mix.muteB ? 0 : mix.overall / 100 * Math.min(1, mix.balance / 50),
   };
+}
+
+// As Android's READY: the feed's media can play and is not seeking. A
+// metadata-only element can still have its first seek replaced, for example
+// by Shaka's own start-position seek, which lands after its load resolves.
+function mediaReady(player: PlayerSession | undefined): boolean {
+  const surface = player?.surface;
+  return !!player && !player.observe().seeking &&
+    (!(surface instanceof HTMLVideoElement) || surface.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA);
+}
+
+// Bounds the wait for a fresh feed's media before its position is restored.
+const RESTORE_READY_TIMEOUT_MS = 10_000;
+
+// Waits until a freshly loaded feed's media is ready, the feed stops being
+// current or ready, or the bound passes.
+function untilMediaReady(player: PlayerSession, current: () => boolean): Promise<'ready' | 'stopped' | 'timed-out'> {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const check = () => {
+      const result = !current() || player.observe().state !== 'ready' ? 'stopped' : mediaReady(player) ? 'ready' :
+        performance.now() - started >= RESTORE_READY_TIMEOUT_MS ? 'timed-out' : undefined;
+      if (result) { clearInterval(timer); resolve(result); }
+    };
+    const timer = window.setInterval(check, 50);
+    check();
+  });
 }
 
 // Same bounds/defaults as TwoFeedViewerState; geometry never changes ownership.
@@ -325,9 +352,15 @@ export class PairFixture {
     if (outcome === 'completed' && player) {
       this.qualityApplication[side] = player.setQualityPreferences({ video: this.readQuality(side, 'video').effective, audio: this.readQuality(side, 'audio').effective });
       this.applyMix();
-      if (restore !== undefined && restore > 0) {
+      if (restore !== undefined && restore > 0 && player.observe().seekable) {
+        // As Android's STATE_READY gates its restore, the position is restored
+        // only once the media is ready, after the player's own start seek (#939).
+        // A wait that ends unready (timed out or failed) fails as a failed restore does.
+        const media = await untilMediaReady(player, () => current() && this.slots[side].current === player);
+        if (!current() || this.slots[side].current !== player) return 'cancelled';
         const observation = player.observe(), position = observation.positionMs;
-        if (observation.seekable) {
+        if (media !== 'ready') outcome = 'failed';
+        else if (observation.seekable) {
           if (position === undefined) outcome = 'unavailable';
           else if (restore !== position) {
             const delta = BigInt(restore - position);
@@ -487,13 +520,7 @@ export class PairFixture {
     const session = run.session;
     const settled = !this.timing && !this.qualitySave && this.desiredPlaying && !run.busy &&
       !SIDES.some((side) => this.preparing[side] !== undefined);
-    // As Android's READY: each feed's media can play and is not seeking. A
-    // metadata-only element can still have its first seek replaced.
-    const ready = SIDES.every((side) => {
-      const player = this.slots[side].current, surface = player?.surface;
-      return !!player && !player.observe().seeking &&
-        (!(surface instanceof HTMLVideoElement) || surface.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA);
-    });
+    const ready = SIDES.every((side) => mediaReady(this.slots[side].current));
     if (session) {
       run.saveIfNeeded();
       const token = this.offsetBound();

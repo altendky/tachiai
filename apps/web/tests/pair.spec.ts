@@ -602,6 +602,27 @@ test('one failed fixture retries independently while preserving the partner and 
   await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.B!.positionMs!)).toBeGreaterThan(before.feeds.B!.positionMs!);
 });
 
+test('Retry restores a failed feed\'s position after the replacement player\'s own start seek (#939)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A!.positionMs!), { timeout: 10000 }).toBeGreaterThan(3000);
+  // The real player fails mid-play, as when Shaka reports a playback error.
+  const failedAtMs = await page.evaluate(() => {
+    const player = window.pair.slots.A.current as unknown as { player: { dispatchEvent(event: object): void }; video: HTMLVideoElement };
+    player.player.dispatchEvent({ type: 'error' });
+    return Math.round(player.video.currentTime * 1000);
+  });
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.state)).toBe('failed');
+  // The replacement is the ordinary BrowserPlayer, with no test-only wait for media data.
+  expect(await page.evaluate(() => window.pair.retry('A'))).toBe('completed');
+  const restored = await page.evaluate(() => window.pair.observe().feeds.A!);
+  expect(restored.state).toBe('ready');
+  expect(restored.positionMs!).toBeGreaterThan(failedAtMs - 1000);
+  expect(restored.positionMs!).toBeLessThan(failedAtMs + 2000);
+  await playing(page);
+  expect(await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!)).toBeGreaterThan(failedAtMs - 1000);
+});
+
 test('common Back order and idle visibility do not change playback', async ({ page }) => {
   await watch(page);
   await playing(page);

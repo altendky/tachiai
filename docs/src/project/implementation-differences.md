@@ -566,7 +566,12 @@ requested, and the feed that completes the pair starts only after the saved
 offset is loaded and restored. A feed counts as ready, as Media3's
 `STATE_READY` does on Android, once its media element can play
 (`HAVE_FUTURE_DATA`) and is not seeking; a feed in a provider frame uses
-the frame's reported state. After a feed retry the web viewer reapplies the
+the frame's reported state. A feed Retry restores the feed's previous
+position by the same rule: the web viewer seeks once the reloaded feed is
+ready, after the player's own start seek, and fails the Retry if it is not
+ready within 10 seconds, where Android seeks a reloaded replay before it
+prepares and waits until it is ready there (#939). After a feed retry the
+web viewer reapplies the
 last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window
 end, since its observations carry no continuous live offset, and it has no

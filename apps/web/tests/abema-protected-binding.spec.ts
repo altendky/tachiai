@@ -107,3 +107,36 @@ for (const retirement of ['close', 'pagehide']) {
     expect(result).toEqual({ captures: 0, prepare: 'refused', play: 'refused', close: 'confirmed', evidence: null, disabled: true });
   });
 }
+
+test('renderer binds a live channel or slot packet to its scope, content, token and ct license', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { protectedAppBinding } = await import('/harness/src/abema-protected-binding.ts');
+    const sourceId = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000003';
+    const channel = { mode: 'live', sourceId, channelId: 'abema-news' }, slot = { ...channel, slotId: 'SLOT_1' };
+    const token = 'PUBLIC_SYNTHETIC_TOKEN';
+    const make = (contentType = 'channel') => ({ request: { contentType, contentId: contentType === 'channel' ? 'abema-news' : 'SLOT_1',
+      nonce: 'a'.repeat(32), uri: contentType === 'channel' ?
+        'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1' :
+        'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=' + token + '&enc=clear&dt=pc_unknown&ut=1&ccf=0&sw=0',
+      mediaToken: token, clockSampleNs: '1000000000', deadlineNs: '121000000000', expiresAtMs: contentType === 'channel' ? null : 110000 },
+    userId: 'PUBLIC_SYNTHETIC_USER', licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=' + token +
+      (contentType === 'channel' ? '&cid=abema-news&ct=channel' : '&cid=SLOT_1&ct=slot'), deadlineMs: Infinity as number });
+    const bound = protectedAppBinding(make(), 100, 100000, channel as any);
+    const linear = protectedAppBinding(make(), 100, 100000, slot as any);
+    const catchUp = protectedAppBinding({ ...make('slot'), deadlineMs: 10100 }, 100, 100000, slot as any);
+    const changes: ((packet: any) => void)[] = [
+      p => { p.request.contentId = 'abema-anime'; }, p => { p.request.contentType = 'program'; }, p => { p.request.expiresAtMs = 110000; },
+      p => { p.request.mediaToken = 'SUBSTITUTED'; }, p => { p.licenseUri = p.licenseUri.replace('ct=channel', 'ct=program'); },
+      p => { p.request.uri = p.request.uri.replace('enc=clear', 'enc=wv'); }, p => { p.request.episodeId = 'abema-news'; },
+      p => { p.deadlineMs = 100; }, p => { p.request.deadlineNs = '1000000000'; }, p => { p.userId = 'bad user'; },
+    ];
+    const refused = changes.map(change => { const packet = make(); change(packet); try { protectedAppBinding(packet, 100, 100000, channel as any); return false; } catch { return true; } });
+    let slotAsChannelScope = false; try { protectedAppBinding(make('slot'), 100, 100000, channel as any); } catch { slotAsChannelScope = true; }
+    let expiredSlot = false; try { protectedAppBinding(make('slot'), 100, 110000, slot as any); } catch { expiredSlot = true; }
+    let replayScope = false; try { protectedAppBinding(make(), 100, 100000, { mode: 'app', sourceId, episodeId: 'abema-news' } as any); } catch { replayScope = true; }
+    return { channel: [bound.live, bound.expiresAtMs, bound.episodeId, Object.isFrozen(bound)], linear: linear.live,
+      catchUp: [catchUp.live, catchUp.expiresAtMs], refused, slotAsChannelScope, expiredSlot, replayScope };
+  });
+  expect(result).toEqual({ channel: [{ type: 'channel', id: 'abema-news' }, Infinity, 'abema-news', true], linear: { type: 'channel', id: 'abema-news' },
+    catchUp: [{ type: 'slot', id: 'SLOT_1' }, 110000], refused: Array(10).fill(true), slotAsChannelScope: true, expiredSlot: true, replayScope: true });
+});

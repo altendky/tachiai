@@ -22,6 +22,8 @@ a { color: #edd17d; display: inline-flex; min-height: 48px; align-items: center;
 video { object-fit: contain; pointer-events: none; }
 .chip { position: absolute; top: .3rem; left: .3rem; padding: .2rem .4rem; background: #17191de0; pointer-events: none; }
 .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5rem; background: #17191dc0; }
+/* A provider notice keeps one sentence per line. */
+.message span { white-space: pre-line; text-align: center; }
 #dock { position: relative; padding: .4rem; background: #25282c; max-height: 50dvh; overflow: auto; }
 #dock nav, #dock section > div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 #dock section > p { margin: .4rem; }

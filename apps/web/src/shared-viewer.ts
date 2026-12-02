@@ -5,6 +5,7 @@ import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } f
 import { controlDockWidth, reservingPanel, viewerLayout, type ViewerLayout } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
+import { PLAYBACK_NOTICE_TEXT } from './playback-failure';
 import './pair-style.css';
 
 
@@ -80,12 +81,17 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     viewer.style.height = `${Math.max(0, window.innerHeight - usableTop)}px`;
     const { width, height } = viewer.getBoundingClientRect();
     dock.style.width = `${controlDockWidth(width, landscape(), panel !== undefined)}px`;
+    // Lifting the cap to measure leaves nothing to scroll, which resets the
+    // panel's scroll. This runs on every render during playback, so a reader
+    // further down a panel such as Status was thrown back to the top.
+    const scrollTop = body.scrollTop;
     body.style.maxHeight = 'none';
     const toolbarHeight = dock.querySelector('nav')!.getBoundingClientRect().height;
     dock.style.setProperty('--toolbar-height', `${toolbarHeight}px`);
     const next = viewerLayout(width, height, landscape(), panel !== undefined, controls, state.fitVideo,
       toolbarHeight, body.getBoundingClientRect().height, reservingPanel(panel));
     body.style.maxHeight = `${next.bodyCap}px`;
+    body.scrollTop = scrollTop;
     if (measuredLayout && [next.stage.width, next.stage.height, next.floatingRight, next.floatingBottom].some((value, i) =>
       value !== [measuredLayout!.stage.width, measuredLayout!.stage.height, measuredLayout!.floatingRight, measuredLayout!.floatingBottom][i])) resetPointers();
     measuredLayout = next;
@@ -140,7 +146,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const message = element(`message-${side}`);
       const failed = feed?.state === 'failed' || state.results[side] === 'failed';
       message.hidden = !failed && feed?.state === 'ready';
-      message.querySelector('span')!.textContent = failed ? 'Playback failed.' :
+      const notice = failed ? state.failures[side]?.notice : undefined;
+      message.querySelector('span')!.textContent = failed ? notice ? PLAYBACK_NOTICE_TEXT[notice] : 'Playback failed.' :
         state.retrying[side] ? 'Retrying this feed…' : 'Preparing this feed…';
       element(`retry-${side}`).hidden = !failed;
       element<HTMLButtonElement>(`retry-${side}`).disabled = state.busy || state.retrying[side];
@@ -304,6 +311,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   element('quality').onclick = () => { menu = false; toggle('quality'); };
   element('panel-back').onclick = () => { toggle(panel); };
   element('fit-video').onclick = () => { pair.toggleFitVideo(); reveal(); };
+  // Copies exactly what the Status panel shows, which already excludes URLs
+  // and tokens. TV implementations have no Copy button (#908).
+  element('status-copy').onclick = () => {
+    void navigator.clipboard?.writeText(element('observations').textContent ?? '').catch(() => {});
+    reveal();
+  };
   element('centre').onclick = () => { pair.setMix({ balance: 50 }); reveal(); };
   for (const key of ['overall', 'balance'] as const) {
     element<HTMLInputElement>(key).oninput = () => { pair.setMix({ [key]: Number(element<HTMLInputElement>(key).value) }); reveal(); };

@@ -421,7 +421,10 @@ WebView host; desktop adds the `dash.js` player bundle, caches under the
 profile directory and serves the verified files and capability manifest at
 `abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
 the default browser. Pages get no Node access; the app's own top frame gets
-one narrow preload for saved routes and update checks.
+one narrow preload for saved routes and update checks. For the Status panel's
+**Copy** button ([#908](https://github.com/altendky/tachiai/issues/908)), the app
+origin alone may write to the clipboard; it cannot read it, and provider frames
+get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
 package's own notices, which live outside the web root, at
@@ -445,6 +448,20 @@ must use the same first route ([UX-014](ux-variations.md)); provider
 instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
+
+Guest ABEMA live channels and broadcast slots
+([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's
+guest legacy channel path and its slot checks (`native-bootstrap.js`), split
+across the desktop owners: the app page reads the channel list, the public
+region page, its CDN check and the slot, while the network-denied worker runs
+only the unchanged legacy selector (`21470.tw`) and names the ClearKey
+endpoint (`78307.rC`). The licence goes through the same browser ClearKey owner
+and unchanged response helper as desktop episodes, with `ct=channel` or
+`ct=slot`. Android's Media3 parser replaces a live manifest's `UTCTiming` with
+the device clock; desktop removes a live manifest's top-level standard
+`UTCTiming` elements before its manifest audit, so Shaka also uses the device
+clock, and admits live manifest refreshes at up to 60 a minute instead of the
+replay's three fetches. A channel has no provider viewing window on either.
 
 ABEMA account connection by email sign-in
 ([#882](https://github.com/altendky/tachiai/issues/882)) ports Android's
@@ -471,10 +488,20 @@ connection** dialog is a fallback for a grant that reached the app process
 without the app finishing it, such as a return while the app was in the
 background; on desktop the main process both observes the grant and sees the
 window close, and verifies at once, so that state cannot occur and the dialog
-is not ported. Deleting a desktop ABEMA instance also deletes its saved grant
-and clears its sign-in profile; Android's instance removal leaves its grant
-record and shared approval profile in place. The grant is not yet used for
-desktop playback or My list.
+is not ported. Deleting an ABEMA instance on either platform ends its
+sign-ins and deletes its saved grant
+([#893](https://github.com/altendky/tachiai/issues/893)). Android uses its
+Forget path: the grant's leases and in-flight saves or renewals lose their
+store revision at once, its renewal jobs and timer stop, its pending sign-in
+handoffs are dropped and the cleared record is written on the account worker.
+Desktop clears the instance's own sign-in profile at once. Android's approval
+WebView profile is shared by every ABEMA instance, and their automatic renewal
+reuses its remembered login, so Android clears it only when the deleted
+instance was the last ABEMA instance: a durable marker makes the approval
+process clear it, with **Sign in again**'s reset but without its status line,
+before its next sign-in page loads. Automatic renewal never resets the profile,
+and a WebView without the complete-deletion API keeps the marker and loads as
+before. The grant is not yet used for desktop playback or My list.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked

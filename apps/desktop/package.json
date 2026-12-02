@@ -20,7 +20,7 @@
     "test": "npm run test:unit && npm run test:electron"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "electron": "45.3.3",
     "electron-builder": "26.18.1",

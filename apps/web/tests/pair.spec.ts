@@ -603,6 +603,26 @@ test('common Back order and idle visibility do not change playback', async ({ pa
   await expect(page.locator('#dock')).toBeHidden({ timeout: 6500 });
 });
 
+test('Status Copy puts exactly the panel text shown at the click on the clipboard', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await watch(page);
+  await playing(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Playback status' }).click();
+  await expect(page.locator('#status-panel')).toBeVisible();
+  // Playback rewrites the panel many times a second: record what it showed
+  // as Copy was pressed, in the same task and before the copy handler runs.
+  await page.evaluate(() => document.addEventListener('click', event => {
+    if ((event.target as Element).id !== 'status-copy') return;
+    document.body.dataset.shownAtCopy = document.getElementById('observations')!.textContent ?? '';
+  }, { capture: true }));
+  await page.getByRole('button', { name: 'Copy playback status' }).click();
+  const shown = await page.evaluate(() => document.body.dataset.shownAtCopy);
+  expect(shown).toContain('"feeds"');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+  await expect(page.locator('#status-panel')).toBeVisible();
+});
+
 test('Stop during loading and background retirement refuse stale players and permit fresh Watch', async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });

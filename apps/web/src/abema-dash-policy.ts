@@ -56,6 +56,8 @@ export class AbemaDashPolicy {
   private bytes = 0;
   private requests = 0;
   private manifests = 0;
+  // Recent manifest admissions of a dynamic (live) source, which refreshes.
+  private readonly refreshes: number[] = [];
   private activeRequests = 0;
   private readonly receipts = new WeakMap<shaka.extern.Request, Receipt>();
   private readonly admitted = new WeakSet<shaka.extern.Request>();
@@ -64,8 +66,9 @@ export class AbemaDashPolicy {
 
   constructor(readonly manifest: string, readonly nonce: string, remainingMs: number,
     private readonly admitMedia = (uri: string) => abemaMediaUri(uri) && new URL(uri).origin === new URL(manifest).origin,
-    private readonly now = () => performance.now(), private readonly providerLifetime = false) {
-    if (typeof providerLifetime !== 'boolean' || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||
+    private readonly now = () => performance.now(), private readonly providerLifetime = false,
+    private readonly dynamicSource = false) {
+    if (typeof providerLifetime !== 'boolean' || typeof dynamicSource !== 'boolean' || dynamicSource && !providerLifetime || !/^[a-f0-9]{32}$/.test(nonce) || !Number.isSafeInteger(remainingMs) ||
       remainingMs < 1 || !providerLifetime && remainingMs > 120000) throw new Error('Input refused');
     this.deadline = this.now() + remainingMs;
   }
@@ -144,6 +147,26 @@ export class AbemaDashPolicy {
       if (name === 'segmenttemplate' && element.hasAttribute('index')) this.auxiliary('TEMPLATE_INDEX');
       for (const child of element.children) nodes.push([child, depth + 1]);
     }
+  }
+
+  // Android's live parser replaces a dynamic manifest's UTCTiming with the
+  // device clock (BoundedDashManifestParser.kt). Here a live manifest's
+  // top-level standard UTCTiming elements are removed before the audit, so
+  // the SDK uses this device's clock and makes no timing request. A static
+  // manifest is unchanged and keeps the direct-only audit.
+  private withoutClockSources(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    if (!this.dynamicSource || !bytes.length || bytes.length > 512 * 1024) return bytes;
+    let text: string;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return bytes; }
+    if (!/UTCTiming/.test(text) || /<!\s*(DOCTYPE|ENTITY)\b/i.test(text) || text.includes('\0')) return bytes;
+    const document = new DOMParser().parseFromString(text, 'application/xml'), root = document.documentElement;
+    if (root.localName !== 'MPD' || root.namespaceURI !== 'urn:mpeg:dash:schema:mpd:2011' || document.getElementsByTagName('parsererror').length) return bytes;
+    const schemes = ['direct', 'http-head', 'http-xsdate', 'http-iso'].flatMap(method => ['2012', '2014'].map(year => `urn:mpeg:dash:utc:${method}:${year}`));
+    const timings = [...root.children].filter(element => element.localName === 'UTCTiming' && element.namespaceURI === root.namespaceURI &&
+      schemes.includes(element.getAttribute('schemeIdUri') ?? ''));
+    if (!timings.length) return bytes;
+    for (const element of timings) element.remove();
+    return new TextEncoder().encode(new XMLSerializer().serializeToString(document));
   }
 
   private async snapshot(model: shaka.extern.Manifest): Promise<Snapshot> {
@@ -255,7 +278,12 @@ export class AbemaDashPolicy {
     if (request.method !== 'GET' || request.body !== null || !request.uris.length) this.fail('RESOURCE');
     if (type === types.MANIFEST) {
       if (request.uris.some((uri) => uri !== this.manifest) || Object.keys(request.headers).length) this.fail('MANIFEST');
-      if (++this.manifests > 3) this.fail('LIMIT');
+      if (this.dynamicSource) {
+        // A live manifest refreshes for the whole session. Bound only the rate:
+        // at most 60 refreshes in any minute.
+        const now = this.now(); while (this.refreshes.length && this.refreshes[0] <= now - 60000) this.refreshes.shift();
+        if (this.refreshes.push(now) > 60) this.fail('LIMIT');
+      } else if (++this.manifests > 3) this.fail('LIMIT');
       this.issue(request, { kind: 'manifest', uris: JSON.stringify(request.uris), headers: JSON.stringify(Object.entries(request.headers)), owners: [] });
       return 'manifest';
     }
@@ -345,10 +373,10 @@ export class AbemaDashPolicy {
               chunks.push(next.value); progress(0, next.value.byteLength, 0);
             }
           } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
-          const data = new Uint8Array(size); let offset = 0;
+          let data = new Uint8Array(size); let offset = 0;
           for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
           if (rangedLength !== undefined && (!Number.isSafeInteger(rangedLength) || size !== rangedLength)) this.fail('RESOURCE');
-          if (receipt.kind === 'manifest') { this.audit(data); this.counts.manifest++; }
+          if (receipt.kind === 'manifest') { data = this.withoutClockSources(data); this.audit(data); this.counts.manifest++; }
           else {
             await this.settled();
             this.unchanged(request, receipt, uri);

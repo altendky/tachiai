@@ -132,6 +132,8 @@ export const TWITCH_MEDIA_RULE: CorsRule = {
 // already answered foreign origins, so they are not listed.
 const ABEMA_SERVICE_HOST = 'api.p-c3-e.abema-tv.com';
 const ABEMA_PLAYBACK_HOST = 'streaming-api-cf.p-c2-x.abema-tv.com';
+// The two region resources the region page may name (abema-account-policy.ts ABEMA_REGION_HOSTS).
+const ABEMA_REGION_CDN_HOSTS: readonly string[] = ['ds-glb-linear-abematv.akamaized.net', 'ds-linear-abematv.akamaized.net'];
 export const ABEMA_API_RULES: readonly CorsRule[] = [
   { name: 'abema-guest', patterns: ['https://abema.tv/api/auth/login/guest'], methods: ['POST'], headers: ['content-type'],
     matches: url => host(url, 'abema.tv') && path(url, /^\/api\/auth\/login\/guest$/) },
@@ -145,6 +147,15 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
     matches: url => host(url, ABEMA_PLAYBACK_HOST) && path(url, /^\/v1\/playbackResources\/[A-Za-z0-9_:.~-]{1,256}$/) },
   { name: 'abema-channels', patterns: ['https://api.abema.io/v1/channels'], methods: ['GET'], headers: [],
     matches: url => host(url, 'api.abema.io') && path(url, /^\/v1\/channels$/) },
+  // A broadcast slot (#885), as Android's guest slot preparation: the fixed
+  // public region page, the region CDN check it names, then the slot itself.
+  { name: 'abema-slot', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/media/slots/*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/media\/slots\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, true) &&
+      url.search === '?include=payperview' },
+  { name: 'abema-region-page', patterns: ['https://abema.tv/now-on-air/abema-news'], methods: ['GET'], headers: [],
+    matches: url => host(url, 'abema.tv') && path(url, /^\/now-on-air\/abema-news$/) },
+  { name: 'abema-region-cdn', patterns: ABEMA_REGION_CDN_HOSTS.map(name => `https://${name}/region`), methods: ['GET'], headers: [],
+    matches: url => ABEMA_REGION_CDN_HOSTS.includes(url.hostname) && path(url, /^\/region$/) },
 ];
 
 export const PROVIDER_CORS_RULES: readonly CorsRule[] = [TWITCH_MEDIA_RULE, ...ABEMA_API_RULES];
@@ -234,7 +245,9 @@ export function externalOpenAllowed(value: string): boolean {
     (EXTERNAL_HOSTS as readonly string[]).includes(url.hostname);
 }
 
-const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem'] as const;
+// The Status panel's Copy button writes plain text to the clipboard (#908).
+// Only the app's own page has this origin: app-origin subframes never load.
+const ALLOWED_PERMISSIONS = ['fullscreen', 'mediaKeySystem', 'clipboard-sanitized-write'] as const;
 // Provider frames play protected media, so they may use media keys; nothing else.
 const PROVIDER_FRAME_PERMISSIONS = ['mediaKeySystem'] as const;
 

@@ -1,10 +1,10 @@
 import { AbemaProtectedPlayback } from './abema-protected-playback';
-import { protectedReplayBinding } from './abema-protected-binding';
+import { protectedAppBinding } from './abema-protected-binding';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { ProviderDefaultQuality } from './provider-quality';
 import type { AbemaProviderFrameBridge } from './abema-provider-frame';
 import type { Observation, PlayerSession } from './player';
-import { abemaAppReplayScope, abemaAppTimer } from './abema-app-scope';
+import { abemaAppScope, abemaAppTimer } from './abema-app-scope';
 import { loadAbemaAppOpaqueRuntime } from './abema-app-opaque';
 import { ABEMA_APP_STATIC_PINS as pins } from './abema-bundles';
 import { serveProviderFrame, type ProviderFrameService } from './provider-frame-channel';
@@ -96,10 +96,10 @@ const api = Object.freeze<AbemaProviderFrameBridge>({
         !Number.isSafeInteger(input.remainingMs) || (input.remainingMs as number) < 1 || !exact(input.packet, ['request', 'userId', 'licenseUri'])) throw Error();
       // The app sends the time left; this document's own clock sets the deadline.
       input.packet.deadlineMs = performance.now() + (input.remainingMs as number);
-      const scope = app ? abemaAppReplayScope(input.scope) : undefined;
+      const scope = app ? abemaAppScope(input.scope) : undefined;
       if (scope ? input.source.id !== scope.sourceId || input.source.kind !== 'provider' :
         input.source.id !== ABEMA_SOURCE_ID || input.source.kind !== 'provider-diagnostic') throw Error();
-      const binding = protectedReplayBinding(input.packet, performance.now(), Date.now(), scope);
+      const binding = protectedAppBinding(input.packet, performance.now(), Date.now(), scope);
       sourceId = input.source.id as string;
       if (new URL(binding.uri).origin !== mediaOrigin) throw Error();
       changed = callback;

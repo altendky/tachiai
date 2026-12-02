@@ -93,6 +93,21 @@ served. No other path on `abema.tv` and no other host is admitted. The pinned
 identities remain the reviewed `bundles.json` process; the fetch establishes
 neither entitlement nor playback.
 
+### Desktop guest live channels and broadcasts
+
+Desktop live playback ([#885](https://github.com/altendky/tachiai/issues/885))
+uses only destinations already recorded above for Android under the general
+integration approval: the public channel list, the fixed public
+`https://abema.tv/now-on-air/abema-news` region page, the two reviewed exact
+`/region` CDN GETs (only when the returned region requires the check), the
+exact slot at `/v1/media/slots/{slotId}?include=payperview` (guest bearer), the
+selected channel or slot MPD and its declared media on the reviewed
+`*-abematv.akamaized.net` family, and the legacy ClearKey endpoint
+`https://license.p-c3-e.abema-tv.com/abematv-dash` with `ct=channel` or
+`ct=slot`. The desktop CORS relief and app CSP add exactly the slot, region
+page and two region CDN requests; no other host, path, query or redirect is
+admitted, and all requests stay cookie-free on ABEMA's route.
+
 ### Memory-only ABEMA device-authorization challenge
 
 The explicit guest diagnostic's device-authorization operation uses the existing

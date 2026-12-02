@@ -81,6 +81,118 @@ test('independent replay admission binds eligibility, exact stream, token, adver
   expect(result).toEqual({ accepted: true, refusedMetadata: true, refusedBindings: true, duplicateRefused: true, unknownTemplateRefused: true });
 });
 
+test('guest live channel admission requires one open, non-DRM channel with its own advertised playlist', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { abemaAppLiveChannel } = await import('/harness/src/abema-app-live.ts');
+    const dash = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd';
+    const open = { id: 'abema-news', name: 'News', viewingOpened: true, playback: { dash, hls: 'ignored' }, status: { drm: false } };
+    const list = (...channels: unknown[]) => ({ channels: [{ id: 'abema-anime', name: 'Anime', viewingOpened: true, playback: { dash: dash.replace('abema-news', 'abema-anime') } }, ...channels] });
+    const outcome = (raw: unknown) => { try { return abemaAppLiveChannel(raw, 'abema-news'); } catch (error) { return { refused: (error as any).notice ?? 'refused' }; } };
+    return {
+      admitted: outcome(list(open)),
+      alternate: outcome(list({ ...open, playback: { dash, yospace: { dash: 'https://alternate.invalid/x.mpd' } } })),
+      notOpen: outcome(list({ ...open, viewingOpened: false })),
+      drm: outcome(list({ ...open, status: { drm: true } })),
+      closedDrm: outcome(list({ ...open, viewingOpened: false, status: { drm: true } })),
+      refused: [list(), list(open, open), list({ ...open, status: { drm: 'yes' } }), list({ ...open, playback: { dash: dash.replace('abema-news', 'abema-anime') } }),
+        list({ ...open, playback: { dash: dash.replace('ds-linear-abematv.akamaized.net', 'foreign.invalid') } }), list({ ...open, playback: { dash: dash + '#x' } }),
+        list({ ...open, playback: { dash, yospace: 'x' } }), { channels: [{ id: '../x' }] }, {}].map(value => outcome(value)),
+    };
+  });
+  const dash = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd';
+  expect(result).toEqual({ admitted: { dash }, alternate: { dash, yospace: { dash: 'https://alternate.invalid/x.mpd' } },
+    notOpen: { refused: 'channel-not-open' }, drm: { refused: 'preparation-failed' }, closedDrm: { refused: 'channel-not-open' },
+    refused: Array(9).fill({ refused: 'refused' }) });
+});
+
+test('guest broadcast slots: future not started, airing plays the channel, ended needs Free catch-up; DRM, paid and Premium-only refuse', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { abemaAppSlotPlan } = await import('/harness/src/abema-app-live.ts');
+    const now = 1_800_000_000_000, s = now / 1000, dash = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd';
+    const ended = { id: 'SLOT_1', channelId: 'abema-news', startAt: s - 7200, endAt: s - 3600, timeshiftEndAt: s + 86400, timeshiftFreeEndAt: s + 3600,
+      flags: { timeshift: true, timeshiftFree: true }, broadcastRegionPolicies: { linear: 1, timeshift: 'BROADCAST_REGION_ALLOW_ALL' }, playback: { dash } };
+    const plan = (slot: unknown, raw: Record<string, unknown> = {}) => {
+      try { return abemaAppSlotPlan({ slot, ...raw }, 'abema-news', 'SLOT_1', now); } catch (error) { return { refused: (error as any).notice ?? 'refused' }; }
+    };
+    return {
+      future: plan({ ...ended, startAt: s + 60, endAt: s + 3600 }),
+      airing: plan({ ...ended, startAt: s - 60, endAt: s + 3600, flags: {} }),
+      airingPaused: plan({ ...ended, startAt: s - 60, endAt: s + 3600, flags: { paused: true } }),
+      airingRegion: plan({ ...ended, startAt: s - 60, endAt: s + 3600, broadcastRegionPolicies: { linear: 2 } }),
+      endedFree: plan(ended),
+      noFreeEnd: plan({ ...ended, timeshiftFreeEndAt: 0 }),
+      premiumOnly: plan({ ...ended, flags: { timeshift: true, timeshiftFree: false } }),
+      freeWindowClosed: plan({ ...ended, timeshiftFreeEndAt: s - 1 }),
+      timeshiftClosed: plan({ ...ended, timeshiftEndAt: s - 1 }),
+      drm: plan({ ...ended, mark: { drm: true } }),
+      paid: plan(ended, { payperview: {} }),
+      foreign: [plan({ ...ended, id: 'SLOT_2' }), plan({ ...ended, channelId: 'abema-anime' }), plan({ ...ended, startAt: s, endAt: s }),
+        plan({ ...ended, playback: { dash: dash.replace('SLOT_1', 'SLOT_2') } }), plan(null)],
+    };
+  });
+  const dash = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd', end = 1_800_000_000_000 + 3600000;
+  expect(result).toEqual({ future: { refused: 'not-live-yet' }, airing: { mode: 'linear' }, airingPaused: { refused: 'unsupported-media' },
+    airingRegion: { refused: 'unsupported-media' }, endedFree: { mode: 'catch-up', playlists: { dash }, expiresAtMs: end },
+    noFreeEnd: { mode: 'catch-up', playlists: { dash }, expiresAtMs: 1_800_000_000_000 + 86400000 },
+    premiumOnly: { refused: 'unsupported-media' }, freeWindowClosed: { refused: 'unsupported-media' }, timeshiftClosed: { refused: 'unsupported-media' },
+    drm: { refused: 'unsupported-media' }, paid: { refused: 'unsupported-media' }, foreign: Array(5).fill({ refused: 'refused' }) });
+});
+
+test('the public region page must return Japan, NONE division and a reviewed CDN check', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { abemaAppRegion } = await import('/harness/src/abema-app-live.ts');
+    const region = { isAllowed: true, status: true, isoCountryCode: 'JP', divisionCode: 0, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region', timezone: 'Asia/Tokyo' };
+    const html = (value: unknown, suffix = ';') => '<html><script>window.__CLIENT_REGION__ = ' + JSON.stringify(value) + suffix + '</script></html>';
+    const outcome = (text: string) => { try { return abemaAppRegion(text); } catch { return 'refused'; } };
+    return { admitted: outcome(html(region)), statusOff: outcome(html({ ...region, status: false, cdnURL: 'https://ds-linear-abematv.akamaized.net/region' })),
+      refused: [html({ ...region, isoCountryCode: 'US' }), html({ ...region, isAllowed: false }), html({ ...region, divisionCode: 1 }),
+        html({ ...region, cdnURL: 'https://foreign.invalid/region' }), html(region, ''), html(region) + html(region),
+        html(region).replace('<html>', '<html class="com-application-SorryPage">'), '<html></html>'].map(outcome) };
+  });
+  expect(result).toEqual({ admitted: { status: true, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region' },
+    statusOff: { status: false, cdnURL: 'https://ds-linear-abematv.akamaized.net/region' }, refused: Array(8).fill('refused') });
+});
+
+test('live selection binds the selector output to its channel or slot MPD and composes the ct license', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { validateAbemaAppLiveSelection } = await import('/harness/src/abema-app-live.ts');
+    const token = 'OWNED_TOKEN', nonce = 'a'.repeat(32), clearKey = 'https://license.p-c3-e.abema-tv.com/abematv-dash';
+    const channel = { nonce, contentType: 'channel' as const, contentId: 'abema-news', mediaToken: token };
+    const uri = 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=' + token + '&enc=clear&dt=pc_chrome&ut=1&sw=0';
+    const selected = { nonce, contentType: 'channel', contentId: 'abema-news', uri, clearKey };
+    const slotUri = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=' + token + '&enc=clear&dt=pc_unknown&ut=1&ccf=0';
+    const slot = validateAbemaAppLiveSelection({ ...selected, contentType: 'slot', contentId: 'SLOT_1', uri: slotUri },
+      { ...channel, contentType: 'slot', contentId: 'SLOT_1' });
+    const refused = [{ nonce: 'b'.repeat(32) }, { contentId: 'abema-anime' }, { clearKey: clearKey + '?x=1' }, { clearKey: 'https://foreign.invalid/abematv-dash' },
+      { uri: uri.replace('enc=clear', 'enc=wv') }, { uri: uri.replace('dt=pc_chrome', 'dt=pc_firefox') }, { uri: uri.replace('&sw=0', '&sw=1') },
+      { uri: uri + '&ccf=0' }, { uri: uri.replace(token, 'FOREIGN') }, { extra: true }].map(change => {
+      try { validateAbemaAppLiveSelection({ ...selected, ...change }, channel); return false; } catch { return true; }
+    });
+    return { channel: validateAbemaAppLiveSelection(selected, channel), slot, refused };
+  });
+  expect(result).toEqual({
+    channel: { uri: 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd?t=OWNED_TOKEN&enc=clear&dt=pc_chrome&ut=1&sw=0',
+      licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=OWNED_TOKEN&cid=abema-news&ct=channel' },
+    slot: { uri: 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd?t=OWNED_TOKEN&enc=clear&dt=pc_unknown&ut=1&ccf=0',
+      licenseUri: 'https://license.p-c3-e.abema-tv.com/abematv-dash?t=OWNED_TOKEN&cid=SLOT_1&ct=slot' },
+    refused: Array(10).fill(true) });
+});
+
+test('configured ABEMA resources map to replay, channel and slot scopes only', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { abemaAppResourceScope } = await import('/harness/src/abema-app-scope.ts');
+    const id = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000003';
+    const outcome = (resource: { kind: string; identity: string; intent: string }) => { try { return abemaAppResourceScope(id, resource); } catch { return 'refused'; } };
+    return [outcome({ kind: 'episode', identity: '394-72_s10_p8529', intent: 'VIDEO' }), outcome({ kind: 'channel', identity: 'abema-news', intent: 'CHANNEL' }),
+      outcome({ kind: 'slot', identity: 'abema-news/SLOT_1', intent: 'BROADCAST' }), outcome({ kind: 'slot', identity: 'abema-news', intent: 'BROADCAST' }),
+      outcome({ kind: 'slot', identity: 'a/b/c', intent: 'BROADCAST' }), outcome({ kind: 'series', identity: 'x', intent: 'COLLECTION' }),
+      outcome({ kind: 'channel', identity: '../x', intent: 'CHANNEL' })];
+  });
+  const sourceId = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000003';
+  expect(result).toEqual([{ mode: 'app', sourceId, episodeId: '394-72_s10_p8529' }, { mode: 'live', sourceId, channelId: 'abema-news' },
+    { mode: 'live', sourceId, channelId: 'abema-news', slotId: 'SLOT_1' }, 'refused', 'refused', 'refused', 'refused']);
+});
+
 test.describe('unchanged actual pinned browser factories, with owned transport only', () => {
   test.skip(!publicDirectory, 'Explicit verified public runtime directory is required; no download fallback');
   test.beforeEach(async ({ page }) => {
@@ -239,6 +351,45 @@ test.describe('unchanged actual pinned browser factories, with owned transport o
       return { requests, refused, removed: document.querySelectorAll('iframe').length === 0 };
     });
     expect(result).toEqual({ requests: 1, refused: true, removed: true });
+  });
+
+  test('actual pinned worker selects guest live channel and slot sources through the unchanged legacy selector', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const { AbemaAppGuest } = await import('/harness/src/abema-app-guest.ts');
+      const { protectedAppBinding } = await import('/harness/src/abema-protected-binding.ts');
+      const native = fetch.bind(window), sourceId = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000003';
+      const s = Math.floor(Date.now() / 1000), operations: string[] = [];
+      const channels = { channels: [{ id: 'abema-news', name: 'News', viewingOpened: true, status: { drm: false },
+        playback: { dash: 'https://ds-linear-abematv.akamaized.net/channel/abema-news/1080/playlist.mpd' } }] };
+      const region = { isAllowed: true, status: false, isoCountryCode: 'JP', divisionCode: 0, cdnURL: 'https://ds-glb-linear-abematv.akamaized.net/region' };
+      const slot = { id: 'SLOT_1', channelId: 'abema-news', startAt: s - 7200, endAt: s - 3600, timeshiftEndAt: s + 86400, timeshiftFreeEndAt: s + 3600,
+        flags: { timeshift: true, timeshiftFree: true }, broadcastRegionPolicies: { linear: 1, timeshift: 1 },
+        playback: { dash: 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd' } };
+      const owned: typeof fetch = async (input, options) => {
+        const uri = String(input); if (new URL(uri).origin === location.origin) return native(input, options);
+        if (uri === 'https://abema.tv/api/auth/login/guest') { operations.push('guest'); return Response.json({ user_id: 'OWNED_USER', access_token: 'OWNED_BEARER' }); }
+        if (uri === 'https://api.p-c3-e.abema-tv.com/v1/users/OWNED_USER') { operations.push('profile'); return Response.json({ profile: { userId: 'OWNED_USER' } }); }
+        if (uri.startsWith('https://api.p-c3-e.abema-tv.com/v1/media/token?')) { operations.push('token'); return Response.json({ token: 'OWNED_TOKEN' }); }
+        if (uri === 'https://api.abema.io/v1/channels') { operations.push('channels'); return Response.json(channels); }
+        if (uri === 'https://abema.tv/now-on-air/abema-news') { operations.push('region'); return new Response('<script>window.__CLIENT_REGION__ = ' + JSON.stringify(region) + ';</script>'); }
+        if (uri === 'https://api.p-c3-e.abema-tv.com/v1/media/slots/SLOT_1?include=payperview' && new Headers(options?.headers).get('Authorization') === 'Bearer OWNED_BEARER') {
+          operations.push('slot'); return Response.json({ slot });
+        }
+        throw Error('Foreign owned operation');
+      };
+      const packets = [];
+      for (const scope of [{ mode: 'live', sourceId, channelId: 'abema-news' }, { mode: 'live', sourceId, channelId: 'abema-news', slotId: 'SLOT_1' }] as const) {
+        const guest = await AbemaAppGuest.prepare({ signal: new AbortController().signal, fetch: owned, lifetimeMs: 15000 });
+        try {
+          const packet = await guest.live(scope), sample = performance.now();
+          const binding = protectedAppBinding({ request: packet.request, userId: packet.userId, licenseUri: packet.licenseUri, deadlineMs: sample + 500000 }, sample, Date.now(), scope);
+          packets.push({ live: binding.live, enc: new URL(packet.request.uri).searchParams.get('enc'), ct: new URL(packet.licenseUri).searchParams.get('ct') });
+        } finally { guest.close(); }
+      }
+      return { operations, packets };
+    });
+    expect(result).toEqual({ operations: ['guest', 'profile', 'token', 'channels', 'guest', 'profile', 'token', 'region', 'slot'],
+      packets: [{ live: { type: 'channel', id: 'abema-news' }, enc: 'clear', ct: 'channel' }, { live: { type: 'slot', id: 'SLOT_1' }, enc: 'clear', ct: 'slot' }] });
   });
 
   test.describe('headed actual navigator source selection', () => {

@@ -1,12 +1,15 @@
 import { abemaAppBody, AbemaAppRuntime } from './abema-app-runtime';
 import { abemaAppExact, abemaAppJson, abemaAppToken } from './abema-app-json';
 import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } from './abema-app-replay';
-import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
+import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type AbemaAppReplayScope } from './abema-app-scope';
+import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan, abemaAppSlotUri,
+  validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
 import { ABEMA_APP_VERSION } from './abema-bundles';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
 
 export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch }
-export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' | 'selection' | 'source' | 'closed';
+export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
+  'region' | 'channel' | 'slot' | 'selection' | 'source' | 'closed';
 export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccepted: boolean; profileMatched: boolean; tokenAccepted: boolean }
 export interface AbemaAppBrowserContext { userAgent: string; platform: string; vendor: string; maxTouchPoints: number; osLang: string; osTimezone: string }
 interface Context { userId: string; bearer: string; deviceId: string; mediaToken: string }
@@ -15,10 +18,18 @@ export interface AbemaAppReplayPacket {
     mediaToken: string; protection: 'CUSTOM' | 'WIDEVINE'; adMode: string; clockSampleNs: string; deadlineNs: string; expiresAtMs: number };
   userId: string; licenseUri: string; requestStartedNs: string;
 }
+// A live channel, or a broadcast slot's catch-up. A channel (including a slot
+// airing now) has no provider viewing window: expiresAtMs is null.
+export interface AbemaAppLivePacket {
+  request: { contentType: 'channel' | 'slot'; contentId: string; nonce: string; uri: string; mediaToken: string;
+    clockSampleNs: string; deadlineNs: string; expiresAtMs: number | null };
+  userId: string; licenseUri: string; requestStartedNs: string;
+}
 const refused = () => Error('ABEMA preparation unavailable.');
 // Anonymous guest setup is ABEMA's account step; the rest prepares the stream.
 const GUEST_STAGES: Record<AbemaAppGuestPhase, PlaybackFailureStage> = { runtime: 'stream', guest: 'account', profile: 'account',
-  token: 'account', ready: 'stream', program: 'stream', gateway: 'stream', selection: 'stream', source: 'stream', closed: 'cancelled' };
+  token: 'account', ready: 'stream', program: 'stream', gateway: 'stream', region: 'stream', channel: 'stream', slot: 'stream',
+  selection: 'stream', source: 'stream', closed: 'cancelled' };
 const guestPhase = (phase: AbemaAppGuestPhase): PlaybackFailurePhase | undefined =>
   phase === 'closed' ? undefined : phase === 'ready' || phase === 'source' ? 'source' : phase;
 const user = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
@@ -76,8 +87,9 @@ export class AbemaAppGuest {
   private failure(error: unknown): PlaybackFailureError {
     if (error instanceof PlaybackFailureError) return error;
     const closed = this.state.phase === 'closed', phase = guestPhase(closed ? this.closedPhase ?? 'closed' : this.state.phase);
+    const notice = error instanceof AbemaAppLiveRefusal ? error.notice : undefined;
     const value: PlaybackFailure = { stage: this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase],
-      ...(phase ? { phase } : {}), ...(this.status === undefined ? {} : { httpStatus: this.status }) };
+      ...(phase ? { phase } : {}), ...(this.status === undefined ? {} : { httpStatus: this.status }), ...(notice ? { notice } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);
   }
   private active(): void {
@@ -180,6 +192,61 @@ export class AbemaAppGuest {
       this.state.phase = 'source'; return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
+  // Bounded provider text (the public region page and region CDN check).
+  private async text(uri: string, maximum: number): Promise<string> {
+    this.active(); this.status = undefined;
+    const response = await this.fetch(uri, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+    this.status = httpStatus(response.status);
+    this.active(); if (response.status !== 200 || response.redirected) throw refused();
+    const text = await abemaAppBody(response, maximum, this.signal); this.active(); return text;
+  }
+  // Guest live channel or broadcast slot (#885), as Android's guest legacy
+  // channel path. Only one source per guest.
+  async live(expected: AbemaAppLiveScope): Promise<AbemaAppLivePacket> {
+    this.active();
+    const scope = abemaAppLiveScope(expected);
+    if (this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime) throw refused();
+    this.sourceUsed = true;
+    try {
+      const context = this.#context, bearer = { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer };
+      let contentType: 'channel' | 'slot' = 'channel', contentId = scope.channelId, expiresAtMs: number | null = null;
+      let playlists: AbemaAppLivePlaylists | undefined;
+      if (scope.slotId !== undefined) {
+        this.state.phase = 'region';
+        const region = abemaAppRegion(await this.text(ABEMA_APP_REGION_PAGE, 512 * 1024));
+        if (region.status) await this.text(region.cdnURL, 4096);
+        this.state.phase = 'slot';
+        const clock = performance.now(), wall = Date.now();
+        const plan = abemaAppSlotPlan(await this.json(abemaAppSlotUri(scope.slotId), { method: 'GET', headers: bearer }, 512 * 1024),
+          scope.channelId, scope.slotId, Date.now());
+        if (plan.mode === 'catch-up') {
+          contentType = 'slot'; contentId = scope.slotId; playlists = plan.playlists; expiresAtMs = plan.expiresAtMs;
+          this.resourceDeadline = Math.min(this.deadline, clock + (plan.expiresAtMs - wall));
+          this.resourceExpiry = Math.min(this.expiry, plan.expiresAtMs); this.active();
+          clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
+        }
+      }
+      if (!playlists) {
+        // A configured channel, or a slot airing now: its live channel.
+        this.state.phase = 'channel';
+        playlists = abemaAppLiveChannel(await this.json(ABEMA_APP_CHANNELS, { method: 'GET', headers: { Accept: 'application/json' } }, 512 * 1024),
+          scope.channelId);
+      }
+      this.state.phase = 'selection';
+      const nonce = crypto.randomUUID().replaceAll('-', '');
+      const { userAgent, platform, vendor, maxTouchPoints } = this.browser;
+      const selected = validateAbemaAppLiveSelection(await this.#runtime.run('live', { contentType, contentId, playlists,
+        mediaToken: context.mediaToken, nonce, navigator: { userAgent, platform, vendor, maxTouchPoints } }),
+      { nonce, contentType, contentId, mediaToken: context.mediaToken }); this.active();
+      const sample = performance.now(), end = Math.min(this.deadline, this.resourceDeadline);
+      const ns = (value: number) => BigInt(Math.floor(value * 1_000_000)).toString();
+      const result: AbemaAppLivePacket = { request: { contentType, contentId, nonce, uri: selected.uri, mediaToken: context.mediaToken,
+        clockSampleNs: ns(sample), deadlineNs: ns(end), expiresAtMs },
+      userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
+      if (JSON.stringify(result).length > 32768) throw refused();
+      this.state.phase = 'source'; return result;
+    } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
+  }
   diagnostic(): AbemaAppGuestDiagnostic { return { ...this.state }; }
   close(): void {
     if (this.state.phase === 'closed') return;
@@ -187,6 +254,13 @@ export class AbemaAppGuest {
     this.options.signal.removeEventListener('abort', this.externalAbort); this.#runtime?.close(); this.#runtime = undefined;
     if (this.#context) Object.assign(this.#context, { userId: '', bearer: '', deviceId: '', mediaToken: '' }); this.#context = undefined;
   }
+}
+
+// One fresh, bounded anonymous setup attempt for a configured live channel or
+// broadcast slot. Closing its computation owner does not retire the media owner.
+export async function prepareAbemaAppLive(expected: AbemaAppLiveScope, options: AbemaAppGuestOptions): Promise<AbemaAppLivePacket> {
+  const scope = abemaAppLiveScope(expected), guest = await AbemaAppGuest.prepare(options);
+  try { return await guest.live(scope); } finally { guest.close(); }
 }
 
 // One fresh, bounded anonymous setup attempt for an immutable configured replay.

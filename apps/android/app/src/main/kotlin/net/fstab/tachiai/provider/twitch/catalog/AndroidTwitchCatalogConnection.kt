@@ -5,11 +5,17 @@ import java.io.File
 import java.net.URL
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.diagnostics.*
@@ -219,6 +225,25 @@ private fun androidTwitchCatalogGrantStore(context: Context, instanceId: String)
 internal fun forgetAndroidTwitchCatalogConnection(context: Context, instanceId: String): TwitchCatalogSessionResult =
     TwitchCatalogSession(androidTwitchCatalogGrantStore(context.applicationContext, instanceId),
         transportFactory = { error("Local clearing cannot open a transport") }, canCommit = { false }).use { it.forget() }
+
+// ProvidersActivity's worker, after the registry removal of a Twitch instance
+// committed (#924). The clear runs as a tracked Forget write, so a settings
+// screen still open for the instance waits for it; failures are diagnostics
+// only, since the instance is gone.
+internal fun androidTwitchCatalogInstanceRemoved(context: Context, instanceId: String) {
+    val application = context.applicationContext
+    val diagnostics = runCatching { FailureDiagnostics.create(application) }.getOrNull()
+    fun failed(error: Throwable?) { runCatching { diagnostics?.report(FailureStage.CATALOG_AUTH_STORAGE, error) } }
+    val worker = Executor { task ->
+        val write = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch(start = CoroutineStart.LAZY) { task.run() }
+        TwitchCatalogConnectionWrites.track(instanceId, write); write.start()
+    }
+    try {
+        TwitchCatalogInstanceRemoval(instanceId, androidTwitchCatalogGrantStore(application, instanceId), worker,
+            { twitchCatalogMaintenance.revokeInstance(instanceId) },
+            { cleared -> TwitchCatalogConnectionWrites.markFailure(instanceId, !cleared) }, ::failed).remove()
+    } catch (error: Exception) { failed(error) }
+}
 
 internal fun hasPendingAndroidTwitchCatalogForget(context: Context, instanceId: String): Boolean {
     require(validProviderInstanceId(instanceId) && instanceId != defaultProviderInstanceId(PrototypeService.ABEMA))

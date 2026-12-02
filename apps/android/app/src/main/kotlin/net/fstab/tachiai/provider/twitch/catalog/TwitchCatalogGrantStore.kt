@@ -97,8 +97,8 @@ internal class TwitchCatalogGrantStore(
         val revision = AtomicLong()
         val blocked = AtomicBoolean()
         // The summary of the last record decrypted, keyed by that record's
-        // revision. Guarded by lock.
-        var summary: Pair<PrivateSecretRevision, Summary?>? = null
+        // revision. Written under lock; invalidation also drops it (#924).
+        @Volatile var summary: Pair<PrivateSecretRevision, Summary?>? = null
     }
     companion object {
         private val sharedBindings = ConcurrentHashMap<String, Shared>()
@@ -118,6 +118,7 @@ internal class TwitchCatalogGrantStore(
     // for a worker or an outstanding refresh. Failed disk writes stay blocked.
     fun invalidate(): Long = synchronized(shared.signalLock) {
         shared.blocked.set(true)
+        shared.summary = null
         shared.revision.incrementAndGet()
     }
 

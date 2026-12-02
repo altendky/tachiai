@@ -16,6 +16,7 @@ import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.abema.account.androidAbemaAccountInstanceRemoved
+import net.fstab.tachiai.provider.twitch.catalog.androidTwitchCatalogInstanceRemoved
 
 class ProvidersActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -71,10 +72,14 @@ class ProvidersActivity : ComponentActivity() {
     private fun remove(id: String) = mutate {
         runBlocking { ProviderPreferenceWrites.await(id) }
         val store = providerInstanceStore(this)
-        val abema = store.read { legacyProviderSettings(this) }.any { it.id == id && it.service == PrototypeService.ABEMA }
+        val existing = store.read { legacyProviderSettings(this) }
+        val abema = existing.any { it.id == id && it.service == PrototypeService.ABEMA }
+        val twitch = existing.any { it.id == id && it.service == PrototypeService.TWITCH }
         store.remove(id) { legacyProviderSettings(this) }.also { remaining ->
             // A removed ABEMA instance's saved account and sign-ins do not outlive it (#893).
             if (abema) androidAbemaAccountInstanceRemoved(this, id, remaining.any { it.service == PrototypeService.ABEMA })
+            // Nor does a removed Twitch instance's saved authorization (#924).
+            if (twitch) androidTwitchCatalogInstanceRemoved(this, id)
             // A removed instance's Source language and text-in-video choices are not kept (#643, #664).
             ProviderTextTranslation.update(this) { it.withoutInstance(id) }
         }

@@ -1,11 +1,15 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { AbemaDashPolicy, abemaMediaUri, type AbemaBoundary } from './abema-dash-policy';
-import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
+import { ABEMA_UNBOUNDED_MS, abemaAppScope, type AbemaAppScope } from './abema-app-scope';
+import { abemaLiveLicense, abemaLiveSource } from './abema-protected-binding';
 
+// episodeId is the licensed content id: the replay's episode, or for live the
+// channel or slot named by `live`. A live channel's expiresAtMs is Infinity.
 export type AbemaProtectedBinding = {
   uri: string; nonce: string; episodeId: string; mediaToken: string;
   licenseUri: string; userId: string; deadlineMs: number; expiresAtMs: number;
-  scope?: Readonly<AbemaAppReplayScope>;
+  scope?: Readonly<AbemaAppScope>;
+  live?: Readonly<{ type: 'channel' | 'slot'; id: string }>;
 };
 export interface AbemaProtectedCdmGate {
   bindInitialization(kids: readonly string[], commonPssh: Uint8Array): void;
@@ -15,7 +19,7 @@ export interface AbemaProtectedCdmGate {
 export type AbemaProtectedFixture = { manifest: string; licenseUri: string; media: (uri: string) => boolean;
   clock?: { now(): number; wall(): number } };
 type Options = { fetch: typeof fetch; transform: (freshProviderJson: unknown, userId: string) => ArrayBuffer;
-  cdm: AbemaProtectedCdmGate; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppReplayScope> };
+  cdm: AbemaProtectedCdmGate; fixture?: AbemaProtectedFixture; scope?: Readonly<AbemaAppScope> };
 type LicenseReceipt = { request: shaka.extern.Request; body: Uint8Array; headers: string;
   response?: shaka.extern.Response; raw?: ArrayBuffer; dispatched: boolean; consumed: boolean };
 const dash = 'urn:mpeg:dash:schema:mpd:2011', cenc = 'urn:mpeg:cenc:2013';
@@ -39,13 +43,22 @@ function query(raw: string): Map<string, string> {
   return result;
 }
 
-function validate(binding: AbemaProtectedBinding, fixture?: AbemaProtectedFixture, expected?: AbemaAppReplayScope): number {
-  const scope = expected ? abemaAppReplayScope(expected) : undefined;
-  if (!binding || binding.episodeId !== (scope?.episodeId ?? '394-72_s10_p8529') ||
-      (scope ? !binding.scope || binding.scope.mode !== 'app' || binding.scope.sourceId !== scope.sourceId || binding.scope.episodeId !== scope.episodeId : binding.scope !== undefined) || !/^[a-f0-9]{32}$/.test(binding.nonce) ||
+// Field-by-field scope equality; both sides were already validated.
+export const sameAbemaScope = (a?: Readonly<AbemaAppScope>, b?: Readonly<AbemaAppScope>): boolean => a === b || !!a && !!b &&
+  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+
+function validate(binding: AbemaProtectedBinding, fixture?: AbemaProtectedFixture, expected?: AbemaAppScope): number {
+  const scope = expected ? abemaAppScope(expected) : undefined, live = scope?.mode === 'live' ? scope : undefined;
+  const content = live ? binding?.live : undefined;
+  if (!binding || (scope ? !sameAbemaScope(binding.scope, scope) : binding.scope !== undefined) ||
+      (live ? !content || binding.episodeId !== content.id ||
+        !(content.type === 'channel' && content.id === live.channelId || content.type === 'slot' && live.slotId !== undefined && content.id === live.slotId) ||
+        (content.type === 'channel' ? binding.expiresAtMs !== Infinity : !Number.isSafeInteger(binding.expiresAtMs)) :
+        binding.live !== undefined || binding.episodeId !== (scope?.mode === 'app' ? scope.episodeId : '394-72_s10_p8529') || !Number.isSafeInteger(binding.expiresAtMs)) ||
+      !/^[a-f0-9]{32}$/.test(binding.nonce) ||
       !/^[A-Za-z0-9_-]{1,256}$/.test(binding.userId) || !/^[\x21-\x7e]{1,8192}$/.test(binding.mediaToken) ||
-      !Number.isFinite(binding.deadlineMs) || !Number.isSafeInteger(binding.expiresAtMs)) throw new Error('Binding refused');
-  const remaining = Math.floor(Math.min(binding.deadlineMs - (fixture?.clock?.now() ?? performance.now()), binding.expiresAtMs - (fixture?.clock?.wall() ?? Date.now())));
+      !Number.isFinite(binding.deadlineMs)) throw new Error('Binding refused');
+  const remaining = Math.floor(Math.min(ABEMA_UNBOUNDED_MS, binding.deadlineMs - (fixture?.clock?.now() ?? performance.now()), binding.expiresAtMs - (fixture?.clock?.wall() ?? Date.now())));
   if (!Number.isSafeInteger(remaining) || remaining < 1 || !scope && remaining > 120000) throw new Error('Binding refused');
   const manifest = new URL(binding.uri), license = new URL(binding.licenseUri);
   for (const [raw, uri] of [[binding.uri, manifest], [binding.licenseUri, license]] as const) {
@@ -55,6 +68,12 @@ function validate(binding: AbemaProtectedBinding, fixture?: AbemaProtectedFixtur
     if (binding.uri !== fixture.manifest || binding.licenseUri !== fixture.licenseUri || manifest.protocol !== 'http:' ||
         manifest.hostname !== '127.0.0.1' || license.origin !== manifest.origin || manifest.search || license.search ||
         !manifest.pathname.endsWith('.mpd') || typeof fixture.media !== 'function') throw new Error('Fixture refused');
+  } else if (content) {
+    try {
+      abemaLiveSource(binding.uri, content.type, content.id, binding.mediaToken);
+      abemaLiveLicense(binding.licenseUri, content.type, content.id, binding.mediaToken);
+    } catch { throw new Error('Binding refused'); }
+    if (!abemaMediaUri(binding.uri.split('?')[0])) throw new Error('Binding refused');
   } else {
     const base = binding.uri.split('?')[0], selected = query(manifest.search), licensing = query(license.search);
     if (binding.uri.length > 2048 || !abemaMediaUri(base) || !manifest.pathname.endsWith('.mpd') ||
@@ -86,9 +105,10 @@ export class AbemaProtectedDashPolicy extends AbemaDashPolicy {
   private readonly clockWall: () => number;
 
   constructor(binding: AbemaProtectedBinding, options: Options) {
-    const scope = options.scope ? abemaAppReplayScope(options.scope) : undefined;
+    const scope = options.scope ? abemaAppScope(options.scope) : undefined;
     const remaining = validate(binding, options.fixture, scope);
-    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope);
+    // A live channel or slot is a dynamic provider manifest that refreshes.
+    super(binding.uri, binding.nonce, remaining, options.fixture?.media, options.fixture?.clock?.now, !!scope, !!binding.live);
     if (typeof options.fetch !== 'function' || typeof options.transform !== 'function' || !options.cdm) throw new Error('Dependency refused');
     this.binding = Object.freeze({ ...binding, ...(scope ? { scope } : {}) }); this.options = { ...options, ...(scope ? { scope } : {}) };
     this.clockNow = options.fixture?.clock?.now ?? (() => performance.now()); this.clockWall = options.fixture?.clock?.wall ?? (() => Date.now());

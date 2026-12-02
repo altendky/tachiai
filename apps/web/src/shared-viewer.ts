@@ -5,6 +5,7 @@ import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } f
 import { controlDockWidth, reservingPanel, viewerLayout, type ViewerLayout } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
+import { PLAYBACK_NOTICE_TEXT } from './playback-failure';
 import './pair-style.css';
 
 
@@ -140,7 +141,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const message = element(`message-${side}`);
       const failed = feed?.state === 'failed' || state.results[side] === 'failed';
       message.hidden = !failed && feed?.state === 'ready';
-      message.querySelector('span')!.textContent = failed ? 'Playback failed.' :
+      const notice = failed ? state.failures[side]?.notice : undefined;
+      message.querySelector('span')!.textContent = failed ? notice ? PLAYBACK_NOTICE_TEXT[notice] : 'Playback failed.' :
         state.retrying[side] ? 'Retrying this feed…' : 'Preparing this feed…';
       element(`retry-${side}`).hidden = !failed;
       element<HTMLButtonElement>(`retry-${side}`).disabled = state.busy || state.retrying[side];

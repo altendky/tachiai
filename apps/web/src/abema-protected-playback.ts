@@ -1,6 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled.debug';
 import { guardedDashFactory, type AbemaBoundary } from './abema-dash-policy';
-import { AbemaProtectedDashPolicy, type AbemaProtectedBinding } from './abema-protected-dash-policy';
+import { AbemaProtectedDashPolicy, sameAbemaScope, type AbemaProtectedBinding } from './abema-protected-dash-policy';
 import { AbemaCdmOwner } from './abema-cdm-owner';
 import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, Source, TimingCore } from './player';
@@ -11,14 +11,14 @@ import { PlayerQuality, type QualityPreferences } from './quality';
 import type QualityShaka from 'shaka-player/dist/shaka-player.compiled';
 import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
-import { protectedReplayBinding } from './abema-protected-binding';
-import { abemaAppReplayScope, abemaAppTimer, type AbemaAppReplayScope } from './abema-app-scope';
+import { protectedAppBinding } from './abema-protected-binding';
+import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } from './abema-app-scope';
 
 export type AbemaProtectedPlaybackOptions = {
   fetch: typeof fetch;
   transform: (freshJSON: unknown, userId: string) => ArrayBuffer;
   fixture?: { manifest: string; licenseUri: string; media: (uri: string) => boolean };
-  scope?: Readonly<AbemaAppReplayScope>;
+  scope?: Readonly<AbemaAppScope>;
 };
 
 // Diagnostic only: original source deadline, one initial exchange, muted decode.
@@ -48,8 +48,8 @@ export class AbemaProtectedPlayback {
     lifetime: AbortController; disposed: boolean; disposal?: Promise<void>; playIntent: number; wantsPlaying: boolean };
 
   constructor(private readonly mount: HTMLElement, private readonly binding: AbemaProtectedBinding, private readonly options: AbemaProtectedPlaybackOptions) {
-    this.binding = Object.freeze({ ...binding, ...(binding.scope ? { scope: abemaAppReplayScope(binding.scope) } : {}) });
-    this.options = { ...options, ...(options.scope ? { scope: abemaAppReplayScope(options.scope) } : {}), ...(options.fixture ? { fixture: { ...options.fixture } } : {}) };
+    this.binding = Object.freeze({ ...binding, ...(binding.scope ? { scope: abemaAppScope(binding.scope) } : {}) });
+    this.options = { ...options, ...(options.scope ? { scope: abemaAppScope(options.scope) } : {}), ...(options.fixture ? { fixture: { ...options.fixture } } : {}) };
   }
 
   private active(): void {
@@ -71,7 +71,7 @@ export class AbemaProtectedPlayback {
     if (this.ended || this.used || !this.ownership.acquire()) return 'refused';
     this.used = true; this.stage = 'prepare';
     try {
-      const remaining = Math.floor(Math.min(this.binding.deadlineMs - performance.now(), this.binding.expiresAtMs - Date.now()));
+      const remaining = Math.floor(Math.min(ABEMA_UNBOUNDED_MS, this.binding.deadlineMs - performance.now(), this.binding.expiresAtMs - Date.now()));
       if (!Number.isSafeInteger(remaining) || remaining < 1 || !this.options.scope && remaining > 120000 || typeof this.options.fetch !== 'function' || typeof this.options.transform !== 'function') throw new Error();
       const cdm = this.cdm = new AbemaCdmOwner(() => {
         try { this.policy?.fail('PROTECTION'); } catch {}
@@ -234,10 +234,12 @@ export class AbemaProtectedPlayback {
   // Separate source-bound provider facade. An observed seek range/SDK track is
   // not permission to use the fixture's ad-free planner or manual ABR policy.
   providerViewer(source: DiagnosticProviderSource | ConfiguredProviderSource, packet: unknown, changed: () => void): PlayerSession {
-    const scope = this.options.scope, admitted = protectedReplayBinding(packet, performance.now(), Date.now(), scope);
+    const scope = this.options.scope, admitted = protectedAppBinding(packet, performance.now(), Date.now(), scope);
     if (this.used || this.ended || this.viewer || this.provider || this.options.fixture ||
         (scope ? source.kind !== 'provider' || source.id !== scope.sourceId : source.kind !== 'provider-diagnostic' || source.id !== ABEMA_SOURCE_ID) ||
-        Object.keys(admitted).some(key => key === 'scope' ? admitted.scope?.sourceId !== this.binding.scope?.sourceId || admitted.scope?.episodeId !== this.binding.scope?.episodeId :
+        Object.keys(admitted).length !== Object.keys(this.binding).length ||
+        Object.keys(admitted).some(key => key === 'scope' ? !sameAbemaScope(admitted.scope, this.binding.scope) :
+          key === 'live' ? JSON.stringify(admitted.live) !== JSON.stringify(this.binding.live) :
           admitted[key as keyof typeof admitted] !== this.binding[key as keyof typeof admitted]))
       throw new Error('Protected provider viewer refused');
     const provider: NonNullable<AbemaProtectedPlayback['provider']> = { source: Object.freeze({ ...source }), changed, quality: new ProviderDefaultQuality(),

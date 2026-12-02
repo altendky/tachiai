@@ -506,25 +506,41 @@ before its next sign-in page loads. Automatic renewal never resets the profile,
 and a WebView without the complete-deletion API keeps the marker and loads as
 before. The grant is not yet used for desktop playback or My list.
 
-Desktop remembers each pair's Timing offset
+The desktop and browser apps remember each pair's Timing offset
 ([#897](https://github.com/altendky/tachiai/issues/897)) with Android's
 `PairOffsetIdentity` key (the same fields, length-prefixed encoding, canonical
-A/B orientation and SHA-256) and its 64-pair limit, offset, enabled state and
-correspondence. Android keeps the record in its Keystore-encrypted private
-store as a compact binary record of at most 8192 bytes; desktop keeps one
-JSON record of at most 64 KiB in the main process, encrypted with
+A/B orientation and SHA-256) and its 64-pair limit, offset bound, enabled
+state and correspondence. As on Android, a 65th pair, an out-of-range offset
+or an unreadable record is refused, and nothing is reset or evicted. The store
+differs by platform. Android keeps the record in its Keystore-encrypted
+private store as a compact binary record of at most 8192 bytes. Desktop keeps
+one JSON record of at most 64 KiB in the main process, encrypted with
 `safeStorage` with the same keyring checks as saved routes, and the page
-reads or saves one pair's record at a time through the preload. A Twitch
-stream the web app stores by login (`channel`) rather than Android's
-`broadcaster` id has a different key, so records are not portable between
-platforms. The browser applies a saved or toggled offset with the web
-viewer's relative step (one feed moves a full step forward, or else the other
-back, both paused), where Android uses its marked-alignment plan; a restore
-then resumes playback. The browser app without the desktop bridge has no
-protected store for these records, so it does not remember offsets and shows
-no Offset control. The web viewer has no Mark, timeline evidence, retry
-estimate or moved-feed recovery, so desktop never creates a correspondence or
-reapplies the offset after a feed retry.
+reads or saves one pair's record at a time through the preload. The browser
+app, without that bridge, keeps the same JSON record in its own IndexedDB
+database, encrypted with AES-GCM and an origin-local nonextractable key as
+saved routes are. That is origin storage, not an OS keystore: trusted
+same-origin code can still use the key. A browser write replaces the record
+only if no other tab changed it since it was read. A Twitch stream the web
+app stores by login (`channel`) rather than Android's `broadcaster` id has a
+different key, so records are not portable between platforms.
+
+The web viewer applies a saved, toggled or retry offset with its relative
+step (one feed moves a full step forward, or else the other back), where
+Android uses its marked-alignment plan, which can split a movement across
+both feeds. As on Android, a restore holds both feeds while Play stays
+requested, and the feed that completes the pair starts only after the saved
+offset is loaded and restored. A feed counts as ready, as Media3's
+`STATE_READY` does on Android, once its media element can play
+(`HAVE_FUTURE_DATA`) and is not seeking; a feed in a provider frame uses
+the frame's reported state. After a feed retry the web viewer reapplies the
+last playing relationship, else the saved seconds offset, as Android does
+without consistent timestamps. It samples a live feed's distance behind its window
+end, since its observations carry no continuous live offset, and it has no
+playback-speed or advertisement check. The web viewer has no Mark, timeline
+evidence, moved-feed recovery or building delay, so it never creates a
+correspondence or restores marked timestamps. Android's Offset state
+description is exposed as `aria-description`.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked

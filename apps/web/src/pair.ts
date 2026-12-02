@@ -110,6 +110,8 @@ export class PairFixture {
   private offsetRun?: PairOffsetRun;
   private offsetToken?: { a: unknown; b: unknown };
   private offsetScheduled = false;
+  // A joining feed held while the pair's saved offset loads or is restored.
+  private offsetDeferredPlay = false;
   get revision(): number { return this.generation; }
   get cleanupConfirmed(): boolean { return this.mode === 'sources' && !this.stopping && !this.cleanupFailed; }
 
@@ -268,7 +270,7 @@ export class PairFixture {
     this.mix = { overall: 50, balance: 50, muteA: false, muteB: false };
     this.primary = 'A'; this.floating = { x: 1, y: 0 }; this.fitVideo = true;
     this.adjustment = 0; this.adjustmentValid = true;
-    this.offsetRun?.close(); this.offsetToken = undefined;
+    this.offsetRun?.close(); this.offsetToken = undefined; this.offsetDeferredPlay = false;
     // Only a pair has a remembered offset; a single feed has none, as on Android.
     const { A, B } = this.selected;
     this.offsetRun = this.offsets && A !== undefined && B !== undefined ? new PairOffsetRun(this.offsets, { A, B }, () => this.publish()) : undefined;
@@ -336,7 +338,11 @@ export class PairFixture {
         }
       }
       if (!current() || this.slots[side].current !== player) return 'cancelled';
-      if (outcome === 'completed' && this.desiredPlaying) {
+      // As Android's pairOffsetBlocksPlay, the feed that completes the pair
+      // waits for the saved offset to load and be restored, so the restore
+      // happens before it plays. processOffset then restores or starts it.
+      if (outcome === 'completed' && this.desiredPlaying && this.offsetGatesJoin(side)) this.offsetDeferredPlay = true;
+      else if (outcome === 'completed' && this.desiredPlaying) {
         const playRun = this.playGeneration;
         outcome = await player.play();
         if (!current() || this.slots[side].current !== player) return 'cancelled';
@@ -350,8 +356,8 @@ export class PairFixture {
   // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
   async play(restoring = false): Promise<CommandResult> {
     if (this.mode !== 'viewer' || this.timing || !restoring && this.offsetRun?.busy) return 'unavailable';
-    if (!restoring) this.offsetRun?.session?.skipStartup();
-    this.desiredPlaying = true;
+    if (!restoring) this.offsetRun?.skipStartup();
+    this.desiredPlaying = true; this.offsetDeferredPlay = false;
     const run = ++this.playGeneration, generation = this.generation;
     this.pendingPlay = run;
     this.publish();
@@ -372,12 +378,17 @@ export class PairFixture {
   }
 
   pause(): boolean {
-    this.offsetRun?.session?.skipStartup();
+    this.offsetRun?.skipStartup();
     return this.hold();
   }
 
   private hold(): boolean {
-    this.desiredPlaying = false;
+    this.desiredPlaying = false; this.offsetDeferredPlay = false;
+    return this.holdFeeds();
+  }
+
+  // Pauses both feeds without changing the requested play state.
+  private holdFeeds(): boolean {
     ++this.playGeneration;
     let held = true;
     for (const side of SIDES) {
@@ -432,6 +443,7 @@ export class PairFixture {
     // A settled Advance updates the pair's remembered offset (#897).
     const delta = side === 'A' ? stepMs : -stepMs;
     if (this.offsetRun?.busy) return 'unavailable';
+    this.offsetRun?.skipStartup();
     const token = this.offsetBound(), session = this.offsetRun?.session;
     const command = token && session?.planManual(token, delta);
     if (token && session && !command) { this.publish(); return 'unavailable'; }
@@ -441,10 +453,12 @@ export class PairFixture {
   // Turns the remembered pair offset on or off, as Android's Offset control.
   async setOffsetEnabled(enabled: boolean): Promise<CommandResult> {
     if (this.mode !== 'viewer' || this.timing || this.qualitySave || this.offsetRun?.busy) return 'unavailable';
-    const token = this.offsetBound(), session = this.offsetRun?.session;
-    if (!token || !session) return 'unavailable';
+    const token = this.offsetBound(), run = this.offsetRun, session = run?.session;
+    if (!token || !run || !session) return 'unavailable';
+    run.skipStartup();
     const command = session.planToggle(token, enabled);
     if (!command) { this.publish(); return 'unavailable'; }
+    run.toggleRequested(enabled);
     return this.shift(command.deltaMs, command);
   }
 
@@ -454,20 +468,48 @@ export class PairFixture {
     const session = this.offsetRun?.session, a = this.slots.A.current, b = this.slots.B.current;
     if (!session || this.mode !== 'viewer' || !a || !b || this.retrying.A || this.retrying.B ||
       a.observe().state !== 'ready' || b.observe().state !== 'ready') return undefined;
-    if (this.offsetToken?.a !== a || this.offsetToken.b !== b) { this.offsetToken = { a, b }; session.bind(this.offsetToken); }
+    if (this.offsetToken?.a !== a || this.offsetToken.b !== b) { this.offsetToken = { a, b }; this.offsetRun!.bind(this.offsetToken); }
     return this.offsetToken;
   }
 
-  // Once both feeds are prepared and ready, an enabled saved offset is tried once.
+  // Whether the feed now ready on this side completes a pair whose saved
+  // offset is still loading or may need restoring.
+  private offsetGatesJoin(side: Side): boolean {
+    const run = this.offsetRun, other = this.slots[side === 'A' ? 'B' : 'A'].current;
+    return !!run && (run.loading || !!run.session) && other?.observe().state === 'ready';
+  }
+
+  // Once both feeds are prepared and ready, an enabled saved offset is tried
+  // once; after a feed retry, once both play again (Android's processPairOffset).
   private processOffset(): void {
     const run = this.offsetRun;
-    if (!run?.session || this.released) return;
-    run.saveIfNeeded();
-    const token = this.offsetBound();
-    if (!token || this.timing || this.qualitySave || !this.desiredPlaying || run.busy ||
-      SIDES.some((side) => this.preparing[side] !== undefined)) return;
-    const command = run.session.planStartup(token);
-    if (command) void this.shift(command.deltaMs, command, true);
+    if (!run || this.released || this.mode !== 'viewer') return;
+    const session = run.session;
+    const settled = !this.timing && !this.qualitySave && this.desiredPlaying && !run.busy &&
+      !SIDES.some((side) => this.preparing[side] !== undefined);
+    // As Android's READY: each feed's media can play and is not seeking. A
+    // metadata-only element can still have its first seek replaced.
+    const ready = SIDES.every((side) => {
+      const player = this.slots[side].current, surface = player?.surface;
+      return !!player && !player.observe().seeking &&
+        (!(surface instanceof HTMLVideoElement) || surface.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA);
+    });
+    if (session) {
+      run.saveIfNeeded();
+      const token = this.offsetBound();
+      if (token) {
+        const a = this.slots.A.current?.observe(), b = this.slots.B.current?.observe(), now = Math.round(performance.now());
+        if (!this.timing && !run.busy && session.state.enabledApplied) run.estimate.remember(a, b, now);
+        if (settled && ready) {
+          const playing = [a, b].every((value) => value?.state === 'ready' && !value.paused);
+          const command = run.restartWanted && playing ? session.planRestart(token, run.estimate.correctionMs(a, b, now)) :
+            session.planStartup(token);
+          if (command) { void this.shift(command.deltaMs, command, true); return; }
+        }
+      }
+    }
+    // Nothing to restore: the held joining feed starts once it is ready.
+    if (this.offsetDeferredPlay && settled && ready) void this.play(true);
   }
 
   // Moves A relative to B by deltaMs (positive advances A): one feed moves a
@@ -480,16 +522,20 @@ export class PairFixture {
       run.saveIfNeeded();
     };
     const a = this.slots.A.current, b = this.slots.B.current;
-    if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') { settle('unavailable', false); return 'unavailable'; }
-    const owned = {}, generation = this.generation, resume = restore && this.desiredPlaying;
+    if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') {
+      settle('unavailable', false); this.publish(); return 'unavailable';
+    }
+    const owned = {}, generation = this.generation;
     this.timing = owned;
     const current = () => this.generation === generation && this.timing === owned &&
       this.slots.A.current === a && this.slots.B.current === b;
     let accepted = false, outcome: CommandResult = 'failed';
     try {
-      // Explicit timing always holds both and never restores old Play.
-      if (!this.hold()) { this.status = 'failed'; settle('failed', false); return 'failed'; }
-      if (deltaMs === 0) { outcome = 'completed'; settle(outcome, false); return outcome; }
+      // Explicit timing always holds both and never restores old Play. A
+      // saved-offset restore holds both feeds while the requested play state
+      // stays on, as Android's alignRelative, and the pair then plays.
+      if (!(restore ? this.holdFeeds() : this.hold())) { this.status = 'failed'; settle('failed', false); return 'failed'; }
+      if (deltaMs === 0) { run?.estimate.clear(); outcome = 'completed'; settle(outcome, false); return outcome; }
       const side: Side = deltaMs > 0 ? 'A' : 'B', stepMs = Math.abs(deltaMs);
       const named = side === 'A' ? a : b, other = side === 'A' ? b : a;
       const step = BigInt(stepMs);
@@ -505,6 +551,8 @@ export class PairFixture {
         outcome = refused.find(value => forward.outcome === value || backward?.outcome === value) ?? 'outside-window';
       }
       if (chosen) {
+        // An attempted movement supersedes the retry estimate's relationship.
+        run?.estimate.clear();
         // Exactly one attempt, including uncertain dispatch/settlement failure.
         outcome = await chosen.player.seekRelative(chosen.movement, true, () => {
           if (!accepted && current()) { accepted = true; this.adjustment = adjustment; this.publish(); }
@@ -523,9 +571,13 @@ export class PairFixture {
       const owner = current();
       if (this.timing === owned) this.timing = undefined;
       this.applyQuality();
-      // A saved-offset restore keeps the pair playing, as on Android, unless
-      // its movement could not be confirmed.
-      if (resume && owner && (outcome === 'completed' || !accepted)) void this.play(true);
+      // After a restore the pair plays, as on Android, unless the offset is
+      // now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
+      if (restore && owner) {
+        if (outcome === 'completed' || !accepted && run?.session?.state.appliedOffsetMs !== null) {
+          if (this.desiredPlaying) void this.play(true);
+        } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
+      }
       this.publish();
     }
   }
@@ -536,6 +588,9 @@ export class PairFixture {
     const generation = this.generation, restore = this.positions[side];
     this.retrying[side] = true;
     this.adjustmentValid = false;
+    // The replacement's baseline is unknown; the saved offset is reapplied as
+    // an estimate once both feeds play (Android's planRestart).
+    this.offsetRun?.retryRequested();
     if (this.offsetToken) { this.offsetToken = undefined; this.offsetRun?.session?.unbind(); }
     this.publish();
     try { return await this.prepare(side, generation, restore); }
@@ -551,7 +606,7 @@ export class PairFixture {
     this.pendingPlay = undefined;
     this.preparing = { A: undefined, B: undefined };
     this.mode = 'sources'; this.desiredPlaying = false; this.timing = undefined; this.stopping = true;
-    this.offsetRun?.close(); this.offsetRun = undefined; this.offsetToken = undefined;
+    this.offsetRun?.close(); this.offsetRun = undefined; this.offsetToken = undefined; this.offsetDeferredPlay = false;
     this.overrides = { A: {}, B: {} }; this.qualitySave = undefined; this.qualityMessage = undefined;
     this.qualityApplication = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };

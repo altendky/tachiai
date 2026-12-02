@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PairOffsetIdentity, PairOffsetSession, pairOffsetAction, pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
+import { PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetAction, pairOffsetClockPoint, pairOffsetView,
+  type PairOffsetFeed } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
+import type { Observation } from '../src/player';
 
 // Remembered pair offsets (#897). Keys are cross-checked against Android's
 // PairOffsetIdentity: the vectors below are its PairOffsetPreferenceTest
@@ -113,6 +115,64 @@ test('the session restores once, saves settled changes and keeps the saved value
   expect(skipped.planStartup(token)).toBeUndefined();
 });
 
+test('after a feed retry the saved offset is reapplied once as an estimate, as Android\'s planRestart', () => {
+  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true }), first = {};
+  session.bind(first);
+  const startup = session.planStartup(first)!; session.settle(startup, 'completed');
+  // A feed failed and was retried: the new pair's baseline is unknown.
+  session.unbind();
+  expect(session.state.message).toBe('Offset baseline changed; saved preference retained.');
+  const second = {};
+  session.bind(second); session.invalidate(second, 'Waiting to restore the previous offset after feed recovery.');
+  expect(session.state).toMatchObject({ appliedOffsetMs: null, enabledApplied: false, available: false,
+    message: 'Waiting to restore the previous offset after feed recovery.' });
+  expect(session.planStartup(second)).toBeUndefined();
+  // The last playing relationship is preferred; it is never saved.
+  const restart = session.planRestart(second, 2400)!;
+  expect(restart).toMatchObject({ origin: 'STARTUP', deltaMs: 2400, targetOffsetMs: null, fallbackOffsetMs: 1500 });
+  expect(session.planRestart(second, 2400)).toBeUndefined();
+  session.settle(restart, 'completed');
+  expect(session.state).toMatchObject({ appliedOffsetMs: null, enabledApplied: true, busy: false, saved: true,
+    message: 'Previous offset reapplied as an estimate; relative offset baseline remains unknown.' });
+  expect(session.pendingSave).toBeUndefined();
+  // Its reversal is unknown, so the control stays unavailable.
+  expect(session.planToggle(second, false)).toBeUndefined();
+  expect(session.state.message).toBe('Offset baseline is unknown; automatic reversal is unavailable.');
+  // Without that observation the saved seconds offset is the fallback guess.
+  const third = {};
+  session.bind(third);
+  expect(session.planRestart(third)).toMatchObject({ deltaMs: 1500, targetOffsetMs: null });
+  // An explicit action, or a disabled offset, prevents it.
+  const skipped = new PairOffsetSession({ offsetMs: 1500, enabled: true }); skipped.bind({}); skipped.unbind();
+  const token = {}; skipped.bind(token); skipped.skipStartup();
+  expect(skipped.planRestart(token, 100)).toBeUndefined();
+  const disabled = new PairOffsetSession({ offsetMs: 1500, enabled: false }); disabled.bind({}); disabled.unbind();
+  const other = {}; disabled.bind(other);
+  expect(disabled.planRestart(other, 100)).toBeUndefined();
+});
+
+test('the retry estimate restores the last playing relationship from each feed\'s own clock', () => {
+  const feed = (positionMs: number, live = false, durationMs = 60_000, paused = false) =>
+    ({ state: 'ready', positionMs, durationMs, live, paused, seeking: false }) as Observation;
+  // Replay position; live distance behind its window end on the sample clock.
+  expect(pairOffsetClockPoint(feed(5000), 1000)).toEqual({ clockMs: 5000, sliding: false });
+  expect(pairOffsetClockPoint(feed(50_000, true), 100_000)).toEqual({ clockMs: 90_000, sliding: true });
+  expect(pairOffsetClockPoint(feed(5000, false, 60_000, true), 1000)).toBeUndefined();
+  expect(pairOffsetClockPoint(feed(70_000, true), 1000)).toBeUndefined();
+  const estimate = new PairOffsetRetryEstimate();
+  expect(estimate.correctionMs(feed(1), feed(1), 1)).toBeUndefined();
+  estimate.remember(feed(11_000), feed(10_000), 1000);
+  // A was restored to its last position while B played on for 3 s.
+  expect(estimate.correctionMs(feed(11_000), feed(13_000), 4000)).toBe(3000);
+  // A live B that stayed 20 s behind its window end needs A to catch up the same 3 s.
+  estimate.remember(feed(11_000), feed(40_000, true), 1000);
+  expect(estimate.correctionMs(feed(11_000), feed(40_000, true), 4000)).toBe(3000);
+  // A changed clock kind is not comparable.
+  expect(estimate.correctionMs(feed(11_000), feed(13_000), 4000)).toBeUndefined();
+  estimate.clear();
+  expect(estimate.correctionMs(feed(11_000), feed(40_000, true), 4000)).toBeUndefined();
+});
+
 test('the Timing readback uses Android labels and lines', () => {
   const view = (value: Parameters<typeof pairOffsetView>[0]) => ({ ...pairOffsetView(value), action: pairOffsetAction(value) });
   expect(view({ savedOffsetMs: null, enabled: false, appliedOffsetMs: 0, busy: false, available: true, offsetActive: false, hasCorrespondence: false }))
@@ -155,19 +215,36 @@ test('the desktop bridge adapter accepts only valid records and reports every fa
 });
 
 // The app viewer with owned fixture media and an in-memory store standing in
-// for the desktop bridge.
-async function openViewer(page: Page) {
+// for the desktop bridge, or the browser app's own store.
+async function openViewer(page: Page, browserStore = false) {
   const origin = new URL(test.info().project.use.baseURL as string).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { createAppViewer } from '/harness/src/app-viewer.ts';
     import { BrowserPlayer } from '/harness/src/player.ts';
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
+    import { BrowserPairOffsets } from '/harness/src/app-pair-offset-store.ts';
+    // A player a test can fail, as a provider feed fails mid-play. Once one
+    // has failed, a replacement's load also waits for media data: a seek
+    // issued as soon as Shaka's load resolves can be replaced by Shaka's own
+    // start-time seek, which would fail Retry's position restore.
+    class Failable extends BrowserPlayer {
+      static failed = false;
+      async load() {
+        const result = await super.load();
+        if (Failable.failed && result === 'completed' && this.video.readyState < 3)
+          await new Promise(resolve => this.video.addEventListener('canplay', resolve, { once: true }));
+        return result;
+      }
+      observe() { const value = super.observe(); return this.forced ? { ...value, state: 'failed' } : value; }
+      fail() { Failable.failed = true; this.forced = true; this.video.pause(); this.video.dispatchEvent(new Event('timeupdate')); }
+    }
+    const players = [];
     const sources = ['instance-a:first-item', 'instance-b:second-item'].map((id, i) =>
       ({ id, label: 'Owned stream '+(i ? 'B' : 'A'), kind: 'fixture', manifest: '/harness/media/'+(i ? 'b' : 'a')+'/manifest.mpd' }));
     const feed = id => ({ instanceId: id.split(':')[0], providerId: 'twitch', resourceKind: 'video', identity: id.split(':')[1], intent: 'VIDEO', kind: 'REPLAY' });
     const records = new Map(), flags = { failRead: false, failSave: false }, saves = [], reads = [];
-    const store = {
+    const store = ${browserStore} ? new BrowserPairOffsets() : {
       async read(key) { reads.push(key); if (flags.failRead) throw Error('Synthetic'); return records.has(key) ? structuredClone(records.get(key)) : null; },
       async save(key, value) { if (flags.failSave) throw Error('Synthetic'); saves.push(key); records.set(key, structuredClone(value)); },
     };
@@ -175,12 +252,12 @@ async function openViewer(page: Page) {
     const viewer = createAppViewer({ sources,
       qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
       lifecycle: { canWatch: () => true, retire: async () => {} },
-      factory: (source, core, changed) => new BrowserPlayer(source, core, changed),
+      factory: (source, core, changed) => { const player = new Failable(source, core, changed); players.push(player); return player; },
       pairOffsets: { store, identity: selected => PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B)) },
       onEnter() { document.querySelector('.app-header').hidden = true; },
       onExit() { document.querySelector('.app-header').hidden = false; document.getElementById('picker').hidden = false; },
     });
-    window.offsetsOwned = { viewer, records, flags, saves, reads, sources,
+    window.offsetsOwned = { viewer, records, flags, saves, reads, sources, players, BrowserPairOffsets,
       start: (swap = false) => { stopped = viewer.watch(swap ? { A: sources[1].id, B: sources[0].id } : { A: sources[0].id, B: sources[1].id }).catch(() => {}); },
       single: () => { stopped = viewer.watch({ A: sources[0].id, B: undefined }).catch(() => {}); },
       stop: async () => { await viewer.stop(); await stopped; } };
@@ -283,4 +360,186 @@ test('storage failures keep the offset for the session and never replace saved d
     'Offset kept for this session; it could not be saved.');
   await expect(page.locator('#pair-offset')).toHaveText('Offset: On');
   expect(await saved(page)).toEqual([]);
+});
+
+// A's position minus B's, in milliseconds.
+const gap = (page: Page) => page.evaluate(() => {
+  const time = (side: string) => (document.querySelector(`#mount-${side} video`) as HTMLVideoElement).currentTime;
+  return Math.round((time('A') - time('B')) * 1000);
+});
+
+test('a saved offset is restored before the joining feed plays, without changing the play state', async ({ page }) => {
+  await openViewer(page); await watch(page);
+  await advance(page, 'A', 1);
+  await expect(readback(page)).toContainText('Pair offset saved.');
+  await stop(page);
+  await page.evaluate(() => {
+    const log = (window as any).playLog = { pauses: new Map<EventTarget, number>(), transport: [] as string[] };
+    document.addEventListener('pause', event => { log.pauses.set(event.target!, (log.pauses.get(event.target!) ?? 0) + 1); }, true);
+    new MutationObserver(() => { log.transport.push(document.getElementById('transport')!.textContent!); })
+      .observe(document.getElementById('transport')!, { subtree: true, childList: true, characterData: true });
+  });
+  await watch(page);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\n' +
+    'Saved offset requested for this session; alignment remains an estimate.');
+  const log = await page.evaluate(() => {
+    const log = (window as any).playLog;
+    return { pauses: [...document.querySelectorAll('video')].map(video => log.pauses.get(video) ?? 0).sort(), transport: log.transport };
+  });
+  // Play stays requested throughout, so Pause stays shown and nothing reveals
+  // the controls. The feed that completed the pair was held until the restore,
+  // so it never paused; only a feed already playing alone is held for it, as
+  // Android's alignRelative holds both.
+  expect(log.transport.slice(log.transport.indexOf('Pause'))).not.toContain('Play');
+  expect(log.pauses[0]).toBe(0);
+  expect(log.pauses[1]).toBeLessThanOrEqual(1);
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+});
+
+test('after a feed retry the saved offset is reapplied from the last playing relationship', async ({ page }) => {
+  await openViewer(page); await watch(page);
+  await advance(page, 'A', 1);
+  await expect(readback(page)).toContainText('Pair offset saved.');
+  // Advance holds both; Play, and both play on with the offset, so the relationship is sampled.
+  await page.evaluate(() => document.getElementById('transport')!.click());
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(1000);
+  const before = await gap(page);
+  await page.evaluate(() => {
+    const owned = (window as any).offsetsOwned;
+    owned.players.filter((player: any) => player.source.id === owned.sources[0].id).at(-1).fail();
+  });
+  await expect(page.locator('#retry-A')).toBeVisible();
+  // B plays on while A is down.
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => document.getElementById('retry-A')!.click());
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nCurrent offset is unknown.\n' +
+    'Offset changes are unavailable right now.\nPrevious offset reapplied as an estimate; relative offset baseline remains unknown.', { timeout: 15000 });
+  const toggle = page.locator('#pair-offset');
+  await expect(toggle).toHaveText('Offset: On'); await expect(toggle).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  await expect(page.locator('#transport')).toHaveText('Pause');
+  expect(Math.abs(await gap(page) - before)).toBeLessThan(750);
+  // The estimate is never saved.
+  const key = (await PairOffsetIdentity.forPair(
+    { instanceId: 'instance-a', providerId: 'twitch', resourceKind: 'video', identity: 'first-item', intent: 'VIDEO', kind: 'REPLAY' },
+    { instanceId: 'instance-b', providerId: 'twitch', resourceKind: 'video', identity: 'second-item', intent: 'VIDEO', kind: 'REPLAY' })).key;
+  expect(await saved(page)).toEqual([[key, { offsetMs: 1000, enabled: true }]]);
+});
+
+test('an explicit Pause before a retry rejoins keeps the saved offset from being reapplied', async ({ page }) => {
+  await openViewer(page); await watch(page);
+  await advance(page, 'A', 1);
+  await expect(readback(page)).toContainText('Pair offset saved.');
+  await page.evaluate(() => document.getElementById('transport')!.click());
+  await expect(page.locator('#transport')).toHaveText('Pause');
+  await page.evaluate(() => {
+    const owned = (window as any).offsetsOwned;
+    owned.players.filter((player: any) => player.source.id === owned.sources[0].id).at(-1).fail();
+  });
+  await expect(page.locator('#retry-A')).toBeVisible();
+  await page.evaluate(() => { document.getElementById('retry-A')!.click(); document.getElementById('transport')!.click(); });
+  await expect(page.locator('#transport')).toHaveText('Play');
+  await page.evaluate(() => document.getElementById('transport')!.click());
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(1000);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nCurrent offset is unknown.\n' +
+    'Offset value is retained.\nOffset changes are unavailable right now.\nWaiting to restore the previous offset after feed recovery.');
+});
+
+test('the browser app keeps offsets in its own encrypted store and restores them', async ({ page }) => {
+  await openViewer(page, true); await watch(page);
+  await advance(page, 'A', 1);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\nPair offset saved.');
+  await stop(page);
+  await watch(page);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\n' +
+    'Saved offset requested for this session; alignment remains an estimate.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 1000 ms · not measured synchronization.');
+  // Only ciphertext is stored, under a nonextractable key.
+  const stored = await page.evaluate(() => new Promise<{ fields: string[]; extractable: boolean; text: string }>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-pair-offsets');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction(['records', 'keys']);
+      const record = tx.objectStore('records').get('pairs'), key = tx.objectStore('keys').get('origin-key');
+      tx.oncomplete = () => {
+        open.result.close();
+        resolve({ fields: Object.keys(record.result).sort(), extractable: key.result.key.extractable,
+          text: new TextDecoder().decode(record.result.ciphertext) });
+      };
+    };
+  }));
+  expect(stored.fields).toEqual(['ciphertext', 'iv', 'revision', 'schema']);
+  expect(stored.extractable).toBe(false);
+  expect(stored.text).not.toContain('offsetMs');
+});
+
+test('the browser store refuses a 65th pair, out-of-range offsets and unreadable data without replacing anything', async ({ page }) => {
+  await openViewer(page);
+  const result = await page.evaluate(async () => {
+    const { BrowserPairOffsets } = (window as any).offsetsOwned;
+    const store = new BrowserPairOffsets(), key = (index: number) => index.toString(16).padStart(64, '0');
+    const outcome = (promise: Promise<unknown>) => promise.then(() => 'saved', () => 'refused');
+    const database = () => new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('tachiai-pair-offsets'); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error);
+    });
+    const raw = async (replacement?: unknown) => {
+      const db = await database();
+      try {
+        return await new Promise<any>((resolve, reject) => {
+          const tx = db.transaction('records', replacement === undefined ? 'readonly' : 'readwrite'), records = tx.objectStore('records');
+          if (replacement !== undefined) records.put(replacement, 'pairs');
+          const read = records.get('pairs');
+          tx.oncomplete = () => resolve(read.result); tx.onerror = () => reject(tx.error);
+        });
+      } finally { db.close(); }
+    };
+    for (let index = 0; index < 64; index++) await store.save(key(index), { offsetMs: index, enabled: true });
+    const full = await raw();
+    const extra = await outcome(store.save(key(64), { offsetMs: 1, enabled: true }));
+    const unchangedByExtra = (await raw()).revision === full.revision;
+    const existing = await outcome(store.save(key(3), { offsetMs: -86_400_000, enabled: false }));
+    const updated = await store.read(key(3));
+    const beyond = await outcome(store.save(key(3), { offsetMs: 86_400_001, enabled: true }));
+    const fractional = await outcome(store.save(key(3), { offsetMs: 0.5, enabled: true }));
+    const invalidKey = await outcome(store.save('not-a-key', { offsetMs: 0, enabled: true }));
+    const absent = await store.read(key(64));
+    // Altered ciphertext: reads and saves are refused, and the record is kept.
+    const before = await raw(), corrupt = new Uint8Array(before.ciphertext.slice(0)); corrupt[0] ^= 1;
+    await raw({ ...before, ciphertext: corrupt.buffer });
+    const corruptRead = await outcome(store.read(key(3)));
+    const corruptSave = await outcome(store.save(key(3), { offsetMs: 0, enabled: true }));
+    const after = await raw();
+    const kept = after.revision === before.revision && new Uint8Array(after.ciphertext).every((value, index) => value === corrupt[index]);
+    return { extra, unchangedByExtra, existing, updated, beyond, fractional, invalidKey, absent, corruptRead, corruptSave, kept,
+      count: 64 };
+  });
+  expect(result).toEqual({ extra: 'refused', unchangedByExtra: true, existing: 'saved', updated: { offsetMs: -86_400_000, enabled: false },
+    beyond: 'refused', fractional: 'refused', invalidKey: 'refused', absent: null, corruptRead: 'refused', corruptSave: 'refused', kept: true, count: 64 });
+});
+
+test('the browser store refuses a viewer read of unreadable data and never replaces it', async ({ page }) => {
+  await openViewer(page, true);
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    // A record without its key cannot be read.
+    const open = indexedDB.open('tachiai-pair-offsets', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('records'); open.result.createObjectStore('keys'); };
+    open.onsuccess = () => {
+      const tx = open.result.transaction('records', 'readwrite');
+      tx.objectStore('records').put({ schema: 1, revision: crypto.randomUUID(), iv: new ArrayBuffer(12), ciphertext: new ArrayBuffer(32) }, 'pairs');
+      tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error);
+    };
+  }));
+  await watch(page);
+  await expect(readback(page)).toHaveText('No offset value to apply.\nCurrent offset is unknown.\nOffset changes are unavailable right now.\n' +
+    'Pair offset could not be read; saved data was not replaced.');
+  await advance(page, 'A', 1);
+  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 1000 ms · not measured synchronization.');
+  const keys = await page.evaluate(() => new Promise<number>(resolve => {
+    const open = indexedDB.open('tachiai-pair-offsets');
+    open.onsuccess = () => { const request = open.result.transaction('keys').objectStore('keys').count();
+      request.onsuccess = () => { open.result.close(); resolve(request.result); }; };
+  }));
+  expect(keys).toBe(0);
 });

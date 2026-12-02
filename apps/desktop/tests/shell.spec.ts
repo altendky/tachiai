@@ -57,6 +57,25 @@ test.describe('product shell', () => {
     } finally { await app.close(); }
   });
 
+  // The Status panel's Copy button writes from a click on the app page (#908).
+  test('lets the app page write plain text to the clipboard from a click', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
+      await page.evaluate(() => {
+        const button = document.createElement('button'); button.id = 'clipboard-check'; button.textContent = 'Copy';
+        button.onclick = () => navigator.clipboard.writeText('copied text').then(
+          () => { button.dataset.result = 'written'; }, (error: Error) => { button.dataset.result = error.name; });
+        document.body.prepend(button);
+      });
+      await page.locator('#clipboard-check').click();
+      await expect(page.locator('#clipboard-check')).toHaveAttribute('data-result', 'written');
+      expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('copied text');
+    } finally { await app.close(); }
+  });
+
   test('runs provider frames at their own origin, served only their frame files', async () => {
     const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
     try {

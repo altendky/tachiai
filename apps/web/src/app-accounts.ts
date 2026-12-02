@@ -30,7 +30,7 @@ export class BrowserAppAccounts implements AppAccounts {
   private readonly abema = new Map<string, { catalog: AbemaAppCatalog; routes: string; verified: boolean }>();
   private readonly listeners = new Set<() => void>();
   private readonly retained = new Map<TwitchAppAccount, number>();
-  private readonly detached = new Set<TwitchAppAccount>();
+  private readonly detached = new Map<TwitchAppAccount, string>();
   private poll?: ReturnType<typeof setTimeout>;
   private admitted = false;
   constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore) => TwitchAppAccount } = {}) {
@@ -71,10 +71,10 @@ export class BrowserAppAccounts implements AppAccounts {
     for (const [id, entry] of this.entries) {
       if (!this.providers.has(id)) {
         entry.off(); this.entries.delete(id);
-        // Native deletion removes public setup, without signing out or revoking
-        // a running presentation. Its captured account lives until that viewer
-        // releases it; orphaned browser account records remain private.
-        if (this.retained.get(entry.account)) this.detached.add(entry.account); else void entry.account.dispose();
+        // Deletion does not sign out or revoke a running presentation: its
+        // captured account lives until that viewer releases it. The deleted
+        // instance's saved account then goes through Forget, as on Android (#924).
+        if (this.retained.get(entry.account)) this.detached.set(entry.account, entry.routes); else void this.removed(entry.account, entry.routes);
       }
       else if (entry.routes !== JSON.stringify(this.providers.get(id)!.routes)) {
         entry.off(); this.entries.delete(id); prior.set(id, entry.account.dispose());
@@ -90,6 +90,13 @@ export class BrowserAppAccounts implements AppAccounts {
       });
     }
   }
+  // A deleted instance's Forget: it invalidates the account at once, so an
+  // in-flight connect, poll or check cannot save, then clears the saved record.
+  // As with Forget, revocation needs the instance's system route.
+  private async removed(account: TwitchAppAccount, routes: string) {
+    try { await account.forget({ localOnly: (JSON.parse(routes) as string[])[0] !== 'system' }); } catch {}
+    await account.dispose();
+  }
   get(instanceId: string) {
     return this.admitted && this.providers.get(instanceId)?.routes[0] === 'system' ? this.entries.get(instanceId)?.account : undefined;
   }
@@ -100,7 +107,8 @@ export class BrowserAppAccounts implements AppAccounts {
       if (released) return; released = true;
       const count = (this.retained.get(account) ?? 1) - 1;
       if (count) this.retained.set(account, count); else {
-        this.retained.delete(account); if (this.detached.delete(account)) void account.dispose();
+        this.retained.delete(account); const routes = this.detached.get(account);
+        if (routes !== undefined) { this.detached.delete(account); void this.removed(account, routes); }
       }
     };
   }

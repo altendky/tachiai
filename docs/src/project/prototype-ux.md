@@ -122,7 +122,18 @@ a dispatch-related speedup, sustained two-feed or physical-device acceptance.
 Normal launches open **Choose two streams**. Development and inspection builds
 retain **Developer tools** in the picker's overflow menu to open the historical
 experiment root; release omits that entry. Explicit developer diagnostic launches
-retain their own entry behavior. Recovery still enters the separate main process
+retain their own entry behavior.
+
+The streams screen's ⋮ **More options** menu ends with **Open-source licenses**
+on every implementation and build: phone, tablet, TV, desktop and the web app
+(user decision, 2026-12-01, [#879](https://github.com/altendky/tachiai/issues/879)).
+The screen shows Tachiai's own license (MIT OR Apache-2.0) with both texts,
+where the source code is, including the build's pre-release when the build knows
+it, and every notice and license file the build ships, grouped by the directory
+it ships in. Choosing an entry shows its full text; Back returns to the list.
+The list is read from what the build contains (Android assets, the web build's
+generated index and, on desktop, the package's own native and Electron notices),
+so the files differ by package while the screen is the same. Recovery still enters the separate main process
 before terminating an unsafe viewer process.
 
 The picker has no built-in streams and no first-run default pair. Without saved
@@ -138,9 +149,11 @@ handle's menu also supports moving earlier or later. Delete asks for confirmatio
 and removes that instance and its streams from the configured setup, preserving
 shared routes and other instances. All instances may be removed; an explicitly
 empty registry stays empty, and adding again creates a fresh identity. Removal
-does not sign out, revoke an already-running session, or erase orphaned encrypted
-instance records. Missing identities cannot start new playback or silently use
-another account. Configuring an instance opens one detail
+does not revoke an already-running session or erase the instance's other orphaned
+encrypted records, but it clears its saved ABEMA or Twitch account through that
+provider's Forget path ([#893](https://github.com/altendky/tachiai/issues/893),
+[#924](https://github.com/altendky/tachiai/issues/924)). Missing identities
+cannot start new playback or silently use another account. Configuring an instance opens one detail
 page with name, connection, account actions and stream management, instead of
 separate account and Manage streams navigation. Provider-controlled sign-in and
 catalog browsing remain focused operations. Account controllers remain mounted

@@ -41,6 +41,7 @@ import net.fstab.tachiai.feature.connections.ConnectionProfilesActivity
 import net.fstab.tachiai.feature.connections.ObsoleteSourceSetupException
 import net.fstab.tachiai.feature.connections.ProvidersActivity
 import net.fstab.tachiai.feature.connections.sourceSetupStore
+import net.fstab.tachiai.feature.licenses.OpenSourceLicensesActivity
 import net.fstab.tachiai.feature.connections.pairOffsetStore
 import net.fstab.tachiai.feature.connections.replayPositionStore
 import net.fstab.tachiai.presentation.ReplayPositionSaver
@@ -545,6 +546,7 @@ open class PrototypeActivity : ComponentActivity() {
             onProviders = { startActivity(Intent(this, ProvidersActivity::class.java)) },
             onScreenSharing = { target -> openScreenSharingTarget(target,
                 { packageManager.getLaunchIntentForPackage(GOOGLE_HOME_PACKAGE) }, ::startActivity) },
+            onOpenSourceLicenses = { startActivity(Intent(this, OpenSourceLicensesActivity::class.java)) },
             onDeveloperTools = if (BuildConfig.DEBUG) ({ startActivity(Intent(this, net.fstab.tachiai.MainActivity::class.java)
                 .putExtra("net.fstab.tachiai.extra.NATIVE_ACCESS_PROBE", true)) }) else null,
             obsoleteSetup = obsoleteSetup, onResetStreamSettings = ::resetStreamSettings,

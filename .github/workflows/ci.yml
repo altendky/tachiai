@@ -206,28 +206,53 @@ jobs:
           fi
           ./gradlew --no-daemon lint :app:compileDebugAndroidTestKotlin "${task_diagnostic[@]}"
 
-  # Debug app and instrumented-test APKs, built once for every job that runs
-  # them. They are never kept or published, so they are signed with a
-  # throwaway debug key rather than the shared development key.
-  android-device-apks:
-    name: Android / Device test APKs
+  # The debug app (the APK published as each pre-release) and its
+  # instrumented tests, built once and shared with every job that needs them:
+  # the device tests install this pair, and android-debug re-signs this same
+  # app for publishing. Gradle signs both with a throwaway debug key, so the
+  # shared development key never reaches pull-request jobs.
+  android-apks:
+    name: Android / APKs
     needs: routebridge
     runs-on: ubuntu-latest
+    outputs:
+      version-code: ${{ steps.version.outputs.code }}
+      version-name: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # Full history: the version code is the number of commits.
+          fetch-depth: 0
+
+      - name: Compute pre-release version
+        id: version
+        run: |
+          code="$(git rev-list --count HEAD)"
+          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
+          printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-android
 
       - name: Build the debug app and its device tests
         working-directory: apps/android
-        run: ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          ./gradlew --no-daemon -x verifySharedDebugKeystore :app:assembleDebug :app:assembleDebugAndroidTest "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME"
+          badging="$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 1)"
+          printf '%s\n' "$badging"
+          if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then
+            printf '%s\n' '::error::APK version does not match the computed pre-release version'
+            exit 1
+          fi
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
-      - name: Upload the device test APKs
+      - name: Upload the APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-device-apks-${{ github.sha }}
+          name: android-apks-${{ github.sha }}
           path: |
             apps/android/app/build/outputs/apk/debug/app-debug.apk
             apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -243,7 +268,7 @@ jobs:
   # its limit.
   android-device:
     name: Android / Device tests (${{ matrix.device }})
-    needs: android-device-apks
+    needs: android-apks
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -263,10 +288,10 @@ jobs:
             ram: 2048M
             classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest
     steps:
-      - name: Download the device test APKs
+      - name: Download the APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: android-device-apks-${{ github.sha }}
+          name: android-apks-${{ github.sha }}
           path: ${{ runner.temp }}/apks
 
       - name: Enable KVM
@@ -353,29 +378,29 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  # Re-signs the tested app from android-apks with the shared development key
+  # for publishing. Only pushes and manual runs can read that key, and only
+  # after the device tests pass on this exact app.
   android-debug:
-    name: Android / Debug APK
+    name: Android / Pre-release APK
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: routebridge
+    needs: [android-apks, android-device]
     runs-on: ubuntu-latest
     outputs:
-      version-code: ${{ steps.version.outputs.code }}
-      version-name: ${{ steps.version.outputs.name }}
+      version-code: ${{ needs.android-apks.outputs.version-code }}
+      version-name: ${{ needs.android-apks.outputs.version-name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # Full history: the version code is the number of commits.
-          fetch-depth: 0
-
-      - name: Compute pre-release version
-        id: version
-        run: |
-          code="$(git rev-list --count HEAD)"
-          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
-          printf 'name=0.1.0-pre.%s+%s\n' "$code" "$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-android
+
+      - name: Download the APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-apks-${{ github.sha }}
+          path: ${{ runner.temp }}/apks
 
       - name: Restore Android debug signing key
         env:
@@ -388,27 +413,30 @@ jobs:
           printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
 
-      - name: Build and verify debug APK
-        working-directory: apps/android
+      # The standard debug keystore credentials, as the Gradle check assumes.
+      - name: Sign and verify the pre-release APK
         env:
-          VERSION_CODE: ${{ steps.version.outputs.code }}
-          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ needs.android-apks.outputs.version-code }}
+          VERSION_NAME: ${{ needs.android-apks.outputs.version-name }}
         run: |
-          ./gradlew --no-daemon :app:assembleDebug "-Ptachiai.versionCode=$VERSION_CODE" "-Ptachiai.versionName=$VERSION_NAME"
-          badging="$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 1)"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          apk="$RUNNER_TEMP/tachiai.apk"
+          "$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey --out "$apk" "$RUNNER_TEMP/apks/debug/app-debug.apk"
+          badging="$("$tools/aapt2" dump badging "$apk" | head -n 1)"
           printf '%s\n' "$badging"
           if [[ "$badging" != *"versionCode='$VERSION_CODE'"* || "$badging" != *"versionName='$VERSION_NAME'"* ]]; then
             printf '%s\n' '::error::APK version does not match the computed pre-release version'
             exit 1
           fi
-          verification="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk)"
+          verification="$("$tools/apksigner" verify --print-certs "$apk")"
           printf '%s\n' "$verification"
           fingerprints="$(printf '%s\n' "$verification" | sed -n 's/^.*certificate SHA-256 digest: //p' | tr '[:lower:]' '[:upper:]' | sort -u)"
           if [[ "$fingerprints" != "$ANDROID_DEBUG_CERT_SHA256" ]]; then
             printf '%s\n' '::error::APK signer does not match the shared Android debug certificate'
             exit 1
           fi
-          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          sha256sum "$apk"
 
       - name: Remove Android debug signing key
         if: always()
@@ -419,7 +447,7 @@ jobs:
       - name: Stage pre-release APK and native source companion
         run: |
           mkdir -p "$RUNNER_TEMP/prerelease"
-          cp apps/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/prerelease/tachiai.apk"
+          cp "$RUNNER_TEMP/tachiai.apk" "$RUNNER_TEMP/prerelease/tachiai.apk"
           cp apps/android/routebridge/build/routebridge-native-source.tar.xz "$RUNNER_TEMP/prerelease/"
 
       - name: Upload pre-release APK and native source companion
@@ -1077,7 +1105,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-device-apks, android-device, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

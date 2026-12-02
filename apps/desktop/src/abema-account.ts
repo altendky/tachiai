@@ -4,7 +4,7 @@ import {
   type AbemaAccountFailure, type AbemaAccountGrant,
 } from './abema-account-policy.js';
 import type { StoredAbemaAccount } from './abema-account-store.js';
-import { ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
+import { ABEMA_MY_LIST_RESPONSE, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
 
 // ABEMA account connection by email sign-in (#882), ported from Android's
 // AbemaAccountConnectionController and AbemaAccountSession. One entry per
@@ -54,13 +54,16 @@ export interface AbemaApprovalAttempt {
 export interface AbemaApprovalWindow { close(): void }
 // A 429 carries its Retry-After header, for My List.
 export interface AbemaApprovalReply { status: number; body?: string; retryAfter?: string }
+// What a 200 must be: at most `limit` bytes of a content type `contentType` accepts.
+export interface AbemaApprovalResponseRule { limit: number; contentType: (value: string | undefined) => boolean }
 export interface AbemaApprovalHost {
   // Opens the sign-in window, which loads ABEMA's account page over the
   // route. `fresh` (Sign in again) first clears its cookies, storage and cache.
   open(attempt: AbemaApprovalAttempt, fresh: boolean): Promise<AbemaApprovalWindow | undefined>;
   // One GET over the route with only the bearer. A 200 carries its checked
-  // body, of at most `limit` bytes (the account responses' limit by default).
-  request(instanceId: string, url: string, bearer: string, signal: AbortSignal, limit?: number): Promise<AbemaApprovalReply>;
+  // body; `response` defaults to the account responses' rule (Android's
+  // AbemaAccountTransport: 64 KiB, accountJsonContentType).
+  request(instanceId: string, url: string, bearer: string, signal: AbortSignal, response?: AbemaApprovalResponseRule): Promise<AbemaApprovalReply>;
   // Which route ABEMA's traffic uses now. A sign-in that began on another
   // route is not verified or saved (Android ends it when its route owner changes).
   route(): string;
@@ -430,7 +433,7 @@ export class AbemaAccounts {
     const abort = list.abort = new AbortController();
     const timer = this.clock.setTimeout(() => abort.abort(), MY_LIST_MS);
     try {
-      const reply = await this.host.request(instanceId, abemaMyListUrl(next), list.record.bearer, abort.signal, ABEMA_MY_LIST_RESPONSE_LIMIT);
+      const reply = await this.host.request(instanceId, abemaMyListUrl(next), list.record.bearer, abort.signal, ABEMA_MY_LIST_RESPONSE);
       if (abort.signal.aborted) throw new AbemaAccountError('CANCELLED');
       if (!Number.isInteger(reply.status) || reply.status < 100 || reply.status > 599) throw new AbemaAccountError('REFUSED');
       if (reply.status === 200) return { status: 200, page: parseAbemaMyList(reply.body ?? '') };

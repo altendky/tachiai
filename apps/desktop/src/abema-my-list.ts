@@ -129,6 +129,21 @@ export function parseAbemaMyList(body: string): AbemaMyListPage {
   return { entries: [...entries.values()].map(entry => structuredClone(entry)), ...(next === undefined ? {} : { next }) };
 }
 
+// Android's myListJsonContentType (AbemaMyListHttpTransport.kt): JSON with
+// at most a UTF-8 charset, which may also be written `utf8`, quoted or not.
+// The account checks keep their own, narrower rule (accountJsonContentType).
+export function myListJsonContentType(value: string | undefined): boolean {
+  if (value === undefined || value.length > 128) return false;
+  const parts = value.split(';');
+  if (parts.length > 2 || parts[0].trim().toLowerCase() !== 'application/json') return false;
+  if (parts.length === 1) return true;
+  const charset = parts[1].split('=');
+  return charset.length === 2 && charset[0].trim().toLowerCase() === 'charset' &&
+    ['utf-8', 'utf8', '"utf-8"', '"utf8"'].includes(charset[1].trim().toLowerCase());
+}
+// What the My List request accepts: Android's size limit and content type.
+export const ABEMA_MY_LIST_RESPONSE = { limit: ABEMA_MY_LIST_RESPONSE_LIMIT, contentType: myListJsonContentType } as const;
+
 const DAY_MS = 86_400_000;
 const RFC_1123 = /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}(?::\d{2})? (?:GMT|[+-]\d{4})$/;
 // Android's retryDeadline then AbemaAccountCollectionsCatalog's boundedRetry:

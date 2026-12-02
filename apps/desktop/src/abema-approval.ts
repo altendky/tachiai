@@ -6,7 +6,7 @@ import {
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
   abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, APPROVAL_TEXT, parseAbemaEmailCandidate, strictAccountUtf8,
 } from './abema-account-policy.js';
-import type { AbemaApprovalAttempt, AbemaApprovalHost, AbemaApprovalReply, AbemaApprovalWindow } from './abema-account.js';
+import type { AbemaApprovalAttempt, AbemaApprovalHost, AbemaApprovalReply, AbemaApprovalResponseRule, AbemaApprovalWindow } from './abema-account.js';
 import type { RouteManager } from './route-manager.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -300,7 +300,9 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // and session policy apply, without cookies, following no redirect. Proxy
   // credentials are answered only for the dispatcher; a server's challenge
   // is refused.
-  async request(instanceId: string, url: string, bearer: string, signal: AbortSignal, limit = ACCOUNT_RESPONSE_LIMIT): Promise<AbemaApprovalReply> {
+  async request(instanceId: string, url: string, bearer: string, signal: AbortSignal,
+    response: AbemaApprovalResponseRule = { limit: ACCOUNT_RESPONSE_LIMIT, contentType: accountJsonContentType }): Promise<AbemaApprovalReply> {
+    const { limit, contentType } = response;
     const owned = await this.prepare(instanceId);
     if (!await this.routes.settled('abema') || signal.aborted) throw new AbemaAccountError(signal.aborted ? 'CANCELLED' : 'TEMPORARY');
     if (!abemaApprovalResourceAllowed(url) || !this.routes.carries('abema', url) || this.routes.blocks(url)) throw new AbemaAccountError('TEMPORARY');
@@ -333,7 +335,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
           // Chromium decodes a compressed body; its Content-Length is then the encoded size.
           const encoded = encoding !== undefined && encoding.toLowerCase() !== 'identity';
           const length = lengthText === undefined ? -1 : /^\d{1,9}$/.test(lengthText) ? (encoded ? -1 : Number(lengthText)) : Infinity;
-          if (!accountJsonContentType(type) || length > limit) {
+          if (!contentType(type) || length > limit) {
             finish(() => reject(new AbemaAccountError('REFUSED'))); try { request.abort(); } catch {} return;
           }
           const chunks: Buffer[] = [];

@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
 import { AbemaAccounts } from '../dist/abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
-import { ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList } from '../dist/abema-my-list.js';
+import { ABEMA_MY_LIST_RESPONSE, ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, myListJsonContentType, parseAbemaMyList } from '../dist/abema-my-list.js';
 import { APP_ENTRY } from '../dist/policy.js';
 
 const NOW = 1_800_000_000_000;
@@ -253,9 +253,9 @@ function host(replies = {}) {
       if (fresh) value.resets++;
       value.attempt = attempt; value.windows++; return { close: () => { value.closes++; } };
     },
-    async request(_id, url, bearer, signal, limit) {
+    async request(_id, url, bearer, signal, response) {
       value.requests.push({ path: new URL(url).pathname, bearer });
-      if (new URL(url).pathname === '/v1/mylist') value.lists.push({ url, limit });
+      if (new URL(url).pathname === '/v1/mylist') value.lists.push({ url, response });
       const list = typeof replies.myList === 'function' ? replies.myList(url) : replies.myList;
       const reply = url.endsWith('/email') ? replies.email ?? { status: 200, body: '{"email":"a@example.com"}' } :
         new URL(url).pathname === '/v1/mylist' ? list ?? { status: 200, body: '{"mylist":[]}' } :
@@ -619,7 +619,8 @@ test('My List needs a validated account; its first page proves access and is the
   assert.equal(view().myList, 'CHECKING');
   await settle();
   assert.equal(view().myList, 'AVAILABLE');
-  assert.deepEqual(window.lists, [{ url: abemaMyListUrl(), limit: ABEMA_MY_LIST_RESPONSE_LIMIT }]);
+  assert.deepEqual(window.lists, [{ url: abemaMyListUrl(), response: ABEMA_MY_LIST_RESPONSE }]);
+  assert.deepEqual([ABEMA_MY_LIST_RESPONSE.limit, ABEMA_MY_LIST_RESPONSE.contentType], [ABEMA_MY_LIST_RESPONSE_LIMIT, myListJsonContentType]);
   assert.ok(window.requests.every(request => request.bearer === store.records.get(INSTANCE).bearer));
   // The proof's page is the first browse; its continuation is a single-use token.
   const first = await value.myList(INSTANCE, null);
@@ -720,4 +721,20 @@ test('the My List bridge takes one instance id and null or a page token, from th
   for (const [event, ...args] of [[app, INSTANCE], [app, INSTANCE, undefined], [app, INSTANCE, 'next'], [app, INSTANCE, null, 'x'], [app, 'x', null],
     [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE, null]])
     assert.throws(() => handler(event, ...args), /Refused/);
+});
+
+test('each request accepts Android\'s content types: My List also takes utf8, the account checks do not', () => {
+  // AbemaMyListHttpTransport.kt myListJsonContentType.
+  for (const type of ['application/json', 'Application/JSON', 'application/json; charset=utf-8', 'application/json;charset=UTF-8',
+    'application/json; charset=utf8', 'application/json ; Charset = UTF8 ', 'application/json; charset="utf-8"', 'application/json; charset="utf8"'])
+    assert.equal(myListJsonContentType(type), true, type);
+  for (const type of [undefined, '', 'text/html', 'text/html; charset=utf-8', 'application/json;', 'application/json; charset=latin1',
+    'application/json; charset=utf-8; x=1', 'application/json; charset', 'application/json; charset=utf-8=x', 'application/jsonx',
+    `application/json; charset=utf-8${' '.repeat(100)}`])
+    assert.equal(myListJsonContentType(type), false, String(type));
+  // AbemaAccountTransport.kt: UTF-8 written with its hyphen only.
+  for (const type of ['application/json', 'application/json; charset=utf-8', 'APPLICATION/JSON;charset="UTF-8"'])
+    assert.equal(accountJsonContentType(type), true, type);
+  for (const type of [undefined, 'application/json; charset=utf8', 'application/json; charset="utf8"', 'text/html', 'application/json;'])
+    assert.equal(accountJsonContentType(type), false, String(type));
 });

@@ -184,7 +184,8 @@ run against real providers yet.
     https://api.p-c3-e.abema-tv.com/v1/mylist` (20 entries, newest first,
     with the dataset joins and live events), sent from main with only the
     bearer, over ABEMA's route through the sign-in profile like the account
-    checks, without cookies or redirects, at most 512 KiB in 30 s. Its
+    checks, without cookies or redirects, at most 512 KiB in 30 s, with
+    Android's My List content types (JSON, charset `utf-8` or `utf8`). Its
     response is parsed with Android's strict rules: each reference must join
     a dataset row by type and id, and only the entry's public identity and
     title are kept. Until that page is read the list is not available; a 401

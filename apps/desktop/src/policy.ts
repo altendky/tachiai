@@ -258,16 +258,17 @@ export function frameNavigationAllowed(value: string): boolean {
 // engine's grammar (routebridge internal/hostmatch): exact hosts, "*.suffix"
 // for the three listed CDN families, "*-abematv.akamaized.net" and
 // "d*.cloudfront.net". Derived from Android's route purposes (RouteSession.kt):
-// ABEMA is the union of its guest, metadata, catalog and playback hosts;
-// Twitch is playback plus the catalog's Helix host. ABEMA's approval browser
-// is not part of the app.
+// ABEMA is the union of its guest, metadata, catalog and playback hosts and
+// its approval browser's (AbemaApprovalBrowserPolicy.kt: auth.abema.tv and
+// every *.abema-tv.com host), which the desktop sign-in window uses (#882);
+// Twitch is playback plus the catalog's Helix host.
 export type RouteProvider = 'abema' | 'twitch';
 export const ROUTE_PROVIDERS: readonly RouteProvider[] = ['abema', 'twitch'];
 // Every kind a saved route can be; a sidecar build runs some of them.
 export const ROUTE_KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
 export const ROUTE_PROVIDER_HOSTS: Readonly<Record<RouteProvider, readonly string[]>> = {
   abema: ['abema.tv', 'api.p-c3-e.abema-tv.com', 'api.abema.io', 'streaming-api-cf.p-c2-x.abema-tv.com',
-    'license.p-c3-e.abema-tv.com', '*-abematv.akamaized.net', 'image.p-c2-x.abema-tv.com'],
+    'license.p-c3-e.abema-tv.com', '*-abematv.akamaized.net', 'image.p-c2-x.abema-tv.com', 'auth.abema.tv', '*.abema-tv.com'],
   twitch: ['id.twitch.tv', 'api.twitch.tv', 'gql.twitch.tv', 'ttvnw.net', '*.ttvnw.net', 'twitchcdn.net', '*.twitchcdn.net',
     'dgeft87wbj63p.cloudfront.net', 'd*.cloudfront.net'],
 };

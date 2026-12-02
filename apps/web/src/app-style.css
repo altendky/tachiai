@@ -78,3 +78,5 @@
 .discovery-controls input { min-height: 48px; font: inherit; padding: 8px; background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; }
 .tachiai-app #dock, .tachiai-app #more-menu { background: var(--surface); }
 .tachiai-app :is(.chip, .message) { color: #e8ecee; }
+.account-progress { flex: none; width: 16px; height: 16px; border: 2px solid var(--muted); border-top-color: var(--gold); border-radius: 50%; animation: account-progress 1s linear infinite; }
+@keyframes account-progress { to { transform: rotate(360deg); } }

@@ -84,6 +84,18 @@ test('providers with an imported route go only through it, fail closed otherwise
     assert.deepEqual(manager.kinds, ['http-connect', 'socks5', 'wireguard']);
     const port = () => Number(/^127\.0\.0\.1:(\d+)$/.exec(proxies.at(-1).proxyRules)[1]);
     assert.deepEqual(proxies.at(-1), { mode: 'fixed_servers', proxyRules: `127.0.0.1:${port()}`, proxyBypassRules: '<-loopback>' });
+    // An attached session (ABEMA's sign-in window) takes the same proxy, and
+    // one that cannot is detached and told.
+    const attached = { proxies: [], closes: 0, lost: 0 };
+    assert.equal(await manager.attach({ setProxy: async config => { attached.proxies.push(config); },
+      closeAllConnections: async () => { attached.closes++; } }, () => { attached.lost++; }), true);
+    assert.deepEqual(attached.proxies, [proxies.at(-1)]);
+    let broken = 0;
+    assert.equal(await manager.attach({ setProxy: async () => { throw Error('x'); }, closeAllConnections: async () => {} }, () => { broken++; }), false);
+    assert.equal(broken, 1);
+    assert.equal(manager.carries('abema', 'https://owned-abema.localhost/x'), true);
+    assert.equal(manager.carries('abema', 'https://owned-twitch.localhost/x'), false);
+    assert.equal(manager.carries('abema', 'not a url'), false);
     // The dispatcher challenges; main answers only its exact port and realm.
     const challenge = await connect(port(), `127.0.0.1:${echoPort}`);
     assert.equal(challenge.status, 407);
@@ -110,11 +122,28 @@ test('providers with an imported route go only through it, fail closed otherwise
 
     // Moving it onto a route closes that direct tunnel (dispatcher) and the
     // session's connections (main), and the next request uses the route.
-    const before = closes;
+    const before = closes, attachedBefore = attached.closes;
+    assert.equal(await manager.settled('abema'), true);
+    // A route change is seen by subscribers and changes the provider's identity.
+    const identity = manager.identity('abema');
+    let notified = 0;
+    const unsubscribe = manager.subscribe(() => { notified++; });
     await manager.assign({ abema: ROUTE, twitch: 'system' });
     assert.equal(await manager.ready('abema', ROUTE), true);
+    assert.equal(await manager.settled('abema'), true);
+    assert.ok(notified > 0);
+    unsubscribe();
+    assert.notEqual(manager.identity('abema'), identity);
+    assert.ok(manager.identity('abema').startsWith(`${ROUTE}#`));
+    // Back to the same assignment later is still a different identity.
+    const routed = manager.identity('abema');
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    await manager.assign({ abema: ROUTE, twitch: 'system' });
+    assert.equal(await manager.ready('abema', ROUTE), true);
+    assert.notEqual(manager.identity('abema'), routed);
     assert.equal(await ended(direct), true);
     assert.ok(closes > before);
+    assert.ok(attached.closes > attachedBefore);
     assert.equal(await status('owned-abema.localhost:443'), 200);
     assert.deepEqual(route.seen, ['CONNECT owned-abema.localhost:443 HTTP/1.1']);
     assert.equal(await status(`127.0.0.1:${echoPort}`), 200);
@@ -134,6 +163,7 @@ test('providers with an imported route go only through it, fail closed otherwise
     // Routes that cannot run, disagreeing instances and removed routes refuse.
     for (const assignment of [NATIVE, GONE, 'conflict']) {
       await manager.assign({ abema: assignment, twitch: 'system' });
+      assert.equal(await manager.settled('abema'), false);
       assert.equal(await status('owned-abema.localhost:443'), 503, assignment);
       assert.equal(manager.blocks('https://owned-abema.localhost/'), true);
     }
@@ -160,10 +190,12 @@ test('providers with an imported route go only through it, fail closed otherwise
       const count = proxies.length;
       process.kill(children('route-dispatcher')[0], 'SIGKILL');
       await until(() => proxies.length > count && !manager.blocks('https://owned-twitch.localhost/'));
+      await until(() => JSON.stringify(attached.proxies.at(-1)) === JSON.stringify(proxies.at(-1)));
     }
     assert.notEqual(port(), login.port);
     process.kill(children('route-dispatcher')[0], 'SIGKILL');
     await until(() => proxies.at(-1).mode === 'system');
+    await until(() => attached.proxies.at(-1).mode === 'system');
     assert.deepEqual(children('route-dispatcher'), []);
     assert.equal(manager.blocks('https://owned-abema.localhost/'), true);
     assert.equal(manager.blocks('https://owned-twitch.localhost/'), false);
@@ -171,6 +203,8 @@ test('providers with an imported route go only through it, fail closed otherwise
     // Reporting routes again starts a dispatcher.
     await manager.assign({ abema: 'system', twitch: 'system' });
     assert.equal(proxies.at(-1).mode, 'fixed_servers');
+    assert.deepEqual(attached.proxies.at(-1), proxies.at(-1));
+    assert.equal(attached.lost, 0);
   } finally {
     await manager.stopAll();
     assert.deepEqual([...children('route-dispatcher'), ...children('route-sidecar')], []);

@@ -1,14 +1,17 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
-// (nodeIntegrationInSubFrames stays false), and exposes the routes and updates
-// bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
+// account and updates bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
 if (window.top === window && location.origin === 'tachiai://app' && location.pathname === '/harness/app.html') {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<() => void>(), accountListeners = new Set<() => void>();
   ipcRenderer.on('tachiai:routes:changed', () => {
     for (const listener of listeners) { try { listener(); } catch {} }
+  });
+  ipcRenderer.on('tachiai:abema-account:changed', () => {
+    for (const listener of accountListeners) { try { listener(); } catch {} }
   });
   contextBridge.exposeInMainWorld('tachiaiDesktop', {
     routes: {
@@ -23,6 +26,24 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         const call = () => { (listener as () => void)(); };
         listeners.add(call);
         return () => { listeners.delete(call); };
+      },
+    },
+    // ABEMA account connection by email sign-in (abema-account.ts). Only UI
+    // state comes back; the account itself stays in main.
+    abemaAccount: {
+      status: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:status', instanceId),
+      load: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:load', instanceId),
+      connect: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:connect', instanceId),
+      signInAgain: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:sign-in-again', instanceId),
+      cancel: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:cancel', instanceId),
+      check: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:check', instanceId),
+      forget: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:forget', instanceId),
+      remove: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:remove', instanceId),
+      subscribe: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = () => { (listener as () => void)(); };
+        accountListeners.add(call);
+        return () => { accountListeners.delete(call); };
       },
     },
     // Check for updates, only when the user asks (updates.ts).

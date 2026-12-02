@@ -118,14 +118,73 @@ run against real providers yet.
     instances whose first routes differ refuse that provider's traffic.
   - The provider host lists are in `src/policy.ts`, derived from Android's
     route purposes; host matching is the route engine's
-    (`apps/android/routebridge/internal/hostmatch`).
+    (`apps/android/routebridge/internal/hostmatch`). ABEMA's includes its
+    sign-in pages' hosts (`auth.abema.tv` and every `*.abema-tv.com` host).
+- **ABEMA account** (#882). ABEMA's email sign-in, ported from Android's
+  approval browser (`src/abema-account*.ts`, `src/abema-approval.ts`):
+  - **Connect by email** (or **Open account**) opens an **ABEMA sign-in**
+    window, as Android's approval Activity: a Tachiai bar with Android's
+    **Return to Tachiai** control and status line above ABEMA's own
+    `https://abema.tv/account`. The bar is a static `data:` page in its own
+    in-memory profile that runs no script and loads nothing from the
+    network; only its sandboxed preload sets the status and reports Return,
+    which main accepts only from that bar. ABEMA's view has its own
+    persistent profile per provider instance
+    (`persist:abema-approval-<instance>`), no preload or bridge, the
+    sandbox, context isolation, no Node, no `<webview>`, no dialogs and
+    DevTools only in unpackaged runs. Its pages may navigate only to
+    `abema.tv` and `auth.abema.tv`; they may load only those, `*.abema-tv.com`
+    and GET `/region` on ABEMA's two region hosts, with canonical https URLs
+    only. New windows, downloads and every permission are refused, nothing
+    opens in the default browser, and a TLS error or a lost renderer ends
+    the sign-in, as on Android. The app's own window policy applies to every
+    other window, including the bar.
+  - Android's region check: ABEMA's `/region` request is sent with only
+    `Accept` and a canonical ABEMA Origin, no cookie is kept from it, and a
+    redirect, credentials or an unexpected CORS grant end the sign-in. A 403
+    shows Android's "ABEMA rejected this route’s region. Return to Tachiai."
+  - ABEMA's `<input type=file>` still opens the system file chooser:
+    Electron has no hook to refuse it without injecting script (Android
+    answers its chooser with no file). Only a file the user picks there
+    reaches the page.
+  - The profile follows the app session's route: main attaches it to the
+    route dispatcher (`RouteManager.attach`), keeps its proxy in step and
+    closes its connections with the app's, and its request guard cancels
+    anything outside the sign-in policy, outside ABEMA's routed hosts or
+    while ABEMA's route is not ready. Main answers only the dispatcher's own
+    proxy challenge there, never a server's.
+  - What main observes: only ABEMA's own `GET
+    https://api.p-c3-e.abema-tv.com/v1/users/{id}/email`, sent by that
+    window while its main frame shows an allowed `abema.tv` page, with no
+    Origin or `Origin: https://abema.tv`, and exactly one `Authorization:
+    Bearer` header whose unsigned JWT `sub` is that `{id}` and whose `exp`
+    has not passed. No script is injected, and no password, emailed code,
+    cookie or page storage is read. The latest such grant is kept in memory
+    until the window closes, for 10 minutes at most.
+  - **Return to Tachiai** or closing the window returns: main then checks the grant over
+    the route (`GET /v1/users/{id}` must name the same user, and
+    `/v1/users/{id}/email` must be registered), sending only the bearer,
+    without cookies or redirects, and only then saves it. Cancel, the
+    10-minute limit or a closed window without a grant save nothing.
+  - Saved accounts are encrypted with `safeStorage` like saved routes, with
+    the same keyring and ciphertext checks (`abema-accounts/<instance>.bin`,
+    written atomically, with a generation per replacement). The account id
+    and bearer never leave main; the page gets only status. **Forget**
+    deletes the saved grant and keeps the sign-in window's login; **Sign in
+    again** also clears that window's cookies, storage and cache first.
+    Nothing is renewed yet, so an expired grant needs **Sign in again**.
+    Deleting the provider instance ends its sign-in, deletes its grant and
+    clears its sign-in profile. A sign-in ends as cancelled when ABEMA's
+    route is replaced (including A → system → A), as Android's owner watch
+    ends it.
+  - Nothing here logs a URL, header, id or token.
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the
   routes bridge, and only when it shows the app page
   (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
-  of its arguments. ABEMA's frames are sandboxed (`allow-scripts
+  of its arguments; the preload also carries the ABEMA account bridge. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,

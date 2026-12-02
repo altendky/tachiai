@@ -8,6 +8,8 @@ import { AppStreamDiscovery } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
 import { desktopAppRoutes } from './app-route-desktop';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
+import { ABEMA_ACCOUNT_HELP, abemaCompactStatus, abemaProgressMessage, abemaStatusMessage, desktopAbemaAccounts, type AbemaAccountView,
+  type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
@@ -42,6 +44,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   let refreshing: string | undefined, updatesSupported = false, updateDialog: object | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
   const routes = new AppRouteSettings(() => render());
+  // Desktop only: ABEMA account connection by email sign-in (#882), with
+  // Android's labels, states and help. A browser keeps the placeholder.
+  const abemaAccounts = desktopAbemaAccounts();
+  let abemaVisit: string | undefined;
+  const abemaPendingSince = new Map<string, number>();
   const busy = () => writes > 0 || watching || routes.pending;
   const available = (source: AppConfiguredSource) => { try { return playback?.available(source) === true; } catch { return false; } };
   const routeLabel = (route: string) => route === 'system' ? 'System network' : routes.label(route);
@@ -164,11 +171,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     handle.onpointercancel = handle.onlostpointercapture = () => { if (gesture) cancel(); };
     return anchor;
   };
-  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig) => {
+  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig, removed?: () => void) => {
     openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Cancel', () => dialog.close()), button('Delete', () => {
       if (busy()) return;
-      void perform(update).then(ok => { if (ok) dialog.close(); else content.append(node('p', 'Deletion could not be saved. Try again.', 'error')); });
+      void perform(update).then(ok => { if (ok) { dialog.close(); removed?.(); } else content.append(node('p', 'Deletion could not be saved. Try again.', 'error')); });
     })); content.append(actions);
   };
   const editName = (provider: AppProvider) => {
@@ -294,7 +301,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
           'Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.', value => {
             if (!value.providers.some(item => item.id === provider.id)) throw Error('Provider unavailable');
             value.providers = value.providers.filter(item => item.id !== provider.id); return value;
-          }) },
+          }, () => { if (provider.service === 'abema') void abemaAccounts?.remove(provider.id); }) },
       ])); list.append(row);
     }
     container.append(list); const actions = node('div', undefined, 'button-stack');
@@ -302,6 +309,51 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       const add = button('Add ' + serviceTitle(service) + ' instance', () => { void perform(value => createProvider(value, service)); }); add.disabled = busy() || config.providers.length >= 16; actions.append(add);
     }
     actions.append(button('Routes · import / setup', () => { void navigate('routes'); })); container.append(actions);
+  };
+  // Fills the provider's account section (Android's AbemaAccountConnectionScreen).
+  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts) => {
+    const observed = bridge.observe(provider.id);
+    const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
+      progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false };
+    // The account uses this instance's route, so it needs one.
+    const ready = observed !== undefined && observed !== 'failed' && provider.routes.length > 0, enabled = !busy();
+    // Android validates the saved account each time this section opens.
+    const visit = `${navigationVersion}/${provider.id}`;
+    if (ready && abemaVisit !== visit && state.progress === 'IDLE' && !state.busy && !state.canCancel) { abemaVisit = visit; void bridge.load(provider.id); }
+    // A sign-in in progress shows Cancel after half a second, as on Android.
+    if (!state.canCancel) abemaPendingSince.delete(provider.id);
+    else if (!abemaPendingSince.has(provider.id)) { abemaPendingSince.set(provider.id, Date.now()); setTimeout(render, 500); }
+    const showPending = state.canCancel && Date.now() - (abemaPendingSince.get(provider.id) ?? Date.now()) >= 500;
+    const reading = state.progress === 'READING';
+    const idleActions = enabled && ready && !reading && !state.busy && !state.canCancel;
+    const canForget = enabled && ready && state.progress !== 'FORGETTING';
+    const help = ABEMA_ACCOUNT_HELP + abemaStatusMessage(state.status) + '\n' + abemaProgressMessage(state.progress);
+    const heading = node('div', undefined, 'section-heading');
+    const helpAction = button('ⓘ', () => {
+      openDialog('ABEMA account');
+      for (const paragraph of help.split('\n').filter(Boolean)) content.append(node('p', paragraph));
+      const actions = node('div', undefined, 'dialog-actions'); actions.append(button('Done', () => dialog.close())); content.append(actions);
+    }, 'ABEMA account info', 'icon-button');
+    const menu = menuButton('ABEMA account actions', [
+      { text: 'Sign in again', disabled: !idleActions, run: () => { void bridge.signInAgain(provider.id); } },
+      { text: 'Check connection', disabled: !idleActions, run: () => { void bridge.check(provider.id); } },
+      { text: 'Forget account…', disabled: !canForget, run: () => {
+        openDialog('Forget ABEMA account?', 'Disconnect this provider’s saved account access? Configured streams, routes and the browser login are kept.');
+        const actions = node('div', undefined, 'dialog-actions');
+        const confirm = button('Forget account', () => { dialog.close(); void bridge.forget(provider.id); }); confirm.disabled = !canForget;
+        actions.append(button('Cancel', () => dialog.close()), confirm); content.append(actions);
+      } },
+    ]);
+    menu.querySelector('button')!.disabled = !(enabled && ready);
+    heading.append(node('h2', 'ABEMA account'), helpAction, menu);
+    const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(state, ready), 'row-copy');
+    status.setAttribute('role', 'status'); row.append(status);
+    if (showPending) { const progress = node('span', undefined, 'account-progress'); progress.setAttribute('aria-hidden', 'true'); row.append(progress); }
+    const main = button(showPending ? 'Cancel' : state.status === 'CONNECTED' ? 'Open account' : 'Connect by email', () => {
+      if (showPending) void bridge.cancel(provider.id); else void bridge.connect(provider.id);
+    });
+    main.disabled = showPending ? !(enabled && ready && state.progress !== 'FORGETTING') : !idleActions;
+    row.append(main); container.replaceChildren(heading, row);
   };
   const renderProvider = (container: HTMLElement, provider: AppProvider) => {
     const connection = section('Connection', 'Routes are tried in this order during startup. Only confirmed transport availability failures can try another configured route. System network includes any external VPN and is used only when explicitly listed. Saving a choice does not start a route.');
@@ -330,7 +382,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     ]); addRoute.querySelector('button')!.textContent = 'Add route'; addRoute.querySelector('button')!.classList.remove('icon-button'); connection.value.append(addRoute);
     const account = section(serviceTitle(provider.service) + ' account', 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
     const accountState = accounts?.observe(provider);
-    if (accountState && accounts) {
+    if (provider.service === 'abema' && abemaAccounts) {
+      renderAbemaAccount(account.value, provider, abemaAccounts);
+    } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
       const actions = node('div', undefined, 'account-actions');
       const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
@@ -498,6 +552,6 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); settingsRequest?.abort(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
   store.subscribe(() => { dragCancel?.(); void read(); });
-  accounts?.subscribe(render); playback?.subscribe?.(render);
+  accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);
   render(); await read();
 }

@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
+import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
@@ -86,11 +87,18 @@ internal class TwitchCatalogGrantStore(
         require(instanceId != defaultProviderInstanceId(PrototypeService.ABEMA))
     }
 
+    // What a currency check needs from one exact stored record: its state,
+    // generation and time bounds, never its credentials (#902).
+    private class Summary(val state: TwitchCatalogGrantState, val generation: String,
+        val savedAtMs: Long?, val expiresAtMs: Long?, val localRetentionUntilMs: Long?)
     private class Shared {
         val lock = Any()
         val signalLock = Any()
         val revision = AtomicLong()
         val blocked = AtomicBoolean()
+        // The summary of the last record decrypted, keyed by that record's
+        // revision. Guarded by lock.
+        var summary: Pair<PrivateSecretRevision, Summary?>? = null
     }
     companion object {
         private val sharedBindings = ConcurrentHashMap<String, Shared>()
@@ -136,6 +144,30 @@ internal class TwitchCatalogGrantStore(
         if (!ignorePendingClear) checkPendingClear()
         val bytes = try { storage.read() }
         catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
+        return parseUnlocked(bytes)
+    }
+
+    // Admission checks the stored grant on every Twitch media request (#902).
+    // Decrypting it costs keystore work each time (about 7 ms on a SHIELD), so
+    // an unchanged record, identified by its encrypted envelope's revision,
+    // reuses the summary of its last decryption. Every write, by any process,
+    // encrypts with a fresh IV and so changes the revision. A store that can't
+    // name revisions decrypts every time.
+    private fun summaryUnlocked(): Summary? {
+        checkPendingClear()
+        val revision = try { storage.revision() }
+        catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
+        shared.summary?.let { (known, summary) -> if (revision != null && known == revision) return summary }
+        val read = try { storage.readRevisioned() }
+        catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
+        val summary = parseUnlocked(read.plaintext)?.let {
+            Summary(it.state, it.generation, it.savedAtMs, it.expiresAtMs, it.localRetentionUntilMs)
+        }
+        shared.summary = read.revision?.let { it to summary }
+        return summary
+    }
+
+    private fun parseUnlocked(bytes: ByteArray?): TwitchCatalogStoredGrant? {
         if (bytes == null) return null
         try {
             check(bytes.size in 1..PRIVATE_SECRET_LIMIT)
@@ -325,7 +357,7 @@ internal class TwitchCatalogGrantStore(
 
     fun isStoredCurrent(grant: TwitchCatalogStoredGrant): Boolean = locked {
         if (!isRevisionCurrent(grant.revision)) return@locked false
-        val current = readUnlocked()
+        val current = summaryUnlocked()
         val now = wallMs()
         pairCurrentUnlocked(grant, current, now) && now < checkNotNull(current?.expiresAtMs)
     }
@@ -333,10 +365,10 @@ internal class TwitchCatalogGrantStore(
     // Refresh may use the current pair after its provider bound has expired,
     // but never a rotated pair, a rolled-back clock or an expired local cap.
     fun isStoredPairCurrent(grant: TwitchCatalogStoredGrant): Boolean = locked {
-        pairCurrentUnlocked(grant, readUnlocked())
+        pairCurrentUnlocked(grant, summaryUnlocked())
     }
 
-    private fun pairCurrentUnlocked(grant: TwitchCatalogStoredGrant, current: TwitchCatalogStoredGrant?, now: Long = wallMs()): Boolean =
+    private fun pairCurrentUnlocked(grant: TwitchCatalogStoredGrant, current: Summary?, now: Long = wallMs()): Boolean =
         isRevisionCurrent(grant.revision) && current?.state == TwitchCatalogGrantState.READY &&
             current.generation == grant.generation && now >= checkNotNull(current.savedAtMs) &&
             (current.localRetentionUntilMs == null || now < current.localRetentionUntilMs)

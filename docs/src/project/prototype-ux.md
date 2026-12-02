@@ -23,6 +23,11 @@ Provider reordering uses the existing handle menu without requiring a drag.
 Twitch's device flow presents its activation QR and code on TV, without the
 phone's Open Twitch activation button. Credential entry remains on the
 provider's pages; no grants or browser sessions are transferred between devices.
+On phone, TV and desktop/web, the activation that Connect or Reconnect starts
+scrolls into view: all of it when it fits, otherwise the code and then the QR.
+Remote or keyboard focus moves from the disabled Connect to Cancel; touch and
+pointer use leave focus alone. Later updates and a remounted settings row keep
+the user's own scroll position.
 
 Bounded API 36 Android TV emulator checks cover duplicate-source A/B selection,
 Watch, Routes/Providers entry, help and Back, busy-state focus, delete-dialog

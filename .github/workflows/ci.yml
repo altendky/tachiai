@@ -281,12 +281,12 @@ jobs:
             ram: 4096M
             # Instrumented classes known to pass on a clean device; add more
             # once they do too.
-            classes: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest
+            classes: net.fstab.tachiai.feature.presentation.PrototypeSourcePickerTest,net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest
           - device: tv
             target: android-tv
             profile: tv_1080p
             ram: 2048M
-            classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest
+            classes: net.fstab.tachiai.feature.presentation.TvNavigationTest,net.fstab.tachiai.feature.presentation.AndroidTvFlowTest,net.fstab.tachiai.feature.connections.TwitchActivationRevealTest
     steps:
       - name: Download the APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -80,6 +80,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   // Android's labels, states and help. A browser keeps the placeholder.
   const abemaAccounts = desktopAbemaAccounts();
   let abemaVisit: string | undefined;
+  // Set by a Twitch Connect press until its activation is shown. Only that
+  // press reveals the activation; later renders keep the user's scroll.
+  let twitchReveal: { id: string; focus: boolean } | undefined;
   const abemaPendingSince = new Map<string, number>();
   const busy = () => writes > 0 || watching || routes.pending;
   const available = (source: AppConfiguredSource) => { try { return playback?.available(source) === true; } catch { return false; } };
@@ -421,16 +424,27 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
       const actions = node('div', undefined, 'account-actions');
       const run = (action: () => Promise<void>) => { void action().catch(() => { error = 'Provider account action could not finish. Review its status and retry.'; notice(); }); };
-      const connect = button(accountState.saved ? 'Reconnect Twitch' : 'Connect Twitch', () => run(() => accounts.connect(provider))); connect.disabled = busy() || accountState.busy;
+      // Keyboard focus moves to Cancel with the activation, as remote focus does on Android.
+      const connect = button(accountState.saved ? 'Reconnect Twitch' : 'Connect Twitch', () => {
+        twitchReveal = { id: provider.id, focus: connect.matches(':focus-visible') }; run(() => accounts.connect(provider));
+      }); connect.disabled = busy() || accountState.busy;
       const validate = button('Validate account', () => run(() => accounts.validate(provider))); validate.disabled = busy() || accountState.busy || !accountState.canForget;
       const forget = button('Forget account', () => run(() => accounts.forget(provider))); forget.disabled = busy() || !accountState.canForget;
       const cancel = button('Cancel', () => accounts.cancel(provider)); cancel.disabled = !accountState.canCancel;
       actions.append(connect, validate, forget, cancel); account.value.append(actions);
       if (accountState.challenge) {
         const challenge = accountState.challenge, canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Twitch activation QR code'); canvas.className = 'activation-qr';
-        void toCanvas(canvas, challenge.url, { width: 256, margin: 4, errorCorrectionLevel: 'M' }).catch(() => { canvas.hidden = true; });
         const link = node('a', 'Open Twitch activation'); link.href = challenge.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-        account.value.append(canvas, node('p', 'Your activation code: ' + challenge.code), link);
+        const code = node('p', 'Your activation code: ' + challenge.code);
+        const reveal = twitchReveal?.id === provider.id ? twitchReveal : undefined; if (reveal) twitchReveal = undefined;
+        void toCanvas(canvas, challenge.url, { width: 256, margin: 4, errorCorrectionLevel: 'M' }).catch(() => { canvas.hidden = true; }).finally(() => {
+          // Once the QR has its size: show the whole activation when it fits,
+          // otherwise the code and then the QR itself.
+          if (!reveal || !canvas.isConnected) return;
+          if (reveal.focus) cancel.focus({ preventScroll: true });
+          for (const target of [link, code, canvas]) target.scrollIntoView({ block: 'nearest' });
+        });
+        account.value.append(canvas, code, link);
       }
     } else {
       const accountRow = node('div', undefined, 'settings-row'), connect = button(provider.service === 'abema' ? 'Connect by email' : 'Connect Twitch', () => {}); connect.disabled = true;
@@ -533,6 +547,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     element('app-more').hidden = screen !== 'sources';
     for (const id of ['app-routes', 'app-providers']) element<HTMLButtonElement>(id).disabled = busy();
     renderSources();
+    // Account changes rebuild their actions; keep keyboard focus on the same one.
+    const active = document.activeElement, accountFocus = active instanceof HTMLButtonElement && active.closest('#app-settings .account-actions') ?
+      active.getAttribute('aria-label') : null;
     const settings = element('app-settings'); settings.replaceChildren();
     if (screen === 'providers') renderProviders(settings);
     if (screen === 'routes') {
@@ -547,6 +564,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       settings.append(licenseView.value);
     } else licenseView = undefined;
     if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); settings.append(node('p', 'Selected provider instance is unavailable. Choose an existing instance.')); } }
+    if (accountFocus) [...settings.querySelectorAll<HTMLButtonElement>('.account-actions button')]
+      .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
     let message = 'Provider setup must be read successfully before playback.', allowed = false;
     if (config) {
       // One or two feeds, as Android's picker allows (#888); an empty slot is skipped.

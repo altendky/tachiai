@@ -346,13 +346,13 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 twitchCatalogInstanceBindingName(instanceId)), instanceId, grantLock)
             val grant = grantStore.read() ?: throw Refusal()
             admit(grant.state == TwitchCatalogGrantState.READY && grantStore.isStoredCurrent(grant) &&
-                checkNotNull(grant.savedAtMs) <= beganWall && checkNotNull(grant.expiresAtMs) - beganWall > 90_000, Failure.ADMISSION)
+                checkNotNull(grant.savedAtMs) <= beganWall && grant.expiresAtMs.let { it == null || it - beganWall > 90_000 }, Failure.ADMISSION)
             fun current(): Boolean {
                 if (!localCurrent()) return false
                 stable()
                 val currentOwner = readOwner()
                 val configured = File(directory, "${configuredProviderInstanceBindingName(instanceId)}.enc").exists()
-                return grantStore.isStoredCurrent(grant) && System.currentTimeMillis() < checkNotNull(grant.expiresAtMs) &&
+                return grantStore.isStoredCurrent(grant) && grant.expiresAtMs.let { it == null || System.currentTimeMillis() < it } &&
                     owner.presentation.sameOwnership(currentOwner.presentation) &&
                     configured == (sourceOrigin == SourceOrigin.CONFIGURED_RECORD) &&
                     sources(currentOwner.instance).singleOrNull { it.choice == source.choice } == source && localCurrent()
@@ -403,12 +403,12 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                         catch (_: Throwable) { admit(false, Failure.VALIDATION); throw Refusal() }
                         validationHttp.set(response.status.takeIf { it in 100..599 } ?: -1)
                         admit(response.status == 200, Failure.VALIDATION)
-                        val validation = try { parseTwitchCatalogValidation(response, grant.userId, grant.localRetentionUntilMs != null) }
+                        val validation = try { parseTwitchCatalogValidation(response, grant.userId) }
                         catch (_: Throwable) { admit(false, Failure.VALIDATION); throw Refusal() }
                         val finite = validation.expiresInMs
-                        if (grant.localRetentionUntilMs != null && finite != null) admit(beganWall >= 0 &&
-                            finite <= Long.MAX_VALUE - beganWall && grant.providerExpiresAtMs != null &&
-                            beganWall + finite - BUDGET_MS >= grant.providerExpiresAtMs, Failure.EXPIRY_TIGHTENING)
+                        if (finite != null) admit(beganWall >= 0 &&
+                            finite <= Long.MAX_VALUE - beganWall && grant.expiresAtMs != null &&
+                            beganWall + finite - BUDGET_MS >= grant.expiresAtMs, Failure.EXPIRY_TIGHTENING)
                         admit(current(), Failure.ADMISSION)
                         channelScope?.validated(response.status)
                         return response

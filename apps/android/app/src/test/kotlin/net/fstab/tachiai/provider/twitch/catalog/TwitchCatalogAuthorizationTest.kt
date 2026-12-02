@@ -77,13 +77,13 @@ class TwitchCatalogAuthorizationTest {
         assertNull(parseTwitchCatalogValidation(DeviceAuthResponse(200, catalogValidationResponse().fields - "login")).login)
     }
 
-    @Test fun LifetimesAreIntegralPositiveAndBoundedRatherThanAnExperimentalZeroConvention() {
+    @Test fun LifetimesAreIntegralAndBoundedWithLiteralZeroMeaningNoProviderStatedExpiry() {
         listOf(null, -1, 1.5, "120", Int.MAX_VALUE.toLong() + 1).forEach { lifetime ->
             failure(TwitchCatalogAuthFailure.INVALID_RESPONSE) { parseTwitchCatalogToken(catalogTokenResponse(mapOf("expires_in" to lifetime))) }
             failure(TwitchCatalogAuthFailure.INVALID_RESPONSE) { parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to lifetime))) }
         }
-        failure(TwitchCatalogAuthFailure.EXPIRED) { parseTwitchCatalogToken(catalogTokenResponse(mapOf("expires_in" to 0))) }
-        failure(TwitchCatalogAuthFailure.EXPIRED) { parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to 0L))) }
+        assertNull(parseTwitchCatalogToken(catalogTokenResponse(mapOf("expires_in" to 0))).expiresInMs)
+        assertNull(parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to 0L))).expiresInMs)
         assertEquals(TWITCH_CATALOG_LIFETIME_LIMIT_MS,
             parseTwitchCatalogToken(catalogTokenResponse(mapOf("expires_in" to Int.MAX_VALUE.toLong()))).expiresInMs)
     }
@@ -100,6 +100,7 @@ class TwitchCatalogAuthorizationTest {
             parseTwitchCatalogValidation(DeviceAuthResponse(200, catalogValidationResponse().fields - "expires_in"))
         }
         assertThrows(IllegalArgumentException::class.java) { TwitchCatalogCredentials("access", "refresh", 0) }
+        assertNull(TwitchCatalogCredentials("access", "refresh", null).expiresInMs)
         assertThrows(IllegalArgumentException::class.java) { TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 0) }
     }
 
@@ -115,31 +116,29 @@ class TwitchCatalogAuthorizationTest {
         assertEquals(2048, grant.refreshToken.length)
     }
 
-    @Test fun literalZeroValidationRequiresExplicitPolicyAndNeverCreatesUnboundedCredentials() {
+    // User decision 2026-12-02: no Tachiai-imposed lifetime. Literal zero
+    // yields credentials without a bound; Twitch's rejection ends them.
+    @Test fun literalZeroValidationYieldsCredentialsWithoutAnyLocalLifetime() {
         val response = catalogValidationResponse(mapOf("expires_in" to 0L))
-        failure(TwitchCatalogAuthFailure.EXPIRED) { parseTwitchCatalogValidation(response) }
-        val validation = parseTwitchCatalogValidation(response, allowUnspecifiedLifetime = true)
+        val validation = parseTwitchCatalogValidation(response)
         assertNull(validation.expiresInMs)
         val token = parseTwitchCatalogToken(DeviceAuthResponse(200, catalogTokenResponse().fields - "expires_in"))
-        failure(TwitchCatalogAuthFailure.EXPIRED) { token.validatedCredentials(validation) }
-        assertEquals(TWITCH_CATALOG_LOCAL_RETENTION_MS,
-            token.validatedCredentials(validation, TWITCH_CATALOG_LOCAL_RETENTION_MS).expiresInMs)
+        assertNull(token.validatedCredentials(validation).expiresInMs)
+        val positive = parseTwitchCatalogToken(catalogTokenResponse(mapOf("expires_in" to 120)))
+        assertEquals(120_000L, positive.validatedCredentials(validation).expiresInMs)
         listOf(null, -1, 0.0, "0", Int.MAX_VALUE.toLong() + 1).forEach { lifetime ->
             failure(TwitchCatalogAuthFailure.INVALID_RESPONSE) {
-                parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to lifetime)),
-                    allowUnspecifiedLifetime = true)
+                parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to lifetime)))
             }
         }
         failure(TwitchCatalogAuthFailure.INVALID_RESPONSE) {
-            parseTwitchCatalogValidation(DeviceAuthResponse(200, response.fields - "expires_in"), allowUnspecifiedLifetime = true)
+            parseTwitchCatalogValidation(DeviceAuthResponse(200, response.fields - "expires_in"))
         }
         failure(TwitchCatalogAuthFailure.CLIENT_MISMATCH) {
-            parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to 0, "client_id" to "other_client")),
-                allowUnspecifiedLifetime = true)
+            parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to 0, "client_id" to "other_client")))
         }
         failure(TwitchCatalogAuthFailure.SCOPE_MISMATCH) {
-            parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to 0, "scopes" to emptyList<String>())),
-                allowUnspecifiedLifetime = true)
+            parseTwitchCatalogValidation(catalogValidationResponse(mapOf("expires_in" to 0, "scopes" to emptyList<String>())))
         }
     }
 

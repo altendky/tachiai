@@ -68,12 +68,12 @@ class TwitchCatalogSessionTest {
         fun connect(lifetime: Long = 7_200_000L): TwitchCatalogStoredGrant = store.commitConnection(store.beginConnection(),
             TwitchCatalogReplacement(TwitchCatalogCredentials("initial-access", "initial-refresh", lifetime),
                 TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), lifetime), lifetime))!!
-        fun connectLocal(capMs: Long = TWITCH_CATALOG_LOCAL_RETENTION_MS, providerMs: Long? = null): TwitchCatalogStoredGrant =
+        // A Smart TV grant whose token Twitch states no expiry for, unless providerMs is given.
+        fun connectUnknown(providerMs: Long? = null): TwitchCatalogStoredGrant =
             store.commitConnection(store.beginConnection(), TwitchCatalogReplacement(
-                TwitchCatalogCredentials("initial-access", "initial-refresh", minOf(capMs, providerMs ?: Long.MAX_VALUE)),
-                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), providerMs), minOf(capMs, providerMs ?: Long.MAX_VALUE),
-                providerExpiresAtMs = providerMs?.let { clock.wall + it },
-                localRetentionUntilMs = clock.wall + capMs, savedAtMs = clock.wall))!!
+                TwitchCatalogCredentials("initial-access", "initial-refresh", providerMs),
+                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), providerMs), providerMs,
+                providerExpiresAtMs = providerMs?.let { clock.wall + it }, savedAtMs = clock.wall))!!
         init { requests.validate = { validation() }; requests.refresh = { token() } }
     }
 
@@ -163,7 +163,7 @@ class TwitchCatalogSessionTest {
     }
 
     @Test fun sameGenerationProviderExpiryTighteningInvalidatesTheOldReceiptWithoutAnExchange() {
-        val f = Fixture(); f.connectLocal(providerMs = 7_200_000L); val proof = "a".repeat(64)
+        val f = Fixture(); f.connectUnknown(providerMs = 7_200_000L); val proof = "a".repeat(64)
         f.session().use { source ->
             val validated = source.validateReadOnly()
             val original = checkNotNull(validated.lease)
@@ -470,20 +470,36 @@ class TwitchCatalogSessionTest {
         }
     }
 
-    @Test fun omittedRefreshCannotStoreZeroValidationOrMissingRefreshOrMalformedTokenLifetime() {
+    // User decision 2026-12-02: a refreshed pair without any provider-stated
+    // lifetime is stored without a bound rather than requiring reconnection.
+    @Test fun omittedOrZeroRefreshLifetimeWithZeroValidationStoresAnUnboundedPair() {
+        listOf(token().fields - "expires_in", token().fields + ("expires_in" to 0)).forEach { fields ->
+            val fixture = Fixture(); fixture.connect(1000); val session = fixture.session()
+            fixture.clock.advance(1000)
+            fixture.requests.refresh = { DeviceAuthResponse(200, fields) }; fixture.requests.validate = { validation(seconds = 0) }
+            val result = session.validate()
+            assertEquals(TwitchCatalogSessionState.CONNECTED, result.summary.state)
+            assertEquals("rotated-access", result.lease!!.accessToken)
+            assertEquals(fixture.clock.mono + TWITCH_CATALOG_VALIDATION_INTERVAL_MS, result.lease!!.deadlineMs)
+            val saved = fixture.store.read()!!
+            assertNull(saved.expiresAtMs); assertNull(saved.credentials!!.expiresInMs)
+            assertEquals(fixture.clock.wall, saved.savedAtMs)
+            assertEquals(1, fixture.requests.refreshes.get()); assertEquals(1, fixture.requests.validations.get())
+        }
+    }
+
+    @Test fun omittedRefreshCannotStoreMissingRefreshOrMalformedTokenLifetime() {
         val cases = listOf(
-            DeviceAuthResponse(200, token().fields - "expires_in") to validation(seconds = 0),
             DeviceAuthResponse(200, (token().fields - "expires_in") + ("refresh_token" to null)) to validation(),
             DeviceAuthResponse(200, token().fields + ("expires_in" to null)) to validation(),
-            DeviceAuthResponse(200, token().fields + ("expires_in" to 0)) to validation(),
         )
-        cases.forEachIndexed { index, (tokenResponse, validationResponse) ->
+        cases.forEach { (tokenResponse, validationResponse) ->
             val fixture = Fixture(); fixture.connect(1000); val session = fixture.session()
             fixture.clock.advance(1000)
             fixture.requests.refresh = { tokenResponse }; fixture.requests.validate = { validationResponse }
             val result = session.validate()
             assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, result.summary.state); assertNull(result.lease)
-            assertEquals(if (index == 0) 1 else 0, fixture.requests.validations.get())
+            assertEquals(0, fixture.requests.validations.get())
             assertEquals(1, fixture.requests.refreshes.get())
             assertEquals(TwitchCatalogGrantState.REFRESHING, fixture.store.read()!!.state)
             assertNull(fixture.store.read()!!.credentials)
@@ -645,8 +661,8 @@ class TwitchCatalogSessionTest {
         } finally { release.countDown(); workers.shutdownNow() }
     }
 
-    @Test fun unknownProviderExpiryRequiresFreshHourlyAndResumeValidationWithoutWritingOrExtendingRetention() {
-        val fixture = Fixture(); val original = fixture.connectLocal()
+    @Test fun unknownProviderExpiryRequiresFreshHourlyAndResumeValidationWithoutWritingAnyLifetime() {
+        val fixture = Fixture(); val original = fixture.connectUnknown()
         fixture.requests.validate = { validation(seconds = 0) }
         val bytes = fixture.memory.bytes!!.copyOf(); val writes = fixture.memory.writes
         val session = fixture.session(); val first = session.validate().lease!!
@@ -658,12 +674,12 @@ class TwitchCatalogSessionTest {
         assertEquals(4, fixture.requests.validations.get()); assertEquals(0, fixture.requests.refreshes.get())
         assertEquals(writes, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
         val current = fixture.store.read()!!
-        assertEquals(original.savedAtMs, current.savedAtMs); assertEquals(original.localRetentionUntilMs, current.localRetentionUntilMs)
-        assertNull(current.providerExpiresAtMs)
+        assertEquals(original.savedAtMs, current.savedAtMs)
+        assertNull(current.providerExpiresAtMs); assertNull(current.expiresAtMs)
     }
 
     @Test fun positiveValidationDurablyTightensUnknownTokenAndBothConsumersObeyLatestBoundWithoutPairInvalidation() {
-        val fixture = Fixture(); val original = fixture.connectLocal()
+        val fixture = Fixture(); val original = fixture.connectUnknown()
         fixture.requests.validate = { validation(seconds = 0) }
         val playback = fixture.session(); val playbackLease = playback.validate().lease!!
         val catalog = fixture.session()
@@ -671,7 +687,7 @@ class TwitchCatalogSessionTest {
         val tightened = catalog.validate(force = true).lease!!
         val grant = fixture.store.read()!!
         assertEquals(original.generation, grant.generation)
-        assertEquals(original.savedAtMs, grant.savedAtMs); assertEquals(original.localRetentionUntilMs, grant.localRetentionUntilMs)
+        assertEquals(original.savedAtMs, grant.savedAtMs)
         assertEquals(fixture.clock.wall + 60_000, grant.providerExpiresAtMs)
         assertTrue(playback.isCurrent(playbackLease)); assertTrue(catalog.isCurrent(tightened))
         assertEquals(0, fixture.requests.refreshes.get())
@@ -691,100 +707,48 @@ class TwitchCatalogSessionTest {
         assertNull(catalog.onUnauthorized(tightened).lease); assertEquals(1, fixture.requests.refreshes.get())
     }
 
-    @Test fun unknownRefreshPreservesRetentionButFiniteChangedRotationRetiresIt() {
-        val fixture = Fixture(); val original = fixture.connectLocal(providerMs = 1000)
+    @Test fun refreshedPairCarriesOnlyItsOwnProviderStatedLifetimeAndAnchor() {
+        val fixture = Fixture(); fixture.connectUnknown(providerMs = 1000)
         fixture.clock.advance(1000)
         fixture.requests.refresh = { DeviceAuthResponse(200, token().fields - "expires_in") }
         fixture.requests.validate = { validation(seconds = 0) }
         val session = fixture.session(); val unknown = session.validate().lease!!
         var grant = fixture.store.read()!!
-        assertNull(grant.providerExpiresAtMs); assertNotEquals(original.generation, grant.generation)
-        assertEquals(original.localRetentionUntilMs, grant.localRetentionUntilMs); assertEquals(original.savedAtMs, grant.savedAtMs)
-        fixture.clock.advance(1000)
+        assertNull(grant.providerExpiresAtMs); assertNull(grant.expiresAtMs); assertEquals(fixture.clock.wall, grant.savedAtMs)
+        fixture.clock.advance(8L * 24 * 60 * 60 * 1000)
         fixture.requests.refresh = { token("next-access", "next-refresh") }
         fixture.requests.validate = { validation(seconds = 60) }
         val rotated = session.onUnauthorized(unknown).lease!!
         grant = fixture.store.read()!!
-        assertEquals(fixture.clock.wall + 60_000, grant.providerExpiresAtMs)
-        assertNull(grant.localRetentionUntilMs); assertEquals(fixture.clock.wall, grant.savedAtMs)
-        assertEquals("next-access", rotated.accessToken)
+        assertEquals(fixture.clock.wall + 60_000, grant.providerExpiresAtMs); assertEquals(fixture.clock.wall, grant.savedAtMs)
+        assertEquals("next-access", rotated.accessToken); assertEquals(2, fixture.requests.refreshes.get())
         session.invalidate(); assertFalse(session.isCurrent(rotated)); session.forget()
         assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
     }
 
-    @Test fun finiteChangedRefreshSurvivesFormerCapAndRestartWithOnlyItsProviderLifetime() {
-        val fixture = Fixture(); val original = fixture.connectLocal(capMs = 1000)
-        fixture.requests.validate = { validation(seconds = 0) }
-        val session = fixture.session(); val old = session.validate().lease!!
-        fixture.clock.advance(900); fixture.requests.validate = { validation(seconds = 120) }
-        val rotated = session.onUnauthorized(old).lease!!
-        val saved = fixture.store.read()!!
-        assertNull(saved.localRetentionUntilMs); assertEquals(fixture.clock.wall, saved.savedAtMs)
-        assertEquals(fixture.clock.wall + 120000, saved.providerExpiresAtMs)
-        assertNotEquals(original.generation, saved.generation); assertFalse(session.isCurrent(old))
-        fixture.clock.advance(101)
-        assertTrue(fixture.clock.wall > original.localRetentionUntilMs!!); assertTrue(session.isCurrent(rotated))
-        fixture.requests.validate = { validation(seconds = 119) }
-        val restarted = fixture.session(); val resumed = restarted.validate().lease!!
-        assertTrue(restarted.isCurrent(resumed)); assertEquals(saved.generation, resumed.grant.generation)
-        assertNull(resumed.grant.localRetentionUntilMs); assertEquals(saved.savedAtMs, resumed.grant.savedAtMs)
-        assertEquals(1, fixture.requests.refreshes.get())
-    }
-
-    @Test fun positiveRefreshExpiryOrUnchangedPairAloneCannotRetireUnknownRetention() {
-        for (samePair in listOf(false, true)) {
-            val fixture = Fixture(); val original = fixture.connectLocal(capMs = 1000)
-            fixture.requests.validate = { validation(seconds = 0) }
-            val session = fixture.session(); val old = session.validate().lease!!
-            fixture.clock.advance(100)
-            fixture.requests.refresh = { if (samePair) token("initial-access", "initial-refresh") else token() }
-            fixture.requests.validate = { validation(seconds = if (samePair) 120 else 0) }
-            assertNotNull(session.onUnauthorized(old).lease)
-            val saved = fixture.store.read()!!
-            assertEquals(original.localRetentionUntilMs, saved.localRetentionUntilMs)
-            assertEquals(original.savedAtMs, saved.savedAtMs)
-            fixture.clock.advance(900); assertNull(session.validate().lease)
-            assertEquals(1, fixture.requests.refreshes.get())
-        }
-    }
-
-    @Test fun finiteOfficialValidationCanRetireCapWhenOnlyOneCredentialChanges() {
-        for (accessChanges in listOf(false, true)) {
-            val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
-            fixture.requests.validate = { validation(seconds = 0) }
-            val session = fixture.session(); val old = session.validate().lease!!
-            fixture.clock.advance(100)
-            fixture.requests.refresh = { token(if (accessChanges) "rotated-access" else "initial-access",
-                if (accessChanges) "initial-refresh" else "rotated-refresh") }
-            fixture.requests.validate = { validation(seconds = 120) }
-            assertNotNull(session.onUnauthorized(old).lease)
-            val saved = fixture.store.read()!!
-            assertNull(saved.localRetentionUntilMs); assertEquals(fixture.clock.wall, saved.savedAtMs)
-            assertEquals(1, fixture.requests.refreshes.get())
-        }
-    }
-
-    @Test fun finiteRefreshCannotCrossOldCapOriginalBudgetOrClockAnchorDuringCleanupOrWrite() {
-        for (seam in 0..8) {
-            val fixture = Fixture(); val original = fixture.connectLocal(capMs = 1000)
+    @Test fun refreshCannotCrossOriginalBudgetOrClockAnchorDuringCleanupOrWrite() {
+        for (seam in 0..5) {
+            val fixture = Fixture(); val original = fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
             val session = fixture.session(); val old = session.validate().lease!!
             fixture.clock.advance(100); fixture.requests.validate = { validation(seconds = 120) }
-            fun loseAdmission() = when (seam % 3) {
-                0 -> { fixture.clock.wall = original.localRetentionUntilMs!! }
-                1 -> { fixture.clock.mono += 30000 }
+            fun loseAdmission() = when (seam % 2) {
+                0 -> { fixture.clock.mono += 30000 }
                 else -> { fixture.clock.wall = original.savedAtMs!! - 1 }
             }
-            if (seam < 3) fixture.requests.onClose = { loseAdmission() }
+            if (seam < 2) fixture.requests.onClose = { loseAdmission() }
             else fixture.memory.onWrite = {
                 if (String(fixture.memory.bytes!!, Charsets.ISO_8859_1).contains("rotated-access")) {
                     fixture.memory.onWrite = {}
-                    if (seam < 6) loseAdmission()
+                    if (seam < 4) loseAdmission()
                     else fixture.memory.onRead = { fixture.memory.onRead = {}; loseAdmission() }
                 }
             }
             val refused = session.onUnauthorized(old)
-            assertNull(refused.lease); assertNotEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+            assertNull(refused.lease)
+            // A rollback first seen after publication leaves the new pair for
+            // the next validation's rollback check, which requires reconnect.
+            if (seam != 5) assertNotEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
             assertEquals(1, fixture.requests.refreshes.get())
             assertNull(fixture.session().validate().lease); assertEquals(1, fixture.requests.refreshes.get())
         }
@@ -792,7 +756,7 @@ class TwitchCatalogSessionTest {
 
     @Test fun originalRefreshBudgetRejectsValidationCallbackAndDeferredTransportBeforeNetworkAdmission() {
         for (deferredFactory in listOf(false, true)) {
-            val fixture = Fixture(); fixture.connectLocal()
+            val fixture = Fixture(); fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
             var delayFactory = false; var requestGate: (() -> Boolean)? = null
             val session = TwitchCatalogSession(fixture.store, { gate ->
@@ -816,93 +780,101 @@ class TwitchCatalogSessionTest {
         }
     }
 
-    @Test fun expiredRetentionBlocksStartupCachedLeaseFreshValidationAndStaleUnauthorizedWithoutAnyHttp() {
-        listOf(false, true).forEach { cached ->
-            val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
-            fixture.requests.validate = { validation(seconds = 0) }
-            val session = fixture.session(); val value = if (cached) session.validate().lease else null
-            val requests = fixture.requests.validations.get()
-            fixture.clock.advance(1000)
-            if (value != null) {
-                assertFalse(session.isCurrent(value)); assertFalse(session.isLocallyCurrent(value))
-                val stale = session.onUnauthorized(value)
-                assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, stale.summary.state)
-                assertEquals(TwitchCatalogAuthFailure.EXPIRED, stale.summary.failure)
-            } else {
-                val expired = session.validate(force = true)
-                assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-                assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
+    // User decision 2026-12-02: Tachiai imposes no local lifetime. A grant far
+    // past the former seven-day cap stays usable at startup, cached and fresh.
+    @Test fun grantPastFormerSevenDayCapStaysReadyThroughStartupCachedAndFreshValidation() {
+        val fixture = Fixture(); val original = fixture.connectUnknown()
+        fixture.requests.validate = { validation(seconds = 0) }
+        val session = fixture.session(); val cached = session.validate().lease!!
+        val bytes = fixture.memory.bytes!!.copyOf(); val writes = fixture.memory.writes
+        fixture.clock.advance(8L * 24 * 60 * 60 * 1000)
+        assertFalse(session.isCurrent(cached)) // Only the hourly validation deadline has passed.
+        assertEquals(TwitchCatalogSessionState.UNVERIFIED, session.readSummary().state)
+        fixture.session().use { startup ->
+            val validated = startup.validateReadOnly()
+            assertEquals(TwitchCatalogSessionState.CONNECTED, validated.summary.state)
+            assertFalse(validated.requiresAuthorization); assertNotNull(validated.lease)
+        }
+        assertNotNull(session.validate().lease); assertNotNull(fixture.session().validate(force = true).lease)
+        assertEquals(0, fixture.requests.refreshes.get())
+        assertEquals(writes, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
+        assertEquals(original.generation, fixture.store.read()!!.generation)
+        assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+    }
+
+    // Startup is read-only because its route candidate may be abandoned and a
+    // refresh consumes the single-use refresh token. A rejected or provider-
+    // expired grant therefore stays READY for the admitted path to refresh.
+    @Test fun readOnlyStartupLeavesRejectedOrExpiredOldGrantReadyAndAdmittedUseRefreshesIt() {
+        for (providerExpired in listOf(false, true)) {
+            val fixture = Fixture()
+            val original = if (providerExpired) fixture.connectUnknown(providerMs = 1000) else fixture.connectUnknown()
+            fixture.clock.advance(8L * 24 * 60 * 60 * 1000)
+            // Twitch rejects only the old access token; the refreshed one validates.
+            fixture.requests.validate = { if (it == "initial-access") DeviceAuthResponse(401, emptyMap()) else validation() }
+            val bytes = fixture.memory.bytes!!.copyOf(); val writes = fixture.memory.writes
+            fixture.session().use { startup ->
+                val held = startup.validateReadOnly()
+                assertTrue(held.requiresAuthorization); assertNull(held.lease)
+                assertEquals(TwitchCatalogSessionState.UNVERIFIED, held.summary.state)
             }
-            assertNull(session.validate().lease); assertNull(fixture.session().validate().lease)
-            assertEquals(requests, fixture.requests.validations.get()); assertEquals(0, fixture.requests.refreshes.get())
+            assertEquals(writes, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
+            assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
+            assertEquals(0, fixture.requests.refreshes.get())
+            val refreshed = fixture.session().validate(force = true)
+            assertEquals(TwitchCatalogSessionState.CONNECTED, refreshed.summary.state)
+            assertEquals("rotated-access", refreshed.lease!!.accessToken)
+            assertEquals(1, fixture.requests.refreshes.get())
+            assertNotEquals(original.generation, fixture.store.read()!!.generation)
+            assertEquals(fixture.clock.wall + 7_200_000, fixture.store.read()!!.expiresAtMs)
         }
     }
 
-    @Test fun delayedValidationAndNetworkGateFailureAtRetentionDeadlineReportExpiredAndPreventFurtherRequests() {
-        listOf(false, true).forEach { networkFailure ->
-            val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
-            fixture.requests.validate = {
-                fixture.clock.advance(1000)
-                if (networkFailure) throw IOException("fixture route gate")
-                validation(seconds = 0)
-            }
-            val session = fixture.session(); val expired = session.validate()
-            assertNull(expired.lease); assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-            assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
-            assertNull(session.validate().lease)
-            assertEquals(1, fixture.requests.validations.get()); assertEquals(0, fixture.requests.refreshes.get())
-        }
-    }
-
-    @Test fun suppliedRequestGateClosesAfterPreparationConsumesCapAndNoProviderRequestIsMade() {
-        val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
-        var gate: (() -> Boolean)? = null
-        val session = TwitchCatalogSession(fixture.store, { canRequest ->
-            gate = canRequest
-            assertTrue(canRequest())
-            fixture.clock.advance(1000)
-            assertFalse(canRequest())
-            fixture.requests.transport()
-        }, { fixture.clock.wall }, { fixture.clock.mono })
-        val expired = session.validate()
-        assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
-        assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-        assertEquals(0, fixture.requests.validations.get()); assertEquals(1, fixture.requests.closes.get())
-        assertFalse(gate!!())
-    }
-
-    @Test fun refreshCrossingCapOrThirtySecondBudgetLeavesConsumedMarkerAndNeverRetriesOldPair() {
-        listOf(true, false).forEach { capExpires ->
-            val fixture = Fixture(); fixture.connectLocal(capMs = if (capExpires) 1000 else TWITCH_CATALOG_LOCAL_RETENTION_MS)
+    @Test fun providerRejectedRefreshRequiresReconnectWithoutRetryingTheConsumedPair() {
+        for (status in listOf(400, 401)) {
+            val fixture = Fixture(); fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
             val session = fixture.session(); val old = session.validate().lease!!
-            fixture.requests.refresh = {
-                fixture.clock.advance(if (capExpires) 1000 else TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS)
-                DeviceAuthResponse(200, token().fields - "expires_in")
-            }
-            val expired = session.onUnauthorized(old)
-            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-            assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
-            assertEquals(1, fixture.requests.refreshes.get()); assertEquals(1, fixture.requests.validations.get())
+            fixture.requests.refresh = { DeviceAuthResponse(status, mapOf("status" to status, "message" to "Invalid refresh token")) }
+            val rejected = session.onUnauthorized(old)
+            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, rejected.summary.state)
+            assertEquals(TwitchCatalogAuthFailure.REJECTED, rejected.summary.failure); assertNull(rejected.lease)
+            assertNotEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
             assertNull(fixture.store.read()!!.credentials)
-            assertNull(session.validate().lease); assertNull(fixture.session().validate().lease)
+            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, fixture.session().validate().summary.state)
             assertEquals(1, fixture.requests.refreshes.get())
         }
     }
 
-    @Test fun originalCapRejectsWallClockRollbackAndOverridesStickyNetworkFailure() {
-        val rollback = Fixture(); rollback.connectLocal(); rollback.clock.wall--
+    @Test fun refreshCrossingThirtySecondBudgetLeavesConsumedMarkerAndNeverRetriesOldPair() {
+        val fixture = Fixture(); fixture.connectUnknown()
+        fixture.requests.validate = { validation(seconds = 0) }
+        val session = fixture.session(); val old = session.validate().lease!!
+        fixture.requests.refresh = {
+            fixture.clock.advance(TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS)
+            DeviceAuthResponse(200, token().fields - "expires_in")
+        }
+        val expired = session.onUnauthorized(old)
+        assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
+        assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
+        assertEquals(1, fixture.requests.refreshes.get()); assertEquals(1, fixture.requests.validations.get())
+        assertNull(fixture.store.read()!!.credentials)
+        assertNull(session.validate().lease); assertNull(fixture.session().validate().lease)
+        assertEquals(1, fixture.requests.refreshes.get())
+    }
+
+    @Test fun wallClockRollbackBeforeSavedAnchorIsRejectedWithoutHttpAndTemporaryFailuresStaySticky() {
+        val rollback = Fixture(); rollback.connectUnknown(); rollback.clock.wall--
         val denied = rollback.session().validate()
         assertEquals(TwitchCatalogAuthFailure.EXPIRED, denied.summary.failure)
         assertEquals(0, rollback.requests.validations.get())
-        val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
+        val fixture = Fixture(); fixture.connectUnknown()
         fixture.requests.validate = { DeviceAuthResponse(500, emptyMap()) }
         val session = fixture.session()
         assertEquals(TwitchCatalogSessionState.TEMPORARY_FAILURE, session.validate().summary.state)
-        fixture.clock.advance(1000)
-        assertEquals(TwitchCatalogAuthFailure.EXPIRED, session.readSummary().failure)
-        assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, session.readSummary().state)
-        assertNull(session.validate().lease); assertEquals(1, fixture.requests.validations.get())
+        fixture.clock.advance(8L * 24 * 60 * 60 * 1000)
+        assertEquals(TwitchCatalogSessionState.TEMPORARY_FAILURE, session.readSummary().state)
+        assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
     }
 
     @Test fun initialAcceptanceAbsoluteBoundsSurviveWriteDelayAndExpiredWriteCannotPublishGrant() {
@@ -910,13 +882,12 @@ class TwitchCatalogSessionTest {
             val fixture = Fixture(); val session = fixture.session(); val attempt = session.beginConnection()
             val saved = fixture.clock.wall; val started = fixture.clock.mono
             val approved = TwitchCatalogAuthorizationResult.Approved(TwitchCatalogCredentials("connected-access", "connected-refresh", 1000),
-                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), started + 1000, started,
-                localRetentionDeadlineMs = started + 1000, providerDeadlineMs = null)
+                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), started + 1000, started)
             fixture.memory.onWrite = { fixture.memory.onWrite = {}; fixture.clock.advance(delay) }
             val accepted = session.accept(approved, attempt)
             if (delay == 500L) {
                 assertEquals(TwitchCatalogSessionState.CONNECTED, accepted.summary.state)
-                assertEquals(saved + 1000, fixture.store.read()!!.localRetentionUntilMs)
+                assertEquals(saved + 1000, fixture.store.read()!!.expiresAtMs)
                 assertEquals(started + 1000, accepted.lease!!.deadlineMs)
             } else {
                 assertEquals(TwitchCatalogAuthFailure.EXPIRED, accepted.summary.failure); assertNull(accepted.lease)
@@ -926,36 +897,7 @@ class TwitchCatalogSessionTest {
         }
     }
 
-    @Test fun staleUnauthorizedWaitingForStoreLockCannotRefreshAfterCapExpires() {
-        val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
-        fixture.requests.validate = { validation(seconds = 0) }
-        val checkedOwner = CountDownLatch(1); var waitingUnauthorized = false
-        val session = TwitchCatalogSession(fixture.store, { fixture.requests.transport() },
-            { fixture.clock.wall }, { fixture.clock.mono }, {
-                if (waitingUnauthorized) checkedOwner.countDown()
-                true
-            })
-        val old = session.validate().lease!!
-        val entered = CountDownLatch(1); val release = CountDownLatch(1)
-        val workers = Executors.newFixedThreadPool(2)
-        fixture.memory.onRead = {
-            fixture.memory.onRead = {}; entered.countDown(); check(release.await(5, TimeUnit.SECONDS))
-        }
-        try {
-            val reader = workers.submit<TwitchCatalogStoredGrant?> { fixture.store.read() }
-            assertTrue(entered.await(5, TimeUnit.SECONDS))
-            waitingUnauthorized = true
-            val unauthorized = workers.submit<TwitchCatalogSessionResult> { session.onUnauthorized(old) }
-            assertTrue(checkedOwner.await(5, TimeUnit.SECONDS))
-            fixture.clock.advance(1000); release.countDown(); reader.get(5, TimeUnit.SECONDS)
-            val denied = unauthorized.get(5, TimeUnit.SECONDS)
-            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, denied.summary.state)
-            assertEquals(TwitchCatalogAuthFailure.EXPIRED, denied.summary.failure)
-            assertEquals(0, fixture.requests.refreshes.get()); assertEquals(1, fixture.requests.validations.get())
-        } finally { release.countDown(); workers.shutdownNow() }
-    }
-
-    @Test fun versionOnePositiveGrantDoesNotGainZeroValidationEntitlementOrLocalRetention() {
+    @Test fun versionOnePositiveGrantKeepsItsProviderBoundUnderZeroValidation() {
         val fixture = Fixture(); val generation = UUID.randomUUID().toString()
         fixture.memory.bytes = ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { out ->
@@ -970,44 +912,17 @@ class TwitchCatalogSessionTest {
         fixture.requests.validate = { validation() }
         assertNotNull(session.validate().lease)
         assertEquals(0, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
-        assertNull(fixture.store.read()!!.localRetentionUntilMs)
+        assertEquals(fixture.clock.wall + 7_200_000, fixture.store.read()!!.expiresAtMs)
         fixture.requests.validate = { validation(seconds = 0) }
-        val rejected = session.validate(force = true)
-        assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, rejected.summary.state)
-        assertEquals(TwitchCatalogAuthFailure.EXPIRED, rejected.summary.failure)
-        assertNull(rejected.lease); assertEquals(0, fixture.requests.refreshes.get())
-        assertEquals(TwitchCatalogGrantState.RECONNECT, fixture.store.read()!!.state)
-    }
-
-    @Test fun failedExpiryTombstoneDuringLateValidationOrConsumedRefreshReturnsStorageFailureAndNoFurtherHttp() {
-        listOf(false, true).forEach { refreshing ->
-            val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
-            fixture.requests.validate = { validation(seconds = 0) }
-            val session = fixture.session()
-            val result = if (refreshing) {
-                val old = session.validate().lease!!
-                fixture.requests.refresh = {
-                    fixture.clock.advance(1000); fixture.memory.failWrite = true
-                    throw IOException("fixture lost refresh response")
-                }
-                session.onUnauthorized(old)
-            } else {
-                fixture.requests.validate = {
-                    fixture.clock.advance(1000); fixture.memory.failWrite = true
-                    throw IOException("fixture route gate expired")
-                }
-                session.validate()
-            }
-            assertEquals(TwitchCatalogSessionState.STORAGE_FAILURE, result.summary.state)
-            assertNull(result.lease)
-            val validations = fixture.requests.validations.get(); val refreshes = fixture.requests.refreshes.get()
-            assertNull(session.validate().lease); assertNull(fixture.session().validate().lease)
-            assertEquals(validations, fixture.requests.validations.get()); assertEquals(refreshes, fixture.requests.refreshes.get())
-        }
+        val zero = session.validate(force = true)
+        assertEquals(TwitchCatalogSessionState.CONNECTED, zero.summary.state)
+        assertEquals(fixture.clock.wall + 7_200_000, zero.summary.expiresAtMs)
+        assertEquals(0, fixture.requests.refreshes.get())
+        assertEquals(0, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
     }
 
     private fun assertPairedPositiveValidationTightening(providerMs: Long?) {
-        val fixture = Fixture(); val original = fixture.connectLocal(providerMs = providerMs)
+        val fixture = Fixture(); val original = fixture.connectUnknown(providerMs = providerMs)
         fixture.requests.validate = { validation(seconds = 120) }
         val first = fixture.session(); val second = fixture.session()
         val firstLease = first.validate(force = true).lease!!
@@ -1030,8 +945,8 @@ class TwitchCatalogSessionTest {
         fixture.clock.advance(1)
         assertFalse(first.isCurrent(firstLease)); assertFalse(second.isCurrent(secondLease))
         assertFalse(restarted.isCurrent(restartLease))
-        // The original pair can refresh after the provider bound, while its
-        // unchanged local cap still admits it. Rotation then rejects old pairs.
+        // The original pair can refresh after the provider bound. Rotation then
+        // rejects old pairs.
         assertTrue(fixture.store.isStoredPairCurrent(firstLease.grant))
         val rotated = first.onUnauthorized(firstLease).lease!!
         assertNotEquals(tightened.generation, rotated.grant.generation)
@@ -1046,9 +961,9 @@ class TwitchCatalogSessionTest {
     @Test fun twoPositiveConsumersOfKnownPairSurviveRoundingTighteningUntilDurableBound() =
         assertPairedPositiveValidationTightening(120_000)
 
-    @Test fun ownTighteningWriteCrossingProviderOrLocalDeadlineReportsExpiredAndPreservesExternalNewPair() {
-        listOf(false, true).forEach { localExpires ->
-            val fixture = Fixture(); fixture.connectLocal(capMs = if (localExpires) 1000 else TWITCH_CATALOG_LOCAL_RETENTION_MS)
+    @Test fun ownTighteningWriteCrossingProviderDeadlineReportsExpiredAndPreservesExternalNewPair() {
+        listOf(false, true).forEach { knownBound ->
+            val fixture = Fixture(); fixture.connectUnknown(providerMs = if (knownBound) 120_000 else null)
             fixture.requests.validate = { validation(seconds = 1) }
             fixture.memory.onWrite = { fixture.memory.onWrite = {}; fixture.clock.advance(1000) }
             val expired = fixture.session().validate()
@@ -1058,34 +973,34 @@ class TwitchCatalogSessionTest {
             assertNull(fixture.store.read()!!.credentials)
         }
         // Replace the pair while the expired tightening operation is unwinding.
-        val fixture = Fixture(); fixture.connectLocal(); fixture.requests.validate = { validation(seconds = 1) }
+        val fixture = Fixture(); fixture.connectUnknown(); fixture.requests.validate = { validation(seconds = 1) }
         var replaced = false
         fixture.memory.onWrite = {
             if (!replaced) {
                 replaced = true; fixture.memory.onWrite = {}
                 fixture.clock.advance(1000)
-                fixture.connectLocal()
+                fixture.connectUnknown()
             }
         }
         val result = fixture.session().validate()
         assertNull(result.lease)
         assertEquals(TwitchCatalogGrantState.READY, fixture.store.read()!!.state)
-        assertEquals(fixture.clock.wall + TWITCH_CATALOG_LOCAL_RETENTION_MS, fixture.store.read()!!.localRetentionUntilMs)
+        assertNull(fixture.store.read()!!.expiresAtMs)
         assertNotNull(fixture.store.read()!!.credentials)
     }
 
-    @Test fun sessionCanForgetItsOwnExpiryReconnectMarkerButCannotForgetExternalReplacement() {
+    @Test fun sessionCanForgetItsOwnRollbackReconnectMarkerButCannotForgetExternalReplacement() {
         listOf(false, true).forEach { externalReplacement ->
-            val fixture = Fixture(); fixture.connectLocal(capMs = 1000)
+            val fixture = Fixture(); val original = fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
             val session = fixture.session(); assertNotNull(session.validate().lease)
-            fixture.clock.advance(1000)
+            fixture.clock.wall = original.savedAtMs!! - 1
             val expired = session.validate()
             assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
             assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
             val marker = fixture.store.read()!!
             assertEquals(TwitchCatalogGrantState.RECONNECT, marker.state)
-            val newer = if (externalReplacement) fixture.connectLocal() else null
+            val newer = if (externalReplacement) fixture.connectUnknown() else null
             val bytes = fixture.memory.bytes!!.copyOf()
             session.invalidate()
             val forgotten = session.forget()
@@ -1115,7 +1030,7 @@ class TwitchCatalogSessionTest {
 
     @Test fun postWriteTimedOutRefreshCanImmediatelyForgetOnlyItsOwnedMarkerWithoutSummaryOrReopen() {
         for (externalReplacement in listOf(false, true)) {
-            val fixture = Fixture(); val original = fixture.connectLocal()
+            val fixture = Fixture(); val original = fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
             val session = fixture.session(); val old = session.validate().lease!!
             fixture.requests.validate = { validation(seconds = 120) }
@@ -1130,7 +1045,7 @@ class TwitchCatalogSessionTest {
             val marker = fixture.store.read()!!
             assertEquals(TwitchCatalogGrantState.RECONNECT, marker.state); assertNull(marker.credentials)
             assertNotEquals(original.generation, marker.generation)
-            val newer = if (externalReplacement) fixture.connectLocal() else null
+            val newer = if (externalReplacement) fixture.connectUnknown() else null
             val bytes = fixture.memory.bytes!!.copyOf()
             session.invalidate()
             val forgotten = session.forget()
@@ -1147,7 +1062,7 @@ class TwitchCatalogSessionTest {
     }
 
     @Test fun postWriteOwnerRefusalStillStopsWhileRetainingOnlyItsExactSecretlessReceipt() {
-        val fixture = Fixture(); fixture.connectLocal()
+        val fixture = Fixture(); fixture.connectUnknown()
         fixture.requests.validate = { validation(seconds = 0) }
         val session = fixture.session(); val old = session.validate().lease!!
         fixture.requests.validate = { validation(seconds = 120) }
@@ -1162,26 +1077,31 @@ class TwitchCatalogSessionTest {
         assertNull(fixture.store.read()!!.credentials)
     }
 
-    @Test fun postWriteExpiredRefreshCanForgetItsOwnedRotationMarkerWithoutAdoptingExternalReplacement() {
+    @Test fun postWriteRolledBackRefreshCanForgetItsOwnedRotationMarkerWithoutAdoptingExternalReplacement() {
         listOf(false, true).forEach { externalReplacement ->
-            val fixture = Fixture(); val original = fixture.connectLocal(capMs = 1000)
+            val fixture = Fixture(); val original = fixture.connectUnknown()
             fixture.requests.validate = { validation(seconds = 0) }
             val session = fixture.session(); val old = session.validate().lease!!
             var newer: TwitchCatalogStoredGrant? = null
             fixture.memory.onWrite = {
                 if (String(fixture.memory.bytes!!, Charsets.ISO_8859_1).contains("rotated-access")) {
-                    fixture.clock.advance(1000)
+                    fixture.clock.wall = original.savedAtMs!! - 1
                     fixture.memory.onWrite = if (externalReplacement) {
                         {
                             fixture.memory.onWrite = {}
-                            newer = fixture.connectLocal()
+                            newer = fixture.connectUnknown()
                         }
                     } else ({})
                 }
             }
             val expired = session.onUnauthorized(old)
-            assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
-            assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure); assertNull(expired.lease)
+            // An external replacement supersedes this operation's outcome.
+            if (externalReplacement) assertEquals(TwitchCatalogSessionState.SUPERSEDED, expired.summary.state)
+            else {
+                assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, expired.summary.state)
+                assertEquals(TwitchCatalogAuthFailure.EXPIRED, expired.summary.failure)
+            }
+            assertNull(expired.lease)
             val current = fixture.store.read()!!
             assertNotEquals(original.generation, current.generation)
             val bytes = fixture.memory.bytes!!.copyOf()

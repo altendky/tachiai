@@ -125,77 +125,110 @@ class TwitchCatalogGrantStoreTest {
         memory.bytes = original.copyOf()
         val grant = store(memory, id).read()!!
         assertEquals(1_100_000L, grant.providerExpiresAtMs); assertEquals(grant.providerExpiresAtMs, grant.expiresAtMs)
-        assertNull(grant.localRetentionUntilMs); assertEquals(100_000L, grant.credentials!!.expiresInMs)
+        assertEquals(100_000L, grant.credentials!!.expiresInMs)
         assertEquals(0, memory.writes); assertArrayEquals(original, memory.bytes)
     }
 
-    @Test fun localAndProviderBoundsRoundTripSeparatelyAndTighteningPreservesPairWithoutExtendingCap() {
+    private fun unbounded(token: String = "fixture-access", refresh: String = "fixture-refresh", savedAtMs: Long? = null) =
+        TwitchCatalogReplacement(TwitchCatalogCredentials(token, refresh, null),
+            TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), null, savedAtMs = savedAtMs)
+
+    // User decision 2026-12-02: without a provider-stated expiry the grant has
+    // no local lifetime. Validation can later adopt a provider-stated bound.
+    @Test fun unboundedGrantRoundTripsWithoutLocalLifetimeAndTighteningAdoptsProviderBoundOnce() {
         val memory = Memory(); val grantStore = store(memory)
-        val cap = 1_000_000L + TWITCH_CATALOG_LOCAL_RETENTION_MS
-        val old = connect(grantStore, TwitchCatalogReplacement(
-            TwitchCatalogCredentials("fixture-access", "fixture-refresh", TWITCH_CATALOG_LOCAL_RETENTION_MS),
-            TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), TWITCH_CATALOG_LOCAL_RETENTION_MS,
-            localRetentionUntilMs = cap, savedAtMs = 1_000_000L))
-        assertNull(grantStore.read()!!.providerExpiresAtMs)
-        assertEquals(cap, grantStore.read()!!.localRetentionUntilMs)
+        val old = connect(grantStore, unbounded(savedAtMs = 1_000_000L))
+        val read = grantStore.read()!!
+        assertNull(read.expiresAtMs); assertNull(read.providerExpiresAtMs); assertNull(read.credentials!!.expiresInMs)
+        assertTrue(grantStore.isStoredCurrent(old))
         val tightened = grantStore.tightenProviderExpiry(old, 1_060_000L)!!
         assertEquals(old.generation, tightened.generation); assertTrue(grantStore.isStoredCurrent(old))
-        assertEquals(1_000_000L, tightened.savedAtMs); assertEquals(cap, tightened.localRetentionUntilMs)
+        assertEquals(1_000_000L, tightened.savedAtMs)
         assertEquals(1_060_000L, tightened.providerExpiresAtMs); assertEquals(1_060_000L, tightened.expiresAtMs)
+        assertEquals(60_000L, grantStore.read()!!.credentials!!.expiresInMs)
         val writes = memory.writes
         assertEquals(tightened.generation, grantStore.tightenProviderExpiry(tightened, 1_120_000L)!!.generation)
         assertEquals(writes, memory.writes)
     }
 
-    @Test fun absoluteBoundsCannotBeExtendedByDelayedCommitOrRefreshAndExpiredCapStopsExchange() {
+    @Test fun unboundedGrantStaysCurrentIndefinitelyAndRefreshesWithoutAnyLocalCap() {
+        val memory = Memory(); var wall = 1_000_000L
+        val grantStore = TwitchCatalogGrantStore(memory, UUID.randomUUID().toString(), wallMs = { wall })
+        val old = connect(grantStore, unbounded(savedAtMs = wall))
+        wall += 30L * 24 * 60 * 60 * 1000
+        assertTrue(grantStore.isStoredCurrent(old)); assertTrue(grantStore.isStoredPairCurrent(old))
+        val finite = grantStore.refresh(old) {
+            TwitchCatalogReplacement(TwitchCatalogCredentials("new-access", "new-refresh", 120_000),
+                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 120_000), 120_000,
+                providerExpiresAtMs = wall + 120_000, savedAtMs = wall)
+        }!!
+        assertEquals(wall, finite.savedAtMs); assertEquals(wall + 120_000, finite.expiresAtMs)
+        val again = grantStore.refresh(finite) { unbounded("newer-access", "newer-refresh", wall) }!!
+        assertNull(again.expiresAtMs); assertEquals(wall, again.savedAtMs)
+        assertEquals("newer-access", grantStore.read()!!.credentials!!.accessToken)
+    }
+
+    @Test fun providerBoundIsAbsoluteAcrossDelayedCommitAndPassedBoundStillPermitsRefresh() {
         val memory = Memory(); var wall = 1_000_000L
         val grantStore = TwitchCatalogGrantStore(memory, UUID.randomUUID().toString(), wallMs = { wall })
         val replacement = TwitchCatalogReplacement(TwitchCatalogCredentials("fixture-access", "fixture-refresh", 1000),
             TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
-            localRetentionUntilMs = wall + 1000, savedAtMs = wall)
+            providerExpiresAtMs = wall + 1000, savedAtMs = wall)
         val attempt = grantStore.beginConnection(); wall += 500
         val old = grantStore.commitConnection(attempt, replacement)!!
         assertEquals(1_001_000L, old.expiresAtMs); assertEquals(1_000_000L, old.savedAtMs)
-        val next = grantStore.refresh(old) {
-            wall += 100
-            TwitchCatalogReplacement(TwitchCatalogCredentials("new-access", "new-refresh", 400),
-                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 400,
-                localRetentionUntilMs = old.localRetentionUntilMs, savedAtMs = old.savedAtMs)
-        }!!
-        assertEquals(old.localRetentionUntilMs, next.localRetentionUntilMs); assertEquals(old.savedAtMs, next.savedAtMs)
         wall = 1_001_000L
-        val writes = memory.writes
-        val error = assertThrows(TwitchCatalogAuthException::class.java) {
-            grantStore.refresh(next) { error("Expired cap must not consume or exchange the pair") }
-        }
-        assertEquals(TwitchCatalogAuthFailure.EXPIRED, error.failure); assertEquals(writes, memory.writes)
-        assertFalse(grantStore.isStoredCurrent(next))
+        assertFalse(grantStore.isStoredCurrent(old)); assertTrue(grantStore.isStoredPairCurrent(old))
+        val next = grantStore.refresh(old) { unbounded("new-access", "new-refresh", wall) }!!
+        assertNull(next.expiresAtMs); assertTrue(grantStore.isStoredCurrent(next))
         val newAttempt = grantStore.beginConnection()
         assertThrows(TwitchCatalogAuthException::class.java) { grantStore.commitConnection(newAttempt, replacement) }
         assertEquals(TwitchCatalogGrantState.RECONNECT, grantStore.read()!!.state)
     }
 
-    @Test fun versionTwoRejectsMissingNonpositiveOrOverlongBoundsWithoutImplicitWrite() {
+    @Test fun versionTwoRejectsNonpositiveProviderBoundsWithoutImplicitWrite() {
         val memory = Memory(); val id = UUID.randomUUID().toString(); val grantStore = store(memory, id)
-        fun encoded(provider: Long?, local: Long?) = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(2)
-                listOf(id, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE,
-                    UUID.randomUUID().toString(), "READY", "123").forEach(out::writeUTF)
-                out.writeLong(1_000_000L)
-                out.writeBoolean(provider != null); provider?.let(out::writeLong)
-                out.writeBoolean(local != null); local?.let(out::writeLong)
-                out.writeUTF("fixture-access"); out.writeUTF("fixture-refresh")
-            }
-        }.toByteArray()
-        listOf(encoded(null, null), encoded(0L, null), encoded(-1L, 1_100_000L),
-            encoded(null, 1_000_000L), encoded(null, 1_000_001L + TWITCH_CATALOG_LOCAL_RETENTION_MS)).forEach { original ->
+        listOf(encodedVersionTwo(id, 0L, null), encodedVersionTwo(id, -1L, 1_100_000L),
+            encodedVersionTwo(id, 1_000_000L, null)).forEach { original ->
             memory.bytes = original.copyOf()
             val failure = assertThrows(TwitchCatalogStoreException::class.java) { grantStore.read() }
             assertEquals(TwitchCatalogStoreFailure.INVALID_RECORD, failure.failure)
             assertArrayEquals(original, memory.bytes); assertEquals(0, memory.writes)
         }
     }
+
+    // Records written before 2026-12-02 carry Tachiai's former seven-day local
+    // deadline. It is ignored: such a grant stays usable long after it passes,
+    // without any implicit rewrite, until Twitch itself rejects the pair.
+    @Test fun formerLocalRetentionDeadlineNoLongerBoundsExistingRecords() {
+        val memory = Memory(); val id = UUID.randomUUID().toString(); val week = 7L * 24 * 60 * 60 * 1000
+        var wall = 1_000_000L + 2 * week
+        val grantStore = TwitchCatalogGrantStore(memory, id, wallMs = { wall })
+        listOf(null to null, null to 1_000_000L + week, 1_000_000L + 2 * week + 60_000 to 1_000_000L + week).forEach { (provider, local) ->
+            val original = encodedVersionTwo(id, provider, local)
+            memory.bytes = original.copyOf(); val writes = memory.writes
+            val grant = grantStore.read()!!
+            assertEquals(TwitchCatalogGrantState.READY, grant.state)
+            assertEquals(provider, grant.expiresAtMs)
+            assertTrue(grantStore.isStoredCurrent(grant))
+            assertArrayEquals(original, memory.bytes); assertEquals(writes, memory.writes)
+        }
+        wall += 60_000
+        val bounded = grantStore.read()!!
+        assertFalse(grantStore.isStoredCurrent(bounded)); assertTrue(grantStore.isStoredPairCurrent(bounded))
+    }
+
+    private fun encodedVersionTwo(id: String, provider: Long?, local: Long?) = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(2)
+            listOf(id, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE,
+                UUID.randomUUID().toString(), "READY", "123").forEach(out::writeUTF)
+            out.writeLong(1_000_000L)
+            out.writeBoolean(provider != null); provider?.let(out::writeLong)
+            out.writeBoolean(local != null); local?.let(out::writeLong)
+            out.writeUTF("fixture-access"); out.writeUTF("fixture-refresh")
+        }
+    }.toByteArray()
 
     @Test fun postWriteRefreshExpiryCarriesOnlyItsAtomicallyWrittenSecretlessMarker() {
         val memory = Memory(); var wall = 1_000_000L
@@ -207,14 +240,12 @@ class TwitchCatalogGrantStoreTest {
             }
         }
         val grantStore = TwitchCatalogGrantStore(delayed, UUID.randomUUID().toString(), wallMs = { wall })
-        val original = connect(grantStore, TwitchCatalogReplacement(TwitchCatalogCredentials("fixture-access", "fixture-refresh", 1000),
-            TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
-            localRetentionUntilMs = wall + 1000, savedAtMs = wall))
+        val original = connect(grantStore, unbounded(savedAtMs = wall))
         val error = assertThrows(TwitchCatalogAbandonedGrantException::class.java) {
             grantStore.refresh(original) {
                 TwitchCatalogReplacement(TwitchCatalogCredentials("new-access", "new-refresh", 1000),
                     TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
-                    localRetentionUntilMs = original.localRetentionUntilMs, savedAtMs = original.savedAtMs)
+                    providerExpiresAtMs = wall + 1000, savedAtMs = wall)
             }
         }
         assertEquals(TwitchCatalogAuthFailure.EXPIRED, error.failure)
@@ -224,76 +255,6 @@ class TwitchCatalogGrantStoreTest {
         assertNull(error.marker.credentials); assertNull(error.marker.userId)
         assertNull(error.cause); assertFalse(error.toString().contains("new-access"))
         assertFalse(error.toString().contains(error.marker.generation))
-    }
-
-    @Test fun finiteRotationPreservesOldCapThroughEveryCommitAdmission() {
-        repeat(5) { seam ->
-            val memory = Memory(); var wall = 1_000_000L; var exchanged = 0; var commits = 0
-            var armed = false
-            val delayed = object : PrivateSecretStore {
-                override fun read() = memory.read()
-                override fun write(plaintext: ByteArray) {
-                    memory.write(plaintext)
-                    if (armed && (seam == 0 || seam == 3 &&
-                            String(plaintext, Charsets.ISO_8859_1).contains("new-access"))) {
-                        armed = false; wall += 1000
-                    }
-                }
-            }
-            val grantStore = TwitchCatalogGrantStore(delayed, UUID.randomUUID().toString(), wallMs = { wall })
-            val original = connect(grantStore, TwitchCatalogReplacement(
-                TwitchCatalogCredentials("fixture-access", "fixture-refresh", 1000),
-                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
-                localRetentionUntilMs = wall + 1000, savedAtMs = wall))
-            wall += 100; armed = true
-            val failure = assertThrows(TwitchCatalogAuthException::class.java) {
-                grantStore.refresh(original, {
-                    commits++
-                    if (seam == 2 && commits == 3 || seam == 4 && commits == 4) wall += 1000
-                    true
-                }) {
-                    exchanged++
-                    val candidate = TwitchCatalogReplacement(
-                        TwitchCatalogCredentials("new-access", "new-refresh", 120_000),
-                        TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 120_000), 120_000,
-                        providerExpiresAtMs = wall + 120_000, savedAtMs = wall)
-                    if (seam == 1) wall += 1000
-                    candidate
-                }
-            }
-            assertEquals(TwitchCatalogAuthFailure.EXPIRED, failure.failure)
-            val marker = grantStore.read()!!
-            assertNotEquals(TwitchCatalogGrantState.READY, marker.state)
-            assertNull(marker.credentials)
-            assertEquals(if (seam == 0) 0 else 1, exchanged)
-            if (seam in 3..4) {
-                assertTrue(failure is TwitchCatalogAbandonedGrantException)
-                assertNotEquals(original.generation, marker.generation)
-            }
-        }
-    }
-
-    @Test fun unchangedPairOrUnboundedFiniteProjectionCannotRemoveLocalRetention() {
-        for (samePair in listOf(false, true)) {
-            val memory = Memory(); var wall = 1_000_000L
-            val grantStore = TwitchCatalogGrantStore(memory, UUID.randomUUID().toString(), wallMs = { wall })
-            val original = connect(grantStore, TwitchCatalogReplacement(
-                TwitchCatalogCredentials("fixture-access", "fixture-refresh", 1000),
-                TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), 1000,
-                localRetentionUntilMs = wall + 1000, savedAtMs = wall))
-            wall += 100
-            assertThrows(IllegalStateException::class.java) {
-                grantStore.refresh(original) {
-                    TwitchCatalogReplacement(
-                        TwitchCatalogCredentials(if (samePair) "fixture-access" else "new-access",
-                            if (samePair) "fixture-refresh" else "new-refresh", 120_000),
-                        TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), 120_000), 120_000,
-                        providerExpiresAtMs = wall + if (samePair) 120_000 else 120_001, savedAtMs = wall)
-                }
-            }
-            assertEquals(TwitchCatalogGrantState.REFRESHING, grantStore.read()!!.state)
-            assertNull(grantStore.read()!!.credentials)
-        }
     }
 
     @Test fun differentValidClientRequiresExplicitReconnectBeforeAnyCredentialsAreReadOrRecordIsChanged() {

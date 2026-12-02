@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for software centres (#880). packaging/linux-metadata.mjs
+     fills in this build's package version and date; the deb and rpm install
+     the result as /usr/share/metainfo/net.fstab.tachiai.metainfo.xml. -->
+<component type="desktop-application">
+  <id>net.fstab.tachiai</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Tachiai</name>
+  <summary>Play live or replay streams together, with adjustable timing</summary>
+  <description>
+    <p>
+      Tachiai plays live or replay streams together and lets the viewer adjust
+      their relative timing. Pick a source for each feed, mix their audio, swap
+      which feed is primary, and shift either feed until the two line up.
+    </p>
+    <p>
+      Each provider can use its own network route: a WireGuard, OpenVPN or
+      OpenConnect VPN configuration, or a SOCKS5 proxy. Routes apply only to
+      that provider's playback and account requests, without changing the
+      system's VPN.
+    </p>
+  </description>
+  <developer id="net.fstab">
+    <name>Tachiai</name>
+  </developer>
+  <launchable type="desktop-id">tachiai.desktop</launchable>
+  <icon type="stock">tachiai</icon>
+  <url type="homepage">https://github.com/altendky/tachiai</url>
+  <url type="bugtracker">https://github.com/altendky/tachiai/issues</url>
+  <categories>
+    <category>AudioVideo</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

@@ -520,7 +520,21 @@ instance was the last ABEMA instance: a durable marker makes the approval
 process clear it, with **Sign in again**'s reset but without its status line,
 before its next sign-in page loads. Automatic renewal never resets the profile,
 and a WebView without the complete-deletion API keeps the marker and loads as
-before. The grant is not yet used for desktop playback or My list.
+before. The grant is not yet used for desktop playback.
+
+The desktop app's **My List** in Find streams (#882) ports Android's read-only
+collection adapter and its access rules (`AbemaCollectionAccountBinding`,
+`AbemaAccountCollectionsCatalog`, `AbemaMyListProjection`). Android's catalog
+proves access when Manage streams opens, through its shared account owner;
+desktop has no separate Manage streams screen, so main reads the first page
+after each successful validation of the saved account, which opening the
+provider's settings starts, and keeps it for the first browse, as Android's
+binding keeps its seed. Main sends Android's request with the saved bearer
+over ABEMA's route through the instance's sign-in profile, as it sends the
+account checks, and the page receives only entries and single-use
+continuation tokens over the account bridge. Desktop browses Channels and My
+List through an imported ABEMA route as well as System network; the browser
+build still browses ABEMA only on System network and has no My List.
 
 Deleting a Twitch instance on either platform clears its saved authorization
 through Forget ([#924](https://github.com/altendky/tachiai/issues/924)).

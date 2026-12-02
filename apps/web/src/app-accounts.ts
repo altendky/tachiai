@@ -1,5 +1,6 @@
 import type { AppProvider, AppResource } from './app-config';
-import type { AppAccounts, AppAccountView, AppCatalogQuery } from './app-services';
+import type { AppAccounts, AppAccountView, AppCatalogAccess, AppCatalogQuery } from './app-services';
+import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
 import { TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
 import { TwitchAppAccountStore } from './twitch-app-account-store';
 import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
@@ -33,7 +34,10 @@ export class BrowserAppAccounts implements AppAccounts {
   private readonly detached = new Map<TwitchAppAccount, string>();
   private poll?: ReturnType<typeof setTimeout>;
   private admitted = false;
-  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore) => TwitchAppAccount } = {}) {
+  // In the desktop app: its ABEMA accounts, whose My List main reads, and its
+  // routes, which carry a routed ABEMA instance's discovery as on Android.
+  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore) => TwitchAppAccount;
+    abema?: DesktopAbemaAccounts; routes?: { usable(id: string): boolean; ready(service: 'abema', routeId: string): Promise<boolean> } } = {}) {
     document.addEventListener('visibilitychange', this.schedule);
     window.addEventListener('pageshow', this.schedule);
     window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
@@ -65,7 +69,7 @@ export class BrowserAppAccounts implements AppAccounts {
       const provider = this.providers.get(id);
       if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); this.abema.delete(id); }
     }
-    for (const provider of this.providers.values()) if (provider.service === 'abema' && provider.routes[0] === 'system' && !this.abema.has(provider.id))
+    for (const provider of this.providers.values()) if (provider.service === 'abema' && (provider.routes[0] === 'system' || !!this.dependencies.routes && provider.routes.length > 0) && !this.abema.has(provider.id))
       this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), routes: JSON.stringify(provider.routes), verified: false });
     const prior = new Map<string, Promise<void>>();
     for (const [id, entry] of this.entries) {
@@ -125,7 +129,7 @@ export class BrowserAppAccounts implements AppAccounts {
       ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
   }
   connectionStatus(provider: AppProvider) {
-    return provider.service === 'abema' ? this.abema.get(provider.id)?.verified ? 'Connected · System network' : 'Not verified' :
+    return provider.service === 'abema' ? this.abema.get(provider.id)?.verified && provider.routes[0] === 'system' ? 'Connected · System network' : 'Not verified' :
       this.observe(provider)?.connected ? 'Connected · System network' : 'Not verified';
   }
   private owned(provider: AppProvider) {
@@ -142,9 +146,21 @@ export class BrowserAppAccounts implements AppAccounts {
     if (!this.admitted || provider.service !== 'twitch' || !account || current?.service !== provider.service || JSON.stringify(current.routes) !== JSON.stringify(provider.routes)) throw Error('Provider connection unavailable.');
     await account.forget({ localOnly: current.routes[0] !== 'system' });
   }
+  // System network, or in the desktop app a saved route it runs, which then
+  // carries all of the instance's ABEMA traffic.
+  private abemaRoute(provider: AppProvider) {
+    const route = provider.routes[0];
+    return route === 'system' || route !== undefined && this.dependencies.routes?.usable(route) === true;
+  }
+  private current(provider: AppProvider) {
+    const current = this.providers.get(provider.id);
+    return provider.service === 'abema' && current?.service === 'abema' && JSON.stringify(current.routes) === JSON.stringify(provider.routes);
+  }
   private async publicAbema<T>(provider: AppProvider, run: (catalog: AbemaAppCatalog) => Promise<T>): Promise<T> {
-    const current = this.providers.get(provider.id), entry = this.abema.get(provider.id);
-    if (provider.service !== 'abema' || !entry || current?.service !== 'abema' || JSON.stringify(current.routes) !== JSON.stringify(provider.routes)) throw Error('Provider connection unavailable.');
+    const entry = this.abema.get(provider.id), route = provider.routes[0];
+    if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw Error('Provider connection unavailable.');
+    if (route !== 'system' && !await this.dependencies.routes?.ready('abema', route)) throw Error('Provider connection unavailable.');
+    if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
     try {
       const result = await run(entry.catalog);
       if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
@@ -162,18 +178,35 @@ export class BrowserAppAccounts implements AppAccounts {
   refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
     return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
   }
-  canDiscover(provider: AppProvider) { return provider.service === 'abema' ? this.abema.has(provider.id) : this.get(provider.id)?.current() === true; }
+  canDiscover(provider: AppProvider) { return provider.service === 'abema' ? this.abema.has(provider.id) && this.abemaRoute(provider) : this.get(provider.id)?.current() === true; }
+  // The desktop app's ABEMA account adds Android's My List; a browser has no account to read it with.
+  private myListAccess(provider: AppProvider): AppCatalogAccess {
+    const view = this.dependencies.abema?.observe(provider.id);
+    return view === undefined ? 'CHECKING' : view === 'failed' ? 'NOT_VERIFIED' : view.myList;
+  }
   catalog(provider: AppProvider) {
-    return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true } :
+    return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' },
+      collections: this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : [], initial: 'channels', search: true } :
       { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }], initial: 'following', search: true,
         children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
   }
   browse(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal) {
     if (provider.service === 'abema') {
+      const abema = this.dependencies.abema;
+      if ('collection' in query && query.collection === 'my_list' && abema) {
+        if (!this.current(provider)) throw Error('Provider connection unavailable.');
+        return Promise.race([abema.myList(provider.id, cursor), new Promise<never>((_, reject) => {
+          if (signal.aborted) reject(Error('Cancelled')); else signal.addEventListener('abort', () => reject(Error('Cancelled')), { once: true });
+        })]);
+      }
       if ('parent' in query || 'collection' in query && query.collection !== 'channels') throw Error('Catalogue unavailable.');
       return this.publicAbema(provider, catalog => catalog.browse(query as AbemaAppChannelQuery, cursor, signal));
     }
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
+  }
+  // My List's entries come from the account's own list and are added as listed, as on Android.
+  addsListed(provider: AppProvider, query: AppCatalogQuery) {
+    return provider.service === 'abema' && !!this.dependencies.abema && 'collection' in query && query.collection === 'my_list';
   }
 }

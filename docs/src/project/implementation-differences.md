@@ -432,6 +432,33 @@ instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
 
+ABEMA account connection by email sign-in
+([#882](https://github.com/altendky/tachiai/issues/882)) ports Android's
+approval browser to the Electron main process. Android's WebView runs in a
+separate process with its own profile and observes ABEMA's own email request
+in `shouldInterceptRequest`; desktop opens a separate window, with Android's
+heading, Return to Tachiai and status line in a Tachiai-owned bar above
+ABEMA's view, which has its own persistent session per provider instance and
+observes the same request with `session.webRequest.onBeforeSendHeaders`, under
+the same page, Origin, method, URL and JWT rules. Android performs ABEMA's
+region request itself and hands the page an empty response; desktop lets the
+browser send it over the route with its headers reduced to the same `Accept`
+and Origin, refuses the same redirects and CORS grants, and drops its cookies.
+ABEMA's file inputs still open the system file chooser on desktop, because
+Electron offers no way to refuse them without injecting script; Android
+answers the chooser with no file. The window's session uses the app session's route
+dispatcher rather than a per-window route, so ABEMA's routed hosts include the
+sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
+encrypted with `safeStorage`, with the same keyring checks as saved routes,
+instead of Android Keystore AES-GCM. Desktop has no renewal yet: Android
+renews 15 minutes before expiry in a hidden browser, while desktop marks an
+expired grant for reconnection (**Sign in again**). Android's **Finish
+connection** dialog is a fallback for a grant that reached the app process
+without the app finishing it, such as a return while the app was in the
+background; on desktop the main process both observes the grant and sees the
+window close, and verifies at once, so that state cannot occur and the dialog
+is not ported. The grant is not yet used for desktop playback or My list.
+
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked
 with the same pinned OpenVPN3 and OpenConnect sources and patches as Android

@@ -1,4 +1,4 @@
-import type { Session } from 'electron';
+import type { ProxyConfig, Session } from 'electron';
 import type { AppRouteKind } from '#shared/app-route-profile';
 import type { RouteProfile, RouteResult } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
@@ -17,6 +17,9 @@ interface ProviderRoute {
   process?: RouteProcess;
   credentials?: ProxyCredentials;
 }
+
+// The part of an Electron session the manager drives.
+export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
 
 // Until the page reports a provider's route, it is unknown, and refused.
 type Assignment = RouteAssignment | 'pending';
@@ -48,12 +51,17 @@ export class RouteManager {
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
   private closing = false;
+  // The app session's current proxy, which attached sessions share.
+  private proxy: ProxyConfig = { mode: 'system' };
+  // Other sessions that must use the app session's route, such as ABEMA's
+  // sign-in window (#882), each with what to do if it cannot follow it.
+  private readonly attached = new Map<ProxySession, () => void>();
   // The kinds the sidecar build reports. OpenVPN and OpenConnect need native
   // builds per desktop OS, so a build may not offer them.
   private offered: readonly AppRouteKind[] = [];
   // Kinds only the native build runs; the pure-Go build runs the rest.
   private native: readonly AppRouteKind[] = [];
-  constructor(private readonly target: Session, private readonly paths: RoutePaths,
+  constructor(private readonly target: ProxySession, private readonly paths: RoutePaths,
     private readonly profile: (id: string) => Promise<RouteResult<RouteProfile>>,
     private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {}
 
@@ -86,6 +94,8 @@ export class RouteManager {
       await this.target.setProxy({ mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass });
       await this.target.closeAllConnections();
     } catch { await started.stop(); await this.unproxied(); return false; }
+    this.proxy = { mode: 'fixed_servers', proxyRules: `127.0.0.1:${started.port}`, proxyBypassRules: this.bypass };
+    await this.followProxy();
     if (started.exited) return false;
     this.dispatcher = started; this.dispatcherCredentials = credentials; this.proxied = true;
     this.changed();
@@ -97,7 +107,35 @@ export class RouteManager {
   private async unproxied(): Promise<void> {
     if (!this.proxied) return;
     this.proxied = false;
+    this.proxy = { mode: 'system' };
     try { await this.target.setProxy({ mode: 'system' }); await this.target.closeAllConnections(); } catch {}
+    await this.followProxy();
+  }
+
+  // Attached sessions take the app session's proxy and drop their
+  // connections. One that cannot is detached and told, so it stops.
+  private async followProxy(only?: ProxySession): Promise<void> {
+    for (const [session, lost] of only ? [[only, this.attached.get(only)!] as const] : [...this.attached]) {
+      try { await session.setProxy(this.proxy); await session.closeAllConnections(); }
+      catch { this.attached.delete(session); try { lost(); } catch {} }
+    }
+  }
+
+  private closeAttached(): Promise<unknown> {
+    return Promise.all([...this.attached.keys()].map(session => session.closeAllConnections().catch(() => {})));
+  }
+
+  // Another session that must use the same route as the app session: its
+  // proxy follows the app session's from now on, and its connections close
+  // whenever the app session's do. Resolves once its proxy is applied.
+  // `lost` runs if it ever cannot be kept in step; it is then detached.
+  attach(session: ProxySession, lost: () => void): Promise<boolean> {
+    return this.serial(async () => {
+      if (this.closing) return false;
+      this.attached.set(session, lost);
+      await this.followProxy(session);
+      return this.attached.has(session);
+    });
   }
 
   // A dispatcher that dies is replaced; until then the session still points
@@ -125,7 +163,7 @@ export class RouteManager {
     if (!target) return false;
     const revision = ++this.revision;
     if (await target.apply(revision, { revision, routes: this.table() })) {
-      if (target === this.dispatcher) await this.target.closeAllConnections().catch(() => {});
+      if (target === this.dispatcher) { await this.target.closeAllConnections().catch(() => {}); await this.closeAttached(); }
       return true;
     }
     // A dispatcher that cannot take its table is not trusted with traffic.
@@ -225,6 +263,19 @@ export class RouteManager {
     });
   }
 
+  // Waits, after any assignment already sent, until the provider's current
+  // route carries its traffic: true on the system network or once its route
+  // is ready; false while it is unknown, conflicting or failed.
+  async settled(provider: RouteProvider): Promise<boolean> {
+    await this.serial(async () => {});
+    const assignment = this.assignments[provider];
+    if (assignment === 'system') return true;
+    return validRouteId(assignment) ? this.ready(provider, assignment) : false;
+  }
+
+  // The provider's current assignment: 'system', a saved route id, 'conflict' or 'pending'.
+  assignment(provider: RouteProvider): string { return this.assignments[provider]; }
+
   get active(): boolean { return !!this.dispatcher || [...this.routes.values()].some(route => route.process && !route.process.exited); }
 
   async stopAll(): Promise<void> {
@@ -251,6 +302,13 @@ export class RouteManager {
     const provider = routeProviderOf(parsed.hostname, this.hosts);
     if (!provider || this.assignments[provider] === 'system') return false;
     return !this.dispatcher || this.routes.get(provider)?.state !== 'ready';
+  }
+
+  // Whether a URL's host is one of this provider's, which its route carries.
+  carries(provider: RouteProvider, url: string): boolean {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return false; }
+    return routeProviderOf(parsed.hostname, this.hosts) === provider;
   }
 
   // Credentials for the dispatcher's 407 challenge: only its exact loopback

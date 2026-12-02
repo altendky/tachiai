@@ -2,6 +2,10 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
+import { AbemaAccounts } from './abema-account.js';
+import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
+import { AbemaAccountStore } from './abema-account-store.js';
+import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
@@ -81,6 +85,12 @@ function hardenContents(contents: WebContents): void {
 }
 
 const appWindows = new Set<WebContents>();
+// ABEMA's sign-in windows, once main is ready; their contents get their own
+// policy instead of the app's.
+let approvals: AbemaApprovalBrowsers | undefined;
+let accounts: AbemaAccounts | undefined;
+// Ends every ABEMA sign-in and closes its window, so it never outlives the app.
+const closeAccounts = () => { accounts?.close(); approvals?.close(); };
 
 function createWindow(target: Session): BrowserWindow {
   const window = new BrowserWindow({
@@ -113,7 +123,7 @@ function createWindow(target: Session): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
-  contents.once('destroyed', () => { appWindows.delete(contents); });
+  contents.once('destroyed', () => { appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
   void window.loadURL(APP_ENTRY);
   return window;
 }
@@ -121,7 +131,9 @@ function createWindow(target: Session): BrowserWindow {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('web-contents-created', (_event, contents) => hardenContents(contents));
+  app.on('web-contents-created', (_event, contents) => {
+    if (approvals?.owns(contents.session)) approvals.harden(contents); else hardenContents(contents);
+  });
   app.on('second-instance', () => {
     const [window] = BrowserWindow.getAllWindows();
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); }
@@ -146,28 +158,39 @@ if (!app.requestSingleInstanceLock()) {
     installAppProtocol(appSession, webRoot);
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
-    const store = new RouteStore(app.getPath('userData'), {
+    // Saved routes and ABEMA accounts share one OS-backed encryption and its checks.
+    const encryption = {
       available: async () => routeEncryptionUsable(process.platform, await safeStorage.isAsyncEncryptionAvailable(),
         process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : undefined, allowBasicText),
-      encrypt: async text => checked(await safeStorage.encryptStringAsync(text)),
-      decrypt: async data => (await safeStorage.decryptStringAsync(checked(data))).result,
-    }, () => {
+      encrypt: async (text: string) => checked(await safeStorage.encryptStringAsync(text)),
+      decrypt: async (data: Buffer) => (await safeStorage.decryptStringAsync(checked(data))).result,
+    };
+    const store = new RouteStore(app.getPath('userData'), encryption, () => {
       void routes.refresh();
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed);
     }, kind => routes.kinds.includes(kind));
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
+    approvals = new AbemaApprovalBrowsers(routes, development);
+    accounts = new AbemaAccounts(new AbemaAccountStore(app.getPath('userData'), encryption), approvals, () => {
+      for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
+    });
+    installAbemaAccountIpc(ipcMain, appWindows, accounts);
     installUpdateIpc(ipcMain, appWindows, new Updates());
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
+    // Only the dispatcher's own proxy challenge is answered (credentials()),
+    // for the app session and, for proxy challenges only, ABEMA's sign-in windows.
     app.on('login', (event, contents, _details, authInfo, callback) => {
-      const credentials = !contents || contents.session === appSession ? routes.credentials(authInfo) : undefined;
+      const credentials = !contents || contents.session === appSession || approvals?.answersLogin(contents, authInfo.isProxy)
+        ? routes.credentials(authInfo) : undefined;
       if (!credentials) return;
       event.preventDefault();
       callback(credentials.username, credentials.password);
     });
     let stopping = false;
     app.on('will-quit', event => {
+      closeAccounts();
       if (stopping || !routes.active) return;
       stopping = true; event.preventDefault();
       void routes.stopAll().finally(() => app.quit());

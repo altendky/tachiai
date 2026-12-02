@@ -1,0 +1,35 @@
+import type { IpcMain, WebContents } from 'electron';
+import { validAbemaInstanceId } from './abema-account-policy.js';
+import type { AbemaAccounts } from './abema-account.js';
+import { fromAppFrame } from './route-ipc.js';
+
+// The ABEMA account bridge's channels. The preload (preload.cts) uses the same names.
+export const ABEMA_ACCOUNT_CHANNELS = {
+  status: 'tachiai:abema-account:status',
+  load: 'tachiai:abema-account:load',
+  connect: 'tachiai:abema-account:connect',
+  signInAgain: 'tachiai:abema-account:sign-in-again',
+  cancel: 'tachiai:abema-account:cancel',
+  check: 'tachiai:abema-account:check',
+  forget: 'tachiai:abema-account:forget',
+  changed: 'tachiai:abema-account:changed',
+} as const;
+
+// Registers the bridge's handlers. Like the routes bridge, every call is
+// refused unless it comes from the app's top frame with exactly one provider
+// instance id. Only UI state leaves; the account id and bearer never do.
+export function installAbemaAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContents>, accounts: AbemaAccounts): void {
+  const handle = (channel: string, run: (instanceId: string) => unknown) => ipc.handle(channel, (event, ...args: unknown[]) => {
+    if (!fromAppFrame(event, appWindows) || args.length !== 1 || !validAbemaInstanceId(args[0])) throw Error('Refused');
+    return run(args[0]);
+  });
+  const started = (work: Promise<boolean>) => { void work.catch(() => {}); return { ok: true }; };
+  handle(ABEMA_ACCOUNT_CHANNELS.status, id => accounts.status(id));
+  // Each action starts and returns at once; its progress arrives as changes.
+  handle(ABEMA_ACCOUNT_CHANNELS.load, id => started(accounts.check(id, true)));
+  handle(ABEMA_ACCOUNT_CHANNELS.check, id => started(accounts.check(id)));
+  handle(ABEMA_ACCOUNT_CHANNELS.connect, id => started(accounts.connect(id)));
+  handle(ABEMA_ACCOUNT_CHANNELS.signInAgain, id => started(accounts.connect(id, true)));
+  handle(ABEMA_ACCOUNT_CHANNELS.forget, id => started(accounts.forget(id)));
+  handle(ABEMA_ACCOUNT_CHANNELS.cancel, id => ({ ok: accounts.cancel(id) }));
+}

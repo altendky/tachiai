@@ -12,7 +12,9 @@ being built alongside the diagnostic pages; neither establishes provider support
 Routes follow the current phone flow. Public provider instances, stream
 ordering, route references and A/B choices save in versioned IndexedDB;
 explicitly empty setup remains empty. No grants, cookies or route secrets are
-stored there.
+stored there. Each pair's remembered Timing offset is kept, as on Android, in a
+separate encrypted IndexedDB record
+([#897](https://github.com/altendky/tachiai/issues/897)).
 
 The target is static hosting with data stored in the user's browser, without a
 Tachiai runtime backend. Twitch's normal entry now has instance-bound saved

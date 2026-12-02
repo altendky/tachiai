@@ -155,10 +155,15 @@ test('every route setup link opens in the browser', async () => {
   for (const url of links) assert.ok(externalOpenAllowed(url), url);
 });
 
-test('only fullscreen and media keys are granted, and only to the app', () => {
+test('only fullscreen, media keys and clipboard writes are granted, and only to the app', () => {
   assert.ok(permissionAllowed('fullscreen', APP_ENTRY));
   assert.ok(permissionAllowed('mediaKeySystem', APP_ORIGIN));
+  // The Status panel's Copy button (#908); reading the clipboard stays refused.
+  assert.ok(permissionAllowed('clipboard-sanitized-write', APP_ENTRY));
+  assert.ok(permissionAllowed('clipboard-sanitized-write', APP_ORIGIN));
   for (const [permission, url] of [['media', APP_ENTRY], ['notifications', APP_ENTRY], ['geolocation', APP_ENTRY],
+    ['clipboard-read', APP_ENTRY], ['clipboard-sanitized-write', 'tachiai://abema/harness/abema-app-player.html'],
+    ['clipboard-sanitized-write', 'https://www.twitch.tv/'], ['clipboard-sanitized-write', undefined],
     ['fullscreen', 'https://www.twitch.tv/'], ['mediaKeySystem', undefined],
     ['fullscreen', 'tachiai://abema/harness/abema-app-player.html'], ['media', 'tachiai://abema/harness/abema-app-player.html'],
     ['mediaKeySystem', 'tachiai://elsewhere/harness/abema-app-player.html']])

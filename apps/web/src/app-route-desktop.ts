@@ -27,9 +27,10 @@ function summaries(result: unknown): AppRouteSummary[] {
     throw new AppRouteError(FAILURES.includes(result.category as AppRouteFailure) ? result.category as AppRouteFailure : 'STORAGE');
   if (!record(result, ['ok', 'value']) || result.ok !== true || !Array.isArray(result.value) || result.value.length > 8) throw new AppRouteError('STORAGE');
   return result.value.map(item => {
-    if (!record(item, ['id', 'name', 'kind', 'endpoint']) || !uuid(item.id) || typeof item.name !== 'string' ||
-      !KINDS.includes(item.kind as AppRouteKind) || typeof item.endpoint !== 'string') throw new AppRouteError('STORAGE');
-    return { id: item.id, name: item.name, kind: item.kind as AppRouteKind, endpoint: item.endpoint };
+    if (!record(item, ['id', 'name', 'kind', 'endpoint', 'publicKey']) || !uuid(item.id) || typeof item.name !== 'string' ||
+      !KINDS.includes(item.kind as AppRouteKind) || typeof item.endpoint !== 'string' ||
+      !(item.publicKey === null || typeof item.publicKey === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(item.publicKey))) throw new AppRouteError('STORAGE');
+    return { id: item.id, name: item.name, kind: item.kind as AppRouteKind, endpoint: item.endpoint, publicKey: item.publicKey };
   });
 }
 

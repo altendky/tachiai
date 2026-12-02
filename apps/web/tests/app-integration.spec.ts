@@ -152,6 +152,29 @@ test('late discovery cannot repopulate another screen after Back', async ({ page
   await expect(page.getByRole('button', { name: 'Add Owned sample channel', exact: true })).toHaveCount(0);
 });
 
+test('a WireGuard route shows its public key in the import preview and saved routes, as Android does', async ({ page }) => {
+  // A throwaway pair from `wg genkey | tee private | wg pubkey`.
+  const privateKey = 'WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', publicKey = 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY=';
+  await page.getByRole('button', { name: 'Routes', exact: true }).click();
+  await page.locator('input[type=file]').setInputFiles({ name: 'owned.conf', mimeType: 'text/plain', buffer: Buffer.from(
+    `[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n`) });
+  await expect(page.getByText('WireGuard · Endpoint: 203.0.113.1:51820', { exact: true })).toBeVisible();
+  await expect(page.getByText(`Public key: ${publicKey}`, { exact: true })).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toContain(privateKey);
+  await page.getByRole('textbox', { name: 'Route name', exact: true }).fill('Owned tunnel');
+  await page.getByRole('button', { name: 'Save route', exact: true }).click();
+  await expect(page.getByText(`203.0.113.1:51820 · Public key: ${publicKey} · Saved only · not connected`, { exact: true })).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toContain(privateKey);
+  // Other kinds show no public key.
+  await page.locator('input[type=file]').setInputFiles({ name: 'owned-proxy.txt', mimeType: 'text/plain', buffer: Buffer.from('socks5://proxy.example:1080') });
+  await expect(page.getByText('SOCKS5 proxy · Endpoint: proxy.example:1080', { exact: true })).toBeVisible();
+  await expect(page.getByText('Public key:')).toHaveCount(1);
+  await page.getByRole('textbox', { name: 'Route name', exact: true }).fill('Owned proxy');
+  await page.getByRole('button', { name: 'Save route', exact: true }).click();
+  await expect(page.getByText('proxy.example:1080 · Saved only · not connected', { exact: true })).toBeVisible();
+  await expect(page.getByText('Public key:')).toHaveCount(1);
+});
+
 test('route import previews hidden configuration, saves independently and retains a deleted selected identity', async ({ page }) => {
   await page.getByRole('button', { name: 'Routes', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({ name: 'owned-proxy.txt', mimeType: 'text/plain',

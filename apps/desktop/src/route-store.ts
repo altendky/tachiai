@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AppRouteError, parseAppRoute, privateAppRouteConfiguration, type AppRouteFailure, type AppRouteKind } from '#shared/app-route-profile';
+import { AppRouteError, appRoutePublicKey, parseAppRoute, privateAppRouteConfiguration, type AppRouteFailure, type AppRouteKind } from '#shared/app-route-profile';
 import { ROUTE_TEXT_LIMIT, validRouteId, validRouteName } from './policy.js';
 
-export interface RouteSummary { id: string; name: string; kind: AppRouteKind; endpoint: string }
+// publicKey: a non-secret key to match against the provider's list (WireGuard),
+// derived here so the private key stays in this process; otherwise null.
+export interface RouteSummary { id: string; name: string; kind: AppRouteKind; endpoint: string; publicKey: string | null }
 // Main-process only. The configuration never leaves the main process except
 // as the sidecar's stdin line.
 export interface RouteProfile { kind: AppRouteKind; configuration: string }
@@ -40,8 +42,10 @@ function entries(value: unknown): Entry[] {
   return found;
 }
 
-const summaries = (value: readonly Entry[]): RouteSummary[] =>
-  value.map(entry => ({ id: entry.id, name: entry.name, kind: entry.kind, endpoint: parseAppRoute(entry.configuration).endpoint }));
+const summaries = (value: readonly Entry[]): Promise<RouteSummary[]> => Promise.all(value.map(async entry => {
+  const profile = parseAppRoute(entry.configuration);
+  return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: await appRoutePublicKey(profile) };
+}));
 
 // Saved route profiles, encrypted with OS-backed storage in the profile
 // directory. Operations run one at a time. If OS encryption is unavailable

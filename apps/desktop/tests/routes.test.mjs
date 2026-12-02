@@ -11,6 +11,7 @@ import {
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
+import { appRoutePublicKey, parseAppRoute } from '../dist/shared/app-route-profile.js';
 import { parseRouteKinds, routeEnvironment } from '../dist/route-process.js';
 
 // The route engine's tests (internal/hostmatch) read the same cases, so main
@@ -148,6 +149,36 @@ function encryption(state = { available: true }) {
       return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'); } };
 }
 
+// RFC 7748 section 6.1 (Alice), the vector Android's X25519 test uses, and a
+// throwaway pair from `wg genkey | tee private | wg pubkey`.
+const PUBLIC_KEY_VECTORS = [
+  ['dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=', 'hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo='],
+  ['WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY='],
+];
+const wireGuard = privateKey => `[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\n\n` +
+  '[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n';
+
+test('a WireGuard route\'s public key is derived from its private key, as wg pubkey prints it', async () => {
+  for (const [privateKey, publicKey] of PUBLIC_KEY_VECTORS) assert.equal(await appRoutePublicKey(parseAppRoute(wireGuard(privateKey))), publicKey);
+  assert.equal(await appRoutePublicKey(parseAppRoute('socks5://proxy.example.test:1080')), null);
+});
+
+test('saved WireGuard summaries carry the public key and never the private key', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-store-'));
+  try {
+    const store = new RouteStore(directory, encryption(), () => {});
+    const [privateKey, publicKey] = PUBLIC_KEY_VECTORS[1];
+    await store.add('Proxy', 'http://127.0.0.1:9');
+    const added = await store.add('Tunnel', wireGuard(privateKey));
+    assert.equal(added.ok, true);
+    assert.deepEqual(added.value.map(({ id, ...rest }) => rest), [{ name: 'Proxy', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null },
+      { name: 'Tunnel', kind: 'wireguard', endpoint: '203.0.113.1:51820', publicKey }]);
+    const listed = await store.list();
+    assert.deepEqual(listed, added);
+    assert.ok(!JSON.stringify(listed).includes(privateKey));
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test('the route store keeps only canonical profiles, encrypted, and returns summaries', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-store-'));
   try {
@@ -156,7 +187,7 @@ test('the route store keeps only canonical profiles, encrypted, and returns summ
     assert.deepEqual(await store.list(), { ok: true, value: [] });
     const added = await store.add('Proxy', 'socks5://PRIVATE_user:PRIVATE_pass@PROXY.example.test:01080/');
     assert.equal(added.ok, true);
-    assert.deepEqual(added.value.map(({ id, ...rest }) => rest), [{ name: 'Proxy', kind: 'socks5', endpoint: 'proxy.example.test:1080' }]);
+    assert.deepEqual(added.value.map(({ id, ...rest }) => rest), [{ name: 'Proxy', kind: 'socks5', endpoint: 'proxy.example.test:1080', publicKey: null }]);
     assert.ok(!JSON.stringify(added).includes('PRIVATE'));
     assert.equal(changes, 1);
     const raw = await readFile(join(directory, 'route-profiles.bin'));

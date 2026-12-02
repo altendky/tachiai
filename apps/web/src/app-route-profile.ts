@@ -31,6 +31,25 @@ export class AppRouteImport {
 export function privateAppRouteConfiguration(profile: AppRouteImport): string {
   const value = secret.get(profile); if (value === undefined) failAppRoute('VALUE'); return value;
 }
+// A WireGuard route's public key, as `wg pubkey` prints it: a non-secret key
+// to match against the provider's list. Null for other kinds or on failure.
+// Derived where the private configuration already is (desktop main for saved
+// desktop routes, otherwise this page) with WebCrypto X25519 of the base point.
+const X25519_PKCS8_PREFIX = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20];
+export async function appRoutePublicKey(profile: AppRouteImport): Promise<string | null> {
+  if (profile.kind !== 'wireguard') return null;
+  const pkcs8 = new Uint8Array(48);
+  try {
+    const encoded = /^PrivateKey = (\S+)$/m.exec(privateAppRouteConfiguration(profile))?.[1], bytes = encoded ? atob(encoded) : '';
+    if (bytes.length !== 32) return null;
+    pkcs8.set(X25519_PKCS8_PREFIX); for (let index = 0; index < 32; index++) pkcs8[16 + index] = bytes.charCodeAt(index);
+    const base = new Uint8Array(32); base[0] = 9;
+    const subtle = globalThis.crypto.subtle, algorithm = { name: 'X25519' };
+    const key = await subtle.importKey('pkcs8', pkcs8, algorithm, false, ['deriveBits']);
+    const point = await subtle.importKey('raw', base, algorithm, false, []);
+    return btoa(String.fromCharCode(...new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: point }, key, 256))));
+  } catch { return null; } finally { pkcs8.fill(0); }
+}
 export const appRouteTitle = (kind: AppRouteKind) => ({ 'http-connect': 'HTTP CONNECT proxy', socks5: 'SOCKS5 proxy',
   wireguard: 'WireGuard', openvpn: 'OpenVPN', openconnect: 'OpenConnect' })[kind];
 export const validAppRouteName = (value: unknown): value is string => typeof value === 'string' && value === value.trim() &&

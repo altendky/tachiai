@@ -171,8 +171,8 @@ test('the desktop app routes each provider by its first route and waits for it b
     import { AppConfigStore } from '/harness/src/app-config.ts';
     const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
     const calls = window.ownedDesktopRoutes = { events: [], route };
-    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820' },
-      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Native only', kind: 'openvpn', endpoint: '192.0.2.10:1194' }] }),
+    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820', publicKey: null },
+      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Native only', kind: 'openvpn', endpoint: '192.0.2.10:1194', publicKey: null }] }),
       add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
       assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
       ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {},

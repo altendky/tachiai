@@ -172,7 +172,7 @@ class NativePairViewerTimingTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity),
-                    "Alpha", "Beta", { pair }, {}, {}, {}, {}, {}, {}, {},
+                    "A · Alpha", "B · Beta", { pair }, {}, {}, {}, {}, {}, {}, {},
                     onMarkedAlignment = { advances += it; pair.alignRelative(it) })
                 activity.setContentView(viewer)
                 button(viewer, "Timing").performClick()
@@ -204,7 +204,7 @@ class NativePairViewerTimingTest {
                 viewer.refresh(); assertEquals(listOf(-25_000L), advances)
                 button(viewer, "Audio").performClick(); button(viewer, "Timing").performClick()
                 assertEquals("Mark", markA.text.toString()); assertEquals("Mark", markB.text.toString())
-                assertEquals(markA.id, timingButtons(viewer, "Alpha").last().nextFocusRightId)
+                assertEquals(markA.id, timingButtons(viewer, "A · Alpha").last().nextFocusRightId)
                 assertEquals(markB.id, markA.nextFocusDownId)
                 assertEquals(markA.id, markB.nextFocusUpId)
                 assertEquals(listOf(-25_000L), advances)
@@ -227,7 +227,7 @@ class NativePairViewerTimingTest {
             val adjustments = mutableListOf<Long>()
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    val viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "Alpha", "Beta", { pair },
+                    val viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "A · Alpha", "B · Beta", { pair },
                         {}, {}, {}, {}, {}, {}, {}, onMarkedAlignment = { delta -> adjustments += delta; pair.alignRelative(delta) })
                     activity.setContentView(viewer); button(viewer, "Timing").performClick()
                     markButton(viewer, "A").performClick()
@@ -264,7 +264,7 @@ class NativePairViewerTimingTest {
         val pair = NativeMixedPair(a, b, { true }, {}, initialAdjustmentValid = false)
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "Alpha", "Beta", { pair },
+                val viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "A · Alpha", "B · Beta", { pair },
                     {}, {}, {}, {}, {}, {}, {}, onMarkedAlignment = { pair.alignRelative(it) })
                 activity.setContentView(viewer); button(viewer, "Timing").performClick()
                 markButton(viewer, "A").performClick()
@@ -291,7 +291,7 @@ class NativePairViewerTimingTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity),
-                    "ABEMA", "Twitch", { pair }, {}, {}, {}, {}, {}, {}, {}, onMarkedAlignment = pair::alignRelative)
+                    "A · ABEMA", "B · Twitch", { pair }, {}, {}, {}, {}, {}, {}, {}, onMarkedAlignment = pair::alignRelative)
                 activity.setContentView(viewer); button(viewer, "Timing").performClick()
                 markButton(viewer, "A").performClick()
                 a.snapshot = a.snapshot.copy(windowStartMs = 1_026_400)
@@ -469,13 +469,13 @@ class NativePairViewerTimingTest {
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 lateinit var viewer: NativePairViewer
                 scenario.onActivity { activity ->
-                    viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "Alpha", "Beta", { pair },
+                    viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "A · Alpha", "B · Beta", { pair },
                         {}, {}, {}, { pair.catchUp(it) }, {}, {}, {})
                     activity.setContentView(viewer); viewer.open()
                 }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 openMore(scenario) { viewer }
-                selectMenuItem(backToLiveTitle(side, if (side == NativeMixedSide.A) "Alpha" else "Beta"))
+                selectMenuItem(backToLiveTitle(if (side == NativeMixedSide.A) "A · Alpha" else "B · Beta"))
                 scenario.onActivity {
                     assertTrue(pair.busy)
                     assertFalse(a.snapshot.playWhenReady || b.snapshot.playWhenReady)
@@ -498,7 +498,7 @@ class NativePairViewerTimingTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var viewer: NativePairViewer
             scenario.onActivity { activity ->
-                viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "Alpha", "Beta", { pair },
+                viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "A · Alpha", "B · Beta", { pair },
                     {}, {}, {}, { side -> requested.add(side); pair.catchUp(side) }, {}, {}, {})
                 activity.setContentView(viewer); viewer.open()
                 assertTrue(descendants(viewer).filterIsInstance<Button>().none { it.isShown && it.text.startsWith("Back to live") })
@@ -640,7 +640,7 @@ class NativePairViewerTimingTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var viewer: NativePairViewer
             scenario.onActivity { activity ->
-                viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "Alpha", "Beta", { current },
+                viewer = NativePairViewer(activity, PlayerView(activity), PlayerView(activity), "A · Alpha", "B · Beta", { current },
                     {}, {}, {}, { requested.add(it) }, {}, {}, {})
                 activity.setContentView(viewer); viewer.open()
             }
@@ -676,7 +676,7 @@ class NativePairViewerTimingTest {
             var requested: NativeMixedSide? = null
             var playRequests = 0
             var pauseRequests = 0
-            val title = backToLiveTitle(side, side.name)
+            val title = backToLiveTitle(side.name)
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 lateinit var viewer: NativePairViewer
                 scenario.onActivity { activity ->
@@ -688,8 +688,7 @@ class NativePairViewerTimingTest {
                     activity.setContentView(viewer); viewer.open()
                 }
                 openMore(scenario) { viewer }
-                checkMenuItemAbsent(backToLiveTitle(if (side == NativeMixedSide.A) NativeMixedSide.B else NativeMixedSide.A,
-                    if (side == NativeMixedSide.A) "B" else "A"))
+                checkMenuItemAbsent(backToLiveTitle(if (side == NativeMixedSide.A) "B" else "A"))
                 selectMenuItem(title)
                 scenario.onActivity {
                     assertEquals(side, requested); assertEquals(1, member.seeks)
@@ -714,7 +713,8 @@ class NativePairViewerTimingTest {
         }
     }
 
-    private fun backToLiveTitle(side: NativeMixedSide, label: String) = "Back to live ${side.name} · $label"
+    // Each label already names its slot.
+    private fun backToLiveTitle(label: String) = "Back to live $label"
 
     private fun openMore(scenario: ActivityScenario<ComponentActivity>, viewer: () -> NativePairViewer) {
         scenario.onActivity { button(viewer(), "More").performClick() }
@@ -763,7 +763,9 @@ class NativePairViewerTimingTest {
         .filter { it.contentDescription?.startsWith("Advance $feed by ") == true }
 
     private fun markButton(view: View, feed: String) = descendants(view).filterIsInstance<Button>()
-        .single { it.contentDescription?.startsWith("Mark matching event in feed $feed ·") == true }
+        .single { it.contentDescription?.toString()?.let { description ->
+            description == "Mark matching event in feed $feed" || description.startsWith("Mark matching event in feed $feed · ")
+        } == true }
 
     private fun button(view: View, prefix: String): Button {
         if (view is Button && (view.text.startsWith(prefix) || view.contentDescription == prefix)) return view

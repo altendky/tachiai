@@ -87,6 +87,7 @@ import net.fstab.tachiai.presentation.ViewerStartupStatus
 import net.fstab.tachiai.presentation.ViewerBackAction
 import net.fstab.tachiai.presentation.viewerBackAction
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
+import net.fstab.tachiai.platform.diagnostics.SafeFailure
 import net.fstab.tachiai.platform.media.NativePlaybackDiagnosticSnapshot
 import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
 import net.fstab.tachiai.platform.media.latestNativePlaybackTransport
@@ -139,6 +140,9 @@ import net.fstab.tachiai.platform.network.ProviderInstanceRoutePlan
 import net.fstab.tachiai.platform.network.ProviderEffectiveRoute
 import net.fstab.tachiai.platform.network.ProviderRouteStartup
 import net.fstab.tachiai.platform.network.ProviderStartupResult
+import net.fstab.tachiai.platform.network.ProviderStartupStopped
+import net.fstab.tachiai.platform.network.ProviderStartupRejection
+import net.fstab.tachiai.platform.network.attemptedRoute
 import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderStartupScopeCleanup
 import net.fstab.tachiai.platform.network.androidProviderRouteStartup
@@ -167,6 +171,9 @@ import net.fstab.tachiai.platform.media.PrototypeFeedEvent
 import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.presentation.PrototypePlayBarrier
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
+import net.fstab.tachiai.presentation.routeFailedFeed
+import net.fstab.tachiai.presentation.routesExhaustedFeed
+import net.fstab.tachiai.presentation.providerStartupFeedFailure
 import net.fstab.tachiai.presentation.FeedRetryState
 import net.fstab.tachiai.presentation.ViewerRetryIntentPolicy
 import net.fstab.tachiai.presentation.recoveryAction
@@ -366,7 +373,10 @@ open class PrototypeActivity : ComponentActivity() {
     private sealed interface RouteSwitchOutcome {
         class Ready(val owners: Map<String, ProviderEffectiveRoute>, val routes: Map<String, RouteSession>) : RouteSwitchOutcome
         data object Exhausted : RouteSwitchOutcome
-        class Stopped(val reason: ProviderStartupFailure) : RouteSwitchOutcome
+        // route: the configured route it stopped on, when known; startup: a
+        // provider startup's own rejection, when that is what stopped it.
+        class Stopped(val reason: ProviderStartupFailure, val route: SourceRouteChoice? = null,
+            val startup: ProviderStartupRejection? = null) : RouteSwitchOutcome
     }
     private class RouteSwitchResult(val closed: List<Pair<RouteSession, Boolean>>, val outcome: RouteSwitchOutcome)
     private var routeSwitch: RouteSwitch? = null
@@ -690,7 +700,8 @@ open class PrototypeActivity : ComponentActivity() {
                         result.owner
                     }
                     is ProviderStartupResult.HeldForMutation -> result.owner
-                    is ProviderStartupResult.Failed -> error("Provider startup stopped: ${result.failure.reason.name}")
+                    is ProviderStartupResult.Failed ->
+                        throw ProviderStartupStopped(result.failure, pool.attemptedRoute(startup.progress))
                 }
             } }
             val plan = effectiveRoutePlan(selected, effective)
@@ -916,8 +927,10 @@ open class PrototypeActivity : ComponentActivity() {
                 routeOwners = plan.effective.mapNotNull { (id, result) -> result.getOrNull()?.takeIf { id in routes }?.let { id to it } }.toMap()
                 routeChoices = routeOwners.mapValues { (_, owner) -> owner.choice }
                 results.filterValues { it.isFailure }.keys.forEach { instanceId ->
-                    selected.slots.forEachIndexed { index, feed -> if (feed?.instanceId == instanceId)
-                        failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED)) }
+                    val route = plan.attemptedRoute(instanceId) ?: capturedPlan.attemptedRoute(instanceId)
+                    val startup = plan.startupRejection(instanceId) ?: capturedPlan.startupRejection(instanceId)
+                    selected.slots.forEachIndexed { index, feed -> if (feed != null && feed.instanceId == instanceId)
+                        failFeed(index, providerStartupFeedFailure(feed.service, startup, route)) }
                 }
                 createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.TWITCH))
                 val abema = selected.feeds.firstOrNull { it.service == PrototypeService.ABEMA }?.let { routes[it.instanceId] }
@@ -929,7 +942,7 @@ open class PrototypeActivity : ComponentActivity() {
                         completed = true
                         if (sharedBudget.active && epoch.get() == run) {
                             if (!accepted) selected.slots.forEachIndexed { index, source ->
-                                if (source?.service == PrototypeService.ABEMA) failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED))
+                                if (source?.service == PrototypeService.ABEMA) failFeed(index, routeFailedFeed(routeChoices[source.instanceId]))
                             }
                             else createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.ABEMA))
                         }
@@ -2199,7 +2212,8 @@ open class PrototypeActivity : ComponentActivity() {
         val ended = failure.reason in setOf(PrototypeFailureReason.REPLAY_ENDED, PrototypeFailureReason.BROADCAST_ENDED)
         // Waiting checks repeat for as long as a show is off air; they aren't failures.
         if (failure.reason != PrototypeFailureReason.STOPPED && !ended && !waitingNow)
-            feedDiagnostics(index).report(FailureStage.FEED_FAILURE, reason = failure.reason)
+            failure.startup?.let { feedDiagnostics(index).reportFailure(FailureStage.FEED_FAILURE, SafeFailure.startup(it), failure.reason) }
+                ?: feedDiagnostics(index).report(FailureStage.FEED_FAILURE, reason = failure.reason)
         recordPlaybackHealth(index, PlaybackHealthReason.FEED_FAILURE)
         when (autoDecision) {
             FeedAutoRecoveryDecision.SCHEDULED -> recordPlaybackHealth(index, PlaybackHealthReason.AUTO_RETRY_SCHEDULED)
@@ -2541,7 +2555,7 @@ open class PrototypeActivity : ComponentActivity() {
                 is ProviderStartupResult.HeldForMutation -> owners[id] = result.owner
                 is ProviderStartupResult.Failed -> return abandon(
                     if (id == primary && startup.progress.exhausted) RouteSwitchOutcome.Exhausted
-                    else RouteSwitchOutcome.Stopped(result.failure.reason))
+                    else RouteSwitchOutcome.Stopped(result.failure.reason, pool.attemptedRoute(startup.progress), result.failure))
             }
         }
         if (!active()) return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
@@ -2597,7 +2611,7 @@ open class PrototypeActivity : ComponentActivity() {
             completed = true
             if (routeSwitch !== switch || epoch.get() != switch.run) return
             if (accepted) retryRouteSwitch(switch, label)
-            else finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN))
+            else finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN, owner.choice))
         }
         try { webRoute.install(route, ::complete, diagnostics) }
         catch (error: Throwable) {
@@ -2623,7 +2637,7 @@ open class PrototypeActivity : ComponentActivity() {
                     ?.let { requestFeedRetry(index, it) } == true
             if (!started) {
                 routeTries[index] = null; failures[index] = null
-                failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_FAILED))
+                failFeed(index, routeFailedFeed(selection?.slots?.getOrNull(index)?.instanceId?.let(routeChoices::get)))
             }
         }
         viewer?.refresh(); updateProgress()
@@ -2640,8 +2654,11 @@ open class PrototypeActivity : ComponentActivity() {
             if (selection?.slots?.getOrNull(index) == null || failures[index] == null) return@forEach
             failures[index] = null
             if (exhausted) exhaustedRoutes[index] = record
-            failFeed(index, PrototypeFeedFailure(if (exhausted) PrototypeFailureReason.ROUTES_EXHAUSTED
-                else PrototypeFailureReason.ROUTE_FAILED))
+            val previous = selection?.slots?.getOrNull(index)?.instanceId?.let(switch.previous::get)
+            failFeed(index, if (exhausted) routesExhaustedFeed(previous?.configuredInstance?.setup?.routes.orEmpty())
+                else (outcome as? RouteSwitchOutcome.Stopped).let { stopped ->
+                    providerStartupFeedFailure(switch.service, stopped?.startup, stopped?.route ?: previous?.choice)
+                })
         }
         viewer?.refresh(); updateProgress()
     }

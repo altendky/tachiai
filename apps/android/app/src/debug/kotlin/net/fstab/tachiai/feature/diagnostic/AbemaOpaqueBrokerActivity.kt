@@ -286,7 +286,7 @@ open class AbemaOpaqueBrokerActivity : ComponentActivity() {
                 if (preliminaryViewer) {
                     twitchSurface = (layoutInflater.inflate(R.layout.native_viewer_player, host, false) as PlayerView).apply { keepScreenOn = true }
                     pairViewer = NativePairViewer(this, checkNotNull(nativeSurface), checkNotNull(twitchSurface),
-                        "ABEMA", "Twitch", { mixedPair }, ::playPair, ::pausePair, ::shiftPairRelative, ::catchUpPair,
+                        "A · ABEMA", "B · Twitch", { mixedPair }, ::playPair, ::pausePair, ::shiftPairRelative, ::catchUpPair,
                         onDiagnostics = { pairViewer?.visibility = View.GONE },
                         onStop = { cancel(); nativeResult = "STOPPED"; marker("STOPPED") },
                         onLandscape = { landscape ->

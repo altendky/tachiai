@@ -411,4 +411,40 @@ class ProviderRouteStartupTest {
         empty.scope.runReadOnly<Nothing> { _, _ -> error("No implicit System") }
         assertFalse(empty.scope.progress.exhausted)
     }
+
+    // A feed's route failure names the route its startup stopped on (user
+    // decision 2026-12-02), never an implicit System network.
+    @Test fun aStoppedStartupNamesTheRouteItLastTried() {
+        val refused = Fixture()
+        reason(refused.scope.runReadOnly<Nothing> { _, _ ->
+            ProviderStartupAttempt.Rejected(ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION))
+        })
+        assertEquals(a, refused.pool.attemptedRoute(refused.scope.progress))
+        val exhausted = Fixture()
+        exhausted.scope.runReadOnly<Nothing> { _, _ -> transport(ProviderTransportFailure.CONNECT) }
+        assertTrue(exhausted.scope.progress.exhausted)
+        assertEquals(b, exhausted.pool.attemptedRoute(exhausted.scope.progress))
+        // No route was tried: its first configured route.
+        val missing = Fixture(profiles = emptyMap())
+        missing.scope.runReadOnly<Nothing> { _, _ -> error("No unavailable route is tried") }
+        assertEquals(a, missing.pool.attemptedRoute(missing.scope.progress))
+        assertNull(Fixture(emptyList(), emptyMap()).let { it.pool.attemptedRoute(it.scope.progress) })
+    }
+
+    @Test fun aRoutePlanKeepsTheRouteEachInstanceSelectedOrStoppedOn() {
+        val pool = Fixture().pool
+        val plan = ProviderInstanceRoutePlan(emptyMap(), true, mapOf(
+            "selected" to Result.success(pool.resolve()),
+            "stopped" to Result.failure(ProviderStartupStopped(ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION), b)),
+            "unknown" to Result.failure(IllegalStateException("Startup stopped"))))
+        assertEquals(a, plan.attemptedRoute("selected"))
+        assertEquals(b, plan.attemptedRoute("stopped"))
+        assertNull(plan.attemptedRoute("unknown"))
+        assertNull(plan.attemptedRoute("absent"))
+        assertEquals(ProviderStartupRejection(ProviderStartupFailure.AUTHENTICATION), plan.startupRejection("stopped"))
+        for (id in listOf("selected", "unknown", "absent")) assertNull(plan.startupRejection(id))
+        // The exception's text stays closed: no route name.
+        assertEquals("Provider startup stopped: TRANSPORT",
+            ProviderStartupStopped(ProviderStartupRejection(ProviderStartupFailure.TRANSPORT), b).message)
+    }
 }

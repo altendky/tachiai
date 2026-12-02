@@ -82,7 +82,7 @@ class NativePairViewerTransportTest {
         var pauses = 0
         var exits = 0
         var startOvers = 0
-        val viewer = NativePairViewer(context, PlayerView(context), PlayerView(context), "Sumo", "Commentary", { pair },
+        val viewer = NativePairViewer(context, PlayerView(context), PlayerView(context), "A · Sumo", "B · Commentary", { pair },
             { plays++; pair.play() }, { pauses++; pair.pause() }, {}, {}, {}, {}, {},
             onStartOver = { startOvers++; pair.seekTogether(START_OVER_MS) })
         val overlay get() = viewer.getChildAt(1) as ViewGroup
@@ -122,7 +122,7 @@ class NativePairViewerTransportTest {
                 val context = activity.createConfigurationContext(Configuration(activity.resources.configuration).apply {
                     uiMode = uiMode and Configuration.UI_MODE_TYPE_MASK.inv() or Configuration.UI_MODE_TYPE_TELEVISION
                 })
-                viewer = NativePairViewer(context, PlayerView(context), PlayerView(context), "Sumo", "Commentary",
+                viewer = NativePairViewer(context, PlayerView(context), PlayerView(context), "A · Sumo", "B · Commentary",
                     { pair.takeIf { ready } }, {}, {}, {}, {}, {}, {}, {}, onSources = {})
                 activity.setContentView(viewer)
                 viewer.open()

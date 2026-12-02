@@ -99,6 +99,8 @@ internal class NativePairViewer(
     context: Context,
     private val a: PlayerView,
     private val b: PlayerView,
+    // Each label already names its slot ("A · ABEMA · …"); the viewer never
+    // prefixes the slot letter again.
     labelA: String,
     labelB: String,
     private val pair: () -> NativeMixedPair?,
@@ -293,7 +295,7 @@ internal class NativePairViewer(
     private val markButtons = NativeMixedSide.entries.map { side ->
         button("Mark", "mark:${side.name}") { markEvent(side) }.apply {
             id = View.generateViewId()
-            contentDescription = "Mark matching event in feed ${side.name} · ${if (side == NativeMixedSide.A) labelA else labelB}"
+            contentDescription = "Mark matching event in feed ${if (side == NativeMixedSide.A) labelA else labelB}"
         }
     }
     private val volume = SeekBar(context).apply { max = 100; progress = mix.overall; minimumHeight = dp(48) }
@@ -1134,9 +1136,9 @@ internal class NativePairViewer(
                 content.addView(if (side == NativeMixedSide.A) muteA else muteB)
             }
         } else if (panel == "Timing") {
-            content.addView(text("Advance A · $labelA"))
+            content.addView(text("Advance $labelA"))
             content.addView(row(*(advanceA + markButtons[0]).toTypedArray()))
-            content.addView(text("Advance B · $labelB"))
+            content.addView(text("Advance $labelB"))
             content.addView(row(*(advanceB + markButtons[1]).toTypedArray()))
             content.addView(markResult)
             content.addView(adjustmentLabel)
@@ -1320,7 +1322,7 @@ internal class NativePairViewer(
             NativeMixedSide.entries.filter { it in selectedSides }.forEach { side ->
                 val shown = liveTargets[side.ordinal] ?: return@forEach
                 val label = if (side == NativeMixedSide.A) labelA else labelB
-                menu.add(if (hasPairSlots) "Back to live ${side.name} · $label" else "Back to live · $label").apply {
+                menu.add(if (hasPairSlots) "Back to live $label" else "Back to live · $label").apply {
                     isEnabled = backToLiveEnabled[side.ordinal] && liveMember(side) === shown &&
                         currentCatchUpPlan(side, shown).outcome == NativeSeekOutcome.REQUESTED
                     setOnMenuItemClickListener {
@@ -1563,7 +1565,7 @@ internal class NativePairViewer(
             if (scrubbingMs != null) cancelScrub()
         } else {
             val label = if (target.side == NativeMixedSide.A) labelA else labelB
-            positionTitle.text = if (hasPairSlots) "${target.side.name} · $label" else label
+            positionTitle.text = label
             if (!scrubTouch) scrubbingMs = scrubbingMs?.let { rebaseScrub(it, previous, target) }
             val shown = scrubbingMs ?: expectedPositionMs?.takeIf { holdingSkip } ?: target.positionMs
             positionTime.text = scrubbingMs?.let { formatScrubTarget(it, target.durationMs, target.live) }
@@ -1884,7 +1886,7 @@ internal class NativePairViewer(
                 player.visibility = if (message == null) VISIBLE else GONE
                 notice.message.contentDescription = "$label: ${message.orEmpty()}"
                 notice.recovery.text = recovery?.label.orEmpty()
-                notice.recovery.contentDescription = "${side.name} · $label · ${recovery?.label.orEmpty()}"
+                notice.recovery.contentDescription = "$label · ${recovery?.label.orEmpty()}"
                 notice.recovery.visibility = if (recovery == null) GONE else VISIBLE
                 notice.recovery.isEnabled = recovery?.enabled == true
             }

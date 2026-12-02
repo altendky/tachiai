@@ -2,6 +2,9 @@ name: ABEMA bundle drift
 
 # Reads ABEMA's public web app without signing in and compares its bundles with
 # providers/abema/bundles.json. Reports through one issue; never changes code.
+# ABEMA serves GitHub-hosted runners an error page, so the check goes through a
+# WireGuard route from the ABEMA_ROUTE_WIREGUARD_CONF secret, run by the
+# repository's route-sidecar. Without the secret the check is skipped.
 on:
   schedule:
     # 03:17 UTC daily: 12:17 JST.
@@ -19,20 +22,50 @@ jobs:
     name: Compare live bundles with pins
     if: github.repository == 'altendky/tachiai'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write # open, update or note the drift and could-not-check issues
+    env:
+      HAS_ROUTE: ${{ secrets.ABEMA_ROUTE_WIREGUARD_CONF != '' }}
     steps:
+      - name: Skip without a route
+        if: env.HAS_ROUTE != 'true'
+        run: >-
+          echo "::notice title=ABEMA bundle drift skipped::The
+          ABEMA_ROUTE_WIREGUARD_CONF secret is not set. ABEMA refuses
+          GitHub-hosted runners directly, so nothing was checked or reported."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.HAS_ROUTE == 'true'
         with:
           persist-credentials: false
 
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        if: env.HAS_ROUTE == 'true'
         with:
-          install_args: uv python
+          install_args: go uv python
 
-      - name: Check and report drift
+      - name: Build the route sidecar
+        if: env.HAS_ROUTE == 'true'
+        working-directory: apps/android/routebridge
+        env:
+          GOWORK: "off"
+        run: go build -trimpath -mod=readonly -o "$RUNNER_TEMP/route/" ./cmd/route-sidecar
+
+      - name: Check through the route and report drift
+        if: env.HAS_ROUTE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uv run scripts/abema-bundle-drift.py --repo "$GITHUB_REPOSITORY"
+          ROUTE_CONF: ${{ secrets.ABEMA_ROUTE_WIREGUARD_CONF }}
+        # The configuration only reaches a 0600 file, which the script passes
+        # to the sidecar over stdin. Neither it nor the route's fresh local
+        # credentials are ever printed.
+        run: |
+          umask 077
+          conf="$(mktemp "$RUNNER_TEMP/route-conf.XXXXXXXX")"
+          trap 'rm -f "$conf"' EXIT
+          printf '%s\n' "$ROUTE_CONF" > "$conf"
+          unset ROUTE_CONF
+          uv run scripts/abema-bundle-drift.py --repo "$GITHUB_REPOSITORY" \
+            --wireguard-file "$conf" --route-sidecar "$RUNNER_TEMP/route/route-sidecar"

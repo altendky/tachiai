@@ -135,6 +135,15 @@ for task_abi in arm64-v8a x86_64; do
     awk '/LOAD/{if ($NF != "0x4000" && $NF != "0x10000") exit 1; found=1} END {if (!found) exit 1}'
   "$task_tools/llvm-readelf" -d "$task_shared" | \
     awk '/NEEDED/{if ($NF != "[libc.so]" && $NF != "[libdl.so]" && $NF != "[libm.so]") exit 1}'
+  # cgo scans the #cgo -L directory and rejects any archive whose objects
+  # embed linker options, but only when the directory is under the go
+  # command's working, module-cache or temporary directory. Check every
+  # archive here so the result does not depend on the checkout location.
+  task_sections="$("$task_tools/llvm-readelf" -S -W "$task_prefix/lib/"*.a)"
+  if grep -E 'LLVM_(LINKER_OPTIONS|DEPENDENT_LIBRARIES)' <<< "$task_sections"; then
+    printf 'Embedded linker options in %s static libraries\n' "$task_abi" >&2
+    exit 1
+  fi
   sha256sum "$task_prefix/lib/libtachiai_openvpn.a" "$task_shared"
 done
 printf '%s\n' "$task_fingerprint" > "$task_build/build-inputs.txt"

@@ -19,6 +19,10 @@ const nativeSidecar = process.env.TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE ??
 const nativeBuilt = existsSync(nativeSidecar);
 const expectedKinds = [...(existsSync(sidecar) ? ['http-connect', 'socks5', 'wireguard'] : []), ...(nativeBuilt ? ['openconnect', 'openvpn'] : [])];
 const SECRET = 'PRIVATE_route_secret_1';
+// A throwaway pair from `wg genkey | tee private | wg pubkey`.
+const WIREGUARD_PRIVATE_KEY = 'WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', WIREGUARD_PUBLIC_KEY = 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY=';
+const WIREGUARD = `[Interface]\nPrivateKey = ${WIREGUARD_PRIVATE_KEY}\nAddress = 10.0.0.2/32\n\n` +
+  '[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n';
 // A synthetic OpenVPN profile the shared parser accepts.
 const OPENVPN = ['client', 'dev tun', 'proto udp', 'remote 192.0.2.10 1194', 'remote-cert-tls server',
   'verify-x509-name owned-vpn.example.test name', 'tls-version-min 1.2', 'nobind',
@@ -145,7 +149,7 @@ test.describe('desktop routes', () => {
         if (step === 'save') {
           const changes = page.evaluate(() => new Promise<string>(resolve => { (window as any).tachiaiDesktop.routes.subscribe(() => resolve('changed')); }));
           const added = await bridge(page, 'add', 'Fixture', configuration);
-          expect(added).toEqual({ ok: true, value: [{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9' }] });
+          expect(added).toEqual({ ok: true, value: [{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }] });
           expect(await changes).toBe('changed');
           // Arguments are checked in main: shape and size, then the parser.
           expect(await bridge(page, 'add', ' padded', configuration)).toBe('refused');
@@ -156,7 +160,7 @@ test.describe('desktop routes', () => {
           expect(await bridge(page, 'assign', { abema: 'direct', twitch: 'system' })).toBe('refused');
         } else {
           const listed = await bridge(page, 'list') as any;
-          expect(listed).toEqual({ ok: true, value: [{ id: expect.any(String), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9' }] });
+          expect(listed).toEqual({ ok: true, value: [{ id: expect.any(String), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }] });
           expect(JSON.stringify(listed)).not.toContain(SECRET);
           const files = await readdir(userData);
           expect(files).toContain('route-profiles.bin');
@@ -238,6 +242,21 @@ test.describe('desktop routes', () => {
       await expect(page.getByText('Fixture · HTTP CONNECT proxy')).toBeVisible();
       expect(await bridge(page, 'list')).toEqual({ ok: true, value: [expect.objectContaining({ name: 'Fixture', endpoint: '127.0.0.1:9' })] });
       await page.getByRole('button', { name: 'Delete Fixture' }).click();
+      await page.locator('#app-dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.getByText('No saved routes.')).toBeVisible();
+      // A WireGuard route shows the public key main derives; the private key stays in main.
+      await page.locator('input[type=file]').setInputFiles({ name: 'route.conf', mimeType: 'text/plain', buffer: Buffer.from(WIREGUARD) });
+      await expect(page.getByText(`Public key: ${WIREGUARD_PUBLIC_KEY}`, { exact: true })).toBeVisible();
+      await expect(async () => {
+        await page.getByLabel('Route name').fill('Tunnel');
+        await expect(save).toBeEnabled({ timeout: 1000 });
+      }).toPass();
+      await save.click();
+      await expect(page.getByText(`203.0.113.1:51820 · Public key: ${WIREGUARD_PUBLIC_KEY} · Saved only · not connected`, { exact: true })).toBeVisible();
+      const listed = await bridge(page, 'list');
+      expect(listed).toEqual({ ok: true, value: [expect.objectContaining({ name: 'Tunnel', kind: 'wireguard', publicKey: WIREGUARD_PUBLIC_KEY })] });
+      expect(JSON.stringify(listed)).not.toContain(WIREGUARD_PRIVATE_KEY);
+      await page.getByRole('button', { name: 'Delete Tunnel' }).click();
       await page.locator('#app-dialog').getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(page.getByText('No saved routes.')).toBeVisible();
       await page.locator('input[type=file]').setInputFiles({ name: 'route.ovpn', mimeType: 'text/plain', buffer: Buffer.from(OPENVPN) });

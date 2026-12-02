@@ -120,6 +120,23 @@ test('private route inventory persists encrypted profiles while summaries and pr
     encryptedShape: true, encrypted: true, count: 1, kind: 'socks5', endpoint: 'proxy.example.test:1080' });
 });
 
+test('a WireGuard route\'s public key matches wg pubkey and only it reaches the summaries', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const own = (window as any).ownedRoutes;
+    const wireGuard = (privateKey: string) => own.parseAppRoute(`[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\n\n` +
+      '[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n');
+    // RFC 7748 section 6.1 (Alice) and a throwaway `wg genkey | wg pubkey` pair.
+    const vectors = [['dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=', 'hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo='],
+      ['WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY=']];
+    const derived = await Promise.all(vectors.map(([privateKey]) => own.appRoutePublicKey(wireGuard(privateKey))));
+    const store = own.create(); await store.add('Proxy', own.parseAppRoute('socks5://proxy.example.test:1080'));
+    const added = await store.add('Tunnel', wireGuard(vectors[1][0]));
+    return { derived, proxy: await own.appRoutePublicKey(own.parseAppRoute('socks5://proxy.example.test:1080')),
+      keys: added.map((route: any) => route.publicKey), private: JSON.stringify(await store.summaries()).includes(vectors[1][0]) };
+  })).toEqual({ derived: ['hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=', 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY='],
+    proxy: null, keys: [null, 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY='], private: false });
+});
+
 test('names, eight-profile and aggregate byte bounds preserve the entire previous inventory', async ({ page }) => {
   expect(await page.evaluate(async proxy => {
     const own = (window as any).ownedRoutes, store = own.create(), profile = own.parseAppRoute(proxy);

@@ -1,7 +1,8 @@
-import { APP_ROUTE_LIMIT, AppRouteImport, failAppRoute, parseAppRoute, privateAppRouteConfiguration,
+import { APP_ROUTE_LIMIT, AppRouteImport, appRoutePublicKey, failAppRoute, parseAppRoute, privateAppRouteConfiguration,
   validAppRouteName, type AppRouteKind } from './app-route-profile';
 
-export interface AppRouteSummary { id: string; name: string; kind: AppRouteKind; endpoint: string }
+// publicKey: a non-secret key to match against the provider's list (WireGuard), or null.
+export interface AppRouteSummary { id: string; name: string; kind: AppRouteKind; endpoint: string; publicKey: string | null }
 interface Entry { id: string; name: string; kind: AppRouteKind; configuration: string }
 interface Envelope { schema: 1; revision: string; iv: ArrayBuffer; ciphertext: ArrayBuffer }
 interface KeyEntry { schema: 1; id: string; key: CryptoKey }
@@ -38,8 +39,11 @@ function entries(value: unknown): Entry[] {
   if (new Set(found.map(entry => entry.id)).size !== found.length) storageError();
   return found;
 }
-function summaries(value: Entry[]): AppRouteSummary[] {
-  return value.map(entry => ({ id: entry.id, name: entry.name, kind: entry.kind, endpoint: parseAppRoute(entry.configuration).endpoint }));
+function summaries(value: Entry[]): Promise<AppRouteSummary[]> {
+  return Promise.all(value.map(async entry => {
+    const profile = parseAppRoute(entry.configuration);
+    return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: await appRoutePublicKey(profile) };
+  }));
 }
 
 // This is origin-local browser storage, not an OS-protected keystore. A

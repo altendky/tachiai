@@ -99,15 +99,44 @@ test('simple/full activation instructions keep only canonical destination and ex
   expect(await page.evaluate(() => (window as any).accountTest.counts.token)).toBe(0);
 });
 
-test('unspecified validation expiry uses native seven-day retention without inheriting a diagnostic cutoff', async ({ page }) => {
-  await fixture(page, { omitTokenExpiry: true, validationExpiry: 0 }); await connect(page);
+// User decision 2026-12-02: only Twitch limits a grant's lifetime. Without a
+// provider-stated expiry the grant stays usable past the former seven-day cap.
+test('unspecified token and validation expiry add no local lifetime cap', async ({ page }) => {
+  for (const flags of [{ omitTokenExpiry: true, validationExpiry: 0 }, { tokenExpiry: 0, validationExpiry: 0 }]) {
+    await fixture(page, flags); await connect(page);
+    const result = await page.evaluate(async () => {
+      const f = (window as any).accountTest, stored = await f.store.read(f.id);
+      f.clock.wall += 8 * 24 * 60 * 60 * 1000; f.clock.mono += 8 * 24 * 60 * 60 * 1000;
+      const result = { current: f.account.current(), provider: stored.grant.providerExpiresAtMs,
+        keys: Object.keys(stored.grant).includes('retentionUntilMs'), check: await f.account.check(), revoked: f.counts.revoke };
+      await f.account.dispose(); return result;
+    });
+    expect(result).toEqual({ current: true, provider: null, keys: false, check: 'connected', revoked: 0 });
+  }
+});
+
+test('a record saved with the former local retention deadline stays usable after it passes', async ({ page }) => {
+  await fixture(page, { omitTokenExpiry: true, validationExpiry: 0 });
   const result = await page.evaluate(async () => {
-    const f = (window as any).accountTest, stored = await f.store.read(f.id);
-    f.clock.wall += 16 * 60 * 1000; f.clock.mono += 16 * 60 * 1000;
-    return { current: f.account.current(), provider: stored.grant.providerExpiresAtMs,
-      retention: stored.grant.retentionUntilMs - stored.grant.savedAtMs, check: await f.account.check(), revoked: f.counts.revoke };
+    const f = (window as any).accountTest, { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
+    const saved = f.clock.wall - 8 * 24 * 60 * 60 * 1000;
+    const db: IDBDatabase = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('tachiai-twitch-accounts', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('accounts'); open.onsuccess = () => resolve(open.result); open.onerror = reject;
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('accounts', 'readwrite');
+      tx.objectStore('accounts').put({ schema: 1, instanceId: f.id, revision: crypto.randomUUID(), grant: { clientId: TWITCH_PROOF_CLIENT,
+        userId: '12345', login: 'owned_account', scopes: [TWITCH_PROOF_SCOPE], accessToken: 'SYNTHETIC_ACCESS', refreshToken: 'SYNTHETIC_REFRESH',
+        retiringAccessToken: null, savedAtMs: saved, validatedAtMs: saved, providerExpiresAtMs: null,
+        retentionUntilMs: saved + 7 * 24 * 60 * 60 * 1000 } }, f.id);
+      tx.oncomplete = resolve; tx.onerror = reject;
+    });
+    db.close();
+    const restored = await f.account.restore(), stored = await f.store.read(f.id);
+    return { restored, current: f.account.current(), legacy: Object.keys(stored.grant).includes('retentionUntilMs'), revoked: f.counts.revoke };
   });
-  expect(result).toEqual({ current: true, provider: null, retention: 7 * 24 * 60 * 60 * 1000, check: 'connected', revoked: 0 });
+  expect(result).toEqual({ restored: 'connected', current: true, legacy: false, revoked: 0 });
 });
 
 test('zero validation cannot erase an earlier provider expiry and delayed timers cannot admit expired commands', async ({ page }) => {

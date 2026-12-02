@@ -16,7 +16,6 @@ internal class TwitchCatalogMaintenanceOrigin(private val grant: TwitchCatalogSt
     fun matches(other: TwitchCatalogStoredGrant): Boolean = other.state == TwitchCatalogGrantState.READY &&
         grant.state == TwitchCatalogGrantState.READY && grant.generation == other.generation &&
         grant.revision == other.revision && grant.userId == other.userId && grant.savedAtMs == other.savedAtMs &&
-        grant.localRetentionUntilMs == other.localRetentionUntilMs &&
         grant.credentials?.accessToken == other.credentials?.accessToken &&
         grant.credentials?.refreshToken == other.credentials?.refreshToken
     fun sameAs(other: TwitchCatalogMaintenanceOrigin): Boolean = matches(other.grant)

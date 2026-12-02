@@ -204,8 +204,7 @@ class TwitchCatalogSystemRouteSnapshotTest {
             store.commitConnection(store.beginConnection(), TwitchCatalogReplacement(
                 TwitchCatalogCredentials("synthetic-access", "synthetic-refresh", 7_200_000L),
                 TwitchCatalogValidation("synthetic-user", setOf(TWITCH_CATALOG_SCOPE), 7_200_000L), 7_200_000L,
-                providerExpiresAtMs = wall + 7_200_000L,
-                localRetentionUntilMs = wall + TWITCH_CATALOG_LOCAL_RETENTION_MS, savedAtMs = wall))!!
+                providerExpiresAtMs = wall + 7_200_000L, savedAtMs = wall))!!
             val admission = ProviderRouteAdmission(f.capture().proof)
             var validations = 0
             val session = TwitchCatalogSession(store, { object : TwitchCatalogTransport {

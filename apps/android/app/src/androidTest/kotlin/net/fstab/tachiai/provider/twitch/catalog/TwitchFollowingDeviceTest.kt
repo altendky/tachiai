@@ -159,13 +159,13 @@ class TwitchFollowingDeviceTest {
             val store = TwitchCatalogGrantStore(readOnly, instanceId, lockFile)
             val grant = checkNotNull(store.read())
             check(grant.state == TwitchCatalogGrantState.READY && store.isStoredCurrent(grant) &&
-                checkNotNull(grant.savedAtMs) <= beganWall && checkNotNull(grant.expiresAtMs) - beganWall > 90_000)
+                checkNotNull(grant.savedAtMs) <= beganWall && grant.expiresAtMs.let { it == null || it - beganWall > 90_000 })
             fun current(): Boolean {
                 if (!active.get() || cleanupFailed.get() || mutationRefused.get() ||
                     SystemClock.elapsedRealtime() - started !in 0 until BUDGET_MS ||
                     System.currentTimeMillis() - beganWall !in 0 until BUDGET_MS) return false
                 requireStableRead()
-                return store.isStoredCurrent(grant) && System.currentTimeMillis() < checkNotNull(grant.expiresAtMs) &&
+                return store.isStoredCurrent(grant) && grant.expiresAtMs.let { it == null || System.currentTimeMillis() < it } &&
                     owner.presentation.sameOwnership(readOwner().presentation)
             }
 
@@ -205,7 +205,7 @@ class TwitchFollowingDeviceTest {
                         admitted(response.status == 200, ProbeFailure.AUTH_HTTP)
                         stage = ProbeStage.VALIDATION_PARSE
                         val validation = try {
-                            parseTwitchCatalogValidation(response, grant.userId, grant.localRetentionUntilMs != null)
+                            parseTwitchCatalogValidation(response, grant.userId)
                         } catch (error: TwitchCatalogAuthException) {
                             authFailure = error.failure; probeFailure = ProbeFailure.AUTH_PARSE
                             throw IOException("Read-only observation refuses invalid validation")
@@ -219,9 +219,9 @@ class TwitchFollowingDeviceTest {
                         // this deliberately understates the finite expiry and
                         // refuses uncertain tightening before session handling.
                         val finite = validation.expiresInMs
-                        if (grant.localRetentionUntilMs != null && finite != null) {
-                            admitted(beganWall >= 0 && finite <= Long.MAX_VALUE - beganWall && grant.providerExpiresAtMs != null &&
-                                beganWall + finite - BUDGET_MS >= grant.providerExpiresAtMs, ProbeFailure.EXPIRY_TIGHTENING)
+                        if (finite != null) {
+                            admitted(beganWall >= 0 && finite <= Long.MAX_VALUE - beganWall && grant.expiresAtMs != null &&
+                                beganWall + finite - BUDGET_MS >= grant.expiresAtMs, ProbeFailure.EXPIRY_TIGHTENING)
                         }
                         admitted(current(), ProbeFailure.ADMISSION)
                         stage = ProbeStage.VALIDATION_READY

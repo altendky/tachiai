@@ -34,6 +34,8 @@ internal class TwitchCatalogConnectionAttempt internal constructor(
 
 // Secrets remain in worker-only provider objects. Neither a persisted marker nor
 // a UI summary contains the old pair once a refresh has been accepted.
+// A READY grant's expiresAtMs is the provider-stated bound, or null when Twitch
+// states none: Tachiai imposes no lifetime of its own (user decision, 2026-12-02).
 internal class TwitchCatalogStoredGrant internal constructor(
     val generation: String,
     val state: TwitchCatalogGrantState,
@@ -42,9 +44,8 @@ internal class TwitchCatalogStoredGrant internal constructor(
     val savedAtMs: Long? = null,
     val expiresAtMs: Long? = null,
     val credentials: TwitchCatalogCredentials? = null,
-    val providerExpiresAtMs: Long? = expiresAtMs,
-    val localRetentionUntilMs: Long? = null,
 ) {
+    val providerExpiresAtMs: Long? get() = expiresAtMs
     override fun toString() = "TwitchCatalogStoredGrant($state, redacted)"
 }
 
@@ -55,20 +56,21 @@ internal class TwitchCatalogAbandonedGrantException(val marker: TwitchCatalogSto
     init { require(marker.state == TwitchCatalogGrantState.RECONNECT && marker.credentials == null && marker.userId == null) }
 }
 
+// A null remainingMs means Twitch stated no lifetime for this pair.
 internal class TwitchCatalogReplacement(
     val credentials: TwitchCatalogCredentials,
     val validation: TwitchCatalogValidation,
-    val remainingMs: Long,
+    val remainingMs: Long?,
     val providerExpiresAtMs: Long? = null,
-    val localRetentionUntilMs: Long? = null,
     val savedAtMs: Long? = null,
 ) {
     init {
-        require(remainingMs in 1..minOf(credentials.expiresInMs, validation.expiresInMs ?: Long.MAX_VALUE))
-        require(validation.expiresInMs != null || localRetentionUntilMs != null)
+        require(remainingMs == null || remainingMs in
+            1..minOf(credentials.expiresInMs ?: Long.MAX_VALUE, validation.expiresInMs ?: Long.MAX_VALUE))
+        require(remainingMs != null || providerExpiresAtMs == null &&
+            credentials.expiresInMs == null && validation.expiresInMs == null)
         require(savedAtMs == null || savedAtMs >= 0)
         require(providerExpiresAtMs == null || providerExpiresAtMs >= 0)
-        require(localRetentionUntilMs == null || localRetentionUntilMs >= 0)
     }
     override fun toString() = "TwitchCatalogReplacement(redacted)"
 }
@@ -90,7 +92,7 @@ internal class TwitchCatalogGrantStore(
     // What a currency check needs from one exact stored record: its state,
     // generation and time bounds, never its credentials (#902).
     private class Summary(val state: TwitchCatalogGrantState, val generation: String,
-        val savedAtMs: Long?, val expiresAtMs: Long?, val localRetentionUntilMs: Long?)
+        val savedAtMs: Long?, val expiresAtMs: Long?)
     private class Shared {
         val lock = Any()
         val signalLock = Any()
@@ -162,7 +164,7 @@ internal class TwitchCatalogGrantStore(
         val read = try { storage.readRevisioned() }
         catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
         val summary = parseUnlocked(read.plaintext)?.let {
-            Summary(it.state, it.generation, it.savedAtMs, it.expiresAtMs, it.localRetentionUntilMs)
+            Summary(it.state, it.generation, it.savedAtMs, it.expiresAtMs)
         }
         shared.summary = read.revision?.let { it to summary }
         return summary
@@ -187,14 +189,15 @@ internal class TwitchCatalogGrantStore(
                     val user = input.readUTF().also { check(validCatalogUserId(it)) }
                     val saved = input.readLong()
                     val provider = if (version == 1 || input.readBoolean()) input.readLong() else null
-                    val local = if (version == 2 && input.readBoolean()) input.readLong() else null
-                    val expires = listOfNotNull(provider, local).minOrNull() ?: error("missing bound")
-                    check(saved >= 0 && expires > saved)
+                    // Records written before 2026-12-02 may carry Tachiai's
+                    // former local retention deadline. It no longer bounds
+                    // access; only the provider-stated expiry does.
+                    if (version == 2 && input.readBoolean()) input.readLong()
+                    check(saved >= 0)
                     check(provider == null || provider > saved)
-                    check(local == null || local > saved && local - saved <= TWITCH_CATALOG_LOCAL_RETENTION_MS)
-                    val duration = Math.subtractExact(expires, saved)
+                    val duration = provider?.let { Math.subtractExact(it, saved) }
                     val credentials = TwitchCatalogCredentials(input.readUTF(), input.readUTF(), duration)
-                    TwitchCatalogStoredGrant(generation, state, revision(), user, saved, expires, credentials, provider, local)
+                    TwitchCatalogStoredGrant(generation, state, revision(), user, saved, provider, credentials)
                 } else TwitchCatalogStoredGrant(generation, state, revision())
                 check(input.read() == -1)
                 grant
@@ -220,10 +223,10 @@ internal class TwitchCatalogGrantStore(
                         val credentials = checkNotNull(grant.credentials)
                         output.writeUTF(checkNotNull(grant.userId))
                         output.writeLong(checkNotNull(grant.savedAtMs))
-                        output.writeBoolean(grant.providerExpiresAtMs != null)
-                        grant.providerExpiresAtMs?.let(output::writeLong)
-                        output.writeBoolean(grant.localRetentionUntilMs != null)
-                        grant.localRetentionUntilMs?.let(output::writeLong)
+                        output.writeBoolean(grant.expiresAtMs != null)
+                        grant.expiresAtMs?.let(output::writeLong)
+                        // Former local retention deadline: never written now.
+                        output.writeBoolean(false)
                         output.writeUTF(credentials.accessToken)
                         output.writeUTF(credentials.refreshToken)
                     }
@@ -301,9 +304,7 @@ internal class TwitchCatalogGrantStore(
             !isRevisionCurrent(attempt.revision) || !canCommit()) return@locked null
         val ready = ready(attempt.generation, attempt.revision, replacement)
         writeUnlocked(ready)
-        if (wallMs() < checkNotNull(ready.savedAtMs) || wallMs() >= checkNotNull(ready.expiresAtMs)) {
-            expiredAfterWrite(ready, attempt.revision)
-        }
+        if (!timeCurrent(ready)) expiredAfterWrite(ready, attempt.revision)
         if (!isRevisionCurrent(attempt.revision) || !canCommit()) {
             abandonUnlocked(ready, attempt.revision)
             return@locked null
@@ -311,19 +312,20 @@ internal class TwitchCatalogGrantStore(
         ready
     }
 
+    // Wall-clock rollback before the saved anchor or a passed provider bound.
+    private fun timeCurrent(grant: TwitchCatalogStoredGrant, now: Long = wallMs()): Boolean =
+        now >= checkNotNull(grant.savedAtMs) && grant.expiresAtMs.let { it == null || now < it }
+
     private fun ready(generation: String, revision: Long, replacement: TwitchCatalogReplacement): TwitchCatalogStoredGrant {
         val now = wallMs()
         val saved = replacement.savedAtMs ?: now
         check(saved >= 0)
-        val local = replacement.localRetentionUntilMs
-        val provider = replacement.providerExpiresAtMs ?: if (local == null) Math.addExact(saved, replacement.remainingMs) else null
-        val expires = listOfNotNull(provider, local).minOrNull() ?: error("missing bound")
-        if (now < saved || now >= expires) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-        check(local == null || local > saved && local - saved <= TWITCH_CATALOG_LOCAL_RETENTION_MS)
+        val expires = replacement.providerExpiresAtMs ?: replacement.remainingMs?.let { Math.addExact(saved, it) }
+        if (now < saved || expires != null && now >= expires) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
         return TwitchCatalogStoredGrant(generation, TwitchCatalogGrantState.READY, revision,
             replacement.validation.userId, saved, expires,
             TwitchCatalogCredentials(replacement.credentials.accessToken, replacement.credentials.refreshToken,
-                Math.subtractExact(expires, saved)), provider, local)
+                expires?.let { Math.subtractExact(it, saved) }))
     }
 
     private fun abandonUnlocked(grant: TwitchCatalogStoredGrant, revision: Long): TwitchCatalogStoredGrant? {
@@ -360,25 +362,18 @@ internal class TwitchCatalogGrantStore(
         if (!isRevisionCurrent(grant.revision)) return@locked false
         val current = summaryUnlocked()
         val now = wallMs()
-        pairCurrentUnlocked(grant, current, now) && now < checkNotNull(current?.expiresAtMs)
+        pairCurrentUnlocked(grant, current, now) && current?.expiresAtMs.let { it == null || now < it }
     }
 
     // Refresh may use the current pair after its provider bound has expired,
-    // but never a rotated pair, a rolled-back clock or an expired local cap.
+    // but never a rotated pair or a rolled-back clock.
     fun isStoredPairCurrent(grant: TwitchCatalogStoredGrant): Boolean = locked {
         pairCurrentUnlocked(grant, summaryUnlocked())
     }
 
     private fun pairCurrentUnlocked(grant: TwitchCatalogStoredGrant, current: Summary?, now: Long = wallMs()): Boolean =
         isRevisionCurrent(grant.revision) && current?.state == TwitchCatalogGrantState.READY &&
-            current.generation == grant.generation && now >= checkNotNull(current.savedAtMs) &&
-            (current.localRetentionUntilMs == null || now < current.localRetentionUntilMs)
-
-    fun localRetentionCurrent(grant: TwitchCatalogStoredGrant): Boolean {
-        val cap = grant.localRetentionUntilMs ?: return true
-        val now = wallMs()
-        return now >= checkNotNull(grant.savedAtMs) && now < cap
-    }
+            current.generation == grant.generation && now >= checkNotNull(current.savedAtMs)
 
     // Same-token validation may only reduce a durable provider bound. Keep the
     // pair generation so concurrent consumers remain valid until the tightened
@@ -388,23 +383,18 @@ internal class TwitchCatalogGrantStore(
         val current = readUnlocked() ?: return@locked null
         if (current.state != TwitchCatalogGrantState.READY || current.generation != grant.generation ||
             !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        if (!localRetentionCurrent(current)) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-        check(current.localRetentionUntilMs != null)
-        val provider = minOf(current.providerExpiresAtMs ?: Long.MAX_VALUE, expiresAtMs)
-        if (wallMs() >= provider) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-        if (provider == current.providerExpiresAtMs) return@locked current
+        val provider = minOf(current.expiresAtMs ?: Long.MAX_VALUE, expiresAtMs)
+        if (wallMs() < checkNotNull(current.savedAtMs) || wallMs() >= provider)
+            throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
+        if (provider == current.expiresAtMs) return@locked current
         val saved = checkNotNull(current.savedAtMs)
-        val expires = minOf(provider, current.localRetentionUntilMs)
         val credentials = checkNotNull(current.credentials)
         val tightened = TwitchCatalogStoredGrant(current.generation, current.state, current.revision,
-            current.userId, saved, expires,
-            TwitchCatalogCredentials(credentials.accessToken, credentials.refreshToken, expires - saved),
-            provider, current.localRetentionUntilMs)
+            current.userId, saved, provider,
+            TwitchCatalogCredentials(credentials.accessToken, credentials.refreshToken, provider - saved))
         writeUnlocked(tightened)
-        if (!localRetentionCurrent(tightened) || wallMs() >= expires) {
-            expiredAfterWrite(tightened, grant.revision)
-        }
-        if (!isRevisionCurrent(grant.revision) || !canCommit() || !localRetentionCurrent(tightened)) {
+        if (!timeCurrent(tightened)) expiredAfterWrite(tightened, grant.revision)
+        if (!isRevisionCurrent(grant.revision) || !canCommit()) {
             abandonUnlocked(tightened, grant.revision)
             return@locked null
         }
@@ -421,43 +411,20 @@ internal class TwitchCatalogGrantStore(
         val current = readUnlocked() ?: return@locked null
         if (current.generation != grant.generation || current.state != TwitchCatalogGrantState.READY ||
             !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        if (!localRetentionCurrent(current)) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
         val credentials = checkNotNull(current.credentials)
         writeUnlocked(TwitchCatalogStoredGrant(current.generation, TwitchCatalogGrantState.REFRESHING, grant.revision))
         if (!isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        if (!localRetentionCurrent(current)) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
         val replacement = exchange(credentials)
-        if (!localRetentionCurrent(current)) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
         check(replacement.validation.userId == current.userId)
-        if (current.localRetentionUntilMs != null && replacement.localRetentionUntilMs == null) {
-            // Only a changed pair with fresh finite official validation can
-            // leave the unknown-lifetime policy. Its old cap still guards this
-            // entire transaction, including cleanup and durable publication.
-            check(replacement.validation.expiresInMs != null)
-            check(replacement.credentials.accessToken != credentials.accessToken ||
-                replacement.credentials.refreshToken != credentials.refreshToken)
-            val saved = checkNotNull(replacement.savedAtMs)
-            val provider = checkNotNull(replacement.providerExpiresAtMs)
-            check(saved >= checkNotNull(current.savedAtMs) && provider > saved &&
-                provider - saved <= replacement.remainingMs)
-        } else {
-            check(replacement.localRetentionUntilMs == current.localRetentionUntilMs)
-            if (current.localRetentionUntilMs != null) check(replacement.savedAtMs == current.savedAtMs)
-        }
         if (!isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        if (!localRetentionCurrent(current)) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
         val ready = ready(UUID.randomUUID().toString(), grant.revision, replacement)
         writeUnlocked(ready)
-        if (!localRetentionCurrent(current) || wallMs() < checkNotNull(ready.savedAtMs) ||
-            wallMs() >= checkNotNull(ready.expiresAtMs)) {
-            expiredAfterWrite(ready, grant.revision)
-        }
+        if (!timeCurrent(ready)) expiredAfterWrite(ready, grant.revision)
         if (!isRevisionCurrent(grant.revision) || !canCommit()) {
             abandonUnlocked(ready, grant.revision)?.let { throw TwitchCatalogAbandonedGrantException(it) }
             return@locked null
         }
-        if (!localRetentionCurrent(current) || wallMs() < checkNotNull(ready.savedAtMs) ||
-            wallMs() >= checkNotNull(ready.expiresAtMs)) expiredAfterWrite(ready, grant.revision)
+        if (!timeCurrent(ready)) expiredAfterWrite(ready, grant.revision)
         ready
     }
 

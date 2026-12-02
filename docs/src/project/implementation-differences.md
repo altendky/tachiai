@@ -369,8 +369,12 @@ as asynchronous and keeps cleanup admission across the
 The separate `/harness/app.html` entry uses versioned origin-local IndexedDB
 records for public configuration and numeric per-item quality preferences.
 Instance-bound Twitch grants live in a separate private database, with exact
-client/user/scope checks, durable revision comparison, native seven-day local
-retention and any earlier provider expiry. Native Android uses its encrypted
+client/user/scope checks, durable revision comparison and any provider-stated
+expiry. Like native Android, the browser adds no local lifetime cap of its own
+([2026-12-02 decision](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02))
+and drops the former seven-day deadline from older records when read. Unlike
+native Android, the browser account never refreshes: a passed provider expiry or
+a Twitch rejection requires reconnecting there. Native Android uses its encrypted
 no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.

@@ -47,6 +47,13 @@
 - Provider-controlled pages or explicitly scoped device-authorization flows
   handle login. Tachiai does not collect passwords; saved grants follow the
   documented [security boundaries](security-and-privacy.md).
+- On 2026-12-02 the user decided that Tachiai does not impose its own short
+  lifetime limits, such as the former seven-day cap, on the Twitch connection:
+  "let the provider limit such things. and let's refresh when we can".
+  A saved Twitch grant ends only when Twitch rejects it or a provider-stated
+  expiry passes, and Tachiai refreshes it whenever it can rather than requiring
+  reconnection. See the
+  [provider-limited lifetime](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02).
 - The original playback approach kept supported provider web players intact;
   those comparisons remain available.
 - Focus mode should reshape the page around the original player rather than

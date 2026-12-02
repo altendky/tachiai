@@ -65,8 +65,9 @@
   exact-CDN replay case also rendered video and user-confirmed audio. LOCAL slot reuse
   and revalidation across an app/process update were observed. Turbo benefits,
   reboot/long-term reuse and provider permission remain unresolved. The chosen
-  wall-clock-dependent policy is not Twitch expiry; long-term product retention
-  remains unresolved.
+  wall-clock-dependent policy is not Twitch expiry. For the maintained product
+  connection the user decided on 2026-12-02 that Tachiai imposes no local
+  lifetime ([decision](decisions.md)); this diagnostic slot is unchanged.
   Zero must not be presented as permanent validity.
   A recent equivalent-client report supports testing it before mobile-web,
   but does not establish playback, Turbo or a supported integration. Its slot

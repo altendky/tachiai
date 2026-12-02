@@ -412,7 +412,6 @@ class CatalogTwitchPreparationTest {
             TwitchCatalogCredentials("fixture-access", "fixture-refresh", 10_000L),
             TwitchCatalogValidation("fixture-user", setOf(TWITCH_CATALOG_SCOPE), 10_000L), 10_000L,
             providerExpiresAtMs = fixture.wall + 10_000L,
-            localRetentionUntilMs = fixture.wall + TWITCH_CATALOG_LOCAL_RETENTION_MS,
             savedAtMs = fixture.wall))!!
         val first = fixture.preparation()
         val second = fixture.preparation()

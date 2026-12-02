@@ -51,6 +51,10 @@ target_link_libraries(tachiai_openvpn PUBLIC ${TACHIAI_NATIVE_LIBRARIES})
 target_compile_options(tachiai_openvpn PRIVATE -Wall -Wextra)
 set_target_properties(tachiai_openvpn PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(ANDROID)
+  # In C++20 mode Clang emits an (empty) .linker-options autolink section into
+  # every object. Go's cgo check rejects archives in a #cgo -L directory that
+  # carry one; the Go side links these dependencies explicitly anyway.
+  target_compile_options(tachiai_openvpn PRIVATE -fno-autolink)
   # Complete native link proof only; this shared object is not an app artifact.
   add_library(tachiai_openvpn_linkcheck SHARED linkcheck.cpp)
   target_link_libraries(tachiai_openvpn_linkcheck PRIVATE tachiai_openvpn)

@@ -7,8 +7,8 @@ import type { TwitchAppAccountReason } from './twitch-app-account';
 import { prepareTwitchAppSource } from './twitch-app-source';
 import type { TwitchAccountRequests } from './twitch-app-catalog';
 import { abemaAppRuntimeAvailable } from './abema-app-runtime';
-import { abemaAppReplayScope } from './abema-app-scope';
-import { prepareAbemaAppReplay } from './abema-app-guest';
+import { abemaAppResourceScope } from './abema-app-scope';
+import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
 
 export interface AppPlaybackAccount extends TwitchAccountRequests {
@@ -81,7 +81,15 @@ export class BrowserAppPlayback implements AppPlayback {
   }
   available(source: AppConfiguredSource): boolean {
     if (this.failedCleanup || this.viewer?.blocked || this.active || !this.routeUsable(source)) return false;
-    if (source.service === 'abema') return this.abemaReady && source.resource.kind === 'episode' && source.resource.intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(source.resource.identity);
+    if (source.service === 'abema') {
+      // Episodes, live channels and broadcast slots ("channelId/slotId", #885).
+      // Whether a channel or slot is DRM, open or airing is only known when
+      // its feed is prepared, which then refuses it as Android does.
+      const { kind, intent, identity } = source.resource, id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+      return this.abemaReady && (kind === 'episode' && intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(identity) ||
+        kind === 'channel' && intent === 'CHANNEL' && id.test(identity) ||
+        kind === 'slot' && intent === 'BROADCAST' && identity.split('/').length === 2 && identity.split('/').every(part => id.test(part)));
+    }
     return (source.resource.kind === 'video' && source.resource.intent === 'VIDEO' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity) ||
       source.resource.kind === 'channel' && source.resource.intent === 'CHANNEL' && /^[a-z0-9_]{1,64}$/.test(source.resource.identity) ||
       source.resource.kind === 'broadcaster' && source.resource.intent === 'CHANNEL' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity)) && this.accounts.get(source.instanceId)?.current() === true;
@@ -132,10 +140,11 @@ export class BrowserAppPlayback implements AppPlayback {
         const owned = () => current() && !feedOwner.signal.aborted && (source.service !== 'twitch' || account?.current() === true);
         const signal = AbortSignal.any([lifetime.signal, feedOwner.signal]);
         if (source.service === 'abema') {
-          const scope = abemaAppReplayScope({ mode: 'app', sourceId: publicSource.id, episodeId: source.resource.identity });
-          return new AbemaProviderFrame(publicSource, core, changed, requestSignal => prepareAbemaAppReplay(scope, {
-            signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]),
-          }), { scope, signal, current: owned });
+          const scope = abemaAppResourceScope(publicSource.id, source.resource);
+          return new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
+            const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]) };
+            return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
+          }, { scope, signal, current: owned });
         }
         return new TwitchProviderPlayer(publicSource, core, changed, {
           resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },

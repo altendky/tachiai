@@ -11,11 +11,25 @@ export const PLAYBACK_FAILURE_STAGES = closed<PlaybackFailureStage>()(
 export type PlaybackFailureStage = 'account' | 'identity' | 'stream' | 'gql' | 'permission' | 'media' | 'timeout' |
   'cleanup' | 'cancelled' | 'unknown';
 // The step in progress when the feed failed. Twitch source requests, ABEMA
-// guest setup steps, then the owned media/frame load after a source exists.
+// guest setup steps (an ABEMA live channel or broadcast reads the region,
+// channel or slot instead of the program and gateway), then the owned
+// media/frame load after a source exists.
 export type PlaybackFailurePhase = 'setup' | 'source' | 'identity' | 'stream' | 'gql' | 'confirm' |
-  'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'selection' | 'media';
+  'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media';
 export const PLAYBACK_FAILURE_PHASES = closed<PlaybackFailurePhase>()(['setup', 'source', 'identity', 'stream', 'gql', 'confirm',
-  'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'selection', 'media']);
+  'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media']);
+// A provider refusal with its own feed message, Android's
+// PrototypeFailureReason for the same refusal: NOT_LIVE_YET, CHANNEL_NOT_OPEN,
+// UNSUPPORTED_MEDIA and PREPARATION_FAILED.
+export type PlaybackNotice = 'not-live-yet' | 'channel-not-open' | 'unsupported-media' | 'preparation-failed';
+export const PLAYBACK_NOTICES = closed<PlaybackNotice>()(['not-live-yet', 'channel-not-open', 'unsupported-media', 'preparation-failed']);
+// Android's exact texts (PrototypeFeedFailure.kt), one sentence per line.
+export const PLAYBACK_NOTICE_TEXT: Readonly<Record<PlaybackNotice, string>> = {
+  'not-live-yet': 'This show hasn\'t started yet.',
+  'channel-not-open': 'This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.',
+  'unsupported-media': 'This prototype cannot play the media format or provider configuration.',
+  'preparation-failed': 'The provider could not prepare this feed.',
+};
 // 'invalidated': the shared account was retired without a recorded reason.
 export type PlaybackAccountReason = TwitchAppAccountReason | 'invalidated';
 const ACCOUNT_REASONS = closed<PlaybackAccountReason>()(['network', 'invalid-response', 'validation-failed', 'expired', 'denied',
@@ -35,6 +49,7 @@ const METHODS = closed<NonNullable<TwitchMediaDiagnostic['method']>>()(['GET', '
 export interface PlaybackFailure {
   stage: PlaybackFailureStage;
   phase?: PlaybackFailurePhase;
+  notice?: PlaybackNotice;
   httpStatus?: number;
   gqlErrors?: boolean;
   accountReason?: PlaybackAccountReason;
@@ -74,6 +89,8 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
     const result: PlaybackFailure = { stage: member(PLAYBACK_FAILURE_STAGES, field(value, 'stage')) ?? 'unknown' };
     const phase = member(PLAYBACK_FAILURE_PHASES, field(value, 'phase'));
     if (phase) result.phase = phase;
+    const notice = member(PLAYBACK_NOTICES, field(value, 'notice'));
+    if (notice) result.notice = notice;
     const status = httpStatus(field(value, 'httpStatus'));
     if (status !== undefined) result.httpStatus = status;
     const gql = field(value, 'gqlErrors');

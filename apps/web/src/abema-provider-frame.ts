@@ -2,8 +2,8 @@ import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource,
 import type { QualityPreferences } from './quality';
 import { ProviderDefaultQuality } from './provider-quality';
 import { ABEMA_SOURCE_ID } from './provider-catalogue';
-import { protectedReplayBinding } from './abema-protected-binding';
-import { abemaAppReplayScope, abemaAppTimer, type AbemaAppReplayScope } from './abema-app-scope';
+import { protectedAppBinding } from './abema-protected-binding';
+import { ABEMA_UNBOUNDED_MS, abemaAppScope, abemaAppTimer, type AbemaAppScope } from './abema-app-scope';
 import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
 import { playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 
@@ -42,7 +42,7 @@ const exact = (value: unknown, names: string[]): value is Record<string, unknown
 export class AbemaProviderFrame implements PlayerSession {
   readonly surface = document.createElement('iframe');
   private readonly source: DiagnosticProviderSource | ConfiguredProviderSource;
-  private readonly scope?: Readonly<AbemaAppReplayScope>;
+  private readonly scope?: Readonly<AbemaAppScope>;
   private readonly ownerSignal?: AbortSignal;
   private readonly ownerCurrent: () => boolean;
   private readonly ownerRetired = () => this.fail({ stage: 'cancelled', phase: this.phase });
@@ -76,10 +76,10 @@ export class AbemaProviderFrame implements PlayerSession {
     sessionClosed: false, mediaKeysDetached: false, violation: false, decodedFrames: 0, mediaAdvanceMs: 0 };
 
   constructor(source: DiagnosticProviderSource | ConfiguredProviderSource, _core: TimingCore, private readonly changed: () => void,
-    private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppReplayScope;
+    private readonly fresh: (signal?: AbortSignal) => Promise<unknown>, options: { lifetimeMs?: number; ownedFixture?: true; scope?: AbemaAppScope;
       signal?: AbortSignal; current?: () => boolean } = {}) {
     const budget = options.lifetimeMs ?? 120000;
-    this.scope = options.scope ? abemaAppReplayScope(options.scope) : undefined;
+    this.scope = options.scope ? abemaAppScope(options.scope) : undefined;
     if ((this.scope ? source.kind !== 'provider' || source.id !== this.scope.sourceId : source.kind !== 'provider-diagnostic' || source.id !== ABEMA_SOURCE_ID) || typeof fresh !== 'function' ||
       !Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal?.aborted ||
       options.current !== undefined && typeof options.current !== 'function' ||
@@ -154,8 +154,12 @@ export class AbemaProviderFrame implements PlayerSession {
       try {
         const beforeFresh = performance.now(), beforeFreshWall = Date.now();
         const value = await this.wait(this.fresh(this.lifetime.signal));
+        // A live channel or slot packet names its licensed content instead of
+        // a replay's episode, advertisement and protection (#885).
+        const live = this.scope?.mode === 'live';
         if (!this.active() || !exact(value, ['request', 'userId', 'licenseUri', 'requestStartedNs']) ||
-          !decimal(value.requestStartedNs) || !exact(value.request, ['episodeId', 'nonce', 'uri', 'advertisement', 'mediaToken',
+          !decimal(value.requestStartedNs) || !exact(value.request, live ? ['contentType', 'contentId', 'nonce', 'uri', 'mediaToken',
+            'clockSampleNs', 'deadlineNs', 'expiresAtMs'] : ['episodeId', 'nonce', 'uri', 'advertisement', 'mediaToken',
             'protection', 'adMode', 'clockSampleNs', 'deadlineNs', 'expiresAtMs']) ||
           !decimal(value.request.clockSampleNs) || !decimal(value.request.deadlineNs)) throw refused();
         const started = BigInt(value.requestStartedNs), sample = BigInt(value.request.clockSampleNs), end = BigInt(value.request.deadlineNs);
@@ -168,9 +172,11 @@ export class AbemaProviderFrame implements PlayerSession {
           this.deadline = Math.min(this.deadline, Number(end) / 1000000);
         }
         this.deadline = Math.min(this.deadline, beforeFresh + Number(end - started) / 1000000);
-        const viewingDeadline = this.scope ? beforeFresh + ((value.request.expiresAtMs as number) - beforeFreshWall) : this.deadline;
+        // A live channel has no provider viewing window.
+        const viewingDeadline = !this.scope ? this.deadline : live && value.request.expiresAtMs === null ? Infinity :
+          beforeFresh + ((value.request.expiresAtMs as number) - beforeFreshWall);
         const packet = { request: value.request, userId: value.userId, licenseUri: value.licenseUri, deadlineMs: viewingDeadline };
-        const binding = protectedReplayBinding(packet, performance.now(), Date.now(), this.scope);
+        const binding = protectedAppBinding(packet, performance.now(), Date.now(), this.scope);
         // No caller-held object may change the fully validated advertisement,
         // token or URI while the separate child document loads asynchronously.
         packet.request = structuredClone(value.request);
@@ -195,7 +201,7 @@ export class AbemaProviderFrame implements PlayerSession {
         port.onEvent(this.snapshot); port.onClose(() => { if (this.state !== 'disposed') { this.lost = true; this.fail(this.mediaFailure()); } });
         if (!this.active() || !this.connected()) throw refused();
         // Each document has its own clock, so the frame receives the time left.
-        const remaining = Math.floor(Math.min(viewingDeadline - performance.now(), binding.expiresAtMs - Date.now()));
+        const remaining = Math.floor(Math.min(ABEMA_UNBOUNDED_MS, viewingDeadline - performance.now(), binding.expiresAtMs - Date.now()));
         if (remaining < 1) throw refused();
         const { deadlineMs: _deadline, ...timeless } = packet;
         const wire = JSON.stringify({ source: this.source, packet: timeless, remainingMs: remaining, ...(this.scope ? { scope: this.scope } : {}) });

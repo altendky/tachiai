@@ -320,3 +320,24 @@ test('the failure serializer copies only closed fields and values', async ({ pag
     read: false,
   });
 });
+
+test('ABEMA admits configured episodes, live channels and broadcast slots once its runtime is ready', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { BrowserAppPlayback } = await import('/harness/src/app-playback.ts');
+    const playback = new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} });
+    const source = (kind: string, identity: string, intent: string) => ({ instanceId: 'owned-instance', id: 'owned-item', service: 'abema',
+      providerName: 'ABEMA', title: 'Owned', routes: ['system'], resource: { kind, identity, intent }, availability: 'UNKNOWN' }) as any;
+    const sources = [source('episode', '394-72_s10_p8529', 'VIDEO'), source('channel', 'abema-news', 'CHANNEL'), source('slot', 'abema-news/SLOT_1', 'BROADCAST'),
+      source('slot', 'abema-news', 'BROADCAST'), source('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), source('slot', 'abema-news/../x', 'BROADCAST'),
+      source('channel', 'abema-news', 'BROADCAST'), source('channel', '-x', 'CHANNEL'), source('series', 'x', 'COLLECTION')];
+    const before = sources.map(value => playback.available(value));
+    (playback as any).abemaReady = true;
+    return { before, after: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }),
+      reason: playback.unavailableReason(sources[1]) };
+  });
+  expect(result).toEqual({ before: Array(9).fill(false), after: [true, true, true, false, false, false, false, false, false], routed: false,
+    reason: 'ABEMA playback is not available yet.' });
+});

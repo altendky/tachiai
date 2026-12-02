@@ -3,14 +3,20 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""ABEMA bundle drift check tests with tiny synthetic pages; never contact ABEMA or GitHub."""
+"""ABEMA bundle drift check tests with tiny synthetic pages, local sockets and a fake route sidecar;
+never contact ABEMA or GitHub."""
 
 import hashlib
 import importlib.util
+import contextlib
 import io
 import json
 from pathlib import Path
+import socket
 import sys
+import tempfile
+import textwrap
+import threading
 import unittest
 
 
@@ -21,8 +27,6 @@ drift = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(drift)
 
 REPO = "example/repo"
-
-
 def chunk(ids, body="", strict=False):
     registration = ",".join(map(str, ids))
     return (('"use strict";' if strict else "") +
@@ -238,6 +242,163 @@ class FetchTests(unittest.TestCase):
             drift.fetch(drift.PAGE, 10, lambda request, timeout: self.Response(b"", url="https://example.com/"))
 
 
+class RouteTests(unittest.TestCase):
+    def test_routes_parse_without_echoing_credentials(self):
+        via = drift.route("socks5h://user%40x:p%40ss@127.0.0.1:1080")
+        self.assertEqual((via.scheme, via.host, via.port, via.username, via.password),
+                         ("socks5h", "127.0.0.1", 1080, "user@x", "p@ss"))
+        self.assertEqual(via.display, "socks5h://127.0.0.1:1080 (with credentials)")
+        self.assertNotIn("p@ss", repr(via))
+        self.assertEqual(via.redact("failed for user@x with p%40ss"), "failed for <redacted> with <redacted>")
+        self.assertEqual(drift.route("http://[::1]:8080/").display, "http://[::1]:8080")
+
+    def test_unsupported_routes_are_refused_without_echoing_them(self):
+        for value in ("socks5://u:secret@h:1080", "https://u:secret@h:443", "http://u:secret@h",
+                      "http://u:secret@h:8080/path", "http://u:secret@h:8080?x", "http://u:secret@h:x",
+                      "http://u@h:8080", "http://u:%ff@h:8080", "h:8080"):
+            with self.subTest(value):
+                with self.assertRaises(ValueError) as caught:
+                    drift.route(value)
+                self.assertNotIn("secret", str(caught.exception))
+
+    def socks(self, server, username=None, password=None):
+        client, peer = socket.socketpair()
+        client.settimeout(5)
+        peer.settimeout(5)
+        received = []
+
+        def serve():
+            try:
+                received.append(server(peer))
+            finally:
+                peer.shutdown(socket.SHUT_RDWR)
+
+        thread = threading.Thread(target=serve)
+        thread.start()
+        try:
+            drift.socks5(client, "abema.tv", 443, username, password)
+        finally:
+            client.close()
+            thread.join(5)
+            peer.close()
+        return received
+
+    @staticmethod
+    def read(peer, size):
+        return drift.exactly(peer, size)
+
+    def test_socks5_connects_by_name_with_credentials(self):
+        def server(peer):
+            seen = [self.read(peer, 3)]
+            peer.sendall(b"\x05\x02")
+            seen.append(self.read(peer, 2 + 4 + 1 + 6))
+            peer.sendall(b"\x01\x00")
+            seen.append(self.read(peer, 5 + len("abema.tv") + 2))
+            peer.sendall(b"\x05\x00\x00\x03\x04host\x01\xbb")
+            return seen
+
+        [seen] = self.socks(server, "user", "secret")
+        self.assertEqual(seen, [b"\x05\x01\x02", b"\x01\x04user\x06secret",
+                                b"\x05\x01\x00\x03\x08abema.tv\x01\xbb"])
+
+    def test_socks5_failures_are_route_failures(self):
+        def refused_method(peer):
+            self.read(peer, 3)
+            peer.sendall(b"\x05\xff")
+
+        def refused_connect(peer):
+            self.read(peer, 3)
+            peer.sendall(b"\x05\x00")
+            self.read(peer, 15)
+            peer.sendall(b"\x05\x04\x00\x01" + bytes(6))
+
+        def closed(peer):
+            self.read(peer, 3)
+
+        for server in (refused_method, refused_connect, closed):
+            with self.subTest(server.__name__):
+                with self.assertRaises(drift.RouteFailed):
+                    self.socks(server)
+
+    def test_http_route_sends_credentials_only_in_the_tunnel(self):
+        handler = drift.RoutedHTTPS(drift.route("http://user:secret@127.0.0.1:8080"))
+        made = []
+        handler.do_open = lambda connection, request: made.append(connection("abema.tv"))
+        handler.https_open(drift.urllib.request.Request(drift.PAGE))
+        [connection] = made
+        self.assertEqual((connection.host, connection.port), ("127.0.0.1", 8080))
+        self.assertEqual((connection._tunnel_host, connection._tunnel_port), ("abema.tv", 443))
+        self.assertEqual(connection._tunnel_headers["Proxy-Authorization"], "Basic dXNlcjpzZWNyZXQ=")
+
+    def test_routed_opener_ignores_proxy_environment_and_refuses_plain_http(self):
+        opener = drift.routed_opener(drift.route("socks5h://127.0.0.1:9"))
+        # The empty ProxyHandler replaces the default, environment-reading one and registers no proxy.
+        director = opener.__self__
+        self.assertFalse(any(isinstance(handler, drift.urllib.request.ProxyHandler) for handler in director.handlers))
+        with self.assertRaises(drift.RouteFailed):
+            opener(drift.urllib.request.Request("http://abema.tv/"), timeout=1)
+
+
+class MainTests(unittest.TestCase):
+    @staticmethod
+    def forbidden(args, stdin=None):
+        raise AssertionError("a local run called gh")
+
+    def main(self, argv, fetcher, environ=None, gh=None):
+        output, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = drift.main(argv, fetcher=fetcher, gh=gh or self.forbidden, environ=environ or {})
+        return code, output.getvalue(), errors.getvalue()
+
+    def test_repo_reports_through_issues_and_exits_zero(self):
+        github = FakeGitHub()
+        environ = {"GITHUB_RUN_ID": "7", "GITHUB_SERVER_URL": "https://github.com"}
+        code, output, _ = self.main(["--repo", REPO], Site().fetch, environ, github)
+        self.assertEqual(code, 0)
+        self.assertIn("opened abema-bundle-drift issue", output)
+        [issue] = github.issues.values()
+        self.assertIn(f"by [this workflow run](https://github.com/{REPO}/actions/runs/7).", issue["body"])
+
+    def test_exit_codes_follow_the_result(self):
+        manifest = json.loads((drift.ROOT / drift.MANIFEST).read_text(encoding="utf-8"))
+        # The real manifest does not pin this synthetic build, so this is drift.
+        code, output, _ = self.main([], Site().fetch)
+        self.assertEqual((code, output.splitlines()[0]), (1, "status: drift"))
+        self.assertIn("through the system network.", output)
+
+        broken = Site()
+        broken.urls[drift.PAGE] = "<html><title>エラー | ABEMA</title></html>".encode()
+        code, output, _ = self.main([], broken.fetch)
+        self.assertEqual((code, output.splitlines()[0]), (3, "status: unreadable"))
+        self.assertIn("page title `エラー | ABEMA`", output)
+        self.assertIn("--proxy", output)
+
+        original = drift.check
+        drift.check = lambda manifest, fetch: {"status": "match", "appVersion": {"pinned": "v1", "current": "v1"},
+                                               "roles": []}
+        try:
+            self.assertEqual(self.main([], Site().fetch)[0], 0)
+        finally:
+            drift.check = original
+        self.assertTrue(manifest["bundles"])
+
+    def test_fetch_failure_names_the_route_without_credentials(self):
+        def failing(url, limit):
+            raise drift.FetchFailed(f"{url}: refused for user with secret")
+
+        environ = {drift.PROXY_VARIABLE: "socks5h://user:secret@127.0.0.1:1080"}
+        code, output, errors = self.main([], failing, environ)
+        self.assertEqual((code, output), (drift.FETCH_FAILED, ""))
+        self.assertIn("through socks5h://127.0.0.1:1080 (with credentials)", errors)
+        self.assertNotIn("secret", errors)
+        self.assertNotIn("user", errors)
+
+    def test_bad_route_is_a_usage_error_without_echoing_it(self):
+        with self.assertRaises(SystemExit) as caught:
+            self.main(["--proxy", "socks5://user:secret@127.0.0.1:1080"], Site().fetch)
+        self.assertEqual(caught.exception.code, 2)
+
+
 class IssueTests(unittest.TestCase):
     def setUp(self):
         self.manifest = Site().manifest()
@@ -311,20 +472,84 @@ class IssueTests(unittest.TestCase):
         self.assertEqual(sorted(self.github.issues), [7, 100])
         self.assertEqual(self.github.issues[7]["body"], "no marker")
 
-    def test_dry_run_never_calls_github(self):
-        site = Site()
 
-        def forbidden(args, stdin=None):
-            raise AssertionError("dry run called gh")
+FAKE_SIDECAR = textwrap.dedent("""
+    import json, os, sys
+    config = json.loads(sys.stdin.readline())
+    mode = os.path.basename(sys.argv[1])
+    with open(sys.argv[1], "w") as log:
+        json.dump({"config": config, "environment": sorted(os.environ)}, log)
+    print(json.dumps({"phase": "starting"}), flush=True)
+    if mode == "fails":
+        print(json.dumps({"phase": "closed", "reason": "STARTUP_FAILED", "cleanup": "CONFIRMED"}), flush=True)
+        sys.exit(1)
+    print(json.dumps({"phase": "ready", "port": 4321}), flush=True)
+    line = sys.stdin.readline()
+    print(json.dumps({"phase": "closed", "reason": "STOP" if line == "stop\\n" else "EOF", "cleanup": "CONFIRMED"}),
+          flush=True)
+""")
 
-        output = io.StringIO()
-        stdout, sys.stdout = sys.stdout, output
-        try:
-            # The real manifest does not pin this synthetic build, so this is drift; still no GitHub call.
-            self.assertEqual(drift.main(["--dry-run"], fetcher=site.fetch, gh=forbidden, environ={}), 0)
-        finally:
-            sys.stdout = stdout
-        self.assertIn("status: drift", output.getvalue())
+
+class SidecarTests(unittest.TestCase):
+    PROFILE = "[Interface]\nPrivateKey = private-key-material\n"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        (self.directory / "sidecar.py").write_text(FAKE_SIDECAR)
+
+    def command(self, mode):
+        return [sys.executable, "-I", str(self.directory / "sidecar.py"), str(self.directory / mode)]
+
+    def test_sidecar_gets_the_profile_and_fresh_credentials_only_on_stdin(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), drift.sidecar(self.command("ready"), self.PROFILE) as via:
+            self.assertEqual((via.scheme, via.host, via.port), ("http", "127.0.0.1", 4321))
+        logged = json.loads((self.directory / "ready").read_text())
+        config = logged["config"]
+        self.assertEqual({key: config[key] for key in ("kind", "profile", "allowedHosts")},
+                         {"kind": "wireguard", "profile": self.PROFILE, "allowedHosts": "abema.tv"})
+        self.assertEqual((config["username"], config["password"]), (via.username, via.password))
+        for key in ("username", "password", "realm"):
+            self.assertRegex(config[key], r"^[A-Za-z0-9_-]{16,128}$")
+        self.assertNotIn(self.PROFILE, " ".join(self.command("ready")))
+        self.assertFalse(set(logged["environment"]) - {"SYSTEMROOT", "WINDIR", "LC_CTYPE"})
+        self.assertEqual(errors.getvalue(), "")
+
+    def test_sidecar_that_closes_is_a_route_failure(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(drift.RouteFailed, r"closed before it was ready \(STARTUP_FAILED\)"):
+                with drift.sidecar(self.command("fails"), self.PROFILE):
+                    self.fail("yielded a failed route")
+
+    def test_main_through_the_sidecar_never_prints_the_profile(self):
+        conf = self.directory / "route.conf"
+        conf.write_text(self.PROFILE)
+        seen = []
+
+        def failing(url, limit):
+            seen.append(url)
+            raise drift.FetchFailed(url + ": Tunnel connection failed: 502 Bad Gateway")
+
+        output, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = drift.main(["--wireguard-file", str(conf)], fetcher=failing, environ={},
+                              sidecar_command=self.command("ready"))
+        self.assertEqual(code, drift.FETCH_FAILED)
+        self.assertEqual(seen, [drift.PAGE])
+        self.assertIn("through the WireGuard route; nothing concluded", errors.getvalue())
+        self.assertNotIn("private-key-material", output.getvalue() + errors.getvalue())
+
+    def test_wireguard_file_errors_never_echo_it(self):
+        conf = self.directory / "route.conf"
+        conf.write_bytes(b"\xffprivate-key-material")
+        with self.assertRaises(ValueError) as caught:
+            drift.wireguard_profile(conf)
+        self.assertNotIn("private", str(caught.exception))
+        conf.write_text("x" * (drift.WIREGUARD_BYTES + 1))
+        with self.assertRaises(ValueError):
+            drift.wireguard_profile(conf)
 
 
 if __name__ == "__main__":

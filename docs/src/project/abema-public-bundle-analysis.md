@@ -395,10 +395,11 @@ Within one viewer process, transient route failures also occurred (media
 token `FETCH_REJECTED_BEFORE_HTTP`, account acquire failure). They cleared
 after the app restarted, and they are independent of the bundles.
 
-### Daily drift check
+### Drift check
 
-`.github/workflows/abema-bundle-drift.yml` runs
-`scripts/abema-bundle-drift.py` daily and on manual dispatch. It reads the
+`scripts/abema-bundle-drift.py` compares ABEMA's live public bundles with the
+pins. It runs locally whenever someone asks for it, including an agent asked
+to check for drift, and daily in GitHub Actions through a route. It reads the
 public `https://abema.tv/` page, the rspack runtime the page names
 (`<hash>.app.js`) and the chunks the pins need. It sends no cookies or
 credentials and uses a generic user agent. Every read has a timeout and a size
@@ -416,20 +417,89 @@ limit.
 - **Verification:** each located file must start with a chunk registration. The
   check compares its chunk id, size and SHA-256 with the manifest.
 
-When anything differs, the check opens one issue labelled `agent` and
-`enhancement`, or updates the open one, which it finds by a marker in the issue
-body. The issue lists the old and new file names, chunks, sizes and hashes.
-When the pins match again, the open issue gets a short note. A page, runtime or
-chunk whose shape the check does not recognise raises a separate issue, "could
-not read the bundle map", labelled `agent` and `bug`. The check does not guess
-in that case. When the page names no `<hash>.app.js`, the reason lists the page
-title, the `/assets/compat/` labels it found and the directories of its other
-scripts, to tell an error or variant page from a new layout. Network failures only fail the run. The check never changes code,
-so a refresh is still a reviewed pull request. Use
-`uv run scripts/abema-bundle-drift.py --dry-run` to print the comparison
-without touching GitHub.
+The check never changes code, so a refresh is still a reviewed pull request.
 
-The first dry run, on 2026-11-30, found that the live build had moved to
+#### Running it locally
+
+```sh
+uv run scripts/abema-bundle-drift.py
+```
+
+It prints the comparison and exits with the result:
+
+| Exit | Result | Meaning |
+| --- | --- | --- |
+| 0 | `match` | Every pinned role and the web `appVersion` match. |
+| 1 | `drift` | Something differs. The report lists the old and new file names, chunks, sizes and hashes, and the live identities of the changed roles. |
+| 3 | `unreadable` | The page, runtime or a chunk has a shape the check does not recognise, so it compared nothing. It reports this instead of guessing. |
+| 4 | none | A read or the route failed. Nothing is concluded. |
+| 2 | none | Usage error, such as an unsupported route URL. |
+
+When the page names no `<hash>.app.js`, the unreadable reason lists the page
+title, the `/assets/compat/` labels it found and the directories of its other
+scripts. This tells an error or variant page from a new layout. ABEMA serves
+some networks, including GitHub-hosted runners, an error page titled
+`エラー | ABEMA`. A residential connection gets the normal page. On an error
+page, run the check again through a route.
+
+#### Routes
+
+Every request can go through one route instead of the system network. The
+report names the route without its credentials, and errors never echo them.
+
+- `--proxy http://host:port` uses an HTTP CONNECT proxy and
+  `--proxy socks5h://host:port` a SOCKS5 proxy that resolves `abema.tv` itself.
+  Either may carry percent-encoded `user:password@`. Put the URL in
+  `ABEMA_BUNDLE_DRIFT_PROXY` instead of the command line to keep the
+  credentials out of the process list and shell history. Plain `socks5://` is
+  refused, since it would resolve names outside the route. The route can be any
+  local proxy whose traffic leaves through Japan or a residential network, such
+  as a VPN client's proxy-sharing feature or a Windscribe or other WireGuard
+  tunnel behind a local proxy.
+- `--wireguard-file path/to/route.conf` runs the repository's
+  `route-sidecar`, the desktop app's route process, with a standard WireGuard
+  configuration: one `[Interface]` and one `[Peer]`. It is a userspace
+  WireGuard peer behind an authenticated loopback CONNECT proxy that admits
+  only `abema.tv`. It needs no TUN device, root or default-route change. The
+  configuration and fresh proxy credentials reach the sidecar only over its
+  stdin. Its stderr is discarded and the sidecar stops when the check ends.
+  Build it once with
+  `npm run build:sidecar --prefix apps/desktop`, which writes
+  `apps/desktop/build/route-sidecar` (the default), or with
+  `go build -trimpath -mod=readonly -o <directory>/ ./cmd/route-sidecar` in
+  `apps/android/routebridge` and pass `--route-sidecar`.
+
+Do not use the same WireGuard peer on another device at the same time: its
+endpoint can roam between clients. Give the check a configuration of its own.
+
+The desktop app's own ABEMA route cannot be borrowed by the check. Its
+`route-dispatcher` and `route-sidecar` processes use fresh random credentials
+held only by the app's main process, and saved routes stay encrypted in its
+profile. `--wireguard-file` runs the same sidecar binary instead, so the
+WireGuard configuration file imported into the app can be used directly.
+
+#### Scheduled run
+
+`.github/workflows/abema-bundle-drift.yml` runs the check daily and on manual
+dispatch, through the WireGuard route in the repository secret
+`ABEMA_ROUTE_WIREGUARD_CONF`. The secret holds the text of one WireGuard
+configuration whose exit ABEMA accepts. Set it under **Settings → Secrets and
+variables → Actions**. The workflow builds `route-sidecar` with the pinned Go
+and writes the secret to a `0600` temporary file that the step removes. It
+then runs the check with `--repo` and `--wireguard-file`. The configuration is
+never printed or uploaded. Without the secret, in forks and in other
+repositories, the job adds a notice and skips without reading ABEMA or
+touching issues. The workflow has no pull request trigger, so no pull request
+can reach the secret.
+
+With `--repo`, a drift opens one issue labelled `agent` and `enhancement`, or
+updates the open one, which it finds by a marker in the issue body. When the
+pins match again, the open issue gets a short note. An unreadable result raises
+a separate issue, "could not read the bundle map", labelled `agent` and `bug`.
+Reported results exit 0. A failed read or route fails the run and changes no
+issue. Without `--repo` the check never reads or writes GitHub.
+
+The first local run, on 2026-11-30, found that the live build had moved to
 `v26.1126.0`. All five web bundles had new names: the application chunk was
 now `5031` and the other chunk ids were unchanged. Only the youboralib
 `csai-support` pin still matched. The pins still resolved. Replaying the same

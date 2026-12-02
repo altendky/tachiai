@@ -116,8 +116,12 @@ export class TwitchAppCatalog {
     if (resource.intent !== 'CHANNEL' || !['channel', 'broadcaster'].includes(resource.kind)) throw refused();
     const user = await this.user(resource.kind === 'channel' ? 'login' : 'broadcaster', resource.identity, signal);
     const { rows, pagination } = await this.get('streams', { user_id: user.id, first: '20' }, signal), stream = rows[0];
-    if (rows.length !== 1 || stream.user_id !== user.id || stream.user_login !== user.login || stream.type !== 'live' ||
-        pagination && record(pagination).cursor != null) throw refused();
+    // Helix may return a next-page cursor even when this filter's only page
+    // holds the one stream (#887); Android accepts it too. The page shape is
+    // still checked, and exactly one live stream for this user is required.
+    const page = pagination === undefined ? {} : record(pagination);
+    if (Object.keys(page).some(key => key !== 'cursor') || page.cursor !== undefined && !text(page.cursor, 2048)) throw refused();
+    if (rows.length !== 1 || stream.user_id !== user.id || stream.user_login !== user.login || stream.type !== 'live') throw refused();
     return user;
   }
 }

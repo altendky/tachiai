@@ -81,6 +81,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           pause: () => owner.pause(), setGain: (volume, muted) => owner.setGain(volume, muted),
           relativePlan: delta => owner.relativePlan(delta), seekRelative: (delta, full, dispatched) => owner.seekRelative(delta, full, dispatched),
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
+          failure: () => owner.failure?.(),
           dispose: () => closing ??= Promise.resolve().then(() => owner.dispose()).then(() => { lease.owners.delete(owner); }),
         };
       };

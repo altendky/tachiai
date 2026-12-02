@@ -21,6 +21,10 @@ class AccountFailure extends Error {
   constructor(readonly reason: TwitchAppAccountReason) { super('Twitch account ' + reason); }
 }
 function failure(reason: TwitchAppAccountReason): never { throw new AccountFailure(reason); }
+// The closed reason an account request was refused with, for diagnostics.
+export function twitchAppAccountFailureReason(error: unknown): TwitchAppAccountReason | undefined {
+  return error instanceof AccountFailure ? error.reason : undefined;
+}
 const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return failure('invalid-response');
   return value as Record<string, unknown>;

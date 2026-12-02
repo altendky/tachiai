@@ -9,11 +9,18 @@ import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
+import { httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
+import type { TwitchAppAccountReason } from './twitch-app-account';
+import type { TwitchSourcePhase } from './twitch-app-source';
+
+// Why an owner retired this feed without the feed itself failing first.
+export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
 
 export interface TwitchProviderPlayerOptions {
   twitchCase: TwitchCase;
-  freshSource(signal?: AbortSignal): Promise<string>;
+  freshSource(signal?: AbortSignal, progress?: (phase: TwitchSourcePhase) => void): Promise<string>;
   current(): boolean;
+  retirement?(): TwitchFeedRetirement | undefined;
   remainingMs(): number;
   signal: AbortSignal;
   createPlayer?: () => shaka.Player;
@@ -33,6 +40,9 @@ export class TwitchProviderPlayer implements PlayerSession {
   private readonly ownership = new TwitchOwnedLifetime();
   private readonly quality = new ProviderDefaultQuality();
   private readonly evidence = new TwitchMediaDiagnostics();
+  private failed?: PlaybackFailure;
+  private phase: PlaybackFailurePhase = 'source';
+  private mediaHttp?: number;
   private formats: PlayheadFormats = { basis: 'last-sdk-buffered-playhead' };
   private player?: shaka.Player;
   private route?: TwitchMediaRoute;
@@ -48,7 +58,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   private wantsPlaying = false;
   private frozen?: Observation;
   private readonly replay: boolean;
-  private readonly externalAbort = () => this.fail();
+  private readonly externalAbort = () => this.fail(this.retired());
 
   constructor(readonly source: DiagnosticProviderSource | ConfiguredProviderSource, _core: TimingCore, private readonly changed: () => void,
     private readonly options: TwitchProviderPlayerOptions | ConfiguredTwitchPlayerOptions) {
@@ -74,7 +84,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     for (const name of ['timeupdate', 'playing', 'pause', 'seeked', 'volumechange', 'resize'])
       this.surface.addEventListener(name, () => { if (this.state === 'ready' && this.current()) this.changed(); }, { signal: this.lifetime.signal });
     options.signal.addEventListener('abort', this.externalAbort, { once: true });
-    if (options.signal.aborted) queueMicrotask(() => this.fail());
+    if (options.signal.aborted) queueMicrotask(() => this.fail(this.retired()));
   }
 
   private current(): boolean { return this.state !== 'disposed' && this.state !== 'failed' && !this.lifetime.signal.aborted && this.options.current(); }
@@ -90,13 +100,18 @@ export class TwitchProviderPlayer implements PlayerSession {
 
   load(): Promise<CommandResult> {
     if (this.loading) return this.loading;
-    if (!this.current()) { this.fail(); return Promise.resolve('unavailable'); }
+    if (!this.current()) { this.fail(this.retired()); return Promise.resolve('unavailable'); }
     this.loading = (async () => {
       try {
         const remaining = Math.floor(Math.min(30000, this.options.remainingMs()));
         if (remaining < 1) throw refused();
-        this.prepareTimer = setTimeout(() => { this.evidence.loadTimeout(); this.fail(); }, remaining);
-        const uri = await this.wait(this.options.freshSource(this.lifetime.signal));
+        this.prepareTimer = setTimeout(() => {
+          // One deadline covers source preparation and media load; name which.
+          this.evidence.loadTimeout();
+          this.fail({ stage: 'timeout', phase: this.phase, ...(this.phase === 'media' ? { media: this.evidence.snapshot() } : {}) });
+        }, remaining);
+        const uri = await this.wait(this.options.freshSource(this.lifetime.signal, phase => { if (this.state === 'loading') this.phase = phase; }));
+        this.phase = 'media';
         const replay = this.replay;
         if (!this.current() || !allowedTwitchMedia(uri, replay)) throw refused();
         shaka.polyfill.installAll(); installTwitchMediaRouter();
@@ -106,7 +121,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         const route = this.route = new TwitchMediaRoute(current, replay);
         player.addEventListener('error', event => {
           if (!current()) return;
-          this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail();
+          this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure());
         });
         player.addEventListener('mediaqualitychanged', event => {
           if (!current()) return;
@@ -126,7 +141,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (!current()) throw refused();
         player.getNetworkingEngine()!.registerRequestFilter((type, request) => {
           const identity = twitchMediaRequest(type, request.method);
-          const observe = ownedMediaObserver(current, this.evidence, () => {}, () => {});
+          const observe = ownedMediaObserver(current, this.evidence, () => {}, http => { this.mediaHttp ??= httpStatus(http); });
           route.bind(request, observe); observe({ checkpoint: 'request-filter', ...identity });
           if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(value, replay))) throw refused();
           request.allowCrossSiteCredentials = false;
@@ -146,7 +161,14 @@ export class TwitchProviderPlayer implements PlayerSession {
         };
         if (typeof this.surface.requestVideoFrameCallback === 'function') this.frameHandle = this.surface.requestVideoFrameCallback(frame);
         this.changed(); return 'completed';
-      } catch { if (this.state === 'disposed') return 'cancelled'; this.fail(); return 'failed'; }
+      } catch (error) {
+        if (this.state === 'disposed') return 'cancelled';
+        // A classified source refusal first; otherwise an owner retirement, or
+        // the step in progress. Never the error's own text.
+        this.fail(playbackFailureOf(error) ?? (this.options.current() ? undefined : this.retired()) ??
+          (this.phase === 'media' ? this.mediaFailure() : { stage: 'unknown', phase: this.phase }));
+        return 'failed';
+      }
       finally { clearTimeout(this.prepareTimer); }
     })();
     return this.loading;
@@ -170,7 +192,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         (this.source.kind === 'provider' || advance <= 120000) ? advance : 0 };
   }
   observe(): Observation {
-    if (this.state === 'ready' && !this.current()) this.fail();
+    if (this.state === 'ready' && !this.current()) this.fail(this.retired());
     const value = this.frozen ?? this.sample();
     return { ...value, state: this.state, quality: {
       video: { ...value.quality.video, requested: copyRequest(value.quality.video.requested), options: [] },
@@ -191,7 +213,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     } catch (error) {
       if (!this.ready() || intent !== this.playIntent) return 'cancelled';
       if (error instanceof DOMException && error.name === 'NotAllowedError') { this.wantsPlaying = false; return 'blocked'; }
-      this.fail(); return 'failed';
+      this.fail(this.mediaFailure()); return 'failed';
     }
   }
   pause(): void { this.wantsPlaying = false; ++this.playIntent; if (this.ready()) this.surface.pause(); }
@@ -204,8 +226,19 @@ export class TwitchProviderPlayer implements PlayerSession {
   setQuality(id?: number): CommandResult { return !this.ready() ? 'unavailable' : id === undefined ? this.quality.request({ video: null, audio: null }) : 'unsupported'; }
   setQualityPreferences(value: QualityPreferences): CommandResult { return this.ready() ? this.quality.request(value) : 'unavailable'; }
 
-  private fail(): void {
+  failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
+  private mediaFailure(): PlaybackFailure {
+    return { stage: 'media', phase: 'media', ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media: this.evidence.snapshot() };
+  }
+  private retired(): PlaybackFailure {
+    let retirement: TwitchFeedRetirement | undefined;
+    try { retirement = this.options.retirement?.(); } catch {}
+    return retirement?.kind === 'account' ? { stage: 'account', phase: this.phase, accountReason: retirement.reason ?? 'invalidated' } :
+      { stage: 'cancelled', phase: this.phase };
+  }
+  private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;
+    this.failed = cause;
     try { this.frozen = this.sample(); } catch {}
     this.state = 'failed'; this.wantsPlaying = false; ++this.playIntent;
     this.lifetime.abort(); this.route?.retire(); clearTimeout(this.prepareTimer);

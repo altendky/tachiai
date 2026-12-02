@@ -936,9 +936,15 @@ jobs:
           CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
 
+      # appstreamcli validates the packages' AppStream metadata (#880).
+      - name: Install the AppStream validator
+        if: runner.os == 'Linux'
+        run: sudo apt-get install --yes --no-install-recommends appstream
+
       # The deb and rpm (#873): install them, upgrade through a local signed
       # repository and remove them, and check that the installed deb runs
-      # with Chromium's namespace sandbox under Ubuntu's AppArmor restriction.
+      # with Chromium's namespace sandbox under Ubuntu's AppArmor restriction,
+      # and that both carry their AppStream metadata and licenses (#880).
       - name: Test the Linux packages
         if: runner.os == 'Linux'
         run: bash scripts/tests/linux-packages.sh apps/desktop

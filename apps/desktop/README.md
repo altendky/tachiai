@@ -259,6 +259,23 @@ processes beside it, which is where a packaged app looks for them.
     the subscription. rpm runs the old package's removal script after an
     upgrade installs the new one, which would otherwise remove the new link,
     profile and subscription.
+  - For software centres (#880) both install AppStream metadata,
+    `/usr/share/metainfo/net.fstab.tachiai.metainfo.xml`, from
+    [`packaging/net.fstab.tachiai.metainfo.xml.in`](packaging/net.fstab.tachiai.metainfo.xml.in).
+    Before packing, electron-builder runs
+    [`packaging/linux-metadata.mjs`](packaging/linux-metadata.mjs), which
+    writes it with the build's package version (`0.1.0~pre.N`) and date into
+    `build/linux-metadata/`, with the deb's copyright file. The deb and rpm
+    `fpm` options in `electron-builder.yml` install these outside
+    `/opt/Tachiai`. fpm reads them from the working directory, so package
+    from `apps/desktop`, as `npm run dist` does.
+  - The synopsis is the desktop entry's `Comment` and the package summary on
+    Linux, under a longer package description; `package.json`'s
+    `description` stays for Windows and macOS.
+  - Tachiai's own license is in `/usr/share/doc/tachiai/copyright` (a
+    machine-readable Debian copyright file) in the deb, and in
+    `/usr/share/licenses/tachiai/` in the rpm. The AppImage has neither,
+    because electron-builder can't add files outside the app there.
 - **Package repository.** For each pre-release that becomes the newest
   release, `main` builds a signed APT and DNF repository from its deb and rpm
   ([`scripts/build-package-repository.sh`](../../scripts/build-package-repository.sh))
@@ -347,5 +364,9 @@ a local repository signed with a throwaway key.
   in its own user namespace under the profile, without a setuid helper.
   Purging must remove all of them.
 - The rpm does the same through dnf in a pinned Fedora container.
+- Both packages' AppStream metadata must pass `appstreamcli validate-tree`
+  and name the package's version, their desktop entry and summary must be the
+  synopsis, and Tachiai's license texts must match the repository's. The
+  installed deb must be found by `appstreamcli get net.fstab.tachiai`.
 
 The script changes the system it runs on, so it is for CI runners only.

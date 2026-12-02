@@ -412,7 +412,14 @@ can only get that from an extension or DevTools interception, and the ABEMA
 setup requests were refused outright. ABEMA's frames load from
 `tachiai://abema`, which serves only those frame pages and their files. The
 loopback browser builds use `abema.localhost` on the same port for the same
-separation. Activation and provider links open in
+separation. ABEMA's five pinned public runtime files are not shipped: like
+Android, the main process fetches each from its pinned `abema.tv` URL through
+ABEMA's route, without cookies or redirects, verifies its exact size and
+SHA-256, and keeps it in a cache that is re-verified on every load (#886).
+Android caches four files under its cache directory and hands them to its
+WebView host; desktop adds the `dash.js` player bundle, caches under the
+profile directory and serves the verified files and capability manifest at
+`abema-app-runtime/`, where only `tachiai://abema` gets them as script. Activation and provider links open in
 the default browser. Pages get no Node access; the app's own top frame gets
 one narrow preload for saved routes and update checks.
 

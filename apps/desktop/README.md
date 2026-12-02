@@ -23,6 +23,37 @@ run against real providers yet.
   a subframe may load only a provider frame origin. The app talks to the
   frames through a message port, so nothing it exposes is reachable from
   provider code.
+- **ABEMA's runtime files** (#886). ABEMA playback runs ABEMA's own five
+  public files, pinned by size and SHA-256 in
+  [`providers/abema/bundles.json`](../../providers/abema/bundles.json). No
+  build ships them: as Android does, the main process fetches them when the
+  app first asks (`src/abema-runtime.ts`).
+  - Each file comes from its own pinned `https://abema.tv/assets/compat/` URL
+    and nothing else, through `net.request` on the app session, so it takes
+    ABEMA's route like the page's ABEMA traffic. Main waits up to 45 s for
+    that route to be ready, asks it again between chunks, and refuses the
+    fetch while it is not. No cookies are sent or stored, redirects are
+    refused, and only the dispatcher's own proxy challenge is answered.
+  - As on Android: a JavaScript content type, a declared length (unless
+    encoded) equal to the pin, at most the pinned size streamed, 30 s per
+    file and 10 s without progress, then the exact size and SHA-256. Nothing
+    about the response is logged.
+  - Verified files are written to a temporary file, flushed and renamed into
+    `abema-public-bundles/` in the profile directory, named by digest, then
+    read back and verified again. Every load re-verifies the cache; a wrong
+    file is discarded and fetched again. Files of earlier pins are removed.
+  - `tachiai://app` and `tachiai://abema` serve `abema-app-runtime/` (the five
+    files and the prepare script's exact capability manifest) only from
+    those verified bytes, kept in memory once complete, and 404 until then;
+    nothing partial is ever served. The app origin gets the scripts as
+    `application/octet-stream` with `nosniff`, as data it checks and hands to
+    ABEMA's frame; only `tachiai://abema` serves them as script.
+  - A web build prepared with `--from` (see the
+    [web README](../web/README.md)) is used instead when its directory is
+    exactly the prepare script's verified output.
+  - If a pinned file is gone or changed upstream, ABEMA stays unavailable
+    ("ABEMA playback is not available yet."). New pins come only through the
+    reviewed `bundles.json` process.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin
@@ -166,8 +197,9 @@ run against real providers yet.
 ## Not done yet
 
 - **Real-provider runs.** Neither rule set has been tried against Twitch or
-  ABEMA yet. ABEMA replay also needs the refreshed public bundle pins (see
-  #817) and, for most content, a Japan route.
+  ABEMA yet, nor has the runtime fetch reached ABEMA. ABEMA replay also
+  needs the refreshed public bundle pins (see #817) and, for most content, a
+  Japan route.
 - **Route kinds.** OpenVPN and OpenConnect need native builds per desktop
   OS (#862); Linux, macOS and Windows have one. Each route sidecar
   reports the kinds its build runs (`--kinds`); import refuses the others
@@ -211,8 +243,10 @@ Unpackaged runs accept `TACHIAI_DESKTOP_WEB_ROOT` (another interface build),
 `TACHIAI_DESKTOP_USER_DATA` (another profile directory),
 `TACHIAI_DESKTOP_ROUTE_SIDECAR` and `TACHIAI_DESKTOP_ROUTE_DISPATCHER`
 (other route binaries), `TACHIAI_DESKTOP_TEST_ROUTE_FIXTURE=1` (provider
-hosts under `.test` and loopback through the dispatcher, for routing tests)
-and, for tests
+hosts under `.test` and loopback through the dispatcher, for routing tests),
+`TACHIAI_DESKTOP_ABEMA_RUNTIME_FETCH=1` (fetch ABEMA's runtime files, which
+unpackaged runs otherwise never do, so tests never reach ABEMA; never with the
+route fixture) and, for tests
 without a keyring, `TACHIAI_DESKTOP_TEST_ROUTE_STORAGE=basic_text` (accept
 Linux's fixed-key storage). Packaged builds ignore all of them and use the
 route binaries under `process.resourcesPath`.
@@ -318,6 +352,23 @@ processes beside it, which is where a packaged app looks for them.
     the subscription. rpm runs the old package's removal script after an
     upgrade installs the new one, which would otherwise remove the new link,
     profile and subscription.
+  - For software centres (#880) both install AppStream metadata,
+    `/usr/share/metainfo/net.fstab.tachiai.metainfo.xml`, from
+    [`packaging/net.fstab.tachiai.metainfo.xml.in`](packaging/net.fstab.tachiai.metainfo.xml.in).
+    Before packing, electron-builder runs
+    [`packaging/linux-metadata.mjs`](packaging/linux-metadata.mjs), which
+    writes it with the build's package version (`0.1.0~pre.N`) and date into
+    `build/linux-metadata/`, with the deb's copyright file. The deb and rpm
+    `fpm` options in `electron-builder.yml` install these outside
+    `/opt/Tachiai`. fpm reads them from the working directory, so package
+    from `apps/desktop`, as `npm run dist` does.
+  - The synopsis is the desktop entry's `Comment` and the package summary on
+    Linux, under a longer package description; `package.json`'s
+    `description` stays for Windows and macOS.
+  - Tachiai's own license is in `/usr/share/doc/tachiai/copyright` (a
+    machine-readable Debian copyright file) in the deb, and in
+    `/usr/share/licenses/tachiai/` in the rpm. The AppImage has neither,
+    because electron-builder can't add files outside the app there.
 - **Package repository.** For each pre-release that becomes the newest
   release, `main` builds a signed APT and DNF repository from its deb and rpm
   ([`scripts/build-package-repository.sh`](../../scripts/build-package-repository.sh))
@@ -361,6 +412,13 @@ npm test --prefix apps/desktop
   (`internal/hostmatch/testdata/provider-hosts.json`), process records and
   environment, the bridge's sender and argument checks, encryption admission
   and the route store.
+- `tests/abema-runtime.test.mjs` checks ABEMA's runtime files with owned
+  fixture bytes and stand-in transports: the pins and manifest equal the
+  prepare script's, the exact-URL allowlist, refusal of a wrong status,
+  type, length, size or digest, a redirect, an oversize, stalled or
+  interrupted body and a route that is not ready, one shared fetch for
+  concurrent requests, the cache's re-verification and refetch, a preferred
+  bundled copy, and that the protocol serves only verified files.
 - `tests/updates.test.mjs` checks that the updates bridge answers only the
   app's top frame, that a pre-release opens its own release page, and which
   installs update in the app.
@@ -406,5 +464,9 @@ a local repository signed with a throwaway key.
   in its own user namespace under the profile, without a setuid helper.
   Purging must remove all of them.
 - The rpm does the same through dnf in a pinned Fedora container.
+- Both packages' AppStream metadata must pass `appstreamcli validate-tree`
+  and name the package's version, their desktop entry and summary must be the
+  synopsis, and Tachiai's license texts must match the repository's. The
+  installed deb must be found by `appstreamcli get net.fstab.tachiai`.
 
 The script changes the system it runs on, so it is for CI runners only.

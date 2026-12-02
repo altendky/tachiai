@@ -102,7 +102,11 @@ linux:
     - from: packaging/icon.png
       to: icon.png
   # Package metadata for the deb and rpm (#873).
-  synopsis: Play live or replay streams together, with adjustable timing
+  synopsis: &synopsis Play live or replay streams together, with adjustable timing
+  # The desktop entry's Comment and the rpm summary (#880). electron-builder
+  # also uses it as the package description, which deb and rpm replace below;
+  # package.json's description stays for Windows and macOS.
+  description: *synopsis
   maintainer: Kyle Altendorf <sda@fstab.net>
   vendor: Tachiai
   # The deb and rpm install scripts add an AppArmor profile that lets the
@@ -115,12 +119,53 @@ linux:
       arch: [x64]
     - target: rpm
       arch: [x64]
+# Software centres and licenses (#880): packaging/linux-metadata.mjs writes
+# the AppStream metadata, with this build's version, and the deb's copyright
+# file into build/linux-metadata/ before packing. The deb and rpm install them
+# outside /opt/Tachiai with fpm's source=destination arguments, whose sources
+# are relative to apps/desktop, and replace electron-builder's package
+# description (the synopsis) with the longer one; fpm takes the last
+# --description. fpm needs every option before the first path. The AppStream
+# description says the same.
+beforePack: ./packaging/linux-metadata.mjs
 deb:
   afterInstall: packaging/after-install.tpl
   afterRemove: packaging/after-remove.tpl
+  fpm:
+    # The first line is the synopsis, as electron-builder's own is.
+    - --description
+    - |-
+      Play live or replay streams together, with adjustable timing
+      Tachiai plays live or replay streams together and lets the viewer adjust
+      their relative timing. Pick a source for each feed, mix their audio, swap
+      which feed is primary, and shift either feed until the two line up.
+
+      Each provider can use its own network route: a WireGuard, OpenVPN or
+      OpenConnect VPN configuration, or a SOCKS5 proxy. Routes apply only to
+      that provider's playback and account requests, without changing the
+      system's VPN.
+    - build/linux-metadata/net.fstab.tachiai.metainfo.xml=/usr/share/metainfo/net.fstab.tachiai.metainfo.xml
+    - build/linux-metadata/copyright=/usr/share/doc/tachiai/copyright
 rpm:
   afterInstall: packaging/after-install.tpl
   afterRemove: packaging/after-remove.tpl
+  fpm:
+    # The summary stays the synopsis. No blank line: fpm writes one as " .".
+    - --description
+    - |-
+      Tachiai plays live or replay streams together and lets the viewer adjust
+      their relative timing. Pick a source for each feed, mix their audio, swap
+      which feed is primary, and shift either feed until the two line up.
+      Each provider can use its own network route: a WireGuard, OpenVPN or
+      OpenConnect VPN configuration, or a SOCKS5 proxy. Routes apply only to
+      that provider's playback and account requests, without changing the
+      system's VPN.
+    # Owned, so removal takes the directory too. fpm has no %license.
+    - --directories
+    - /usr/share/licenses/tachiai
+    - build/linux-metadata/net.fstab.tachiai.metainfo.xml=/usr/share/metainfo/net.fstab.tachiai.metainfo.xml
+    - ../../LICENSE-MIT=/usr/share/licenses/tachiai/LICENSE-MIT
+    - ../../LICENSE-APACHE=/usr/share/licenses/tachiai/LICENSE-APACHE
 # Check for updates reads the newest pre-release's metadata through GitHub's
 # latest-release redirect. The metadata is always the "latest" channel
 # (latest.yml, latest-mac.yml, latest-linux.yml), although the version is a

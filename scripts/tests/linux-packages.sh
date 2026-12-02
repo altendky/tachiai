@@ -20,14 +20,20 @@
 #   the app runs with the namespace sandbox: the renderer is in another user
 #   namespace and chrome-sandbox is not setuid. Purging removes all of them.
 # - The rpm does the same in a Fedora container through dnf.
+# - Both describe Tachiai to software centres (#880): their AppStream metadata
+#   passes appstreamcli and names the package's version, the desktop entry
+#   and summary are the synopsis, and Tachiai's license texts are installed.
 set -euo pipefail
 
 desktop=$(realpath "$1")
 installers=$desktop/build/installers
 scripts=$(dirname "$(realpath "$0")")/..
+repository=$scripts/..
 deb=tachiai-linux-amd64.deb
 rpm=tachiai-linux-x86_64.rpm
 fedora_image='docker.io/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c'
+synopsis='Play live or replay streams together, with adjustable timing'
+metainfo=usr/share/metainfo/net.fstab.tachiai.metainfo.xml
 port=8873 other_port=8874
 profile=/etc/apparmor.d/tachiai
 sources=/etc/apt/sources.list.d/tachiai.sources
@@ -61,6 +67,17 @@ profile_loaded() { sudo grep -q '^tachiai (unconfined)$' /sys/kernel/security/ap
 # Only one source file, so the runner's other sources are not refreshed.
 apt_only() { local list=$1; shift; sudo apt-get -o "Dir::Etc::SourceList=$list" -o Dir::Etc::SourceParts=- "$@"; }
 
+# The versions in an AppStream metadata file's releases, one per line.
+release_versions() { sed -n 's/.*<release version="\([^"]*\)".*/\1/p' "$1"; }
+
+# A license's text from a Debian copyright file's stand-alone License paragraph.
+copyright_license() {
+  awk -v field="License: $2" '
+    $0 == field { found = 1; next }
+    found && /^$/ { exit }
+    found { sub(/^ /, ""); if ($0 == ".") $0 = ""; print }' "$1"
+}
+
 echo '== The release packages subscribe to the published repository'
 committed=$desktop/packaging/package-repository
 # The committed key must parse and be the repository signing key.
@@ -69,6 +86,32 @@ fingerprint=$(gpg --batch --show-keys --with-colons "$committed/tachiai-archive-
 dpkg-deb --fsys-tarfile "$installers/$deb" | tar -xO ./opt/Tachiai/resources/package-repository/url | cmp - "$committed/url"
 dpkg-deb --fsys-tarfile "$installers/$deb" | tar -xO ./opt/Tachiai/resources/package-repository/tachiai-archive-keyring.asc |
   cmp - "$committed/tachiai-archive-keyring.asc"
+
+echo '== The release packages describe Tachiai to software centres'
+mkdir "$work/deb-root" "$work/rpm-root"
+dpkg-deb -x "$installers/$deb" "$work/deb-root"
+rpm2cpio "$installers/$rpm" > "$work/rpm.cpio"
+(cd "$work/rpm-root" && cpio -idm --quiet < "$work/rpm.cpio")
+# The metadata, its desktop entry and icon, as a software centre reads them.
+check_software_centre_files() {
+  local package=$1 root=$2 version=$3
+  appstreamcli validate-tree --no-net "$root" || fail "the $package's AppStream metadata does not validate"
+  [[ "$(release_versions "$root/$metainfo")" == "$version" ]] || fail "the $package's AppStream release is not its version $version"
+  grep -qx "Comment=$synopsis" "$root/usr/share/applications/tachiai.desktop" || fail "the $package's desktop entry Comment is not the synopsis"
+}
+check_software_centre_files deb "$work/deb-root" "$(dpkg-deb --showformat '${Version}' --show "$installers/$deb")"
+check_software_centre_files rpm "$work/rpm-root" "$(rpm -qp --queryformat '%{VERSION}' "$installers/$rpm")"
+[[ "$(dpkg-deb --field "$installers/$deb" Description | head -n 1)" == "$synopsis" ]] || fail 'the deb summary is not the synopsis'
+[[ "$(rpm -qp --queryformat '%{SUMMARY}' "$installers/$rpm")" == "$synopsis" ]] || fail 'the rpm summary is not the synopsis'
+# Tachiai's license: a Debian copyright file in the deb, the texts in the rpm.
+copyright=$work/deb-root/usr/share/doc/tachiai/copyright
+grep -qx 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/' "$copyright" || fail 'the deb copyright file is not machine-readable'
+grep -qx 'License: MIT or Apache-2.0' "$copyright" || fail 'the deb copyright file does not name the license'
+for license in MIT APACHE; do
+  name=$license; [[ "$license" == APACHE ]] && name=Apache-2.0
+  copyright_license "$copyright" "$name" | cmp -s - "$repository/LICENSE-$license" || fail "the deb copyright file's $name text differs from LICENSE-$license"
+  cmp -s "$work/rpm-root/usr/share/licenses/tachiai/LICENSE-$license" "$repository/LICENSE-$license" || fail "the rpm's LICENSE-$license differs"
+done
 
 echo '== Building test packages and repositories'
 export GNUPGHOME=$work/test-key other_home=$work/other-key
@@ -84,7 +127,9 @@ unset GNUPGHOME
 version=$(dpkg-deb --showformat '${Version}' --show "$installers/$deb")
 build=${version##*~pre.}
 for target in old:$build new:$((build + 1)); do
-  (cd "$desktop" && npx electron-builder --linux deb rpm --publish never --prepackaged "$work/unpacked" \
+  # A prepackaged build skips the hook that writes the AppStream release.
+  (cd "$desktop" && node packaging/linux-metadata.mjs "0.1.0-pre.${target#*:}" &&
+    npx electron-builder --linux deb rpm --publish never --prepackaged "$work/unpacked" \
     -c.extraMetadata.version="0.1.0-pre.${target#*:}" -c.directories.output="$work/${target%%:*}" > /dev/null)
 done
 PACKAGE_SIGNING_KEY=$test_key bash "$scripts/build-package-repository.sh" "$work/new/$deb" "$work/new/$rpm" "$work/repo" > /dev/null
@@ -129,6 +174,10 @@ profile_loaded || fail 'the AppArmor profile is not loaded after the upgrade'
 [[ -f "$sources" ]] || fail "$sources is missing after the upgrade"
 # Setuid would mean the helper sandbox, not the namespaces the profile allows.
 [[ "$(stat -c %a /opt/Tachiai/chrome-sandbox)" == 755 ]] || fail 'chrome-sandbox is setuid'
+# Software centres find the installed app, at the installed version.
+[[ "$(release_versions "/$metainfo")" == "$new" ]] || fail "the installed AppStream release is not $new"
+sudo appstreamcli refresh-cache --force > /dev/null
+appstreamcli get net.fstab.tachiai > "$work/appstream.log" 2>&1 || { cat "$work/appstream.log" >&2; fail 'appstreamcli does not find net.fstab.tachiai'; }
 
 echo '== The installed app runs with the namespace sandbox'
 setsid xvfb-run -a /usr/bin/tachiai > "$work/app.log" 2>&1 &
@@ -165,6 +214,7 @@ sudo test ! -e "$profile" || fail "$profile remains after purge"
 if profile_loaded; then fail 'the AppArmor profile is still loaded after purge'; fi
 [[ ! -e /usr/bin/tachiai ]] || fail '/usr/bin/tachiai remains after purge'
 [[ ! -e "$sources" ]] || fail "$sources remains after purge"
+[[ ! -e "/$metainfo" && ! -e /usr/share/doc/tachiai ]] || fail 'the AppStream metadata or copyright file remains after purge'
 
 echo '== Installing the rpm and upgrading it through the repository (Fedora)'
 docker run --rm --network host -v "$work:/work:ro" "$fedora_image" bash -euo pipefail -c "
@@ -187,8 +237,12 @@ docker run --rm --network host -v "$work:/work:ro" "$fedora_image" bash -euo pip
   [[ \"\$(readlink -f /usr/bin/tachiai)\" == /opt/Tachiai/tachiai ]] || fail '/usr/bin/tachiai is missing after the upgrade'
   [[ -f \$repo ]] || fail 'the repo file is missing after the upgrade'
   test -f /usr/share/applications/tachiai.desktop
+  test -f /$metainfo
+  test -f /usr/share/licenses/tachiai/LICENSE-MIT
+  test -f /usr/share/licenses/tachiai/LICENSE-APACHE
   dnf remove --assumeyes --quiet tachiai > /dev/null 2>&1
   [[ ! -e /usr/bin/tachiai ]] || fail '/usr/bin/tachiai remains after removal'
   [[ ! -e \$repo ]] || fail 'the repo file remains after removal'
+  [[ ! -e /$metainfo && ! -e /usr/share/licenses/tachiai ]] || fail 'the AppStream metadata or licenses remain after removal'
 "
 echo 'linux-packages: ok'

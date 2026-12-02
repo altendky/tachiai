@@ -27,6 +27,18 @@ and cleanup blocking. Their provider-shaped responses and media are synthetic
 or repository-owned. They do not add a fresh real-provider playback, acoustic,
 route-egress or extension-free acceptance result.
 
+When a feed shows Playback failed., the viewer's existing Status panel adds a
+`failures` entry per feed ([#887](https://github.com/altendky/tachiai/issues/887)).
+It holds only closed values: `stage` (`account`, `identity`, `stream`, `gql`,
+`permission`, `media`, `timeout`, `cleanup`, `cancelled` or `unknown`), the
+`phase` in progress (a Twitch source request, an ABEMA guest step, `media` or
+`setup`), a numeric `httpStatus`, a `gqlErrors` boolean, the closed account
+reason, the Twitch live-permission status/reason and the Twitch media snapshot
+(checkpoint, refusal, request kind, method and SDK category/code). A timeout of
+the shared source-plus-load deadline names its phase. One serializer copies only
+these fields, so URLs, tokens, identities, error messages and provider response
+text never reach the panel.
+
 ABEMA replay scope binds the configured provider/item ID and expected episode
 through independent metadata, source, parent-frame and child-CDM checks.
 The normal mode retains a bounded setup deadline, then derives viewing lifetime

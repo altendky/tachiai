@@ -3,6 +3,7 @@ import { milliseconds } from './timing';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { PlayerQuality, type QualityPreferences, type QualitySnapshot } from './quality';
 import { relativePlan as planRelative, dispatchRelativeSeek, seekTo as settleSeek } from './player-commands';
+import { playbackFailureOf, type PlaybackFailure } from './playback-failure';
 
 export type TimingCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type SessionState = 'loading' | 'ready' | 'failed' | 'disposed';
@@ -70,6 +71,8 @@ export interface PlayerSession extends Omit<PlayerAdapter, 'video'> {
   load(): Promise<CommandResult>;
   relativePlan(deltaMs: bigint): RelativePlan;
   setQualityPreferences(value: QualityPreferences): CommandResult;
+  // Closed classification of this session's first failure, if it failed.
+  failure?(): PlaybackFailure | undefined;
 }
 
 export type PlayerFactory = (source: Source, core: TimingCore, changed: () => void) => PlayerSession;
@@ -263,7 +266,9 @@ export class Harness {
   private generation = 0;
   private teardown: Promise<void> = Promise.resolve();
   private failedCleanup = false;
+  private failedOpen?: PlaybackFailure;
   get cleanupFailed(): boolean { return this.failedCleanup; }
+  get failure(): PlaybackFailure | undefined { return this.current ? this.current.failure?.() : this.failedOpen; }
 
   constructor(private readonly core: TimingCore, private readonly mount: HTMLElement,
     private readonly changed: () => void,
@@ -275,16 +280,21 @@ export class Harness {
   async open(source: Source): Promise<CommandResult> {
     const generation = ++this.generation;
     const old = this.current;
-    this.current = undefined;
+    this.current = undefined; this.failedOpen = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
-    try { await this.teardown; } catch { this.failedCleanup = true; return 'failed'; }
+    try { await this.teardown; } catch {
+      this.failedCleanup = true;
+      if (generation === this.generation) this.failedOpen = { stage: 'cleanup', phase: 'setup' };
+      return 'failed';
+    }
     if (generation !== this.generation) return 'cancelled';
     let session: PlayerSession | undefined;
     try {
       session = this.factory(source, this.core, () => {
         if (session && this.current === session && generation === this.generation) this.changed();
       });
-    } catch {
+    } catch (error) {
+      this.failedOpen = playbackFailureOf(error) ?? { stage: 'unknown', phase: 'setup' };
       this.changed();
       return 'failed';
     }
@@ -298,7 +308,7 @@ export class Harness {
   async stop(): Promise<void> {
     const generation = ++this.generation;
     const old = this.current;
-    this.current = undefined;
+    this.current = undefined; this.failedOpen = undefined;
     if (old) this.teardown = this.teardown.then(() => old.dispose());
     try { await this.teardown; } catch { this.failedCleanup = true; throw new Error('Player cleanup failed.'); }
     if (generation !== this.generation) return;

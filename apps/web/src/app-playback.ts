@@ -2,7 +2,8 @@ import type { AppPlayback } from './app-main';
 import { serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
 import { appSourceId, AppQualityStore } from './app-quality-store';
-import { TwitchProviderPlayer } from './twitch-provider-player';
+import { TwitchProviderPlayer, type TwitchFeedRetirement } from './twitch-provider-player';
+import type { TwitchAppAccountReason } from './twitch-app-account';
 import { prepareTwitchAppSource } from './twitch-app-source';
 import type { TwitchAccountRequests } from './twitch-app-catalog';
 import { abemaAppRuntimeAvailable } from './abema-app-runtime';
@@ -13,6 +14,8 @@ import { AbemaProviderFrame } from './abema-provider-frame';
 export interface AppPlaybackAccount extends TwitchAccountRequests {
   current(): boolean;
   onInvalidated(changed: () => void): () => void;
+  // Only the closed reason is read, for the viewer's Status diagnostics.
+  observe?(): { reason?: TwitchAppAccountReason };
 }
 export interface AppPlaybackAccounts {
   get(instanceId: string): AppPlaybackAccount | undefined;
@@ -33,15 +36,34 @@ export class BrowserAppPlayback implements AppPlayback {
   private failedCleanup = false;
   private active = false;
   private abemaReady = false;
+  private abemaConfigured = false;
+  private abemaProbe?: Promise<void>;
+  private abemaRetry?: ReturnType<typeof setTimeout>;
+  private readonly page = new AbortController();
   private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
   private readonly listeners = new Set<() => void>();
   constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes) {
-    const controller = new AbortController();
-    window.addEventListener('pagehide', () => controller.abort(), { once: true });
-    void abemaAppRuntimeAvailable({ signal: controller.signal }).then(ready => { this.abemaReady = ready; this.changed(); });
+    window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });
   }
   private changed = () => { for (const listener of this.listeners) listener(); };
-  configChanged(sources: readonly AppConfiguredSource[] | undefined) { this.configurationChanged?.(sources); }
+  configChanged(sources: readonly AppConfiguredSource[] | undefined) {
+    this.abemaConfigured = sources?.some(source => source.service === 'abema') === true;
+    this.probeAbema();
+    this.configurationChanged?.(sources);
+  }
+  // The runtime is checked once ABEMA is configured, after its route is
+  // reported: the desktop app fetches the pinned files then, through that
+  // route (#886). A failed check is retried a few times while ABEMA stays
+  // configured, since a route may take a while to start.
+  private probeAbema(attempt = 0) {
+    if (this.abemaReady || this.abemaProbe || !this.abemaConfigured || this.page.signal.aborted) return;
+    clearTimeout(this.abemaRetry); this.abemaRetry = undefined;
+    this.abemaProbe = abemaAppRuntimeAvailable({ signal: this.page.signal }).then(ready => {
+      this.abemaProbe = undefined;
+      if (ready) { this.abemaReady = true; this.changed(); }
+      else if (attempt < 3 && !this.page.signal.aborted) this.abemaRetry = setTimeout(() => this.probeAbema(attempt + 1), 30000);
+    });
+  }
   subscribe(changed: () => void) {
     this.listeners.add(changed); const off = this.accounts.subscribe(changed), offRoutes = this.routes?.subscribe(changed);
     return () => { this.listeners.delete(changed); off(); offRoutes?.(); };
@@ -80,6 +102,7 @@ export class BrowserAppPlayback implements AppPlayback {
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
     const feedOwners = new Map([a, b].map(source => [appSourceId(source), new AbortController()]));
+    const retiredByAccount = new Set<string>();
     const store = new AppQualityStore([...catalogue.keys()]);
     const accountOwners = new Map([a, b].filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
     const releases = [...accountOwners.keys()].map(id => this.accounts.retain?.(id));
@@ -117,17 +140,22 @@ export class BrowserAppPlayback implements AppPlayback {
         return new TwitchProviderPlayer(publicSource, core, changed, {
           resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },
           signal, current: owned,
+          retirement: (): TwitchFeedRetirement | undefined => {
+            if (!retiredByAccount.has(publicSource.id) && account?.current() !== false) return { kind: 'cancelled' };
+            const reason = account?.observe?.().reason;
+            return { kind: 'account', ...(reason === undefined ? {} : { reason }) };
+          },
           // Account validity is rechecked by each source request and provider
           // invalidation retires the presentation. No diagnostic viewing cutoff.
           remainingMs: () => owned() ? 30000 : 0,
-          freshSource: requestSignal => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])])),
+          freshSource: (requestSignal, progress) => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), progress),
         });
       },
       onEnter: () => { entered = true; header.hidden = true; },
       onExit: result => { header.hidden = false; this.failedCleanup ||= !result.cleanupConfirmed; },
     });
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
-      for (const source of [a, b]) if (source.instanceId === instanceId) feedOwners.get(appSourceId(source))!.abort();
+      for (const source of [a, b]) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
     }));
     try {
       // Each provider's imported route carries its traffic before any feed.

@@ -2,8 +2,10 @@
 // own templates with Tachiai's additions. When electron-builder changes its
 // templates, these fail until packaging/ is brought up to date.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -51,4 +53,87 @@ test('every desktop package and the Linux window use the 1024 px Tachiai icon (#
     const icon = await readFile(join(desktop, 'packaging', 'linux-icons', `${size}x${size}.png`));
     assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20)], [size, size], `${size} px`);
   }
+});
+
+// Software centres (#880): AppStream metadata, the synopsis and Tachiai's
+// license in the deb and rpm. scripts/tests/linux-packages.sh checks the
+// built packages.
+const yaml = createRequire(join(templates, '..', '..', 'package.json'))('js-yaml');
+const builderConfig = async () => yaml.load(await readFile(join(desktop, 'electron-builder.yml'), 'utf8'));
+const words = text => text.replace(/\s+/g, ' ').trim();
+const metainfoTemplate = () => readFile(join(desktop, 'packaging', 'net.fstab.tachiai.metainfo.xml.in'), 'utf8');
+
+test('Linux uses the synopsis for the desktop entry and summary, and a longer package description (#880)', async () => {
+  const config = await builderConfig();
+  const synopsis = 'Play live or replay streams together, with adjustable timing';
+  assert.equal(config.linux.synopsis, synopsis);
+  // electron-builder writes the Linux description as the desktop entry's Comment.
+  assert.equal(config.linux.description, synopsis);
+  assert.equal(JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8')).description, 'Tachiai desktop application', 'Windows and macOS keep package.json\'s description');
+  const template = await metainfoTemplate();
+  assert.equal(template.match(/<summary>(.*)<\/summary>/)[1], synopsis);
+  const appstream = words([...template.matchAll(/<p>([\s\S]*?)<\/p>/g)].map(match => match[1]).join(' '));
+  const description = target => {
+    const fpm = config[target].fpm;
+    return fpm[fpm.indexOf('--description') + 1];
+  };
+  const [first, ...rest] = description('deb').split('\n');
+  assert.equal(first, synopsis, 'the deb description starts with the synopsis');
+  assert.equal(words(rest.join(' ')), appstream);
+  assert.equal(words(description('rpm')), appstream);
+  assert.ok(!description('rpm').includes('\n\n'), 'fpm turns a blank line in the rpm description into " ."');
+});
+
+test('the deb and rpm install the AppStream metadata and Tachiai\'s license outside /opt (#880)', async () => {
+  const config = await builderConfig();
+  assert.equal(config.beforePack, './packaging/linux-metadata.mjs');
+  const metainfo = 'build/linux-metadata/net.fstab.tachiai.metainfo.xml=/usr/share/metainfo/net.fstab.tachiai.metainfo.xml';
+  const expected = {
+    deb: [metainfo, 'build/linux-metadata/copyright=/usr/share/doc/tachiai/copyright'],
+    rpm: [metainfo, '../../LICENSE-MIT=/usr/share/licenses/tachiai/LICENSE-MIT', '../../LICENSE-APACHE=/usr/share/licenses/tachiai/LICENSE-APACHE'],
+  };
+  for (const [target, files] of Object.entries(expected)) {
+    const fpm = config[target].fpm;
+    const firstFile = fpm.findIndex(argument => argument.includes('='));
+    // fpm reads options only before the first path.
+    assert.deepEqual(fpm.slice(firstFile), files, target);
+    for (const file of files) {
+      const source = file.split('=')[0];
+      if (source.startsWith('../')) await readFile(join(desktop, source));
+    }
+  }
+  assert.deepEqual(config.rpm.fpm.slice(config.rpm.fpm.indexOf('--directories'), config.rpm.fpm.indexOf('--directories') + 2), ['--directories', '/usr/share/licenses/tachiai']);
+  // The launchable is the desktop entry electron-builder installs.
+  assert.equal(config.extraMetadata.desktopName, 'tachiai.desktop');
+  assert.equal(config.linux.syncDesktopName, true);
+  assert.match(await metainfoTemplate(), /<launchable type="desktop-id">tachiai\.desktop<\/launchable>/);
+  assert.match(await metainfoTemplate(), new RegExp(`<category>${config.linux.category}</category>`));
+});
+
+test('the Linux metadata names the package version and both license texts (#880)', async t => {
+  const { beforePack, writeLinuxMetadata } = await import('../packaging/linux-metadata.mjs');
+  const output = await mkdtemp(join(tmpdir(), 'tachiai-linux-metadata-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  await writeLinuxMetadata('0.1.0-pre.42', { date: '2026-12-01', output });
+  const metainfo = await readFile(join(output, 'net.fstab.tachiai.metainfo.xml'), 'utf8');
+  assert.deepEqual([...metainfo.matchAll(/<release ([^>]*)\/>/g)].map(match => match[1]), ['version="0.1.0~pre.42" date="2026-12-01"']);
+  assert.doesNotMatch(metainfo, /@[A-Z]+@/);
+  assert.match(metainfo, /<project_license>MIT OR Apache-2\.0<\/project_license>/);
+
+  const copyright = await readFile(join(output, 'copyright'), 'utf8');
+  assert.ok(copyright.startsWith('Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n'));
+  const paragraphs = copyright.trimEnd().split('\n\n').map(paragraph => paragraph.split('\n'));
+  assert.deepEqual(paragraphs[1], ['Files: *', 'Copyright: 2026 Tachiai contributors', 'License: MIT or Apache-2.0']);
+  for (const [name, file] of [['MIT', 'LICENSE-MIT'], ['Apache-2.0', 'LICENSE-APACHE']]) {
+    const paragraph = paragraphs.find(lines => lines[0] === `License: ${name}`);
+    const text = paragraph.slice(1).map(line => line === ' .' ? '' : line.replace(/^ /, '')).join('\n') + '\n';
+    assert.equal(text, await readFile(join(desktop, '..', '..', file), 'utf8'), name);
+  }
+
+  // Other platforms' builds write nothing (and have no Linux packager to read).
+  await beforePack({ electronPlatformName: 'darwin' });
+
+  const validator = spawnSync('appstreamcli', ['validate', '--no-net', join(output, 'net.fstab.tachiai.metainfo.xml')], { encoding: 'utf8' });
+  if (validator.error) t.skip('appstreamcli is not installed');
+  else assert.equal(validator.status, 0, validator.stdout + validator.stderr);
 });

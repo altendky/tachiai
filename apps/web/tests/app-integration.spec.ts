@@ -90,7 +90,7 @@ test('normal stream quality defaults bind instance and item and survive reload',
 async function injectAccounts(page: import('@playwright/test').Page) {
   await page.route(url => url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
     import { bootApp } from '/harness/src/app-main.ts';
-    const listeners = new Set();
+    const listeners = window.ownedAccountListeners = new Set();
     const entry = { resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, title: 'Owned sample channel', availability: 'UNKNOWN' };
     let challenge = false;
     const owned = window.ownedDiscovery = { calls: [], hold: false, resolve: undefined };
@@ -137,6 +137,41 @@ test('activation keeps QR, explicit provider link and code, without persisting t
   expect(await page.getByRole('img', { name: 'Twitch activation QR code', exact: true }).evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBe(256);
   const config = await page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
   expect(JSON.stringify(config)).not.toContain('OWNEDCODE');
+});
+
+test('Connect reveals the activation, keyboard focus moves to Cancel and later updates keep both', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  await injectAccounts(page);
+  const reconnect = page.getByRole('button', { name: 'Reconnect Twitch', exact: true });
+  const cancel = page.locator('.account-actions').getByRole('button', { name: 'Cancel', exact: true });
+  const activation = [page.getByRole('img', { name: 'Twitch activation QR code', exact: true }),
+    page.getByText('Your activation code: OWNEDCODE', { exact: true })], link = page.getByRole('link', { name: 'Open Twitch activation', exact: true });
+  // At the bottom edge, an activation added below Connect starts off screen.
+  await reconnect.evaluate(element => element.scrollIntoView({ block: 'end' }));
+  await reconnect.focus(); await page.keyboard.press('Enter');
+  for (const target of activation) await expect(target).toBeInViewport({ ratio: 1 });
+  await expect(link).toBeInViewport();
+  await expect(cancel).toBeFocused();
+  await page.evaluate(() => { for (const changed of (window as any).ownedAccountListeners) changed(); });
+  await expect(cancel).toBeFocused();
+  for (const target of activation) await expect(target).toBeInViewport({ ratio: 1 });
+});
+
+test('a pointer Connect reveals the activation once without moving focus', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  await injectAccounts(page);
+  const reconnect = page.getByRole('button', { name: 'Reconnect Twitch', exact: true });
+  const qr = page.getByRole('img', { name: 'Twitch activation QR code', exact: true });
+  await reconnect.evaluate(element => element.scrollIntoView({ block: 'end' }));
+  await reconnect.click();
+  await expect(qr).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Your activation code: OWNEDCODE', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.account-actions').getByRole('button', { name: 'Cancel', exact: true })).not.toBeFocused();
+  // Scrolling away is the user's choice: a later account update does not reveal it again.
+  await page.getByRole('heading', { name: 'Connection', exact: true }).evaluate(element => element.scrollIntoView({ block: 'start' }));
+  await expect(qr).not.toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => { for (const changed of (window as any).ownedAccountListeners) changed(); });
+  await expect(qr).not.toBeInViewport({ ratio: 1 });
 });
 
 test('late discovery cannot repopulate another screen after Back', async ({ page }) => {

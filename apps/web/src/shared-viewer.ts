@@ -184,7 +184,17 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       }
     }
     element('adjustment').textContent = `${state.adjustmentValid ? 'Requested adjustment' : 'Timing anchor invalid after recovery'}: ${state.requestedAdjustmentMs} ms · not measured synchronization.`;
-    element('observations').textContent = JSON.stringify(state, null, 2);
+    // Playback updates the state many times a second. Rewriting the text
+    // resets the scroll of the dock and panel holding it, so a viewer reading
+    // further down the Status panel was thrown back to the top: keep their
+    // positions, and leave unchanged text alone.
+    const observations = element('observations'), text = JSON.stringify(state, null, 2);
+    if (observations.textContent !== text) {
+      const scrolled: Array<[HTMLElement, number]> = [];
+      for (let node = observations.parentElement; node; node = node.parentElement) if (node.scrollTop > 0) scrolled.push([node, node.scrollTop]);
+      observations.textContent = text;
+      for (const [node, top] of scrolled) node.scrollTop = top;
+    }
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
       state.qualityStore === 'failed' ? 'Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry.' :
         state.mode === 'sources' && state.status === 'stopped' ? 'Timing core ready' : state.status;

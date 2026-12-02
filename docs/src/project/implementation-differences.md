@@ -461,6 +461,13 @@ instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
 
+A saved WireGuard route's public key, shown beside it as on Android, is
+derived in the main process with Node's WebCrypto X25519 and sent with the
+summary; its private key stays in main. The page derives the key for an
+import preview, whose configuration it already holds, with the browser's
+WebCrypto X25519, as the browser's own route store does for its summaries.
+Android derives it with its Kotlin X25519 implementation.
+
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's
 guest legacy channel path and its slot checks (`native-bootstrap.js`), split

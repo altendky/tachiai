@@ -1,4 +1,4 @@
-import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, APP_ROUTE_LIMIT, type AppRouteImport } from './app-route-profile';
+import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, appRoutePublicKey, APP_ROUTE_LIMIT, type AppRouteImport } from './app-route-profile';
 import { AppRouteStore, type AppRouteSummary } from './app-route-store';
 import { desktopAppRoutes } from './app-route-desktop';
 
@@ -11,6 +11,7 @@ export class AppRouteSettings {
   private readonly store: Pick<AppRouteStore, 'summaries' | 'add' | 'remove' | 'subscribe'> = desktopAppRoutes() ?? new AppRouteStore();
   private routes?: AppRouteSummary[];
   private draft?: AppRouteImport;
+  private draftPublicKey: string | null = null;
   private name = '';
   private manual = false;
   private input = '';
@@ -34,15 +35,18 @@ export class AppRouteSettings {
     catch (error) { if (generation === this.readGeneration) { this.routes = undefined; this.error(error); } }
     finally { if (generation === this.readGeneration) this.changed(); }
   }
-  private preview(input: string | Uint8Array) {
+  private async preview(input: string | Uint8Array) {
     this.input = ''; this.manual = false; this.message = '';
+    const generation = this.generation;
     try {
       const draft = parseAppRoute(input);
       // The desktop offers only the kinds its build runs.
       const desktop = desktopAppRoutes();
       if (desktop && !desktop.offers(draft.kind)) throw new AppRouteError('KIND');
-      this.draft = draft; this.name = '';
-    } catch (error) { this.draft = undefined; this.error(error); }
+      const publicKey = await appRoutePublicKey(draft);
+      if (generation !== this.generation) return;
+      this.draft = draft; this.draftPublicKey = publicKey; this.name = '';
+    } catch (error) { if (generation !== this.generation) return; this.draft = undefined; this.error(error); }
     this.changed();
   }
   render(container: HTMLElement) {
@@ -61,7 +65,7 @@ export class AppRouteSettings {
         if (!selected || this.busy) return;
         if (selected.size > APP_ROUTE_LIMIT) { this.error(new AppRouteError('SIZE')); this.changed(); return; }
         this.busy = true; this.changed();
-        this.work = selected.arrayBuffer().then(bytes => { if (generation === this.generation) this.preview(new Uint8Array(bytes)); })
+        this.work = selected.arrayBuffer().then(bytes => { if (generation === this.generation) return this.preview(new Uint8Array(bytes)); })
           .catch(() => { if (generation === this.generation) { this.error(new AppRouteError('TEXT')); this.changed(); } })
           .finally(() => { this.busy = false; this.changed(); });
       };
@@ -82,11 +86,13 @@ export class AppRouteSettings {
         };
         input.onfocus = () => { if (pasted) input.select(); };
         input.oninput = () => { this.input = input.value.includes('•') ? '' : input.value; pasted = false; preview.disabled = !this.input; };
-        const preview = button('Preview import', () => { if (this.input) this.preview(this.input); }); preview.disabled = !this.input || this.busy;
+        const preview = button('Preview import', () => { if (this.input) void this.preview(this.input); }); preview.disabled = !this.input || this.busy;
         add.append(field, preview);
       }
     } else {
-      add.append(node('p', `${appRouteTitle(this.draft.kind)} · Endpoint: ${this.draft.endpoint}`), node('p', 'Private keys and credentials: hidden'), node('p', 'Not connected or tested.'));
+      add.append(node('p', `${appRouteTitle(this.draft.kind)} · Endpoint: ${this.draft.endpoint}`),
+        ...this.draftPublicKey ? [node('p', `Public key: ${this.draftPublicKey}`)] : [],
+        node('p', 'Private keys and credentials: hidden'), node('p', 'Not connected or tested.'));
       const field = node('label'); field.className = 'name-field'; const input = node('input'); input.maxLength = 48; input.value = this.name;
       field.append(node('span', 'Route name'), input);
       const save = button('Save route', () => {
@@ -104,7 +110,7 @@ export class AppRouteSettings {
     else if (!this.routes.length) saved.append(node('p', 'No saved routes.'));
     for (const route of this.routes ?? []) {
       const row = node('div'); row.className = 'settings-row'; const copy = node('div'); copy.className = 'row-copy';
-      copy.append(node('strong', `${route.name} · ${appRouteTitle(route.kind)}`), node('small', `${route.endpoint} · Saved only · not connected`));
+      copy.append(node('strong', `${route.name} · ${appRouteTitle(route.kind)}`), node('small', `${route.endpoint}${route.publicKey ? ` · Public key: ${route.publicKey}` : ''} · Saved only · not connected`));
       const remove = button('Delete ' + route.name, () => {
         if (this.busy) return;
         const dialog = document.getElementById('app-dialog') as HTMLDialogElement, content = document.getElementById('app-dialog-content')!;

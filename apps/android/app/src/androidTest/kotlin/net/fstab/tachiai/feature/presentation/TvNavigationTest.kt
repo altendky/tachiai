@@ -22,6 +22,7 @@ import net.fstab.tachiai.feature.licenses.OpenSourceLicensesScreen
 import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.PrototypeSource
+import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
 import net.fstab.tachiai.presentation.defaultProviderInstances
 import net.fstab.tachiai.presentation.defaultSourceSetups
 import net.fstab.tachiai.presentation.legacyConfiguredSources
@@ -69,8 +70,8 @@ class TvNavigationTest {
                 onWatch = { opened = it })
         } }
 
-        val a = compose.onNodeWithContentDescription("Assign ${source.entry.title} to feed A")
-        val b = compose.onNodeWithContentDescription("Assign ${source.entry.title} to feed B")
+        val a = compose.onNodeWithContentDescription("Assign ${configuredSourceDisplayTitle(source)} to feed A")
+        val b = compose.onNodeWithContentDescription("Assign ${configuredSourceDisplayTitle(source)} to feed B")
         val watch = compose.onNodeWithText("Watch")
         watch.assertIsNotEnabled()
         a.focused().key(Key.DirectionCenter)

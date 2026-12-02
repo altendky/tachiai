@@ -274,6 +274,35 @@ test.describe('desktop routes', () => {
     } finally { await app.close(); }
   });
 
+  test('the ABEMA sign-in window opens at once with its bar rendered and no menu bar', async () => {
+    // In the routing fixture abema.tv belongs to no route, so the sign-in
+    // page's requests are refused and nothing reaches ABEMA.
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+      const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+      const account = (method: string) => page.evaluate(({ method, instance }) => (window as any).tachiaiDesktop.abemaAccount[method](instance), { method, instance });
+      expect(await account('connect')).toEqual({ ok: true });
+      await expect.poll(() => app.windows().some(candidate => candidate.url().startsWith('data:text/html'))).toBe(true);
+      const bar = app.windows().find(candidate => candidate.url().startsWith('data:text/html'))!;
+      // The bar's own page, read from its DOM: Android's heading, back control and status line.
+      await expect(bar.getByRole('heading', { name: 'ABEMA sign-in', exact: true })).toBeVisible();
+      await expect(bar.getByRole('button', { name: 'Return to Tachiai', exact: true })).toBeVisible();
+      await expect(bar.getByRole('status')).toHaveText(/^(Preparing ABEMA’s browser|If already signed in|ABEMA’s page could not be loaded)/);
+      expect(await bar.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe('rgb(255, 255, 255)');
+      expect((await account('status') as any).canCancel).toBe(true);
+      const windows = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({ title: window.getTitle(), menu: window.isMenuBarVisible() })));
+      const signIn = windows.filter(window => window.title === 'ABEMA sign-in');
+      expect(signIn).toHaveLength(1);
+      // macOS has only the app menu, at the top of the screen.
+      if (process.platform !== 'darwin') expect(signIn[0].menu).toBe(false);
+      // Return to Tachiai ends the sign-in.
+      await bar.getByRole('button', { name: 'Return to Tachiai', exact: true }).click();
+      await expect.poll(async () => { const state = await account('status') as any; return [state.progress, state.canCancel]; }).toEqual(['IDLE', false]);
+    } finally { await app.close(); }
+  });
+
   test('a routed provider goes only through its route, everything else goes direct, and a dead route refuses', async () => {
     test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
     const proxy = upstream(), direct = trap();

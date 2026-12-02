@@ -68,7 +68,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   private readonly owned = new Map<string, Owned>();
   private readonly sessions = new WeakMap<Session, Owned>();
   private barSession?: Session;
-  constructor(private readonly routes: RouteManager, private readonly development: boolean) {
+  // `icon` is the app window's own icon, where the platform takes one from the window.
+  constructor(private readonly routes: RouteManager, private readonly development: boolean, private readonly icon?: string) {
     // Android's owner watch: a sign-in whose route was replaced ends at once.
     routes.subscribe(() => {
       for (const owned of this.owned.values()) if (owned.view && owned.attempt && !owned.attempt.current()) this.refuse(owned);
@@ -110,19 +111,31 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     target.setPermissionCheckHandler(() => false);
     target.on('will-download', event => event.preventDefault());
     target.setSpellCheckerEnabled(false);
-    // The bar page is a data: URL; it never makes a network request.
-    target.webRequest.onBeforeRequest((_details, callback) => callback({ cancel: true }));
+    // The bar loads only its own static data: page (Electron passes data:
+    // navigations through webRequest too) and never makes a network request.
+    target.webRequest.onBeforeRequest((details, callback) =>
+      callback({ cancel: details.url !== BAR_PAGE || details.resourceType !== 'mainFrame' }));
     return target;
   }
 
+  // The instance's sign-in profile, following ABEMA's route.
   private async prepare(instanceId: string): Promise<Owned> {
+    const owned = this.own(instanceId);
+    if (!await this.attach(owned)) throw new AbemaAccountError('TEMPORARY');
+    return owned;
+  }
+  // Whether the profile follows ABEMA's route; one that lost it may attach
+  // again, and its listeners stay. Attaching waits for any route work already
+  // queued, such as a route starting.
+  private async attach(owned: Owned): Promise<boolean> {
+    if (!owned.routed) owned.routed = await this.routes.attach(owned.session, () => { owned.routed = false; this.refuse(owned); });
+    return owned.routed;
+  }
+  // The instance's sign-in profile and its request policy, which refuses
+  // every request until the profile follows ABEMA's route.
+  private own(instanceId: string): Owned {
     const known = this.owned.get(instanceId);
-    if (known) {
-      // A session that lost the route may attach again; its listeners stay.
-      if (!known.routed) known.routed = await this.routes.attach(known.session, () => { known.routed = false; this.refuse(known); });
-      if (!known.routed) throw new AbemaAccountError('TEMPORARY');
-      return known;
-    }
+    if (known) return known;
     const target = session.fromPartition(abemaApprovalPartition(instanceId));
     const owned: Owned = { session: target, routed: false, requests: 0 };
     this.owned.set(instanceId, owned); this.sessions.set(target, owned);
@@ -177,8 +190,6 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       // A refused or abandoned request is not a failed check.
       if (details.error !== 'net::ERR_BLOCKED_BY_CLIENT' && details.error !== 'net::ERR_ABORTED' && owned.attempt?.current()) this.refuse(owned);
     });
-    owned.routed = await this.routes.attach(target, () => { owned.routed = false; this.refuse(owned); });
-    if (!owned.routed) throw new AbemaAccountError('TEMPORARY');
     return owned;
   }
 
@@ -242,19 +253,26 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     await target.clearAuthCache();
   }
 
-  // Opens the window at once, as Android shows its Activity: Sign in again
-  // first clears the profile's cookies, storage and cache; then ABEMA's page
-  // loads once ABEMA's route carries it.
+  // Opens the window at once, as Android shows its Activity, with its
+  // Preparing status: Sign in again first clears the profile's cookies,
+  // storage and cache; then the profile follows ABEMA's route, which may
+  // still be starting, and ABEMA's page loads once that route carries it.
   async open(attempt: AbemaApprovalAttempt, fresh: boolean): Promise<AbemaApprovalWindow | undefined> {
-    const owned = await this.prepare(attempt.instanceId);
+    const owned = this.own(attempt.instanceId);
     if (owned.view || !attempt.current()) return undefined;
     const preferences = {
       contextIsolation: true, sandbox: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, nodeIntegrationInWorker: false,
       webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, spellcheck: false, disableDialogs: true,
       navigateOnDragDrop: false, devTools: this.development,
     };
-    const window = new BaseWindow({ width: 520, height: 820, minWidth: 360, minHeight: 480, title: APPROVAL_TEXT.title, backgroundColor: '#171a1c', show: false });
+    const window = new BaseWindow({ width: 520, height: 820, minWidth: 360, minHeight: 480, title: APPROVAL_TEXT.title, backgroundColor: '#171a1c',
+      ...(this.icon ? { icon: this.icon } : {}), show: false });
+    // Like Android's approval screen, no menu bar (Linux and Windows show
+    // Electron's default one otherwise).
+    if (process.platform !== 'darwin') window.removeMenu();
     const bar = new WebContentsView({ webPreferences: { ...preferences, session: this.bar(), preload: join(here, 'abema-approval-bar.cjs') } });
+    // The bar's own dark background, never a white strip, until its page shows.
+    bar.setBackgroundColor('#171a1c');
     const page = new WebContentsView({ webPreferences: { ...preferences, session: owned.session } });
     window.contentView.addChildView(bar); window.contentView.addChildView(page);
     const layout = () => {
@@ -274,7 +292,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       this.discard(owned, view);
       if (returning) attempt.closed();
     });
-    void bar.webContents.loadURL(BAR_PAGE).catch(() => {});
+    // Without its bar the window has no Return to Tachiai or status: the sign-in ends.
+    void bar.webContents.loadURL(BAR_PAGE).catch(() => { if (owned.view === view) this.refuse(owned); });
     window.show();
     const handle = {
       close: () => { closing = true; this.discard(owned, view); },
@@ -286,7 +305,11 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
         catch { if (owned.view === view) this.refuse(owned); return; }
         this.status(owned, APPROVAL_TEXT.preparing);
       }
-      // ABEMA's route must carry the page from its first request.
+      // ABEMA's route must carry the page from its first request. A profile
+      // that cannot follow it ends the sign-in, as Android's route preparation does.
+      const routed = await this.attach(owned);
+      if (owned.view !== view) return;
+      if (!routed) { this.refuse(owned); return; }
       const ready = await this.routes.settled('abema') && !this.routes.blocks(ABEMA_ACCOUNT_START);
       if (owned.view !== view) return;
       if (!ready || !attempt.current()) { this.refuse(owned); return; }

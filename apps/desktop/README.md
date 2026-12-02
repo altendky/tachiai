@@ -125,10 +125,15 @@ run against real providers yet.
   - **Connect by email** (or **Open account**) opens an **ABEMA sign-in**
     window, as Android's approval Activity: a Tachiai bar with Android's
     **Return to Tachiai** control and status line above ABEMA's own
-    `https://abema.tv/account`. The bar is a static `data:` page in its own
-    in-memory profile that runs no script and loads nothing from the
-    network; only its sandboxed preload sets the status and reports Return,
-    which main accepts only from that bar. ABEMA's view has its own
+    `https://abema.tv/account`. Like the Activity, it opens at once with
+    Android's "Preparing ABEMA’s browser through the selected connection…"
+    status while its profile joins ABEMA's route, which may still be
+    starting; it has no menu bar and, on Linux, the app window's icon. The
+    bar is a static `data:` page in its own in-memory profile that runs no
+    script; its request guard admits only that page and nothing from the
+    network, and a bar that cannot load ends the sign-in. Only its sandboxed
+    preload sets the status and reports Return, which main accepts only from
+    that bar. ABEMA's view has its own
     persistent profile per provider instance
     (`persist:abema-approval-<instance>`), no preload or bridge, the
     sandbox, context isolation, no Node, no `<webview>`, no dialogs and

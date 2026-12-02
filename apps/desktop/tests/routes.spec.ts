@@ -112,7 +112,9 @@ test.describe('desktop routes', () => {
       // Unpackaged runs have no update feed, so the streams screen offers no check.
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
       expect(await page.evaluate(() => (window as any).tachiaiDesktop.updates.supported())).toBe(false);
-      await expect(page.locator('#app-more')).toBeHidden();
+      await page.locator('#app-more').click();
+      await expect(page.locator('#app-menu [role="menuitem"]')).toHaveText(['Open-source licenses']);
+      await page.locator('#app-more').click();
       expect(await page.evaluate(() => ({ require: typeof (globalThis as any).require, ipc: typeof (globalThis as any).ipcRenderer })))
         .toEqual({ require: 'undefined', ipc: 'undefined' });
       await page.evaluate(() => new Promise<void>(resolve => {

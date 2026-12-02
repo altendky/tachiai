@@ -377,10 +377,12 @@ The normal browser viewer mounts the shared controller/renderer per explicit
 Watch and releases listeners, history ownership and quality subscriptions on
 confirmed retirement. Each feed owns its media requests/player; a failed cleanup
 blocks replacement. Ordinary Sources preserves the saved account. Public
-provider deletion preserves orphaned private records and an already-captured
-viewer account until release, matching the native deletion scope. Explicit
-Forget is separate; when a configured transport is unavailable, local clearing
-does not send revocation over an unconfigured direct connection.
+provider deletion keeps an already-captured viewer account until release, then
+forgets the deleted instance's Twitch account
+([#924](https://github.com/altendky/tachiai/issues/924)); see
+[Desktop application](#desktop-application). When a configured transport is
+unavailable, local clearing does not send revocation over an unconfigured
+direct connection.
 
 Normal ABEMA replay uses verified generated static assets and an isolated
 network-denied computation worker for unchanged public source factories. Its
@@ -495,6 +497,23 @@ process clear it, with **Sign in again**'s reset but without its status line,
 before its next sign-in page loads. Automatic renewal never resets the profile,
 and a WebView without the complete-deletion API keeps the marker and loads as
 before. The grant is not yet used for desktop playback or My list.
+
+Deleting a Twitch instance on either platform clears its saved authorization
+through Forget ([#924](https://github.com/altendky/tachiai/issues/924)).
+Android invalidates the instance's catalog grant store at once, so a device
+authorization, save or refresh still in flight cannot publish its grant, and
+drops the store's cached admission summary. It revokes the instance's catalog
+maintenance, so its refresh timer and connection requests stop admitting
+without rereading the registry, and writes the cleared record as a tracked
+Forget write on an IO worker. A failed clear is reported to the failure
+diagnostics and its pending-clear marker keeps the record unreadable, as after
+a failed Forget. As Forget does, Android sends no request and leaves the
+record's Keystore key in place. On desktop the app page runs the instance's
+Forget when it is deleted: it ends a pending activation, clears the record in
+the private database and, when the instance's first route is System network,
+revokes the grant at Twitch. A viewer already running with the deleted
+instance's account keeps it until that viewer is released, and the account is
+forgotten then.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked

@@ -422,7 +422,9 @@ body. The issue lists the old and new file names, chunks, sizes and hashes.
 When the pins match again, the open issue gets a short note. A page, runtime or
 chunk whose shape the check does not recognise raises a separate issue, "could
 not read the bundle map", labelled `agent` and `bug`. The check does not guess
-in that case. Network failures only fail the run. The check never changes code,
+in that case. When the page names no `<hash>.app.js`, the reason lists the page
+title, the `/assets/compat/` labels it found and the directories of its other
+scripts, to tell an error or variant page from a new layout. Network failures only fail the run. The check never changes code,
 so a refresh is still a reviewed pull request. Use
 `uv run scripts/abema-bundle-drift.py --dry-run` to print the comparison
 without touching GitHub.

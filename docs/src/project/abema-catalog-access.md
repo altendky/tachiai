@@ -462,7 +462,10 @@ including cookies, site storage, cache and service workers, using the supported
 AndroidX complete-deletion API. Other native account records, routes and configured
 items remain unchanged until a new connection passes native acceptance. Other
 ABEMA instances share this browser profile, so their remembered browser login is
-also cleared; their native grants remain separately owned.
+also cleared; their native grants remain separately owned. Deleting the last
+ABEMA instance leaves a durable marker, and the next normal Connect clears the
+profile with the same reset before any page loads
+([#893](https://github.com/altendky/tachiai/issues/893)).
 
 Deletion must complete before route preparation or provider page loading.
 Unsupported WebViews report that fresh sign-in is unavailable. A receipt is

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* https://id.twitch.tv https://api.twitch.tv https://gql.twitch.tv https://*.ttvnw.net https://*.twitchcdn.net https://dgeft87wbj63p.cloudfront.net https://abema.tv https://api.p-c3-e.abema-tv.com https://streaming-api-cf.p-c2-x.abema-tv.com https://api.abema.io; media-src 'self' blob:; frame-src tachiai://abema http://abema.localhost:* https://abema.localhost:*; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* https://id.twitch.tv https://api.twitch.tv https://gql.twitch.tv https://*.ttvnw.net https://*.twitchcdn.net https://dgeft87wbj63p.cloudfront.net https://abema.tv https://api.p-c3-e.abema-tv.com https://streaming-api-cf.p-c2-x.abema-tv.com https://api.abema.io https://ds-glb-linear-abematv.akamaized.net https://ds-linear-abematv.akamaized.net; media-src 'self' blob:; frame-src tachiai://abema http://abema.localhost:* https://abema.localhost:*; base-uri 'none'; form-action 'none'">
     <meta name="theme-color" content="#151719">
     <title>Tachiai</title>
   </head>
@@ -37,7 +37,7 @@
               <div><button id="toward-A">Mix toward A</button><button id="centre">Centre mix</button><button id="toward-B">Mix toward B</button><button id="mute-A" aria-pressed="false">Mute A</button><button id="mute-B" aria-pressed="false">Mute B</button></div>
             </section>
             <section id="timing-panel" hidden aria-label="Timing"><p>Advance a named feed relative to the other. Both remain paused. Requested shifts are not measured synchronization.</p><div id="advance-A"><strong>Advance A</strong></div><div id="advance-B"><strong>Advance B</strong></div><p id="adjustment"></p></section>
-            <section id="status-panel" hidden aria-label="Playback status"><pre id="observations"></pre></section>
+            <section id="status-panel" hidden aria-label="Playback status"><button id="status-copy" aria-label="Copy playback status">Copy</button><pre id="observations"></pre></section>
             <section id="quality-panel" hidden aria-label="Quality"><p>Feed overrides last for this session. Save stream defaults explicitly.</p><div id="quality-fields"></div><p id="quality-message"></p></section>
           </div>
           <div id="more-menu" hidden role="menu" aria-label="More"><button id="swap" role="menuitem">Swap primary feed</button><button id="status" role="menuitem">Playback status</button><button id="quality" role="menuitem">Quality</button></div>

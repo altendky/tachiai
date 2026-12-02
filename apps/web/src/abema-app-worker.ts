@@ -24,7 +24,7 @@
     let stage = 'INPUT';
     try {
       if (!exact(message, ['id', 'phase', 'artifacts', 'input']) || !uuid(id) ||
-          !['guest', 'metadata', 'selection'].includes(message.phase) || !Array.isArray(message.artifacts) || message.artifacts.length !== 4) throw Error();
+          !['guest', 'metadata', 'selection', 'live'].includes(message.phase) || !Array.isArray(message.artifacts) || message.artifacts.length !== 4) throw Error();
       const assets = new Map();
       stage = 'INTEGRITY';
       for (const artifact of message.artifacts) {
@@ -34,7 +34,7 @@
         if ([...hash].map(value => value.toString(16).padStart(2, '0')).join('') !== pins[artifact.name][1]) throw Error();
         assets.set(artifact.name, artifact.bytes);
       }
-      const input = message.input, episodeMode = message.phase !== 'guest';
+      const input = message.input, liveMode = message.phase === 'live', episodeMode = !liveMode && message.phase !== 'guest';
       stage = 'GLOBALS';
       let gatewayCalls = 0, violation = false;
       const refuse = () => { violation = true; throw Error(); };
@@ -58,8 +58,25 @@
             ![3, 'VIDEO_ON_DEMAND_TYPE_ADVERTISING'].includes(term.onDemandType)) ||
           ends.some(end => !Number.isSafeInteger(end) || end <= 0 || end >= 100000000000 || end * 1000 <= Date.now()) ||
           Math.min(...ends) * 1000 !== input.expiresAtMs) throw Error();
+      } else if (liveMode) {
+        // Android's guest legacy channel/slot selection (native-bootstrap.js
+        // prepareChannelSource, prepareSlotSource): advertised playlists only.
+        const playlists = input?.playlists;
+        if (!exact(input, ['contentType', 'contentId', 'playlists', 'mediaToken', 'nonce', 'navigator']) ||
+            !['channel', 'slot'].includes(input.contentType) || typeof input.contentId !== 'string' ||
+            !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.contentId) || !bounded(input.mediaToken) || !/^[a-f0-9]{32}$/.test(input.nonce) ||
+            !playlists || typeof playlists !== 'object' || Array.isArray(playlists) ||
+            Object.keys(playlists).some(key => !['dash', 'yospace'].includes(key)) || typeof playlists.dash !== 'string' || playlists.dash.length > 2048 ||
+            playlists.yospace !== undefined && (!exact(playlists.yospace, ['dash']) && !exact(playlists.yospace, []) ||
+              playlists.yospace.dash !== undefined && (typeof playlists.yospace.dash !== 'string' || playlists.yospace.dash.length > 2048))) throw Error();
+        const actual = input.navigator;
+        if (!exact(actual, ['userAgent', 'platform', 'vendor', 'maxTouchPoints']) ||
+            ['userAgent', 'platform', 'vendor'].some(key => typeof actual[key] !== 'string' || actual[key].length > 1024) ||
+            !Number.isSafeInteger(actual.maxTouchPoints) || actual.maxTouchPoints < 0 || actual.maxTouchPoints > 64) throw Error();
+        Object.defineProperty(globalThis, 'navigator', { value: Object.freeze({ ...actual }), configurable: false });
       } else if (!exact(input, [])) throw Error();
       const gatewayUri = episodeMode && 'https://streaming-api-cf.p-c2-x.abema-tv.com/v1/playbackResources/' + input.metadata?.playback?.arin;
+      // The live selector performs no I/O: it has no fetch at all.
       Object.defineProperty(globalThis, 'fetch', { configurable: false, writable: false, value: episodeMode ? async (uri, options) => {
         if (message.phase !== 'selection' || ++gatewayCalls !== 1 || String(uri) !== gatewayUri ||
             !exact(options, ['headers', 'mode']) || options.mode !== 'cors' || !exact(options.headers, ['accept']) ||
@@ -89,7 +106,7 @@
       let count = 0;
       stage = 'FACTORY';
       const load = name => {
-        if (episodeMode && [14405, 2833, 44680, 47994, 58482, 89206].includes(Number(name))) return refuse();
+        if ((episodeMode || liveMode) && [14405, 2833, 44680, 47994, 58482, 89206].includes(Number(name))) return refuse();
         if (Object.hasOwn(cache, name)) return cache[name].exports;
         if (!Object.hasOwn(factories, name) || ++count > 4096) throw Error();
         const module = { exports: {} }; cache[name] = module;
@@ -104,7 +121,16 @@
       load.r = exports => { Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' }); Object.defineProperty(exports, '__esModule', { value: true }); };
       load.n = module => { const getter = module?.__esModule ? () => module.default : () => module; load.d(getter, { a: getter }); return getter; };
       let result;
-      if (!episodeMode) {
+      if (liveMode) {
+        stage = 'SOURCE';
+        const browser = load(60506).N, slot = input.contentType === 'slot';
+        const uri = load(21470).tw({ sourceParam: { type: load(68610).Y1.Streaming, playlists: input.playlists, isDrm: false,
+          contentId: input.contentId, mediaToken: input.mediaToken, ...(slot ? { cffId: 0, dtid: null } : {}) },
+          preferDashPlaylist: true, enforcePlainStream: false, ua: browser });
+        const clearKey = load(78307).rC.CLEARKEY;
+        if (typeof uri !== 'string' || !uri || uri.length > 2048 || typeof clearKey !== 'string' || clearKey.length > 2048 || violation) throw Error();
+        result = { nonce: input.nonce, contentType: input.contentType, contentId: input.contentId, uri, clearKey };
+      } else if (!episodeMode) {
         const helper = load(2833), deviceId = crypto.randomUUID(), deviceType = load(50052).bq.DEVICE_TYPE_WEB;
         if (deviceType !== 'DEVICE_TYPE_WEB' || !uuid(deviceId)) throw Error();
         stage = 'GUEST_DTO';

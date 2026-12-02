@@ -226,7 +226,8 @@ export class PairFixture {
   refresh(): void { this.publish(); }
 
   private watchAvailable(): boolean {
-    if (this.released || this.stopping || this.cleanupFailed || this.qualityStore !== 'ready' || this.qualitySave || !this.selected.A || !this.selected.B) return false;
+    // One or two selected feeds, as on Android (#888).
+    if (this.released || this.stopping || this.cleanupFailed || this.qualityStore !== 'ready' || this.qualitySave || !this.selected.A && !this.selected.B) return false;
     try { return this.lifecycle?.canWatch({ ...this.selected }) ?? true; } catch { return false; }
   }
 
@@ -275,7 +276,8 @@ export class PairFixture {
     this.retrying = { A: false, B: false };
     this.status = 'unavailable';
     this.publish();
-    const outcomes = await Promise.all(SIDES.map((side) => this.prepare(side, run)));
+    // An empty slot gets no player or preparation.
+    const outcomes = await Promise.all(SIDES.filter((side) => this.selected[side]).map((side) => this.prepare(side, run)));
     if (run !== this.generation) return 'cancelled';
     this.status = outcomes.includes('completed') ? 'completed' : outcomes.includes('blocked') ? 'blocked' : 'failed';
     this.publish();
@@ -394,13 +396,19 @@ export class PairFixture {
     return 'completed';
   }
 
+  // A single feed uses overall volume directly; a missing partner does not
+  // halve it (NativePairViewer).
   private applyMix(): void {
-    const gain = gains(this.mix);
+    const gain = this.paired ? gains(this.mix) : { A: this.mix.muteA ? 0 : this.mix.overall / 100, B: this.mix.muteB ? 0 : this.mix.overall / 100 };
     this.slots.A.current?.setGain(gain.A, this.mix.muteA);
     this.slots.B.current?.setGain(gain.B, this.mix.muteB);
   }
 
+  // Both feeds are selected; pair-only controls (Timing, mix, swap) need this.
+  get paired(): boolean { return this.selected.A !== undefined && this.selected.B !== undefined; }
+
   swap(): void {
+    if (!this.paired) return;
     this.primary = this.primary === 'A' ? 'B' : 'A';
     this.publish();
   }

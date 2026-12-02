@@ -1,6 +1,8 @@
 package net.fstab.tachiai.feature.presentation
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -1140,8 +1142,14 @@ internal class NativePairViewer(
             content.addView(adjustmentLabel)
             content.addView(pairOffsetControls)
         } else if (panel == "Status") {
+            val note = text("Requested offsets are not measured synchronization. Live movement is limited to the available window.")
+            // Copies exactly what the panel shows. TV has no usable clipboard,
+            // so it has no Copy button (#908).
+            if (!television) content.addView(button("Copy", "Copy playback status") {
+                copyStatus("${details.text}\n${note.text}")
+            }.apply { contentDescription = "Copy playback status" })
             content.addView(details)
-            content.addView(text("Requested offsets are not measured synchronization. Live movement is limited to the available window."))
+            content.addView(note)
         } else if (panel == "Quality") {
             content.addView(text("Feed overrides last for this session. Save stream defaults explicitly. Auto retains audio-first selection and device constraints."))
             NativeMixedSide.entries.filter { it in selectedSides }.forEach { side ->
@@ -1176,6 +1184,13 @@ internal class NativePairViewer(
             } else restoreRemoteFocus((content.getChildAt(0) as? LinearLayout)?.getChildAt(0), key = panel?.let(panelFocus::get))
         }
         } finally { focusMutationDepth-- }
+    }
+
+    private fun copyStatus(value: String) {
+        try {
+            checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                .setPrimaryClip(ClipData.newPlainText("Playback status", value))
+        } catch (_: Exception) {}
     }
 
     @SuppressLint("ClickableViewAccessibility")

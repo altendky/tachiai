@@ -7,8 +7,8 @@ import type { TwitchAppAccountReason } from './twitch-app-account';
 import { prepareTwitchAppSource } from './twitch-app-source';
 import type { TwitchAccountRequests } from './twitch-app-catalog';
 import { abemaAppRuntimeAvailable } from './abema-app-runtime';
-import { abemaAppReplayScope } from './abema-app-scope';
-import { prepareAbemaAppReplay } from './abema-app-guest';
+import { abemaAppResourceScope } from './abema-app-scope';
+import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 
@@ -84,35 +84,46 @@ export class BrowserAppPlayback implements AppPlayback {
   }
   available(source: AppConfiguredSource): boolean {
     if (this.failedCleanup || this.viewer?.blocked || this.active || !this.routeUsable(source)) return false;
-    if (source.service === 'abema') return this.abemaReady && source.resource.kind === 'episode' && source.resource.intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(source.resource.identity);
+    if (source.service === 'abema') {
+      // Episodes, live channels and broadcast slots ("channelId/slotId", #885).
+      // Whether a channel or slot is DRM, open or airing is only known when
+      // its feed is prepared, which then refuses it as Android does.
+      const { kind, intent, identity } = source.resource, id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+      return this.abemaReady && (kind === 'episode' && intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(identity) ||
+        kind === 'channel' && intent === 'CHANNEL' && id.test(identity) ||
+        kind === 'slot' && intent === 'BROADCAST' && identity.split('/').length === 2 && identity.split('/').every(part => id.test(part)));
+    }
     return (source.resource.kind === 'video' && source.resource.intent === 'VIDEO' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity) ||
       source.resource.kind === 'channel' && source.resource.intent === 'CHANNEL' && /^[a-z0-9_]{1,64}$/.test(source.resource.identity) ||
       source.resource.kind === 'broadcaster' && source.resource.intent === 'CHANNEL' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity)) && this.accounts.get(source.instanceId)?.current() === true;
   }
-  async watch(selection: Record<AppSide, AppChoice>, sources: readonly AppConfiguredSource[]): Promise<void> {
+  async watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[]): Promise<void> {
     if (this.active || this.failedCleanup || this.viewer?.blocked) throw Error('Viewer unavailable.');
-    const chosen = (side: AppSide) => sources.find(source => source.instanceId === selection[side].instanceId && source.id === selection[side].itemId);
-    const a = chosen('A'), b = chosen('B');
-    if (!a || !b || !this.available(a) || !this.available(b)) throw Error('Selected stream unavailable.');
+    const chosen = (side: AppSide) => { const choice = selection[side];
+      return choice ? sources.find(source => source.instanceId === choice.instanceId && source.id === choice.itemId) : undefined; };
+    // One feed may play alone, as on Android (#888); the empty slot gets no
+    // player, preparation or route.
+    const a = chosen('A'), b = chosen('B'), feeds = [a, b].filter(source => source !== undefined);
+    if (!feeds.length || selection.A && (!a || !this.available(a)) || selection.B && (!b || !this.available(b))) throw Error('Selected stream unavailable.');
     // A desktop route carries all of its provider's hosts for the whole app,
     // so both feeds of one provider must use the same first route.
     const plan = new Map<AppService, string>();
-    for (const source of [a, b]) {
+    for (const source of feeds) {
       const route = source.routes[0], prior = plan.get(source.service);
       if (prior !== undefined && prior !== route) throw Error('Selected stream unavailable.');
       plan.set(source.service, route);
     }
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
-    const feedOwners = new Map([a, b].map(source => [appSourceId(source), new AbortController()]));
+    const feedOwners = new Map(feeds.map(source => [appSourceId(source), new AbortController()]));
     const retiredByAccount = new Set<string>();
     const store = new AppQualityStore([...catalogue.keys()]);
-    const accountOwners = new Map([a, b].filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
+    const accountOwners = new Map(feeds.filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
     const releases = [...accountOwners.keys()].map(id => this.accounts.retain?.(id));
     this.active = true;
     const current = () => !lifetime.signal.aborted;
     this.configurationChanged = updated => {
-      for (const source of [a, b]) {
+      for (const source of feeds) {
         const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(source));
         // Native public deletion does not revoke an already-running session.
         // A changed captured route/resource or unreadable setup cannot grant IO.
@@ -144,10 +155,11 @@ export class BrowserAppPlayback implements AppPlayback {
         const owned = () => current() && !feedOwner.signal.aborted && (source.service !== 'twitch' || account?.current() === true);
         const signal = AbortSignal.any([lifetime.signal, feedOwner.signal]);
         if (source.service === 'abema') {
-          const scope = abemaAppReplayScope({ mode: 'app', sourceId: publicSource.id, episodeId: source.resource.identity });
-          return new AbemaProviderFrame(publicSource, core, changed, requestSignal => prepareAbemaAppReplay(scope, {
-            signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]),
-          }), { scope, signal, current: owned });
+          const scope = abemaAppResourceScope(publicSource.id, source.resource);
+          return new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
+            const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]) };
+            return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
+          }, { scope, signal, current: owned });
         }
         return new TwitchProviderPlayer(publicSource, core, changed, {
           resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },
@@ -167,12 +179,12 @@ export class BrowserAppPlayback implements AppPlayback {
       onExit: result => { header.hidden = false; this.failedCleanup ||= !result.cleanupConfirmed; },
     });
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
-      for (const source of [a, b]) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
+      for (const source of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
     }));
     try {
       // Each provider's imported route carries its traffic before any feed.
       for (const [service, route] of plan) if (route !== 'system' && !await this.routes?.ready(service, route)) throw Error('Selected stream unavailable.');
-      await viewer.watch({ A: appSourceId(a), B: appSourceId(b) });
+      await viewer.watch({ A: a && appSourceId(a), B: b && appSourceId(b) });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;

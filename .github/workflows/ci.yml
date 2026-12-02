@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           install_args: --locked --dry-run
           cache: false
@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           cache: true
 
@@ -178,7 +178,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # This job lints every variant, compiles device tests and runs unit
+      # tests, so its Gradle cache holds the other Android jobs' dependencies.
       - uses: ./.github/actions/setup-android
+        with:
+          save-gradle-cache: "true"
 
       - name: Lint, compile device tests and run diagnostic-only unit tests
         working-directory: apps/android
@@ -427,7 +431,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           install_args: conda:rpm-tools conda:createrepo_c
           cache: true
@@ -498,7 +502,7 @@ jobs:
         with:
           cache-key: core
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           cache: true
 
@@ -546,7 +550,7 @@ jobs:
           cache-shared-key: web
           cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.part == 'harness' }}
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           cache: true
 
@@ -751,7 +755,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           install_args: go
           cache: true
@@ -824,7 +828,7 @@ jobs:
           # Full history: the version counts commits, as Android's does.
           fetch-depth: 0
 
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           # rpmbuild packages the Linux rpm; the package test also builds a
           # signed repository (#873).

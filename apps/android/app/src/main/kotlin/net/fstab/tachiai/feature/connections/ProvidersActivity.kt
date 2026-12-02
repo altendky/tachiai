@@ -15,6 +15,7 @@ import net.fstab.tachiai.feature.presentation.TachiaiPrototypeTheme
 import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.network.ConnectionSummary
 import net.fstab.tachiai.presentation.*
+import net.fstab.tachiai.provider.abema.account.androidAbemaAccountInstanceRemoved
 
 class ProvidersActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -69,7 +70,11 @@ class ProvidersActivity : ComponentActivity() {
     }
     private fun remove(id: String) = mutate {
         runBlocking { ProviderPreferenceWrites.await(id) }
-        providerInstanceStore(this).remove(id) { legacyProviderSettings(this) }.also {
+        val store = providerInstanceStore(this)
+        val abema = store.read { legacyProviderSettings(this) }.any { it.id == id && it.service == PrototypeService.ABEMA }
+        store.remove(id) { legacyProviderSettings(this) }.also { remaining ->
+            // A removed ABEMA instance's saved account and sign-ins do not outlive it (#893).
+            if (abema) androidAbemaAccountInstanceRemoved(this, id, remaining.any { it.service == PrototypeService.ABEMA })
             // A removed instance's Source language and text-in-video choices are not kept (#643, #664).
             ProviderTextTranslation.update(this) { it.withoutInstance(id) }
         }

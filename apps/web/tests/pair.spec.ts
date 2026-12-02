@@ -43,7 +43,8 @@ test('explicit Watch starts duplicate independent real players with common audio
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
   await page.locator('#source-A-a-dash').check();
-  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+  // One feed may be watched alone, as on Android (#888).
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeEnabled();
   await watch(page, 'a-dash', 'a-dash');
   await playing(page); // No extra Play click or autoplay-policy override.
   const result = await page.evaluate(async () => {
@@ -273,7 +274,28 @@ test('one source list assigns A and B independently with 48 px checkbox targets'
     expect(box.width).toBeGreaterThanOrEqual(48); expect(box.height).toBeGreaterThanOrEqual(48);
   }
   await page.locator('#source-A-b-hls').uncheck();
+  await expect(page.locator('#watch')).toBeEnabled();
+  await page.locator('#source-B-a-dash').uncheck();
   await expect(page.locator('#watch')).toBeDisabled();
+});
+
+test('a single selected feed plays alone with overall volume and no pair-only controls or swap', async ({ page }) => {
+  await page.locator('#source-B-b-hls').check();
+  await page.getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const feed = window.pair.observe().feeds.B;
+    return feed?.state === 'ready' && !feed.paused && (feed.positionMs ?? 0) > 200;
+  })).toBe(true);
+  expect(await page.evaluate(() => ({ a: window.pair.slots.A.current, videos: document.querySelectorAll('video').length }))).toEqual({ a: undefined, videos: 1 });
+  // A mix that would halve a paired feed leaves the single feed at overall volume.
+  expect(await page.evaluate(() => window.pair.setMix({ overall: 80, balance: 0 }))).toBe('completed');
+  await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).volume)).toBeCloseTo(0.8);
+  expect(await page.evaluate(async () => {
+    window.pair.swap();
+    return { primary: window.pair.observe().primary, advance: await window.pair.advance('B', 100) };
+  })).toEqual({ primary: 'A', advance: 'unavailable' });
+  await expect(page.locator('#pane-A')).toBeHidden();
+  await page.evaluate(() => window.pair.stop());
 });
 
 test('held mix repeats suppress release click and stop on cancel, blur and panel dismissal', async ({ page }) => {
@@ -601,6 +623,26 @@ test('common Back order and idle visibility do not change playback', async ({ pa
   await watch(page);
   await playing(page);
   await expect(page.locator('#dock')).toBeHidden({ timeout: 6500 });
+});
+
+test('Status Copy puts exactly the panel text shown at the click on the clipboard', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await watch(page);
+  await playing(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Playback status' }).click();
+  await expect(page.locator('#status-panel')).toBeVisible();
+  // Playback rewrites the panel many times a second: record what it showed
+  // as Copy was pressed, in the same task and before the copy handler runs.
+  await page.evaluate(() => document.addEventListener('click', event => {
+    if ((event.target as Element).id !== 'status-copy') return;
+    document.body.dataset.shownAtCopy = document.getElementById('observations')!.textContent ?? '';
+  }, { capture: true }));
+  await page.getByRole('button', { name: 'Copy playback status' }).click();
+  const shown = await page.evaluate(() => document.body.dataset.shownAtCopy);
+  expect(shown).toContain('"feeds"');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+  await expect(page.locator('#status-panel')).toBeVisible();
 });
 
 test('Stop during loading and background retirement refuse stale players and permit fresh Watch', async ({ page }) => {

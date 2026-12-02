@@ -69,6 +69,45 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
 });
 
+test('normal app prepares only the one selected Twitch feed and plays it alone', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const calls = window.ownedSinglePlayback = { requests: [], retained: 0, released: 0 };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw); calls.requests.push(url.pathname);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
+    await new AppConfigStore().change(config => { const provider = config.providers[1];
+      config.assignments.A = null; config.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 1 && videos[0].currentTime > .2 && !videos[0].paused; }), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#pane-B video')).toHaveCount(1); await expect(page.locator('#pane-A')).toBeHidden();
+  await expect(page.locator('#chip-B')).toHaveText('B · Twitch · Virtual Japan · Live');
+  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#sources').click();
+  await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
+  expect(await page.evaluate(() => { const value = (window as any).ownedSinglePlayback; return { retained: value.retained, released: value.released, requests: value.requests.sort() }; }))
+    .toEqual({ retained: 1, released: 1, requests: ['/helix/users', '/helix/streams', '/gql', '/helix/users'].sort() });
+});
+
 test('removing a provider preserves its saved account and captured viewer until release; route changes invalidate it', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -319,4 +358,25 @@ test('the failure serializer copies only closed fields and values', async ({ pag
     none: [undefined, undefined],
     read: false,
   });
+});
+
+test('ABEMA admits configured episodes, live channels and broadcast slots once its runtime is ready', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { BrowserAppPlayback } = await import('/harness/src/app-playback.ts');
+    const playback = new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} });
+    const source = (kind: string, identity: string, intent: string) => ({ instanceId: 'owned-instance', id: 'owned-item', service: 'abema',
+      providerName: 'ABEMA', title: 'Owned', routes: ['system'], resource: { kind, identity, intent }, availability: 'UNKNOWN' }) as any;
+    const sources = [source('episode', '394-72_s10_p8529', 'VIDEO'), source('channel', 'abema-news', 'CHANNEL'), source('slot', 'abema-news/SLOT_1', 'BROADCAST'),
+      source('slot', 'abema-news', 'BROADCAST'), source('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), source('slot', 'abema-news/../x', 'BROADCAST'),
+      source('channel', 'abema-news', 'BROADCAST'), source('channel', '-x', 'CHANNEL'), source('series', 'x', 'COLLECTION')];
+    const before = sources.map(value => playback.available(value));
+    (playback as any).abemaReady = true;
+    return { before, after: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }),
+      reason: playback.unavailableReason(sources[1]) };
+  });
+  expect(result).toEqual({ before: Array(9).fill(false), after: [true, true, true, false, false, false, false, false, false], routed: false,
+    reason: 'ABEMA playback is not available yet.' });
 });

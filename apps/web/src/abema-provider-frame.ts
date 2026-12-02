@@ -5,6 +5,7 @@ import { ABEMA_SOURCE_ID } from './provider-catalogue';
 import { protectedReplayBinding } from './abema-protected-binding';
 import { abemaAppReplayScope, abemaAppTimer, type AbemaAppReplayScope } from './abema-app-scope';
 import { awaitProviderFrame, providerFrameOrigin, type ProviderFramePort } from './provider-frame-channel';
+import { playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 
 export interface AbemaProviderDiagnostic {
   cleanup: 'pending' | 'confirmed' | 'unconfirmed';
@@ -44,7 +45,7 @@ export class AbemaProviderFrame implements PlayerSession {
   private readonly scope?: Readonly<AbemaAppReplayScope>;
   private readonly ownerSignal?: AbortSignal;
   private readonly ownerCurrent: () => boolean;
-  private readonly ownerRetired = () => this.fail();
+  private readonly ownerRetired = () => this.fail({ stage: 'cancelled', phase: this.phase });
   private readonly lifetime = new AbortController();
   private readonly owned: boolean;
   private deadline: number;
@@ -52,6 +53,8 @@ export class AbemaProviderFrame implements PlayerSession {
   private lastClock = performance.now();
   private lastWall = Date.now();
   private state: Observation['state'] = 'loading';
+  private failed?: PlaybackFailure;
+  private phase: PlaybackFailurePhase = 'source';
   private timer?: ReturnType<typeof setTimeout>;
   private url?: string;
   private readonly origin: string;
@@ -107,30 +110,33 @@ export class AbemaProviderFrame implements PlayerSession {
   }
   private snapshot = (name: string, value: unknown) => {
     if (this.state === 'disposed' || this.lost) return;
-    if (name === 'gone') { this.lost = true; this.fail(); return; }
+    if (name === 'gone') { this.lost = true; this.fail(this.mediaFailure()); return; }
     if (name !== 'snapshot' || !exact(value, ['observation', 'diagnostic', 'changed', 'acknowledged']) || typeof value.observation !== 'string' ||
       value.observation.length > 16384 || typeof value.diagnostic !== 'string' || typeof value.changed !== 'boolean' ||
-      !Number.isSafeInteger(value.acknowledged) || (value.acknowledged as number) < 0 || (value.acknowledged as number) > this.sent) { this.fail(); return; }
+      !Number.isSafeInteger(value.acknowledged) || (value.acknowledged as number) < 0 || (value.acknowledged as number) > this.sent) { this.fail(this.mediaFailure()); return; }
     this.observation = value.observation;
     if (value.acknowledged === this.sent) { this.pending = {}; this.pendingSince = undefined; }
     // Requested values stand in only briefly; a frame that never applies them fails.
-    else if (this.pendingSince !== undefined && performance.now() - this.pendingSince > ACKNOWLEDGE_LIMIT_MS) { this.fail(); return; }
-    try { this.readDiagnostic(value.diagnostic); } catch { this.fail(); return; }
+    else if (this.pendingSince !== undefined && performance.now() - this.pendingSince > ACKNOWLEDGE_LIMIT_MS) { this.fail({ stage: 'timeout', phase: 'media' }); return; }
+    try { this.readDiagnostic(value.diagnostic); } catch { this.fail(this.mediaFailure()); return; }
     if (value.changed && this.initialized && this.active()) this.changed();
   };
   private active(): boolean {
     if (this.state === 'failed' || this.state === 'disposed') return false;
-    try { if (this.ownerSignal?.aborted || !this.ownerCurrent()) { this.fail(); return false; } }
-    catch { this.fail(); return false; }
+    const retired = { stage: 'cancelled', phase: this.phase } as const;
+    try { if (this.ownerSignal?.aborted || !this.ownerCurrent()) { this.fail(retired); return false; } }
+    catch { this.fail(retired); return false; }
     const clock = performance.now(), wall = Date.now();
-    if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry) { this.fail(); return false; }
+    if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry) { this.fail({ stage: 'timeout', phase: this.phase }); return false; }
     this.lastClock = clock; this.lastWall = wall;
-    if (this.port && !this.connected()) { this.lost = true; this.fail(); return false; }
+    if (this.port && !this.connected()) { this.lost = true; this.fail(this.mediaFailure()); return false; }
     return true;
   }
-  private fail() {
+  failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
+  private mediaFailure(): PlaybackFailure { return { stage: 'media', phase: 'media' }; }
+  private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }) {
     if (this.state === 'failed' || this.state === 'disposed') return;
-    this.state = 'failed'; this.lifetime.abort(); clearTimeout(this.timer); this.quality.close();
+    this.failed = cause; this.state = 'failed'; this.lifetime.abort(); clearTimeout(this.timer); this.quality.close();
     if (this.initialized && this.port?.open && !this.lost) { try { void this.closeChild().catch(() => {}); } catch {} }
     this.changed();
   }
@@ -177,6 +183,7 @@ export class AbemaProviderFrame implements PlayerSession {
         }
         if (!this.scope) this.expiry = Math.min(this.expiry, binding.expiresAtMs);
         this.arm();
+        this.phase = 'media';
         const url = new URL(base + (this.scope ? 'abema-app-player.html' : 'abema-provider-frame.html'), this.origin);
         url.searchParams.set('mediaOrigin', new URL(binding.uri).origin); if (this.owned) url.searchParams.set('owned', '1');
         this.url = url.href;
@@ -185,7 +192,7 @@ export class AbemaProviderFrame implements PlayerSession {
         // Replace initial about:blank; public origin only, no extra Back entry.
         this.surface.contentWindow.location.replace(this.url);
         const port = this.port = await this.wait(connected);
-        port.onEvent(this.snapshot); port.onClose(() => { if (this.state !== 'disposed') { this.lost = true; this.fail(); } });
+        port.onEvent(this.snapshot); port.onClose(() => { if (this.state !== 'disposed') { this.lost = true; this.fail(this.mediaFailure()); } });
         if (!this.active() || !this.connected()) throw refused();
         // Each document has its own clock, so the frame receives the time left.
         const remaining = Math.floor(Math.min(viewingDeadline - performance.now(), binding.expiresAtMs - Date.now()));
@@ -202,7 +209,11 @@ export class AbemaProviderFrame implements PlayerSession {
           if (!this.active()) throw refused(); this.arm();
         }
         this.state = 'ready'; this.changed(); return 'completed';
-      } catch { if (this.state !== 'disposed') this.fail(); return this.state === 'disposed' ? 'cancelled' : 'failed'; }
+      } catch (error) {
+        // A classified source refusal, else the step in progress; never its text.
+        if (this.state !== 'disposed') this.fail(playbackFailureOf(error) ?? (this.phase === 'media' ? this.mediaFailure() : { stage: 'unknown', phase: 'source' }));
+        return this.state === 'disposed' ? 'cancelled' : 'failed';
+      }
     })(); return this.loading;
   }
   observe(): Observation {
@@ -212,8 +223,8 @@ export class AbemaProviderFrame implements PlayerSession {
         if (value.id !== this.source.id || !['ready', 'loading', 'failed', 'disposed'].includes(value.state) || !value.quality ||
           value.seekable !== false || !Array.isArray(value.qualities) || value.qualities.length) throw refused();
         this.last = { ...value, ...structuredClone(this.pending) };
-        if (value.state === 'failed' || value.state === 'disposed') this.fail();
-      } catch { this.fail(); }
+        if (value.state === 'failed' || value.state === 'disposed') this.fail(this.mediaFailure());
+      } catch { this.fail(this.mediaFailure()); }
     }
     return JSON.parse(JSON.stringify({ ...this.last, state: this.state }));
   }
@@ -232,7 +243,7 @@ export class AbemaProviderFrame implements PlayerSession {
     return this.port.call('play').then(value => {
       if (!RESULTS.includes(value as CommandResult)) throw refused();
       return this.active() && this.connected() ? value as CommandResult : 'cancelled';
-    }).catch(() => { this.fail(); return 'failed'; });
+    }).catch(() => { this.fail(this.mediaFailure()); return 'failed'; });
   }
   private command(method: string, value: unknown, requested: AbemaProviderFrame['pending']) {
     if (!this.port) return;

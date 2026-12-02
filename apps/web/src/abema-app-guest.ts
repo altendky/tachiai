@@ -3,6 +3,7 @@ import { abemaAppExact, abemaAppJson, abemaAppToken } from './abema-app-json';
 import { ABEMA_APP_REPLAY, eligibleAbemaAppReplay, validateAbemaAppSelection } from './abema-app-replay';
 import { abemaAppReplayScope, type AbemaAppReplayScope } from './abema-app-scope';
 import { ABEMA_APP_VERSION } from './abema-bundles';
+import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
 
 export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' | 'selection' | 'source' | 'closed';
@@ -15,6 +16,11 @@ export interface AbemaAppReplayPacket {
   userId: string; licenseUri: string; requestStartedNs: string;
 }
 const refused = () => Error('ABEMA preparation unavailable.');
+// Anonymous guest setup is ABEMA's account step; the rest prepares the stream.
+const GUEST_STAGES: Record<AbemaAppGuestPhase, PlaybackFailureStage> = { runtime: 'stream', guest: 'account', profile: 'account',
+  token: 'account', ready: 'stream', program: 'stream', gateway: 'stream', selection: 'stream', source: 'stream', closed: 'cancelled' };
+const guestPhase = (phase: AbemaAppGuestPhase): PlaybackFailurePhase | undefined =>
+  phase === 'closed' ? undefined : phase === 'ready' || phase === 'source' ? 'source' : phase;
 const user = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
 
@@ -50,27 +56,44 @@ export class AbemaAppGuest {
   private lastWall = Date.now();
   private timer: ReturnType<typeof setTimeout>;
   private state: AbemaAppGuestDiagnostic = { phase: 'runtime', guestAccepted: false, profileMatched: false, tokenAccepted: false };
+  // Closed diagnostics only: the step that was open, its HTTP status and why.
+  private closedPhase?: AbemaAppGuestPhase;
+  private status?: number;
+  private timedOut = false;
   private readonly externalAbort = () => this.close();
   private constructor(private readonly options: AbemaAppGuestOptions) {
     const budget = options.lifetimeMs ?? 120000;
     if (!Number.isSafeInteger(budget) || budget < 1 || budget > 120000 || options.signal.aborted) throw refused();
     this.started = this.lastClock; this.deadline = this.lastClock + budget; this.expiry = this.lastWall + budget;
     this.signal = AbortSignal.any([options.signal, this.life.signal]); this.fetch = options.fetch ?? fetch.bind(window);
-    this.timer = setTimeout(() => this.close(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
+    this.timer = setTimeout(() => this.expire(), budget); options.signal.addEventListener('abort', this.externalAbort, { once: true });
   }
   static async prepare(options: AbemaAppGuestOptions): Promise<AbemaAppGuest> {
     const owner = new AbemaAppGuest(options);
-    try { await owner.prepare(); owner.active(); return owner; } catch { owner.close(); throw refused(); }
+    try { await owner.prepare(); owner.active(); return owner; } catch (error) { const failure = owner.failure(error); owner.close(); throw failure; }
+  }
+  private expire(): void { this.timedOut = true; this.close(); }
+  private failure(error: unknown): PlaybackFailureError {
+    if (error instanceof PlaybackFailureError) return error;
+    const closed = this.state.phase === 'closed', phase = guestPhase(closed ? this.closedPhase ?? 'closed' : this.state.phase);
+    const value: PlaybackFailure = { stage: this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase],
+      ...(phase ? { phase } : {}), ...(this.status === undefined ? {} : { httpStatus: this.status }) };
+    return new PlaybackFailureError('ABEMA preparation unavailable.', value);
   }
   private active(): void {
     const clock = performance.now(), wall = Date.now();
-    if (this.signal.aborted || this.state.phase === 'closed' || clock < this.lastClock || wall < this.lastWall ||
-      clock >= Math.min(this.deadline, this.resourceDeadline) || wall >= Math.min(this.expiry, this.resourceExpiry)) { this.close(); throw refused(); }
+    const late = clock < this.lastClock || wall < this.lastWall ||
+      clock >= Math.min(this.deadline, this.resourceDeadline) || wall >= Math.min(this.expiry, this.resourceExpiry);
+    if (this.signal.aborted || this.state.phase === 'closed' || late) {
+      if (late) this.timedOut = true;
+      const failure = this.failure(refused()); this.close(); throw failure;
+    }
     this.lastClock = clock; this.lastWall = wall;
   }
   private async json(uri: string, init: RequestInit, maximum = 65536): Promise<Record<string, unknown>> {
-    this.active();
+    this.active(); this.status = undefined;
     const response = await this.fetch(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+    this.status = httpStatus(response.status);
     this.active(); if (response.status !== 200 || response.redirected) throw refused();
     const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum); this.active();
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
@@ -113,7 +136,7 @@ export class AbemaAppGuest {
       const eligibility = eligibleAbemaAppReplay(metadata, Date.now(), episodeId);
       this.resourceDeadline = Math.min(this.deadline, clock + (eligibility.expiresAtMs - wall));
       this.resourceExpiry = Math.min(this.expiry, eligibility.expiresAtMs); this.active();
-      clearTimeout(this.timer); this.timer = setTimeout(() => this.close(), Math.max(1, this.resourceDeadline - performance.now()));
+      clearTimeout(this.timer); this.timer = setTimeout(() => this.expire(), Math.max(1, this.resourceDeadline - performance.now()));
       const nonce = crypto.randomUUID().replaceAll('-', '');
       const { userAgent, platform, vendor, maxTouchPoints } = this.browser;
       const input = { episodeId, metadata, gateway: null as unknown, nonce, expiresAtMs: eligibility.expiresAtMs,
@@ -155,12 +178,12 @@ export class AbemaAppGuest {
       userId: context.userId, licenseUri: selected.licenseUri, requestStartedNs: ns(this.started) };
       if (JSON.stringify(result).length > 32768) throw refused();
       this.state.phase = 'source'; return result;
-    } catch { this.close(); throw refused(); }
+    } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
   }
   diagnostic(): AbemaAppGuestDiagnostic { return { ...this.state }; }
   close(): void {
     if (this.state.phase === 'closed') return;
-    this.state.phase = 'closed'; this.life.abort(); clearTimeout(this.timer);
+    this.closedPhase = this.state.phase; this.state.phase = 'closed'; this.life.abort(); clearTimeout(this.timer);
     this.options.signal.removeEventListener('abort', this.externalAbort); this.#runtime?.close(); this.#runtime = undefined;
     if (this.#context) Object.assign(this.#context, { userId: '', bearer: '', deviceId: '', mediaToken: '' }); this.#context = undefined;
   }

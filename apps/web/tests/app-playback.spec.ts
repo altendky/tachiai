@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -178,4 +178,145 @@ test('the desktop app routes each provider by its first route and waits for it b
     `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`]);
   expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
   expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
+});
+
+// Provider text and source values a failure must never carry into the Status panel.
+const SECRETS = ['ownedsignature', 'ownedopaquevalue', 'tok3n-provider-secret', 'virtualjapan', 'usher', '://', 'token='];
+async function failedStatus(page: Page, baseURL: string, mode: string, usher = 200) {
+  const origin = new URL(baseURL).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    if (usher !== 200) return route.fulfill({ status: usher, headers: { 'access-control-allow-origin': origin }, body: 'tok3n-provider-secret' });
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const mode = ${JSON.stringify(mode)}, secret = 'tok3n-provider-secret';
+    const access = authorization => ({ data: { streamPlaybackAccessToken: { signature: 'ownedsignature', value: 'ownedopaquevalue', authorization } } });
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw);
+        if (mode === 'account') throw Error(secret + ' ' + raw);
+        if (url.pathname === '/gql') {
+          if (mode === 'gql-status') return Response.json({ error: 'Unauthorized', status: 401, message: secret }, { status: 401 });
+          if (mode === 'gql-errors') return Response.json({ errors: [{ message: secret, path: [raw] }], data: { streamPlaybackAccessToken: null } });
+          if (mode === 'forbidden') return Response.json(access({ isForbidden: true, forbiddenReasonCode: 'GEOBLOCKED' }));
+          if (mode === 'forbidden-other') return Response.json(access({ isForbidden: true, forbiddenReasonCode: secret }));
+          return Response.json(access({ isForbidden: false, forbiddenReasonCode: 'NONE' }));
+        }
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        if (mode === 'identity-status') return Response.json({ message: secret }, { status: 404 });
+        return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    await new AppConfigStore().change(config => { const provider = config.providers[1], stream = provider.streams[2];
+      config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect(page.locator('#retry-A')).toBeVisible({ timeout: 15000 }); await expect(page.locator('#retry-B')).toBeVisible();
+  await expect(page.locator('#message-A span')).toHaveText('Playback failed.');
+  if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#more').click(); await page.locator('#status').click();
+  await expect(page.locator('#status-panel')).toBeVisible();
+  const text = (await page.locator('#observations').textContent())!;
+  for (const secret of SECRETS) expect(text).not.toContain(secret);
+  const state = JSON.parse(text);
+  expect(state.failures.B).toEqual(state.failures.A);
+  expect(state.feeds.A.state).toBe('failed');
+  return state.failures.A;
+}
+
+test('the Status panel names a GQL HTTP refusal without provider text', async ({ page, baseURL }) => {
+  expect(await failedStatus(page, baseURL!, 'gql-status')).toEqual({ stage: 'gql', phase: 'gql', httpStatus: 401 });
+});
+
+test('the Status panel reports GQL errors as a boolean only', async ({ page, baseURL }) => {
+  expect(await failedStatus(page, baseURL!, 'gql-errors')).toEqual({ stage: 'gql', phase: 'gql', httpStatus: 200, gqlErrors: true });
+});
+
+test('the Status panel reports a live permission refusal with its closed reason', async ({ page, baseURL }) => {
+  expect(await failedStatus(page, baseURL!, 'forbidden')).toEqual({ stage: 'permission', phase: 'gql', httpStatus: 200, gqlErrors: false,
+    livePermission: { status: 'forbidden', reason: 'GEOBLOCKED' } });
+});
+
+test('an unknown live permission code becomes the closed reason other', async ({ page, baseURL }) => {
+  expect(await failedStatus(page, baseURL!, 'forbidden-other')).toEqual({ stage: 'permission', phase: 'gql', httpStatus: 200, gqlErrors: false,
+    livePermission: { status: 'forbidden', reason: 'other' } });
+});
+
+test('the Status panel names identity and account refusals', async ({ page, baseURL }) => {
+  expect(await failedStatus(page, baseURL!, 'identity-status')).toEqual({ stage: 'identity', phase: 'identity', httpStatus: 404 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  expect(await failedStatus(page, baseURL!, 'account')).toEqual({ stage: 'account', phase: 'identity' });
+});
+
+test('the Status panel exposes the closed media snapshot of a refused media request', async ({ page, baseURL }) => {
+  const failure = await failedStatus(page, baseURL!, 'media', 403);
+  expect(failure).toMatchObject({ stage: 'media', phase: 'media', httpStatus: 403,
+    media: { refusal: 'http-status', requestKind: 'manifest', method: 'GET' } });
+  expect(Object.keys(failure.media).every(key => ['checkpoint', 'refusal', 'requestKind', 'method', 'sdkCategory', 'sdkCode'].includes(key))).toBe(true);
+});
+
+test('the shared deadline is reported as a timeout naming the source or media phase', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', () => { /* Never answers: the load deadline expires. */ });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { TwitchProviderPlayer } = await import('/harness/src/twitch-provider-player.ts');
+    const id = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b:0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+    const run = async (freshSource: any, remainingMs: number) => {
+      const player = new TwitchProviderPlayer({ id, kind: 'provider' }, undefined as any, () => {}, { resource: { kind: 'live', identity: 'virtualjapan' },
+        signal: new AbortController().signal, current: () => true, remainingMs: () => remainingMs, freshSource });
+      document.body.append(player.surface);
+      const outcome = await player.load(), failure = player.failure(); await player.dispose(); return { outcome, failure };
+    };
+    return {
+      source: await run((_signal: AbortSignal, progress: (phase: string) => void) => { progress('gql'); return new Promise(() => {}); }, 300),
+      media: await run(async () => 'https://usher.ttvnw.net/api/v2/channel/hls/virtualjapan.m3u8?sig=ownedsignature&token=ownedopaquevalue', 3000),
+    };
+  });
+  expect(result.source).toEqual({ outcome: 'failed', failure: { stage: 'timeout', phase: 'gql' } });
+  expect(result.media).toMatchObject({ outcome: 'failed', failure: { stage: 'timeout', phase: 'media', media: { checkpoint: 'load-timeout', refusal: 'load-timeout' } } });
+  expect(JSON.stringify(result)).not.toContain('ownedsignature');
+});
+
+test('the failure serializer copies only closed fields and values', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
+  await page.goto('app.html');
+  const result = await page.evaluate(async () => {
+    const { playbackFailureView, PlaybackFailureError } = await import('/harness/src/playback-failure.ts');
+    const secret = 'https://usher.ttvnw.net/x?token=ownedopaquevalue';
+    let read = false;
+    const hostile: any = { stage: 'gql', phase: secret, httpStatus: '401', gqlErrors: 'true', accountReason: secret, url: secret, message: secret,
+      livePermission: { status: 'forbidden', reason: secret }, media: { checkpoint: 'response', refusal: 'http-status', requestKind: secret,
+        method: 'GET', sdkCategory: 11, sdkCode: 1001, url: secret, http: 403 } };
+    Object.defineProperty(hostile, 'gqlErrors', { get() { read = true; return true; }, enumerable: true });
+    return {
+      hostile: playbackFailureView(hostile),
+      stage: playbackFailureView({ stage: secret, httpStatus: 99, accountReason: 'network', livePermission: { status: 'forbidden', reason: 'GEOBLOCKED', extra: secret } }),
+      media: playbackFailureView({ stage: 'media', media: { checkpoint: secret, refusal: 'sdk' } }),
+      error: new PlaybackFailureError(secret, { stage: 'account', accountReason: secret } as any).failure,
+      none: [playbackFailureView(undefined), playbackFailureView(secret)],
+      read,
+    };
+  });
+  expect(result).toEqual({
+    hostile: { stage: 'gql', media: { checkpoint: 'response', refusal: 'http-status', method: 'GET', sdkCode: 1001 } },
+    stage: { stage: 'unknown', accountReason: 'network', livePermission: { status: 'forbidden', reason: 'GEOBLOCKED' } },
+    media: { stage: 'media' },
+    error: { stage: 'account' },
+    none: [undefined, undefined],
+    read: false,
+  });
 });

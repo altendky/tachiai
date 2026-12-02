@@ -1,6 +1,7 @@
 import { Harness, type CommandResult, type Observation, type PlayerFactory, type Source, type TimingCore } from './player';
 import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
+import { playbackFailureView, type PlaybackFailure } from './playback-failure';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -17,6 +18,8 @@ export interface PairObservation {
   selected: Record<Side, string | undefined>;
   feeds: Record<Side, Observation | undefined>;
   results: Record<Side, CommandResult | undefined>;
+  // Closed, privacy-safe classification of each failed feed (Status panel).
+  failures: Record<Side, PlaybackFailure | undefined>;
   desiredPlaying: boolean;
   busy: boolean;
   stopping: boolean;
@@ -220,7 +223,9 @@ export class PairFixture {
     return {
       mode: this.mode, selected: { ...this.selected },
       feeds: { A: this.slots.A.current?.observe(), B: this.slots.B.current?.observe() },
-      results: { ...this.results }, desiredPlaying: this.desiredPlaying,
+      results: { ...this.results },
+      failures: { A: playbackFailureView(this.slots.A.failure), B: playbackFailureView(this.slots.B.failure) },
+      desiredPlaying: this.desiredPlaying,
       busy: this.timing !== undefined, stopping: this.stopping, retrying: { ...this.retrying },
       mix: { ...this.mix }, primary: this.primary, floating: { ...this.floating }, fitVideo: this.fitVideo,
       requestedAdjustmentMs: this.adjustment, adjustmentValid: this.adjustmentValid, status: this.status,

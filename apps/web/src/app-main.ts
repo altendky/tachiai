@@ -171,11 +171,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     handle.onpointercancel = handle.onlostpointercapture = () => { if (gesture) cancel(); };
     return anchor;
   };
-  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig) => {
+  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig, removed?: () => void) => {
     openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Cancel', () => dialog.close()), button('Delete', () => {
       if (busy()) return;
-      void perform(update).then(ok => { if (ok) dialog.close(); else content.append(node('p', 'Deletion could not be saved. Try again.', 'error')); });
+      void perform(update).then(ok => { if (ok) { dialog.close(); removed?.(); } else content.append(node('p', 'Deletion could not be saved. Try again.', 'error')); });
     })); content.append(actions);
   };
   const editName = (provider: AppProvider) => {
@@ -301,7 +301,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
           'Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.', value => {
             if (!value.providers.some(item => item.id === provider.id)) throw Error('Provider unavailable');
             value.providers = value.providers.filter(item => item.id !== provider.id); return value;
-          }) },
+          }, () => { if (provider.service === 'abema') void abemaAccounts?.remove(provider.id); }) },
       ])); list.append(row);
     }
     container.append(list); const actions = node('div', undefined, 'button-stack');

@@ -10,6 +10,7 @@ interface DesktopAbemaAccountBridge {
   cancel(instanceId: string): Promise<unknown>;
   check(instanceId: string): Promise<unknown>;
   forget(instanceId: string): Promise<unknown>;
+  remove(instanceId: string): Promise<unknown>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -80,13 +81,16 @@ export class DesktopAbemaAccounts {
   cancel(instanceId: string) { return this.act(this.bridge.cancel(instanceId)); }
   check(instanceId: string) { return this.act(this.bridge.check(instanceId)); }
   forget(instanceId: string) { return this.act(this.bridge.forget(instanceId)); }
+  // The provider instance was deleted: main ends any sign-in, deletes its
+  // saved account and clears its sign-in browser.
+  remove(instanceId: string) { this.views.delete(instanceId); return this.act(this.bridge.remove(instanceId)); }
 }
 
 let accounts: DesktopAbemaAccounts | undefined;
 export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
   if (accounts) return accounts;
   const bridge = (globalThis as { tachiaiDesktop?: { abemaAccount?: DesktopAbemaAccountBridge } }).tachiaiDesktop?.abemaAccount;
-  if (!bridge || (['status', 'load', 'connect', 'signInAgain', 'cancel', 'check', 'forget', 'subscribe'] as const)
+  if (!bridge || (['status', 'load', 'connect', 'signInAgain', 'cancel', 'check', 'forget', 'remove', 'subscribe'] as const)
     .some(name => typeof bridge[name] !== 'function')) return undefined;
   return accounts = new DesktopAbemaAccounts(bridge);
 }

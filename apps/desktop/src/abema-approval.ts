@@ -69,6 +69,10 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   private readonly sessions = new WeakMap<Session, Owned>();
   private barSession?: Session;
   constructor(private readonly routes: RouteManager, private readonly development: boolean) {
+    // Android's owner watch: a sign-in whose route was replaced ends at once.
+    routes.subscribe(() => {
+      for (const owned of this.owned.values()) if (owned.view && owned.attempt && !owned.attempt.current()) this.refuse(owned);
+    });
     // Return to Tachiai, only from a current bar's top frame.
     ipcMain.on(APPROVAL_BAR_CHANNELS.return, (event, ...args: unknown[]) => {
       if (args.length !== 0 || !event.senderFrame || event.senderFrame.parent !== null) return;
@@ -131,7 +135,10 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     // ABEMA's routed hosts, or while ABEMA's route is not ready is refused,
     // as is everything while no sign-in or check is running.
     target.webRequest.onBeforeRequest((details, callback) => {
-      const admitted = owned.routed && (owned.view !== undefined || owned.requests > 0) &&
+      // The window's own requests only while its sign-in is current, which
+    // includes ABEMA's route being the one it began on (Android re-checks its
+    // route owner on every request).
+    const admitted = owned.routed && (owned.view !== undefined && owned.attempt?.current() === true || owned.requests > 0) &&
         abemaApprovalRequestAllowed(details.url, details.method, details.resourceType === 'mainFrame') &&
         this.routes.carries('abema', details.url) && !this.routes.blocks(details.url);
       callback({ cancel: !admitted });
@@ -220,7 +227,20 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     contents.on('render-process-gone', () => { if (owned.view?.page === contents) this.refuse(owned); });
   }
 
-  route(): string { return this.routes.assignment('abema'); }
+  route(): string { return this.routes.identity('abema'); }
+
+  // A deleted provider instance: its window closes and its profile's cookies,
+  // storage and cache are cleared. (Electron cannot drop a loaded partition's
+  // directory while running; it stays, empty.)
+  async clear(instanceId: string): Promise<void> {
+    const known = this.owned.get(instanceId);
+    if (known?.view) this.discard(known, known.view);
+    if (known) known.attempt = undefined;
+    const target = known?.session ?? session.fromPartition(abemaApprovalPartition(instanceId));
+    await target.clearStorageData();
+    await target.clearCache();
+    await target.clearAuthCache();
+  }
 
   // Opens the window at once, as Android shows its Activity: Sign in again
   // first clears the profile's cookies, storage and cache; then ABEMA's page

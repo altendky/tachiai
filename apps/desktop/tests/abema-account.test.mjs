@@ -245,7 +245,8 @@ function memoryStore() {
 function host(replies = {}) {
   const value = {
     attempt: undefined, windows: 0, closes: 0, resets: 0, requests: [], openResult: true, currentRoute: 'system',
-    route: () => value.currentRoute,
+    route: () => value.currentRoute, cleared: [],
+    async clear(id) { value.cleared.push(id); },
     async open(attempt, fresh) {
       if (!value.openResult) return undefined;
       if (fresh) value.resets++;
@@ -368,6 +369,58 @@ test('a route change or Cancel before the save commits saves nothing', async () 
   window.attempt.closed();
   await settle(); await settle(); await settle();
   assert.deepEqual([view().status, view().saved, store.records.size, store.calls.includes('replace')], ['MISSING', false, 0, true]);
+});
+
+test('a replaced route ends the sign-in as cancelled, with or without a grant', async () => {
+  for (const how of ['refused', 'closed']) {
+    const { value, window, store, view } = await accounts();
+    await value.connect(INSTANCE);
+    window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+    window.currentRoute = 'system#2';
+    assert.equal(window.attempt.current(), false);
+    // Captured after the change: refused.
+    window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+    if (how === 'refused') window.attempt.refused(); else window.attempt.closed();
+    await settle(); await settle();
+    assert.deepEqual([view().status, view().canCancel, window.requests.length, store.records.size], ['TEMPORARY', false, 0, 0], how);
+  }
+  // Without a grant, closing after a route change is also a cancelled sign-in.
+  const { value, window, view } = await accounts();
+  await value.connect(INSTANCE);
+  window.currentRoute = 'other#3';
+  window.attempt.closed();
+  await settle();
+  assert.equal(view().status, 'TEMPORARY');
+});
+
+test('deleting an instance ends its sign-in, deletes its grant and clears its browser; a racing save is not kept', async () => {
+  const { value, window, store, view } = await accounts();
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW, generation: 1 });
+  await value.connect(INSTANCE);
+  window.attempt.candidate(decodedAbemaGrant(token(), USER, NOW));
+  let release;
+  store.beforeCommit = () => new Promise(resolve => { release = resolve; });
+  window.attempt.closed();
+  await settle(); await settle(); await settle();
+  assert.ok(release, 'save started');
+  const removing = value.remove(INSTANCE);
+  release();
+  assert.equal(await removing, true);
+  await settle();
+  assert.equal(store.records.size, 0);
+  assert.deepEqual(window.cleared, [INSTANCE]);
+  assert.ok(store.calls.includes('forget'));
+  assert.deepEqual([view().status, view().saved], ['MISSING', false]);
+  await assert.rejects(value.remove('x'), refusedWith('REFUSED'));
+});
+
+test('idle entries make room past the instance limit; busy ones do not', async () => {
+  const { value } = await accounts();
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  for (let n = 0; n < 40; n++) { value.status(id(n)); await settle(); }
+  assert.equal(value.status(id(0)).status, 'MISSING');
+  for (let n = 100; n < 132; n++) assert.equal(await value.connect(id(n)), true);
+  assert.throws(() => value.status(id(200)), refusedWith('REFUSED'));
 });
 
 test('Cancel during verification drops it; a stalled check reaches its time limit', async () => {

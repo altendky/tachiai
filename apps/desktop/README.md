@@ -142,6 +142,10 @@ run against real providers yet.
     deletes the saved grant and keeps the sign-in window's login; **Sign in
     again** also clears that window's cookies, storage and cache first.
     Nothing is renewed yet, so an expired grant needs **Sign in again**.
+    Deleting the provider instance ends its sign-in, deletes its grant and
+    clears its sign-in profile. A sign-in ends as cancelled when ABEMA's
+    route is replaced (including A → system → A), as Android's owner watch
+    ends it.
   - Nothing here logs a URL, header, id or token.
 - **Lockdown.** No page gets Node access; context isolation and the
   renderer sandbox are on. The app window's top frame gets one preload, the

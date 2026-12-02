@@ -52,6 +52,8 @@ export interface AbemaApprovalHost {
   // Which route ABEMA's traffic uses now. A sign-in that began on another
   // route is not verified or saved (Android ends it when its route owner changes).
   route(): string;
+  // Clears a deleted instance's sign-in browser profile.
+  clear(instanceId: string): Promise<void>;
 }
 export interface AbemaAccountStorage {
   read(instanceId: string): Promise<StoredAbemaAccount | null>;
@@ -114,7 +116,14 @@ export class AbemaAccounts {
   private entry(instanceId: string): Entry {
     if (!validAbemaInstanceId(instanceId)) throw new AbemaAccountError('REFUSED');
     let entry = this.entries.get(instanceId);
-    if (!entry && this.entries.size >= MAXIMUM_INSTANCES) throw new AbemaAccountError('REFUSED');
+    if (entry) { this.entries.delete(instanceId); this.entries.set(instanceId, entry); }
+    // Idle entries are only a cache of the saved account: the least recently
+    // used one makes room, and is read again when next asked for.
+    if (!entry && this.entries.size >= MAXIMUM_INSTANCES) {
+      const idle = [...this.entries].find(([, value]) => value.loaded && !value.busy && !value.forgetting && !value.flow && !value.pending && !value.abort);
+      if (!idle) throw new AbemaAccountError('REFUSED');
+      this.clock.clearTimeout(idle[1].expiry); idle[1].run++; this.entries.delete(idle[0]);
+    }
     if (!entry) {
       entry = { status: 'MISSING', progress: 'READING', busy: true, forgetting: false, record: null, loaded: false, validated: false,
         run: 0, epoch: 0, flow: false };
@@ -265,7 +274,14 @@ export class AbemaAccounts {
         current,
         candidate: grant => { if (current()) pending.candidate = grant; },
         closed: () => { if (entry.pending === pending && !pending.ended) void this.returned(instanceId, entry, pending); },
-        refused: () => { if (entry.pending === pending && !pending.ended) { pending.window = undefined; this.cancel(instanceId); } },
+        refused: () => {
+          if (entry.pending !== pending || pending.ended) return;
+          pending.window = undefined;
+          const moved = this.host.route() !== pending.route;
+          this.cancel(instanceId);
+          // A replaced route cancels the sign-in, as a changed route owner does on Android.
+          if (moved) { this.failed(entry, 'CANCELLED'); this.publish(); }
+        },
       }, fresh);
       if (!window) throw new AbemaAccountError('TEMPORARY');
       if (!current()) { window.close(); throw new AbemaAccountError('CANCELLED'); }
@@ -308,6 +324,7 @@ export class AbemaAccounts {
       const run = ++entry.run;
       this.end(entry, pending);
       if (this.clock.now() >= pending.deadline) this.failed(entry, 'EXPIRED');
+      else if (this.host.route() !== pending.route) this.failed(entry, 'CANCELLED');
       entry.busy = false; this.finishRun(entry, run);
       return;
     }
@@ -323,6 +340,7 @@ export class AbemaAccounts {
         if (now < began || now >= grant.expiresAtMs) throw new AbemaAccountError('EXPIRED');
         if (entry.run !== run || entry.pending !== pending || pending.ended || this.host.route() !== pending.route) throw new AbemaAccountError('CANCELLED');
       };
+      grantCurrent();
       const profile = abemaProfileResult(...this.reply(await this.request(instanceId, entry, run, abemaProfileUrl(grant.userId), grant.bearer, pending.deadline)));
       grantCurrent();
       if (profile.kind !== 'identity' || profile.id !== grant.userId) throw new AbemaAccountError('REFUSED');
@@ -381,6 +399,25 @@ export class AbemaAccounts {
       this.publish();
     }
     return true;
+  }
+
+  // The provider instance was deleted: any sign-in ends, its saved grant is
+  // deleted and its sign-in browser profile cleared. A save still in flight
+  // is not committed or adopted.
+  async remove(instanceId: string): Promise<boolean> {
+    if (!validAbemaInstanceId(instanceId)) throw new AbemaAccountError('REFUSED');
+    const entry = this.entries.get(instanceId);
+    if (entry) {
+      entry.run++; entry.epoch++; entry.abort?.abort();
+      if (entry.pending) this.end(entry, entry.pending);
+      this.clock.clearTimeout(entry.expiry);
+      this.entries.delete(instanceId);
+    }
+    let removed = true;
+    try { await this.store.forget(instanceId); } catch { removed = false; }
+    try { await this.host.clear(instanceId); } catch { removed = false; }
+    this.publish();
+    return removed;
   }
 
   // App shutdown: every attempt ends and nothing more is saved.

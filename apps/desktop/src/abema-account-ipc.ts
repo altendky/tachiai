@@ -12,6 +12,7 @@ export const ABEMA_ACCOUNT_CHANNELS = {
   cancel: 'tachiai:abema-account:cancel',
   check: 'tachiai:abema-account:check',
   forget: 'tachiai:abema-account:forget',
+  remove: 'tachiai:abema-account:remove',
   changed: 'tachiai:abema-account:changed',
 } as const;
 
@@ -31,5 +32,7 @@ export function installAbemaAccountIpc(ipc: IpcMain, appWindows: ReadonlySet<Web
   handle(ABEMA_ACCOUNT_CHANNELS.connect, id => started(accounts.connect(id)));
   handle(ABEMA_ACCOUNT_CHANNELS.signInAgain, id => started(accounts.connect(id, true)));
   handle(ABEMA_ACCOUNT_CHANNELS.forget, id => started(accounts.forget(id)));
+  // The app deleted this provider instance.
+  handle(ABEMA_ACCOUNT_CHANNELS.remove, async id => ({ ok: await accounts.remove(id) }));
   handle(ABEMA_ACCOUNT_CHANNELS.cancel, id => ({ ok: accounts.cancel(id) }));
 }

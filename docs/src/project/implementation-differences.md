@@ -457,7 +457,10 @@ connection** dialog is a fallback for a grant that reached the app process
 without the app finishing it, such as a return while the app was in the
 background; on desktop the main process both observes the grant and sees the
 window close, and verifies at once, so that state cannot occur and the dialog
-is not ported. The grant is not yet used for desktop playback or My list.
+is not ported. Deleting a desktop ABEMA instance also deletes its saved grant
+and clears its sign-in profile; Android's instance removal leaves its grant
+record and shared approval profile in place. The grant is not yet used for
+desktop playback or My list.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked

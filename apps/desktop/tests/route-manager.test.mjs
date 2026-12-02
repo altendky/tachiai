@@ -124,9 +124,23 @@ test('providers with an imported route go only through it, fail closed otherwise
     // session's connections (main), and the next request uses the route.
     const before = closes, attachedBefore = attached.closes;
     assert.equal(await manager.settled('abema'), true);
+    // A route change is seen by subscribers and changes the provider's identity.
+    const identity = manager.identity('abema');
+    let notified = 0;
+    const unsubscribe = manager.subscribe(() => { notified++; });
     await manager.assign({ abema: ROUTE, twitch: 'system' });
     assert.equal(await manager.ready('abema', ROUTE), true);
     assert.equal(await manager.settled('abema'), true);
+    assert.ok(notified > 0);
+    unsubscribe();
+    assert.notEqual(manager.identity('abema'), identity);
+    assert.ok(manager.identity('abema').startsWith(`${ROUTE}#`));
+    // Back to the same assignment later is still a different identity.
+    const routed = manager.identity('abema');
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    await manager.assign({ abema: ROUTE, twitch: 'system' });
+    assert.equal(await manager.ready('abema', ROUTE), true);
+    assert.notEqual(manager.identity('abema'), routed);
     assert.equal(await ended(direct), true);
     assert.ok(closes > before);
     assert.ok(attached.closes > attachedBefore);

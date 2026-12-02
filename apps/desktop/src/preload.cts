@@ -38,6 +38,7 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       cancel: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:cancel', instanceId),
       check: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:check', instanceId),
       forget: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:forget', instanceId),
+      remove: (instanceId: unknown) => ipcRenderer.invoke('tachiai:abema-account:remove', instanceId),
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };

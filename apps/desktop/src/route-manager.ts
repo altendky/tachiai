@@ -41,6 +41,9 @@ export interface RoutePaths { dispatcher(): string | undefined; sidecar(): strin
 // refused.
 export class RouteManager {
   private assignments: Record<RouteProvider, Assignment> = { abema: 'pending', twitch: 'pending' };
+  // Counts each provider's route changes, so a sign-in can tell that its
+  // route was replaced even when the same assignment returns (A, system, A).
+  private generations: Record<RouteProvider, number> = { abema: 0, twitch: 0 };
   private readonly routes = new Map<RouteProvider, ProviderRoute>();
   // Set only once the session's proxy is this process, with its table.
   private dispatcher?: RouteProcess;
@@ -221,7 +224,10 @@ export class RouteManager {
   assign(next: RouteAssignments): Promise<void> {
     return this.serial(async () => {
       if (this.closing) return;
+      const changed = ROUTE_PROVIDERS.filter(provider => this.assignments[provider] !== next[provider]);
+      for (const provider of changed) this.generations[provider]++;
       this.assignments = { abema: next.abema, twitch: next.twitch };
+      if (changed.length) this.changed();
       await this.settle();
     });
   }
@@ -234,8 +240,9 @@ export class RouteManager {
   // Saved routes changed: a provider whose route was removed fails closed.
   refresh(): Promise<void> {
     return this.serial(async () => {
-      for (const route of this.routes.values()) {
+      for (const [provider, route] of this.routes) {
         if (!route.routeId || route.state === 'failed' || (await this.profile(route.routeId)).ok) continue;
+        this.generations[provider]++;
         const process = route.process;
         route.state = 'failed'; route.process = undefined; route.credentials = undefined;
         await this.pushTable(); this.changed();
@@ -273,8 +280,12 @@ export class RouteManager {
     return validRouteId(assignment) ? this.ready(provider, assignment) : false;
   }
 
-  // The provider's current assignment: 'system', a saved route id, 'conflict' or 'pending'.
-  assignment(provider: RouteProvider): string { return this.assignments[provider]; }
+  // The provider's current route identity: its assignment ('system', a saved
+  // route id, 'conflict' or 'pending') and how many times it has changed.
+  identity(provider: RouteProvider): string { return `${this.assignments[provider]}#${this.generations[provider]}`; }
+
+  // Runs on every route state change, until the returned function is called.
+  subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
 
   get active(): boolean { return !!this.dispatcher || [...this.routes.values()].some(route => route.process && !route.process.exited); }
 

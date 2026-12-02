@@ -16,7 +16,7 @@ async function open(page: Page, desktop = true) {
     (globalThis as { abema?: unknown }).abema = { calls, set: (next: Record<string, unknown>) => { state = next; listener?.(); } };
     if (desktop) (globalThis as { tachiaiDesktop?: unknown }).tachiaiDesktop = { abemaAccount: {
       status: async () => state, load: call('load'), connect: call('connect'), signInAgain: call('signInAgain'), cancel: call('cancel'),
-      check: call('check'), forget: call('forget'), subscribe: (next: () => void) => { listener = next; return () => {}; },
+      check: call('check'), forget: call('forget'), remove: call('remove'), subscribe: (next: () => void) => { listener = next; return () => {}; },
     } };
   }, { desktop, idle });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -69,4 +69,14 @@ test('a browser without the desktop app keeps the unavailable placeholder', asyn
   await open(page, false);
   await expect(page.getByRole('button', { name: 'Connect by email', exact: true })).toBeDisabled();
   await expect(page.getByText('Account connection is not available yet.', { exact: true })).toBeVisible();
+});
+
+test('deleting an ABEMA provider on desktop removes its account in the desktop app', async ({ page }) => {
+  await open(page);
+  await expect.poll(() => calls(page)).toEqual([`load ${ABEMA}`]);
+  await page.goto('app.html#providers');
+  await page.getByRole('button', { name: /^Options for ABEMA/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete provider', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(async () => (await calls(page)).at(-1)).toBe(`remove ${ABEMA}`);
 });

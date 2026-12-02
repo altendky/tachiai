@@ -96,8 +96,19 @@ def render_web_worker_pins(manifest):
     return lines + ["  };"]
 
 
+# The desktop app fetches the web runtime's files itself, in the prepare
+# script's order (core, then eme), and cannot read the manifest once packaged.
+def render_desktop_runtime_pins(manifest):
+    lines = []
+    for bundle in bundles(manifest, "web", "core") + bundles(manifest, "web", "eme"):
+        lines += [f"  {{ name: '{bundle['name']}', size: {bundle['size']}, sha256: '{bundle['sha256']}',",
+                  f"    url: '{bundle['url']}' }},"]
+    return lines
+
+
 REGIONS = {
     ANDROID + "/main" + KOTLIN + "AbemaPublicBundleCache.kt": {"android-enum": render_android_enum},
+    "apps/desktop/src/abema-runtime.ts": {"desktop-runtime-pins": render_desktop_runtime_pins},
     ANDROID + "/test" + KOTLIN + "AbemaPublicBundleCacheTest.kt": {"android-test-pins": render_android_test_pins},
     "apps/web/src/abema-app-worker.ts": {"web-worker-pins": render_web_worker_pins},
 }

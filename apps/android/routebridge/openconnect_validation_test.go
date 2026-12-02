@@ -586,15 +586,23 @@ func TestOpenConnectDescriptorInventoryDetectsMaskedRetention(t *testing.T) {
 	before := ocFDInventory(t)
 	read.Close()
 	write.Close()
-	read, write, err = os.Pipe()
+	// The retained pair reuses the freed descriptor numbers, but as regular
+	// files rather than a second pipe: macOS can give a new pipe the freed
+	// pipe's device and inode, which would make the two pairs identical.
+	directory := t.TempDir()
+	first, err := os.CreateTemp(directory, "retained")
 	if err != nil {
-		t.Fatal("Owned deliberately retained pipe")
+		t.Fatal("Owned deliberately retained file")
+	}
+	second, err := os.CreateTemp(directory, "retained")
+	if err != nil {
+		t.Fatal("Owned deliberately retained file")
 	}
 	if len(ocRetainedFD(before, ocFDInventory(t))) != 2 {
 		t.Error("Closing pre-existing FDs masked new retention with reused FD numbers")
 	}
-	read.Close()
-	write.Close()
+	first.Close()
+	second.Close()
 	ocAssertNoRetainedFD(t, initial)
 }
 

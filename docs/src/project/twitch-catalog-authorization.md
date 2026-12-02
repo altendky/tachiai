@@ -65,85 +65,96 @@ Unconfirmed cleanup blocks reuse of that transport and its owning binding.
 
 Each stable instance UUID, including the default Twitch instance, has its own
 encrypted no-backup shared record. It binds the Smart TV client, scope, validated
-user, access/refresh pair, provider expiry when known, local retention and durable
+user, access/refresh pair, provider expiry when known and durable
 generation. Configured
 sources, provider favorites and other instances are unaffected. Historical
 token-only playback grants are not migrated or used as a fallback.
 Credentials are absent from intents, UI state, recovery data, logs and exports.
 
 A process-created or resumed session begins unverified. Account access requires
-current-route validation and expires at the earliest provider/local deadline or
-one hour after validation. Backgrounding invalidates leases. The process-local
+current-route validation and expires at the earlier of any provider-stated
+deadline and one hour after validation. Backgrounding invalidates leases. The process-local
 shared coordinator schedules validation for actual foreground consumers, including
 discovery outside the connection screen. Temporary failures deny the failed
 attempt without claiming provider revocation; independently valid shared proof
 retains its original deadline. An invalid client, user or scope requires explicit
 reconnection.
 
-On 2026-10-10 the user approved bounded local retention for the scoped connection
-in [#137](https://github.com/altendky/tachiai/issues/137). New connections retain an
-original deadline of at most seven days from token-poll start. Known positive
-provider expiry also bounds access. Literal integer-zero official validation
-expiry means unknown provider expiry under this explicit local policy; it does
-not mean permanent validity. Version-2 storage keeps the original local deadline
-separate from provider expiry. Existing version-1 provider-only records retain
-their positive-expiry policy and receive no implicit extension or rewrite.
+### Provider-limited lifetime — 2026-12-02
 
-Present token lifetimes must be positive integral values, and a valid refresh
-credential is mandatory. An omitted token lifetime remains worker-local until
-exact official client, user and scope validation completes within 30 seconds of
-the token request starting. New locally retained grants also use that bounded
-acceptance window when the token reports positive expiry. Present null/zero or
-malformed token expiry and missing/null/negative/malformed validation expiry
-remain rejected. Only literal integer zero receives the approved unknown-expiry
-interpretation.
+On 2026-12-02 the user decided that Tachiai must not impose its own short
+lifetime limits on the Twitch connection: "let the provider limit such things.
+and let's refresh when we can". This reverses the bounded local retention the
+user approved on 2026-10-10 in [#137](https://github.com/altendky/tachiai/issues/137),
+which ended every unknown-lifetime grant seven days after its token poll and
+then required reconnecting, even though Twitch still accepted the pair.
 
-Validation never renews local retention. A positive validation response can
-tighten the same token's durable provider bound while preserving its pair
-generation. Worker checks enforce the latest durable bound for existing leases;
-a zero response does not rewrite storage. Unknown-lifetime or identical-pair
-refresh preserves the original local deadline. A finite validated replacement
-can use the transition below. Expired local
-retention requires reconnection before any provider request, including refresh
-or a stale unauthorized callback. Gates also run after route preparation.
-Wall-clock persistence rejects rollback before the saved anchor, but is not a
-tamper-proof measure of elapsed time across restarts.
+Tachiai therefore adds no lifetime of its own. Only Twitch limits a grant:
 
-### Finite expiry after refresh
+- A positive token or validation `expires_in` bounds access. The earlier
+  provider statement wins, and positive validation can durably tighten the
+  stored bound of the same pair without changing its generation. It never
+  extends one.
+- Literal integer zero, or an omitted token lifetime, means Twitch states no
+  expiry. Such a grant has no stored deadline; it remains usable until Twitch
+  rejects it. Zero is not a claim of permanent validity. Twitch's required
+  hourly validation still bounds each lease.
+- A passed provider-stated expiry, or a 401 from validation or use, refreshes the
+  pair when an admitted consumer can do so (see below). Only a rejected refresh
+  (for example `invalid_grant`), a mismatched client, user or scope, a lost
+  single-use refresh or a Forget requires reconnecting.
 
-Under [#212](https://github.com/altendky/tachiai/issues/212), a successful
-single-use refresh may retire the original unknown-lifetime cap when at least
-one credential changes and official validation establishes a positive finite
-expiry for the exact client, user and scope set. The atomic replacement uses a
-fresh acceptance clock anchor and the tighter returned token/validation bound.
-The existing finite-grant storage format supports this state; no stored-record
-migration or reinterpretation occurs.
+Present token lifetimes must otherwise be positive integral values, and a valid
+refresh credential is mandatory. An unknown token lifetime remains worker-local
+until exact official client, user and scope validation completes within 30
+seconds of the token request starting; the same 30-second acceptance budget
+covers every refresh. Null, negative or malformed token or validation expiry,
+and missing validation expiry, remain rejected.
 
-The captured old cap and clock anchor still guard refresh dispatch, validation,
-confirmed transport cleanup and every commit admission, including checks after
-the READY write and final protected reads. The original 30-second operation
-budget also covers queue/lock delay and request admission. An expired old cap,
-rollback, timeout, lost response, uncertain cleanup, persistence failure or
-Forget cannot publish the replacement or revive a consumed credential. Failed
-post-write admission leaves only the operation's secretless marker.
+Each refresh stores the new pair with only its own provider-stated bound,
+anchored at its own acceptance. Wall-clock persistence still rejects a clock
+rolled back before the saved anchor, which requires reconnecting; this guards
+provider-stated deadlines and is not a tamper-proof measure of elapsed time.
 
-Positive validation of the same saved pair can still tighten provider expiry
-without removing its cap. A positive refresh-response lifetime alone, unknown
-official validation or an unchanged returned pair also preserves the original
-cap and anchor. Existing records are not swept because their fields do not prove
-which earlier operation established the provider bound. The new finite pair
-remains subject to startup/current-route validation, expiry, identity, scope,
-generation, foreground and source-specific access checks.
+Startup stays read-only. Its candidate route may be abandoned for another, and a
+refresh consumes Twitch's single-use refresh token, so startup never refreshes.
+A grant whose provider expiry has passed, or whose access token Twitch rejects,
+is left READY and its route is held for mutation; the normal admitted consumer
+then refreshes it. Startup never requires reconnection because of a grant's age.
 
-This transition builds on Twitch's documented
-[device-flow single-use refresh](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow)
-and [official identity/expiry validation](https://dev.twitch.tv/docs/authentication/validate-tokens/).
-Twitch recommends reacting to unauthorized responses rather than preemptively
-refreshing from a guessed expiry; the existing bounded reactive path remains.
-See [refresh guidance](https://dev.twitch.tv/docs/authentication/refresh-tokens/).
-Cross-process maintenance coverage remains separate work in #212.
-The Twitch registry is process-local; this transition does
-not establish cross-process successor sharing or any ABEMA renewal protocol.
+Version-2 records saved before this change may still carry the former local
+deadline. It is read and ignored, without any implicit rewrite: a record bound
+only by that deadline becomes unbounded, and a record with a provider bound keeps
+only that bound. Records already marked for reconnection when the old deadline
+passed cannot be told apart from other reconnection markers and need one more
+reconnection. Version-1 provider-only records keep their stored bound, and zero
+validation no longer requires reconnecting them.
+
+This replaces the earlier finite-expiry transition added under
+[#212](https://github.com/altendky/tachiai/issues/212), which existed only to
+retire the local cap after a finite refresh. Twitch documents
+[device-flow single-use refresh](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow),
+[official identity/expiry validation](https://dev.twitch.tv/docs/authentication/validate-tokens/)
+and recommends reacting to unauthorized responses rather than refreshing from a
+guessed expiry; see [refresh guidance](https://dev.twitch.tv/docs/authentication/refresh-tokens/).
+The Twitch registry is process-local; this adds no cross-process successor
+sharing or ABEMA renewal protocol.
+
+JVM fixtures cover an old grant past the former seven-day deadline staying READY
+through startup, cached and fresh validation; read-only startup leaving a
+rejected or provider-expired grant READY for the admitted path to refresh;
+provider-stated expiry honoured and refreshed on use; rejected refresh requiring
+reconnection; and legacy records carrying the former deadline. No device or real
+account observation of a long-lived grant or real refresh rotation was made for
+this change.
+
+### Earlier bounded local retention — 2026-10-10 to 2026-12-02
+
+From 2026-10-10 until the change above, new connections retained an original
+local deadline of at most seven days from token-poll start, and validation or
+unknown-lifetime refresh preserved it. Under #212, a changed pair with positive
+finite official validation could retire that cap. The verification recorded for
+that period follows.
 
 Verification on 2026-10-13 passed 99 targeted session/store/coordinator tests,
 2,640 tests across the Android unit-test variants, lint, release isolation,
@@ -230,8 +241,8 @@ explicit Connect or Forget can replace it. Native preparation validates afresh
 and checks the owning instance, user and durable generation. Catalog success
 does not itself establish native playback entitlement.
 
-Provider expiry or a current-generation 401 permits one serialized refresh within
-any remaining local retention. Before HTTP,
+Provider expiry or a current-generation 401 permits one serialized refresh.
+Before HTTP,
 the old pair is replaced by a durable refresh-in-progress marker under the
 instance's process and file lock. The replacement token must validate the expected
 user, client and scope before atomic pair rotation. A lost response, process death,
@@ -279,8 +290,9 @@ passed Smart TV client, well-formed user and exact scope checks, then rejected
 literal integer-zero validation expiry as EXPIRED. The shared grant was not saved.
 The device, route and account conditions were the same as above. The scoped
 local-retention follow-up is tracked in [#137](https://github.com/altendky/tachiai/issues/137).
-The user subsequently approved its finite local policy; this earlier rejection
-does not establish account, playback or refresh acceptance after the change.
+The user subsequently approved its finite local policy, later replaced by the
+[provider-limited lifetime](#provider-limited-lifetime--2026-12-02); this earlier
+rejection does not establish account, playback or refresh acceptance after the change.
 
 Three selected synthetic UI checks passed on persistent `tachiai-dev` on
 2026-10-10 (Android 16/API 36, x86-64): rendered-pixel decoding and challenge

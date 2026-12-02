@@ -1,6 +1,5 @@
 import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-proof';
 
-export const TWITCH_APP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const TWITCH_APP_LIFETIME_LIMIT_MS = 2147483647 * 1000;
 export const validTwitchAppInstance = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value) && value !== '00000000-0000-0000-0000-000000000001';
@@ -27,8 +26,8 @@ export interface TwitchAppGrant {
   retiringAccessToken: string | null;
   savedAtMs: number;
   validatedAtMs: number;
+  // Only Twitch bounds a grant's lifetime; null when it states none (2026-12-02).
   providerExpiresAtMs: number | null;
-  retentionUntilMs: number;
 }
 export interface TwitchAppStoredAccount { schema: 1; instanceId: string; revision: string; grant: TwitchAppGrant | null }
 export interface TwitchAppAccountStorage {
@@ -37,17 +36,24 @@ export interface TwitchAppAccountStorage {
   clear(instanceId: string): Promise<{ previous?: TwitchAppStoredAccount; unknown: boolean }>;
   subscribe(instanceId: string, changed: () => void): () => void;
 }
+const grantKeys = ['clientId', 'userId', 'login', 'scopes', 'accessToken', 'refreshToken', 'retiringAccessToken', 'savedAtMs', 'validatedAtMs',
+  'providerExpiresAtMs'];
+// Records saved before 2026-12-02 also carry Tachiai's former seven-day local
+// retention deadline. It no longer bounds access and is dropped when read.
+const legacyGrantKeys = [...grantKeys, 'retentionUntilMs'];
 export function validateTwitchAppGrant(value: unknown): TwitchAppGrant {
-  if (!accountRecord(value, ['clientId', 'userId', 'login', 'scopes', 'accessToken', 'refreshToken', 'retiringAccessToken', 'savedAtMs', 'validatedAtMs',
-    'providerExpiresAtMs', 'retentionUntilMs']) || value.clientId !== TWITCH_PROOF_CLIENT || !validTwitchAppUser(value.userId) ||
+  const legacy = accountRecord(value, legacyGrantKeys);
+  if (!legacy && !accountRecord(value, grantKeys) || legacy && !integer(value.retentionUntilMs) ||
+    value.clientId !== TWITCH_PROOF_CLIENT || !validTwitchAppUser(value.userId) ||
     value.login !== null && !validTwitchAppLogin(value.login) || !validTwitchAppAccess(value.accessToken) || !validTwitchAppRefresh(value.refreshToken) ||
     value.retiringAccessToken !== null && (!validTwitchAppAccess(value.retiringAccessToken) || value.retiringAccessToken === value.accessToken) ||
     !Array.isArray(value.scopes) || Object.getPrototypeOf(value.scopes) !== Array.prototype || value.scopes.length !== 1 || value.scopes[0] !== TWITCH_PROOF_SCOPE || Reflect.ownKeys(value.scopes).length !== 2 ||
     Object.values(Object.getOwnPropertyDescriptors(value.scopes)).some(property => !('value' in property)) ||
     !integer(value.savedAtMs) || !integer(value.validatedAtMs) || value.validatedAtMs < value.savedAtMs ||
-    !integer(value.retentionUntilMs) || value.retentionUntilMs <= value.savedAtMs || value.retentionUntilMs - value.savedAtMs > TWITCH_APP_RETENTION_MS ||
     value.providerExpiresAtMs !== null && (!integer(value.providerExpiresAtMs) || value.providerExpiresAtMs <= value.savedAtMs)) throw storageError();
-  return structuredClone(value) as unknown as TwitchAppGrant;
+  const grant = structuredClone(value) as Record<string, unknown>;
+  delete grant.retentionUntilMs;
+  return grant as unknown as TwitchAppGrant;
 }
 export function validateTwitchAppStored(value: unknown, instanceId: string): TwitchAppStoredAccount {
   if (!validTwitchAppInstance(instanceId) || !accountRecord(value, ['schema', 'instanceId', 'revision', 'grant']) || value.schema !== 1 ||

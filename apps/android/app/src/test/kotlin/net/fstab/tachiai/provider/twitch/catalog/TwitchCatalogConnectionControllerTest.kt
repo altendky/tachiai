@@ -56,12 +56,12 @@ class TwitchCatalogConnectionControllerTest {
         }
         fun drainMaintenance() { while (maintenanceWork.isNotEmpty()) maintenanceWork.removeFirst().invoke() }
         fun runOneMaintenance() { maintenanceWork.removeFirst().invoke() }
-        fun saveLocallyRetained() {
+        fun saveProviderBounded() {
             val wall = 1_000_000L + clock
             checkNotNull(store.commitConnection(store.beginConnection(), TwitchCatalogReplacement(
-                TwitchCatalogCredentials("fixture-access", "fixture-refresh", 7_200_000),
+                TwitchCatalogCredentials("fixture-access", "fixture-refresh", 120_000),
                 TwitchCatalogValidation("fixture-user", setOf(TWITCH_CATALOG_SCOPE), null), 120_000,
-                localRetentionUntilMs = wall + 120_000, savedAtMs = wall)))
+                providerExpiresAtMs = wall + 120_000, savedAtMs = wall)))
         }
         var pollStatus = 200
         var pollOverrides: Map<String, Any?> = emptyMap()
@@ -224,11 +224,11 @@ class TwitchCatalogConnectionControllerTest {
         } finally { controller.close() }
     }
 
-    @Test fun delayedFailureSignalCannotLeaveValidatedStatusPastTheOriginalLocalExpiry() = runBlocking {
+    @Test fun delayedFailureSignalCannotLeaveValidatedStatusPastTheOriginalProviderExpiry() = runBlocking {
         val fixture = Fixture().apply {
             sharedMaintenance = true
             validationOverrides = mapOf("expires_in" to 0)
-            saveLocallyRetained()
+            saveProviderBounded()
         }
         val controller = fixture.controller(this)
         try {
@@ -308,8 +308,6 @@ class TwitchCatalogConnectionControllerTest {
         val cases = listOf(
             Triple(mapOf<String, Any?>("scope" to emptyList<String>()), DeviceAuthPhase.SCOPE_MISMATCH,
                 "Twitch did not grant exactly the required Following permission. Reconnect this account."),
-            Triple(mapOf<String, Any?>("expires_in" to 0), DeviceAuthPhase.EXPIRED,
-                "Twitch authorization expired. Reconnect this account."),
             Triple(mapOf<String, Any?>("refresh_token" to null), DeviceAuthPhase.INVALID_RESPONSE,
                 "Twitch returned an authorization response Tachiai could not validate. Reconnect to try again."),
         )

@@ -93,7 +93,6 @@ class TwitchCatalogDeviceFlowTest {
     @Test fun omittedTokenStillRejectsOtherMalformedFieldsBeforeAnyValidation() = runBlocking {
         val invalid = listOf(
             mapOf<String, Any?>("expires_in" to null) to DeviceAuthPhase.INVALID_RESPONSE,
-            mapOf<String, Any?>("expires_in" to 0) to DeviceAuthPhase.EXPIRED,
             mapOf<String, Any?>("expires_in" to -1) to DeviceAuthPhase.INVALID_RESPONSE,
             mapOf<String, Any?>("expires_in" to 1.5) to DeviceAuthPhase.INVALID_RESPONSE,
             mapOf<String, Any?>("scope" to emptyList<String>()) to DeviceAuthPhase.SCOPE_MISMATCH,
@@ -184,20 +183,23 @@ class TwitchCatalogDeviceFlowTest {
         }
     }
 
-    @Test fun omittedTokenAndLiteralZeroValidationUseFiniteOriginalPollRetentionAndNoProviderExpiry() = runBlocking {
-        val fixture = Fixture()
-        fixture.replies.clear(); fixture.replies += DeviceAuthResponse(200, catalogTokenResponse().fields - "expires_in")
-        fixture.validation = catalogValidationResponse(mapOf("expires_in" to 0))
-        fixture.onPoll = { fixture.now += 1000 }; fixture.onValidation = { fixture.now += 2000 }
-        val approved = fixture.run() as TwitchCatalogAuthorizationResult.Approved
-        assertNull(approved.validation.expiresInMs); assertNull(approved.providerDeadlineMs)
-        assertEquals(6000L + TWITCH_CATALOG_LOCAL_RETENTION_MS, approved.localRetentionDeadlineMs)
-        assertEquals(approved.localRetentionDeadlineMs, approved.deadlineMs)
-        assertEquals(TWITCH_CATALOG_LOCAL_RETENTION_MS - 3000, approved.credentials.expiresInMs)
-        assertEquals(1, fixture.polls); assertEquals(1, fixture.validations)
+    // User decision 2026-12-02: without a provider-stated expiry, Tachiai adds
+    // no local lifetime; the grant lasts until Twitch rejects it.
+    @Test fun omittedOrZeroTokenAndLiteralZeroValidationCarryNoLocalOrProviderDeadline() = runBlocking {
+        listOf(catalogTokenResponse().fields - "expires_in", catalogTokenResponse(mapOf("expires_in" to 0)).fields).forEach { token ->
+            val fixture = Fixture()
+            fixture.replies.clear(); fixture.replies += DeviceAuthResponse(200, token)
+            fixture.validation = catalogValidationResponse(mapOf("expires_in" to 0))
+            fixture.onPoll = { fixture.now += 1000 }; fixture.onValidation = { fixture.now += 2000 }
+            val approved = fixture.run() as TwitchCatalogAuthorizationResult.Approved
+            assertNull(approved.validation.expiresInMs); assertNull(approved.providerDeadlineMs)
+            assertEquals(Long.MAX_VALUE, approved.deadlineMs)
+            assertNull(approved.credentials.expiresInMs)
+            assertEquals(1, fixture.polls); assertEquals(1, fixture.validations)
+        }
     }
 
-    @Test fun knownTokenBoundsZeroValidationAndPositiveValidationBoundsLongTokensWithinOriginalCap() = runBlocking {
+    @Test fun knownTokenBoundsZeroValidationAndLongProviderLifetimesAreNotLocallyCapped() = runBlocking {
         val known = Fixture().apply { validation = catalogValidationResponse(mapOf("expires_in" to 0)) }
         val approved = known.run() as TwitchCatalogAuthorizationResult.Approved
         assertEquals(126_000L, approved.providerDeadlineMs)
@@ -205,9 +207,9 @@ class TwitchCatalogDeviceFlowTest {
         val long = Fixture()
         long.replies.clear(); long.replies += catalogTokenResponse(mapOf("expires_in" to Int.MAX_VALUE))
         long.validation = catalogValidationResponse(mapOf("expires_in" to Int.MAX_VALUE))
-        val capped = long.run() as TwitchCatalogAuthorizationResult.Approved
-        assertEquals(6000L + TWITCH_CATALOG_LOCAL_RETENTION_MS, capped.deadlineMs)
-        assertTrue(capped.providerDeadlineMs!! > capped.deadlineMs)
+        val uncapped = long.run() as TwitchCatalogAuthorizationResult.Approved
+        assertEquals(6000L + TWITCH_CATALOG_LIFETIME_LIMIT_MS, uncapped.deadlineMs)
+        assertEquals(uncapped.providerDeadlineMs, uncapped.deadlineMs)
     }
 
     @Test fun knownTokenAlsoCannotAcceptZeroValidationAfterThirtySecondBudget() = runBlocking {

@@ -82,16 +82,16 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             schedule = if (timer) tasks::schedule else null, dispatch = if (timer) tasks::dispatch else null)
         fun session(consumerOwner: () -> Boolean = { owner }, participates: () -> Boolean = { true }) = TwitchCatalogSession(store,
             { error("Consumer binding must not own maintenance transport") }, { wall }, { mono }, consumerOwner, coordinator, participates)
-        fun save(local: Boolean = false): TwitchCatalogStoredGrant = store.commitConnection(store.beginConnection(),
-            TwitchCatalogReplacement(TwitchCatalogCredentials("initial", "initial-refresh", 7_200_000),
-                TwitchCatalogValidation("fixture-user", setOf(TWITCH_CATALOG_SCOPE), if (local) null else 7_200_000), 7_200_000,
-                localRetentionUntilMs = if (local) wall + TWITCH_CATALOG_LOCAL_RETENTION_MS else null,
-                savedAtMs = wall))!!
+        // unknown: Twitch states no expiry, so the grant has no lifetime bound.
+        fun save(unknown: Boolean = false): TwitchCatalogStoredGrant = store.commitConnection(store.beginConnection(),
+            TwitchCatalogReplacement(TwitchCatalogCredentials("initial", "initial-refresh", if (unknown) null else 7_200_000),
+                TwitchCatalogValidation("fixture-user", setOf(TWITCH_CATALOG_SCOPE), if (unknown) null else 7_200_000),
+                if (unknown) null else 7_200_000, savedAtMs = wall))!!
         fun advance(ms: Long) { wall += ms; mono += ms }
     }
 
     @Test fun actualForegroundPeersReceiveOneDueValidationAndAdoptWithoutAnotherRequest() {
-        val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+        val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val first = f.session(); val second = f.session()
         try {
             val old = first.validate().lease!!; second.validate()
@@ -130,37 +130,31 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun shortFiniteExpiryGetsOneClampedAttemptWithoutZeroDelayLoopOrLifetimeExtension() {
-        val f = Fixture(timer = true); f.save(); f.seconds = 10
-        val session = f.session()
-        try {
-            val old = session.validate().lease!!
-            f.advance(4_999); f.tasks.fire(); assertEquals(0, f.tasks.queued)
-            f.advance(1); f.tasks.fire(); f.tasks.drain()
-            assertEquals(2, f.validations.get()); assertEquals(1, f.tasks.scheduled)
-            // This provider-bound record is long-lived; positive validation can
-            // supply a later short freshness deadline, forming the next cycle.
-            val adopted = session.adoptAvailableMaintenance()!!.lease!!
-            assertTrue(adopted.deadlineMs > old.deadlineMs)
-        } finally { session.close(); f.tasks.drain() }
-        val fixed = Fixture(timer = true)
-        fixed.store.commitConnection(fixed.store.beginConnection(), TwitchCatalogReplacement(
-            TwitchCatalogCredentials("initial", "initial-refresh", 10_000),
-            TwitchCatalogValidation("fixture-user", setOf(TWITCH_CATALOG_SCOPE), 10_000), 10_000))
-        fixed.seconds = 10
-        fixed.session().use { held ->
-            val old = held.validate().lease!!
-            fixed.advance(5_000); fixed.tasks.fire(); fixed.tasks.drain()
-            val adopted = held.adoptAvailableMaintenance()!!.lease!!
-            assertEquals(old.deadlineMs, adopted.deadlineMs); assertEquals(0, fixed.tasks.scheduled)
-            fixed.advance(5_000); fixed.tasks.fire(); fixed.tasks.drain()
-            assertFalse(held.isCurrent(adopted)); assertEquals(2, fixed.validations.get())
-            assertEquals(0, fixed.refreshes.get())
+        // A positive validation expiry durably tightens even a long-lived
+        // provider-bound record, which then behaves like a short one.
+        for (longLived in listOf(true, false)) {
+            val fixed = Fixture(timer = true)
+            if (longLived) fixed.save() else fixed.store.commitConnection(fixed.store.beginConnection(), TwitchCatalogReplacement(
+                TwitchCatalogCredentials("initial", "initial-refresh", 10_000),
+                TwitchCatalogValidation("fixture-user", setOf(TWITCH_CATALOG_SCOPE), 10_000), 10_000))
+            fixed.seconds = 10
+            fixed.session().use { held ->
+                val old = held.validate().lease!!
+                assertEquals(fixed.wall + 10_000, fixed.store.read()!!.expiresAtMs)
+                fixed.advance(4_999); fixed.tasks.fire(); assertEquals(0, fixed.tasks.queued)
+                fixed.advance(1); fixed.tasks.fire(); fixed.tasks.drain()
+                val adopted = held.adoptAvailableMaintenance()!!.lease!!
+                assertEquals(old.deadlineMs, adopted.deadlineMs); assertEquals(0, fixed.tasks.scheduled)
+                fixed.advance(5_000); fixed.tasks.fire(); fixed.tasks.drain()
+                assertFalse(held.isCurrent(adopted)); assertEquals(2, fixed.validations.get())
+                assertEquals(0, fixed.refreshes.get())
+            }
         }
     }
 
     @Test fun lateEarlyRolledBackAndQueueExpiredTimersNeverRestartProofOrOperationBudgets() {
         for (failure in 0..4) {
-            val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+            val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
             val session = f.session(); val old = session.validate().lease!!
             val count = f.validations.get()
             when (failure) {
@@ -177,7 +171,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun temporaryFailureKeepsFreshnessAndRetriesBeforeTheOriginalHourlyBound() {
-        val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+        val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); val old = session.validate().lease!!
         f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS)
         f.tasks.fire(); f.tasks.drain()
@@ -197,7 +191,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun repeatedTemporaryFailuresRetryOnlyUntilTheOriginalDeadline() {
-        val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+        val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); val old = session.validate().lease!!
         f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS)
         val attempts = TWITCH_CATALOG_MAINTENANCE_LEAD_MS / TWITCH_CATALOG_MAINTENANCE_RETRY_MS
@@ -216,7 +210,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun nonTemporaryMaintenanceFailureDoesNotRetry() {
-        val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+        val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); session.validate().lease!!
         f.user = "other-user"; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - TWITCH_CATALOG_MAINTENANCE_LEAD_MS)
         f.tasks.fire(); f.tasks.drain()
@@ -312,7 +306,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun boundedDispatcherRefusalDoesNotPerformHttpOrGrantAnotherTimerBudget() {
-        val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+        val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val session = f.session(); val old = session.validate().lease!!
         f.tasks.reject = true; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000)
         f.tasks.fire(); f.tasks.drain()
@@ -324,7 +318,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun temporaryStatusPreservesPositiveProofAndNativeReceiptAndLatestSuccessClearsTheHint() {
-        val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+        val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
         val first = f.session(); val second = f.session()
         try {
             val old = first.validate().lease!!
@@ -352,18 +346,18 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         } finally { first.close(); second.close(); f.tasks.drain() }
     }
 
-    @Test fun temporaryStatusCannotCrossReplacementForgetRouteLifecycleCapOrItsQueuedWorkerBudget() {
+    @Test fun temporaryStatusCannotCrossReplacementForgetRouteLifecycleRollbackOrItsQueuedWorkerBudget() {
         for (failure in 0..5) {
-            val f = Fixture(timer = true); f.save(local = true); f.seconds = 0
+            val f = Fixture(timer = true); f.save(unknown = true); f.seconds = 0
             val session = f.session(); val old = session.validate().lease!!
             f.status = 503; f.advance(TWITCH_CATALOG_VALIDATION_INTERVAL_MS - 60_000)
             f.tasks.fire(); f.tasks.drain(); val began = f.mono
             when (failure) {
-                0 -> f.save(local = true)
+                0 -> f.save(unknown = true)
                 1 -> { session.invalidate(); session.forget() }
                 2 -> f.owner = false
                 3 -> session.setForeground(false)
-                4 -> f.wall = old.grant.localRetentionUntilMs!!
+                4 -> f.wall = old.grant.savedAtMs!! - 1
                 else -> f.advance(30_000)
             }
             val bytes = f.memory.bytes!!.copyOf(); val count = f.validations.get()
@@ -401,7 +395,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun viewerWaitsForDurableRotationReceiptWithoutStartingMaintenanceAndInitiatorMayClose() {
-        val f = Fixture(); val saved = f.save(local = true); val viewer = f.session(); val initiator = f.session()
+        val f = Fixture(); val saved = f.save(unknown = true); val viewer = f.session(); val initiator = f.session()
         val executor = Executors.newFixedThreadPool(2)
         var hold: PublicationHold? = null
         try {
@@ -424,7 +418,6 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             assertEquals(durable.generation, adopted.grant.generation); assertTrue(viewer.isCurrent(adopted))
             assertEquals(f.wall, adopted.grant.savedAtMs)
             assertNotEquals(saved.savedAtMs, adopted.grant.savedAtMs)
-            assertNull(adopted.grant.localRetentionUntilMs)
             assertEquals(requests, f.validations.get()); assertEquals(1, f.refreshes.get())
         } finally { hold?.release?.countDown(); viewer.close(); initiator.close(); executor.shutdownNow() }
     }
@@ -651,7 +644,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
     }
 
     @Test fun sameGenerationTighteningPreservesPeersAndAdoptionCannotExtendDurableBound() {
-        val f = Fixture(); val original = f.save(local = true); f.seconds = 0
+        val f = Fixture(); val original = f.save(unknown = true); f.seconds = 0
         val first = f.session(); val second = f.session()
         try {
             val old = first.validate().lease!!
@@ -663,7 +656,7 @@ class TwitchCatalogMaintenanceCoordinatorTest {
             val bytes = f.memory.bytes!!.copyOf()
             f.seconds = 120; second.validate(force = true)
             assertArrayEquals(bytes, f.memory.bytes)
-            assertEquals(original.localRetentionUntilMs, f.store.read()!!.localRetentionUntilMs)
+            assertEquals(original.savedAtMs, f.store.read()!!.savedAtMs)
             f.advance(60_000); assertFalse(first.isCurrent(adopted))
         } finally { first.close(); second.close() }
     }
@@ -735,18 +728,20 @@ class TwitchCatalogMaintenanceCoordinatorTest {
         }
     }
 
-    @Test fun unknownExpiryRotationAndAdoptionNeverRenewOriginalRetentionAndExpiredCapBlocksHttp() {
-        val f = Fixture(); val original = f.save(local = true); f.seconds = 0
+    // User decision 2026-12-02: rotation carries only the provider-stated
+    // lifetime, and a grant weeks old refreshes on use instead of reconnecting.
+    @Test fun unknownExpiryRotationAndAdoptionAddNoLocalLifetimeAndOldGrantRefreshesOnUse() {
+        val f = Fixture(); f.save(unknown = true); f.seconds = 0
         val first = f.session(); val second = f.session()
         try {
             val old = second.validate().lease!!; val initial = first.validate().lease!!
             first.onUnauthorized(initial); assertNotNull(second.adoptSuccessor(old)!!.lease)
-            assertEquals(original.savedAtMs, f.store.read()!!.savedAtMs)
-            assertEquals(original.localRetentionUntilMs, f.store.read()!!.localRetentionUntilMs)
-            val requests = f.validations.get() + f.refreshes.get()
-            f.advance(TWITCH_CATALOG_LOCAL_RETENTION_MS)
-            assertNull(first.validate(force = true).lease)
-            assertEquals(requests, f.validations.get() + f.refreshes.get())
+            assertEquals(f.wall, f.store.read()!!.savedAtMs)
+            assertEquals(f.wall + 7_200_000, f.store.read()!!.expiresAtMs)
+            f.advance(8L * 24 * 60 * 60 * 1000)
+            val refreshed = first.validate(force = true).lease!!
+            assertEquals("fresh-2", refreshed.accessToken); assertEquals(2, f.refreshes.get())
+            assertEquals(TwitchCatalogGrantState.READY, f.store.read()!!.state)
             assertEquals(TwitchCatalogSessionState.MISSING, first.forget().summary.state)
         } finally { first.close(); second.close() }
     }

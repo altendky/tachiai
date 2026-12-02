@@ -95,13 +95,11 @@ class TwitchCatalogStartupTest {
         assertEquals(writes, f.memory.writes); assertArrayEquals(before, f.memory.bytes)
         f.startup.close(); assertEquals(listOf(1, 1), f.bindings.map { it.closes }); assertEquals(1, f.catalogs.single().closes)
     }
-    @Test fun readOnlyStartupMayPersistFiniteExpiryForTheSameLocallyRetainedPairWithoutRefreshing() {
+    @Test fun readOnlyStartupMayPersistFiniteExpiryForTheSameUnboundedPairWithoutRefreshing() {
         val f = Fixture(saved = false)
-        val cap = f.wall + TWITCH_CATALOG_LOCAL_RETENTION_MS
         val original = checkNotNull(f.store.commitConnection(f.store.beginConnection(), TwitchCatalogReplacement(
-            TwitchCatalogCredentials("fixture-access", "fixture-refresh", TWITCH_CATALOG_LOCAL_RETENTION_MS),
-            TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), TWITCH_CATALOG_LOCAL_RETENTION_MS,
-            localRetentionUntilMs = cap, savedAtMs = f.wall)))
+            TwitchCatalogCredentials("fixture-access", "fixture-refresh", null),
+            TwitchCatalogValidation("123", setOf(TWITCH_CATALOG_SCOPE), null), null, savedAtMs = f.wall)))
         val before = checkNotNull(f.memory.bytes).copyOf(); val writes = f.memory.writes
         f.onValidate = { validation().also { f.wall += 250; f.mono += 250 } }
         try {
@@ -114,10 +112,9 @@ class TwitchCatalogStartupTest {
             assertEquals(original.userId, tightened.userId); assertEquals(original.savedAtMs, tightened.savedAtMs)
             assertEquals(original.credentials!!.accessToken, tightened.credentials!!.accessToken)
             assertEquals(original.credentials.refreshToken, tightened.credentials.refreshToken)
-            assertEquals(cap, tightened.localRetentionUntilMs)
+            assertNull(original.expiresAtMs)
             assertEquals(1_000_000L + 7_200_000L, tightened.providerExpiresAtMs)
             assertEquals(tightened.providerExpiresAtMs, tightened.expiresAtMs)
-            assertTrue(checkNotNull(tightened.expiresAtMs) < checkNotNull(original.expiresAtMs))
             assertEquals(writes + 1, f.memory.writes); assertFalse(before.contentEquals(f.memory.bytes))
             ready.value.browse(CatalogQuery())
             assertEquals(writes + 1, f.memory.writes)

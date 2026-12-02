@@ -1,6 +1,6 @@
 import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE, type PollResult } from './twitch-proof';
 import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport';
-import { TwitchAppAccountStore, TWITCH_APP_LIFETIME_LIMIT_MS, TWITCH_APP_RETENTION_MS, validTwitchAppAccess, validTwitchAppRefresh,
+import { TwitchAppAccountStore, TWITCH_APP_LIFETIME_LIMIT_MS, validTwitchAppAccess, validTwitchAppRefresh,
   validTwitchAppInstance, validTwitchAppLogin, validTwitchAppUser, type TwitchAppAccountStorage, type TwitchAppGrant,
   type TwitchAppStoredAccount } from './twitch-app-account-store';
 
@@ -11,7 +11,7 @@ export interface TwitchAppChallenge { userCode: string; verificationUri: string;
 export interface TwitchAppAccountObservation {
   state: TwitchAppAccountState; connected: boolean; hasSavedGrant: boolean; displayName?: string; reason?: TwitchAppAccountReason;
   localRecordUncertain?: true;
-  challenge?: TwitchAppChallenge; retentionUntilMs?: number; providerExpiresAtMs?: number | null;
+  challenge?: TwitchAppChallenge; providerExpiresAtMs?: number | null;
 }
 export interface TwitchAppRequest { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }
 export interface TwitchAppAccountDependencies {
@@ -30,8 +30,10 @@ const object = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 const seconds = (value: unknown, maximum: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= maximum;
+// Literal zero (or an omitted token lifetime) means Twitch states no expiry.
+// Tachiai adds no local lifetime of its own (user decision, 2026-12-02).
 function lifetime(body: Record<string, unknown>, validation: boolean): number | null {
-  if (!validation && !Object.hasOwn(body, 'expires_in') || validation && body.expires_in === 0) return null;
+  if (!validation && !Object.hasOwn(body, 'expires_in') || body.expires_in === 0) return null;
   if (!seconds(body.expires_in, TWITCH_APP_LIFETIME_LIMIT_MS / 1000)) return failure('invalid-response');
   return body.expires_in * 1000;
 }
@@ -120,7 +122,7 @@ export class TwitchAppAccount {
   current(): boolean {
     if (this.disposed) return false;
     const grant = this.stored?.grant;
-    if (this.validated && grant && (this.wall() < grant.savedAtMs || this.wall() >= Math.min(grant.retentionUntilMs, grant.providerExpiresAtMs ?? Infinity) ||
+    if (this.validated && grant && (this.wall() < grant.savedAtMs || this.wall() >= (grant.providerExpiresAtMs ?? Infinity) ||
       this.now() >= this.monotonicDeadline)) { this.invalidate('expired'); this.state = 'failed'; this.publish(); }
     return this.validated && !!grant;
   }
@@ -129,7 +131,7 @@ export class TwitchAppAccount {
     const connected = this.current(), grant = this.stored?.grant, challenge = this.challenge;
     return { state: this.state, connected, hasSavedGrant: !!grant, ...(connected && grant?.login ? { displayName: grant.login } : {}),
       ...(this.localRecordUncertain ? { localRecordUncertain: true as const } : {}),
-      ...(this.reason ? { reason: this.reason } : {}), ...(connected && grant ? { retentionUntilMs: grant.retentionUntilMs, providerExpiresAtMs: grant.providerExpiresAtMs } : {}),
+      ...(this.reason ? { reason: this.reason } : {}), ...(connected && grant ? { providerExpiresAtMs: grant.providerExpiresAtMs } : {}),
       ...(challenge ? { challenge: { userCode: challenge.userCode, verificationUri: challenge.verificationUri,
         expiresInSeconds: Math.max(0, Math.ceil((challenge.deadline - this.now()) / 1000)), intervalSeconds: challenge.interval / 1000 } } : {}) };
   }
@@ -153,11 +155,19 @@ export class TwitchAppAccount {
   }
   private adopt(value: TwitchAppStoredAccount, fresh = false) {
     const grant = value.grant!;
-    const deadline = this.now() + Math.max(0, Math.min(grant.retentionUntilMs, grant.providerExpiresAtMs ?? Infinity) - this.wall());
+    const deadline = this.now() + Math.max(0, (grant.providerExpiresAtMs ?? Infinity) - this.wall());
     this.monotonicDeadline = !fresh && this.deadlineIdentity?.token === grant.accessToken && this.deadlineIdentity.user === grant.userId && this.monotonicDeadline > 0 ? Math.min(this.monotonicDeadline, deadline) : deadline;
     this.deadlineIdentity = { token: grant.accessToken, user: grant.userId };
     this.stored = value; this.localRecordUncertain = false; this.validated = true; this.reason = undefined; this.state = 'connected';
-    clearTimeout(this.timer); this.timer = setTimeout(() => { this.current(); }, Math.max(1, this.monotonicDeadline - this.now()));
+    // No provider-stated expiry means no deadline timer. Longer delays than
+    // setTimeout's 32-bit limit are rearmed rather than firing immediately.
+    clearTimeout(this.timer);
+    const arm = () => {
+      if (!Number.isFinite(this.monotonicDeadline)) return;
+      const remaining = this.monotonicDeadline - this.now();
+      this.timer = setTimeout(() => { if (this.current() && remaining > 0x7fffffff) arm(); }, Math.max(1, Math.min(remaining, 0x7fffffff)));
+    };
+    arm();
     if (!this.current()) failure('expired');
   }
 
@@ -225,7 +235,7 @@ export class TwitchAppAccount {
   }
   private async validate(attempt: Attempt, grant: TwitchAppGrant): Promise<TwitchAppGrant> {
     this.active(attempt);
-    if (this.wall() < grant.savedAtMs || this.wall() >= Math.min(grant.retentionUntilMs, grant.providerExpiresAtMs ?? Infinity)) failure('expired');
+    if (this.wall() < grant.savedAtMs || this.wall() >= (grant.providerExpiresAtMs ?? Infinity)) failure('expired');
     const started = this.wall(), response = await this.oauth('validate', undefined, grant.accessToken, attempt.abort.signal);
     const body = await this.json(response); this.active(attempt);
     if (response.status !== 200 || body.error != null || body.message != null || body.client_id !== TWITCH_PROOF_CLIENT ||
@@ -235,7 +245,7 @@ export class TwitchAppAccount {
     const ttl = lifetime(body, true), provider = ttl === null ? grant.providerExpiresAtMs : Math.min(grant.providerExpiresAtMs ?? Infinity, started + ttl);
     const value = { ...grant, userId: body.user_id, login: typeof body.login === 'string' ? body.login : grant.login,
       validatedAtMs: this.wall(), providerExpiresAtMs: provider };
-    if (this.wall() >= Math.min(value.retentionUntilMs, value.providerExpiresAtMs ?? Infinity)) failure('expired');
+    if (this.wall() >= (value.providerExpiresAtMs ?? Infinity)) failure('expired');
     return value;
   }
   private async restoreIn(attempt: Attempt): Promise<'connected' | 'disconnected'> {
@@ -339,9 +349,9 @@ export class TwitchAppAccount {
       const ttl = lifetime(body, false);
       const initial: TwitchAppGrant = { clientId: TWITCH_PROOF_CLIENT, accessToken: attempt.candidate, refreshToken: body.refresh_token,
         retiringAccessToken: null, userId: '', login: null, scopes: [TWITCH_PROOF_SCOPE], savedAtMs: started, validatedAtMs: started,
-        retentionUntilMs: started + TWITCH_APP_RETENTION_MS, providerExpiresAtMs: ttl === null ? null : started + ttl };
+        providerExpiresAtMs: ttl === null ? null : started + ttl };
       // Native accepts an unspecified token TTL only after exact validation
-      // within 30 seconds; its separate seven-day local retention still applies.
+      // within 30 seconds; only Twitch's rejection then ends the grant.
       const acceptance = pollStarted + Math.min(30000, ttl ?? Infinity);
       if (this.now() >= acceptance) failure('expired');
       const checked = await this.validate(attempt, initial);

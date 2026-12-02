@@ -29,7 +29,7 @@ class TwitchCatalogAuthResponseShapeTest {
         assertEquals(TwitchCatalogRefreshShape.NOT_APPLICABLE, validation.refresh)
     }
 
-    @Test fun rejectedGrantReportsShapeWithoutBroadeningTheExistingLifetimePolicy() = runBlocking {
+    @Test fun zeroLifetimeTokenReportsShapeAndStillRequiresAcceptedValidation() = runBlocking {
         var closed = false
         var now = 1000L
         val transport = object : TwitchCatalogTransport {
@@ -38,15 +38,16 @@ class TwitchCatalogAuthResponseShapeTest {
             override fun poll(deviceCode: String) = DeviceAuthResponse(200, mapOf("access_token" to "private-access",
                 "refresh_token" to "private-refresh", "token_type" to "bearer", "scope" to listOf(TWITCH_CATALOG_SCOPE),
                 "expires_in" to 0))
-            override fun validate(accessToken: String): DeviceAuthResponse = error("Expired grant must not validate")
+            // Literal zero means no provider-stated expiry; validation still decides.
+            override fun validate(accessToken: String) = DeviceAuthResponse(401, mapOf("status" to 401, "message" to "invalid access token"))
             override fun refresh(refreshToken: String): DeviceAuthResponse = error("Device flow never refreshes")
             override fun close() { closed = true }
         }
         val shapes = mutableListOf<TwitchCatalogAuthResponseShape>()
         val result = requestTwitchCatalogAuthorization(transport, clockMs = { now }, waitMs = { now += it },
             onResponseShape = { shapes += it }) as TwitchCatalogAuthorizationResult.Failed
-        assertEquals(TwitchCatalogAuthFailure.EXPIRED, result.failure)
-        assertEquals(DeviceAuthPhase.EXPIRED, result.phase)
+        assertEquals(TwitchCatalogAuthFailure.REJECTED, result.failure)
+        assertEquals(DeviceAuthPhase.REJECTED, result.phase)
         assertEquals(listOf(DeviceLifetimeShape.ZERO), shapes.map { it.lifetime })
         assertFalse(shapes.toString().contains("private"))
         assertTrue(closed)

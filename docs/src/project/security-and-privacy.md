@@ -787,19 +787,22 @@ Playback consumes a lease directly; it does not copy tokens into a second slot.
 Connect, reconnect, validation and Forget apply to both uses. Local Forget retains
 configured streams, routes, browser login and other instances.
 
-Retired-client records require explicit reconnect. The user separately approved
-scoped local retention in #137: at most seven days from initial token-poll start,
-with known provider expiry separately bounding access. Exact client/user/scope
-and refresh-pair checks remain required. Only literal integer-zero official
-validation expiry means unknown provider lifetime under this policy; missing or
-malformed expiry does not. Present null/zero/malformed token expiry remains
-rejected. Initial and refresh validation for locally retained grants must finish
-within 30 seconds. Version-1 provider-only records remain strict and are not
-implicitly extended. Validation and refresh preserve the original local deadline;
-expired retention blocks HTTP even after delayed route preparation. Positive
-validation can tighten a durable provider bound without changing pair generation;
-worker checks enforce that latest bound for all existing leases.
-Wall-clock persistence is not a tamper-proof elapsed-time guarantee.
+Retired-client records require explicit reconnect. On 2026-12-02 the user
+decided that Tachiai must not impose its own short lifetime limits: "let the
+provider limit such things. and let's refresh when we can". This replaces the
+seven-day local retention approved in #137. Only provider-stated expiry bounds
+a grant; literal integer-zero (or omitted token) expiry means Twitch states none,
+and the grant then lasts until Twitch rejects it. A passed provider expiry or a
+401 refreshes the pair on an admitted consumer; read-only startup never refreshes
+or requires reconnection for age. Exact client/user/scope and refresh-pair checks
+remain required; missing, null, negative or malformed expiry remains rejected.
+Initial and refresh validation of an unknown lifetime must finish within 30
+seconds. Positive validation can tighten a durable provider bound without
+changing pair generation; worker checks enforce that latest bound for all
+existing leases. The former local deadline in older records is ignored. Wall-clock
+rollback before a record's saved anchor still requires reconnection; persistence
+is not a tamper-proof elapsed-time guarantee. See the
+[provider-limited lifetime](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02).
 This changes credential ownership, not private
 playback endpoints, media-origin permissions, DRM behavior or background policy.
 A bounded consent check observed the exact requested scope and refresh presence,

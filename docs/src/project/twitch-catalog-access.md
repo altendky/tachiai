@@ -86,20 +86,15 @@ codes in diagnostics. Following permission does not establish native entitlement
 subscription/ad behavior or provider approval of the selected client identity.
 
 The shared policy requires exactly `user:read:follows`, a bounded access/refresh
-pair. Present token lifetimes must be positive; an omitted lifetime permits only
-worker-local official validation within 30 seconds of the token request starting.
-The separately approved [scoped retention policy](twitch-catalog-authorization.md#maintained-grants)
-accepts literal integer-zero validation expiry as unknown provider expiry, with
-an original local deadline of at most seven days. Known positive expiry also
-bounds access. Validation and unknown-lifetime refresh preserve that deadline.
-A fresh changed credential pair with positive finite official validation can
-transition to the provider-bounded mode, retiring the old cap only after its
-original admission, cleanup and commit guards pass. See
-[finite expiry after refresh](twitch-catalog-authorization.md#finite-expiry-after-refresh).
-Existing provider-only records retain their strict positive-expiry policy.
+pair. An omitted or literal integer-zero lifetime permits only worker-local
+official validation within 30 seconds of the token request starting.
+Under the user's 2026-12-02 [provider-limited lifetime](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02)
+decision, integer-zero validation expiry means Twitch states no expiry and
+Tachiai adds no local deadline. Known positive expiry bounds access; when it
+passes, or Twitch rejects the token, an admitted consumer refreshes the pair.
 Twitch's device-flow examples include token expiry; the observed omission and
 zero validation are compatibility differences, not documented permanent validity.
-The historical experiment alone did not authorize this extension. Earlier token-only grants are not
+Earlier token-only grants are not
 copied into the shared store. The same client identifier does not make distinct
 old grants or accounts interchangeable. If real scoped responses do not satisfy
 the policy, report that mismatch; do not assume permanent tokens or silently

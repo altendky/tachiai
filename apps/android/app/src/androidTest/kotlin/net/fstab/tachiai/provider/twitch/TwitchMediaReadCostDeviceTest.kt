@@ -59,16 +59,13 @@ class TwitchMediaReadCostDeviceTest {
             after.state != TwitchCatalogGrantState.READY) return false
         val a = before.credentials ?: return false
         val b = after.credentials ?: return false
-        val cap = before.localRetentionUntilMs ?: return false
-        val provider = after.providerExpiresAtMs ?: return false
+        val provider = after.expiresAtMs ?: return false
         val saved = before.savedAtMs ?: return false
-        val originalExpiry = before.expiresAtMs ?: return false
         return before.generation == after.generation && before.revision == after.revision &&
             before.userId == after.userId && a.accessToken == b.accessToken && a.refreshToken == b.refreshToken &&
-            after.savedAtMs == saved && after.localRetentionUntilMs == cap && provider > saved &&
-            (before.providerExpiresAtMs == null || provider < before.providerExpiresAtMs) &&
-            after.expiresAtMs == minOf(provider, cap) && checkNotNull(after.expiresAtMs) <= originalExpiry &&
-            a.expiresInMs == originalExpiry - saved && b.expiresInMs == checkNotNull(after.expiresAtMs) - saved
+            after.savedAtMs == saved && provider > saved &&
+            (before.expiresAtMs == null || provider < before.expiresAtMs) &&
+            a.expiresInMs == before.expiresAtMs?.let { it - saved } && b.expiresInMs == provider - saved
     }
     companion object {
         private const val WORK_MS = 70_000L

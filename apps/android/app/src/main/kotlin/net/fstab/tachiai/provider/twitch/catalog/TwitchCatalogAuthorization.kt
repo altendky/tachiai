@@ -7,7 +7,6 @@ internal const val TWITCH_CATALOG_SCOPE = "user:read:follows"
 internal const val TWITCH_CATALOG_TOKEN_LIMIT = 2048
 internal const val TWITCH_CATALOG_LIFETIME_LIMIT_MS = Int.MAX_VALUE * 1000L
 internal const val TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS = 30_000L
-internal const val TWITCH_CATALOG_LOCAL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000L
 
 internal enum class TwitchCatalogAuthFailure {
     INVALID_RESPONSE, REJECTED, CLIENT_MISMATCH, USER_MISMATCH, SCOPE_MISMATCH, EXPIRED, NETWORK,
@@ -25,26 +24,27 @@ internal fun validCatalogRefreshToken(value: String) =
 internal fun validCatalogUserId(value: String) = Regex("[A-Za-z0-9_-]{1,128}").matches(value)
 internal fun validCatalogLogin(value: String) = Regex("[a-z0-9_]{1,64}").matches(value)
 
-internal class TwitchCatalogCredentials(val accessToken: String, val refreshToken: String, val expiresInMs: Long) {
+// A null lifetime means Twitch stated no access-token expiry. Tachiai adds no
+// local lifetime of its own; Twitch's rejection or a stated expiry ends access.
+internal class TwitchCatalogCredentials(val accessToken: String, val refreshToken: String, val expiresInMs: Long?) {
     init {
         require(validCatalogAccessToken(accessToken) && validCatalogRefreshToken(refreshToken))
-        require(expiresInMs in 1..TWITCH_CATALOG_LIFETIME_LIMIT_MS)
+        require(expiresInMs == null || expiresInMs in 1..TWITCH_CATALOG_LIFETIME_LIMIT_MS)
     }
     override fun toString() = "TwitchCatalogCredentials(redacted)"
 }
 
-// An omitted token lifetime is only a worker-local response shape. It cannot
-// enter stored credentials until exact official validation and a finite bound
-// have been supplied within the separate acceptance budget.
+// An unknown token lifetime is only a worker-local response shape until exact
+// official validation completes within the separate acceptance budget. The
+// stored lifetime is the tighter provider-stated bound, or none when Twitch
+// states none (user decision, 2026-12-02).
 internal class TwitchCatalogTokenGrant(val accessToken: String, val refreshToken: String, val expiresInMs: Long?) {
     init {
         require(validCatalogAccessToken(accessToken) && validCatalogRefreshToken(refreshToken))
         require(expiresInMs == null || expiresInMs in 1..TWITCH_CATALOG_LIFETIME_LIMIT_MS)
     }
-    fun validatedCredentials(validation: TwitchCatalogValidation, localLifetimeMs: Long? = null) =
-        TwitchCatalogCredentials(accessToken, refreshToken,
-            listOfNotNull(expiresInMs, validation.expiresInMs, localLifetimeMs).minOrNull()
-                ?: throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED))
+    fun validatedCredentials(validation: TwitchCatalogValidation) =
+        TwitchCatalogCredentials(accessToken, refreshToken, listOfNotNull(expiresInMs, validation.expiresInMs).minOrNull())
     override fun toString() = "TwitchCatalogTokenGrant(redacted)"
 }
 
@@ -70,16 +70,15 @@ private fun accepted(response: DeviceAuthResponse): Map<String, Any?> {
 private fun Map<String, Any?>.string(key: String, max: Int): String =
     (this[key] as? String)?.takeIf { it.length in 1..max } ?: fail()
 
-private fun Map<String, Any?>.lifetime(allowUnspecifiedLifetime: Boolean = false): Long? {
+// Literal integer zero means Twitch states no expiry for this token. Only a
+// positive provider lifetime bounds access; Tachiai adds no cap of its own.
+private fun Map<String, Any?>.lifetime(): Long? {
     val seconds = when (val value = this["expires_in"]) {
         is Int -> value.toLong()
         is Long -> value
         else -> fail()
     }
-    if (seconds == 0L) {
-        if (allowUnspecifiedLifetime) return null
-        fail(TwitchCatalogAuthFailure.EXPIRED)
-    }
+    if (seconds == 0L) return null
     if (seconds !in 1..Int.MAX_VALUE.toLong()) fail()
     return seconds * 1000
 }
@@ -102,8 +101,7 @@ internal fun parseTwitchCatalogToken(response: DeviceAuthResponse): TwitchCatalo
     return TwitchCatalogTokenGrant(access, refresh, lifetime)
 }
 
-internal fun parseTwitchCatalogValidation(response: DeviceAuthResponse, expectedUserId: String? = null,
-    allowUnspecifiedLifetime: Boolean = false): TwitchCatalogValidation {
+internal fun parseTwitchCatalogValidation(response: DeviceAuthResponse, expectedUserId: String? = null): TwitchCatalogValidation {
     val fields = accepted(response)
     if (fields.string("client_id", 64) != SMART_TV_TWITCH_CLIENT_ID) fail(TwitchCatalogAuthFailure.CLIENT_MISMATCH)
     val user = fields.string("user_id", 128)
@@ -113,5 +111,5 @@ internal fun parseTwitchCatalogValidation(response: DeviceAuthResponse, expected
     val login = fields["login"]?.let { value ->
         (value as? String)?.takeIf(::validCatalogLogin) ?: fail()
     }
-    return TwitchCatalogValidation(user, scopes, fields.lifetime(allowUnspecifiedLifetime), login)
+    return TwitchCatalogValidation(user, scopes, fields.lifetime(), login)
 }

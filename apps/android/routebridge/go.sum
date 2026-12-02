@@ -156,3 +156,5 @@ gvisor.dev/gvisor v0.0.0-20261129004324-e8f9388240c9 h1:BmZMZa6a68R0f96IRFWfvx+b
 gvisor.dev/gvisor v0.0.0-20261129004324-e8f9388240c9/go.mod h1:AGCFHJ8yer01MsPbOE1JJtEOoLx79kr4ranU2wAm67k=
 gvisor.dev/gvisor v0.0.0-20261129011809-32782732de2d h1:k1lxiuNMsW3YeVEvOcdcFlWqvrmQ0fOodJsAFGT4fiw=
 gvisor.dev/gvisor v0.0.0-20261129011809-32782732de2d/go.mod h1:AGCFHJ8yer01MsPbOE1JJtEOoLx79kr4ranU2wAm67k=
+gvisor.dev/gvisor v0.0.0-20261202040001-3d558fbd8ef2 h1:f3humKTdwYtC4pxHMSJobX7lHnfpxWoSzld7ozSTd2U=
+gvisor.dev/gvisor v0.0.0-20261202040001-3d558fbd8ef2/go.mod h1:AGCFHJ8yer01MsPbOE1JJtEOoLx79kr4ranU2wAm67k=

@@ -224,20 +224,10 @@ async function openViewer(page: Page, browserStore = false) {
     import { BrowserPlayer } from '/harness/src/player.ts';
     import { PairOffsetIdentity } from '/harness/src/pair-offset.ts';
     import { BrowserPairOffsets } from '/harness/src/app-pair-offset-store.ts';
-    // A player a test can fail, as a provider feed fails mid-play. Once one
-    // has failed, a replacement's load also waits for media data: a seek
-    // issued as soon as Shaka's load resolves can be replaced by Shaka's own
-    // start-time seek, which would fail Retry's position restore.
+    // A player a test can fail, as a provider feed fails mid-play.
     class Failable extends BrowserPlayer {
-      static failed = false;
-      async load() {
-        const result = await super.load();
-        if (Failable.failed && result === 'completed' && this.video.readyState < 3)
-          await new Promise(resolve => this.video.addEventListener('canplay', resolve, { once: true }));
-        return result;
-      }
       observe() { const value = super.observe(); return this.forced ? { ...value, state: 'failed' } : value; }
-      fail() { Failable.failed = true; this.forced = true; this.video.pause(); this.video.dispatchEvent(new Event('timeupdate')); }
+      fail() { this.forced = true; this.video.pause(); this.video.dispatchEvent(new Event('timeupdate')); }
     }
     const players = [];
     const sources = ['instance-a:first-item', 'instance-b:second-item'].map((id, i) =>

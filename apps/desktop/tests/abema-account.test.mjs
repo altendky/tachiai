@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
 import { AbemaAccounts } from '../dist/abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
+import { ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList } from '../dist/abema-my-list.js';
 import { APP_ENTRY } from '../dist/policy.js';
 
 const NOW = 1_800_000_000_000;
@@ -244,7 +245,7 @@ function memoryStore() {
 // The window and the route: replies by URL suffix, and the attempt for the test to drive.
 function host(replies = {}) {
   const value = {
-    attempt: undefined, windows: 0, closes: 0, resets: 0, requests: [], openResult: true, currentRoute: 'system',
+    attempt: undefined, windows: 0, closes: 0, resets: 0, requests: [], lists: [], openResult: true, currentRoute: 'system',
     route: () => value.currentRoute, cleared: [],
     async clear(id) { value.cleared.push(id); },
     async open(attempt, fresh) {
@@ -252,9 +253,12 @@ function host(replies = {}) {
       if (fresh) value.resets++;
       value.attempt = attempt; value.windows++; return { close: () => { value.closes++; } };
     },
-    async request(_id, url, bearer, signal) {
+    async request(_id, url, bearer, signal, limit) {
       value.requests.push({ path: new URL(url).pathname, bearer });
+      if (new URL(url).pathname === '/v1/mylist') value.lists.push({ url, limit });
+      const list = typeof replies.myList === 'function' ? replies.myList(url) : replies.myList;
       const reply = url.endsWith('/email') ? replies.email ?? { status: 200, body: '{"email":"a@example.com"}' } :
+        new URL(url).pathname === '/v1/mylist' ? list ?? { status: 200, body: '{"mylist":[]}' } :
         replies.profile ?? { status: 200, body: `{"profile":{"userId":"${USER}"}}` };
       if (reply === 'hang') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('aborted'))));
       if (reply === 'fail') throw Error('network');
@@ -275,9 +279,11 @@ async function accounts(replies, store = memoryStore()) {
 
 test('connecting verifies the captured grant over the route on return, then saves it', async () => {
   const { value, window, store, view } = await accounts();
-  assert.deepEqual(view(), { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false });
+  assert.deepEqual(view(), { status: 'MISSING', progress: 'IDLE', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: false,
+    myList: 'AUTHORIZATION_REQUIRED' });
   assert.equal(await value.connect(INSTANCE), true);
-  assert.deepEqual(view(), { status: 'MISSING', progress: 'WAITING_APPROVAL', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: true });
+  assert.deepEqual(view(), { status: 'MISSING', progress: 'WAITING_APPROVAL', busy: false, connected: false, saved: false, expired: false, canForget: true, canCancel: true,
+    myList: 'AUTHORIZATION_REQUIRED' });
   assert.equal(window.resets, 0);
   assert.equal(await value.connect(INSTANCE), false);
   assert.equal(await value.check(INSTANCE), false);
@@ -287,8 +293,11 @@ test('connecting verifies the captured grant over the route on return, then save
   window.attempt.candidate(decodedAbemaGrant(bearer, USER, NOW));
   window.attempt.closed();
   await settle(); await settle();
-  assert.deepEqual(window.requests, [{ path: `/v1/users/${USER}`, bearer }, { path: `/v1/users/${USER}/email`, bearer }]);
-  assert.deepEqual(view(), { status: 'CONNECTED', progress: 'IDLE', busy: false, connected: true, saved: true, expired: false, canForget: true, canCancel: false });
+  await settle();
+  // A verified account then proves My List with its first page.
+  assert.deepEqual(window.requests, [{ path: `/v1/users/${USER}`, bearer }, { path: `/v1/users/${USER}/email`, bearer }, { path: '/v1/mylist', bearer }]);
+  assert.deepEqual(view(), { status: 'CONNECTED', progress: 'IDLE', busy: false, connected: true, saved: true, expired: false, canForget: true, canCancel: false,
+    myList: 'AVAILABLE' });
   assert.equal(store.records.get(INSTANCE).generation, 1);
   assert.equal(window.attempt.current(), false);
   // Open account then Sign in again: the browser is cleared first; the account is kept until a new one is verified.
@@ -448,7 +457,7 @@ test('checking validates the saved account; expiry needs reconnection; Forget de
   assert.deepEqual([view().status, view().saved], ['UNVERIFIED', true]);
   assert.equal(await value.check(INSTANCE, true), true);
   assert.deepEqual([view().status, view().connected], ['CONNECTED', true]);
-  assert.equal(window.requests.length, 2);
+  assert.equal(window.requests.length, 3);
   // A failed later connection keeps the validated account.
   await value.connect(INSTANCE);
   window.attempt.candidate(decodedAbemaGrant(token({ sub: 'x2' }), 'x2', NOW));
@@ -489,7 +498,7 @@ test('the account bridge answers only the app window top frame, with one instanc
   assert.deepEqual([...handlers.keys()].sort(), Object.values(ABEMA_ACCOUNT_CHANNELS).filter(name => name !== ABEMA_ACCOUNT_CHANNELS.changed).sort());
   const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
   const state = await handlers.get(ABEMA_ACCOUNT_CHANNELS.status)(app, INSTANCE);
-  assert.deepEqual(Object.keys(state).sort(), ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'progress', 'saved', 'status']);
+  assert.deepEqual(Object.keys(state).sort(), ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'myList', 'progress', 'saved', 'status']);
   assert.deepEqual(handlers.get(ABEMA_ACCOUNT_CHANNELS.connect)(app, INSTANCE), { ok: true });
   for (const [event, ...args] of [[app], [app, INSTANCE, 'x'], [app, 'x'], [app, INSTANCE.toUpperCase()], [app, 7],
     [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE],
@@ -502,4 +511,213 @@ test('the sign-in window\'s texts are Android\'s, verbatim', () => {
   const android = ['feature/connections/AbemaApprovalBrowserActivity.kt', 'feature/connections/AbemaApprovalBrowserRuntime.kt']
     .map(file => readFileSync(new URL(`../../android/app/src/main/kotlin/net/fstab/tachiai/${file}`, import.meta.url), 'utf8')).join('\n');
   for (const text of Object.values(APPROVAL_TEXT)) assert.ok(android.includes(`"${text}"`), text);
+});
+
+// My List (#882): Android's AbemaMyListProjectionTest fixtures, the request
+// it sends, and the collection binding's access and browse rules.
+const myListFixture = () => ({ mylist: [{ contentId: 'one', contentType: 'CONTENT_TYPE_PROGRAM' }], dataSet: { programs: [{ id: 'one', title: 'Episode' }] } });
+const myListBody = value => JSON.stringify(value);
+const listRefused = body => assert.throws(() => parseAbemaMyList(body), refusedWith('REFUSED'), body.slice(0, 60));
+
+test('My List pages join typed references to their dataset rows exactly, as on Android, keeping only identity and title', () => {
+  const page = parseAbemaMyList(`{
+    "mylist":[
+      {"contentId":"same","contentType":"CONTENT_TYPE_SERIES"},
+      {"contentId":"same","contentType":"CONTENT_TYPE_PROGRAM"},
+      {"contentId":"slot-1","contentType":"CONTENT_TYPE_SLOT","slotGroupId":"group-1","slotIds":["slot-1"]},
+      {"contentId":"group-1","contentType":"CONTENT_TYPE_SLOT_GROUP"},
+      {"contentId":"event-1","contentType":"CONTENT_TYPE_LIVE_EVENT"}
+    ],"dataSet":{
+      "programs":[{"id":"same","title":"Episode","terms":[],"mediaStatus":{"unknown":true}}],
+      "series":[{"id":"same","title":"Series"}],
+      "slots":[{"id":"slot-1","title":"Future slot","channelId":"sumo","startAt":9999999999}],
+      "slotGroups":[{"id":"group-1","title":"Group"}],
+      "liveEvents":[{"id":"event-1","title":"Event","alias":"different-alias","realTime":{"startAt":9999999999}}]
+    },"paging":{"next":"opaque+/=continuation"},"position":12345
+  }`);
+  assert.deepEqual(page.entries.map(entry => [entry.resource.kind, entry.resource.identity, entry.resource.intent]), [
+    ['series', 'same', 'COLLECTION'], ['episode', 'same', 'VIDEO'], ['slot', 'sumo/slot-1', 'BROADCAST'], ['slot_group', 'group-1', 'COLLECTION'],
+    ['live_event', 'event-1', 'BROADCAST']]);
+  assert.ok(page.entries.every(entry => entry.availability === 'UNKNOWN' && Object.keys(entry).sort().join() === 'availability,resource,title'));
+  assert.equal(page.next, 'opaque+/=continuation');
+  // Empty is distinct from missing references or an unjoined dataset.
+  assert.deepEqual(parseAbemaMyList('{"mylist":[],"dataSet":{},"paging":{"next":""}}'), { entries: [] });
+  assert.deepEqual(parseAbemaMyList('{"mylist":[]}'), { entries: [] });
+  for (const body of ['{"dataSet":{}}', '{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_PROGRAM"}]}',
+    '{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_PROGRAM"}],"dataSet":{"series":[{"id":"one","title":"Wrong type"}]}}',
+    '{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_UNKNOWN"}],"dataSet":{}}',
+    '{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_CHANNEL"}],"dataSet":{}}',
+    '{"mylist":[],"dataSet":{"programs":null}}', '{"mylist":[],"paging":{"next":null}}', '{"mylist":null}'])
+    listRefused(body);
+  // Repeated references collapse; a duplicate dataset id cannot substitute a title.
+  const repeated = myListFixture(); repeated.mylist.push({ ...repeated.mylist[0] });
+  assert.equal(parseAbemaMyList(myListBody(repeated)).entries.length, 1);
+  repeated.dataSet.programs.push({ id: 'one', title: 'Substituted' });
+  listRefused(myListBody(repeated));
+});
+
+test('My List refuses relaxed JSON, unsafe titles, oversized pages and bad continuations, as on Android', () => {
+  for (const body of ['{"mylist":[],"my\\u006cist":[],"dataSet":{}}', '{"mylist":[],"ignored":{"key":1,"key":2}}', "{'mylist':[]}",
+    '{"mylist":[],}', '{"mylist":[]}null', '{"mylist":[],"ignored":"\\ud800"}', '{"mylist":[],"ignored":01}', '{"mylist":[],"ignored":[,]}'])
+    listRefused(body);
+  const titled = title => { const value = myListFixture(); value.dataSet.programs[0].title = title; return myListBody(value); };
+  assert.equal(parseAbemaMyList(titled(' Unicode \u{1F600} ')).entries[0].title, 'Unicode \u{1F600}');
+  for (const title of ['', ' ', 'bad‍title', 'bad\u0000title', 'x'.repeat(161)]) listRefused(titled(title));
+  const many = myListFixture();
+  for (let i = 0; i < 20; i++) many.mylist.push({ contentId: 'one', contentType: 'CONTENT_TYPE_PROGRAM' });
+  listRefused(myListBody(many));
+  const rows = myListFixture(); rows.dataSet.programs = Array.from({ length: 501 }, (_, i) => ({ id: `p-${i}`, title: 'Title' }));
+  listRefused(myListBody(rows));
+  listRefused('{"mylist":[],"ignored":' + '['.repeat(33) + '0' + ']'.repeat(33) + '}');
+  listRefused('{"mylist":[],"ignored":[' + Array(16_001).fill('0').join(',') + ']}');
+  listRefused('{"mylist":[],"ignored":"' + 'あ'.repeat(ABEMA_MY_LIST_RESPONSE_LIMIT / 3) + '"}');
+  // Within Android's bounds: deeper and larger than the account responses allow.
+  assert.deepEqual(parseAbemaMyList('{"mylist":[],"ignored":' + '['.repeat(31) + '0' + ']'.repeat(31) + '}'), { entries: [] });
+  assert.deepEqual(parseAbemaMyList('{"mylist":[],"ignored":[' + Array(5000).fill('0').join(',') + ']}'), { entries: [] });
+  for (const next of ['\n', 'x'.repeat(2049), 'next​']) listRefused(myListBody({ ...myListFixture(), paging: { next } }));
+  // The one fixed request; ABEMA's continuation is form-encoded as Android's URLEncoder does.
+  const first = abemaMyListUrl();
+  assert.equal(first, 'https://api.p-c3-e.abema-tv.com/v1/mylist?limit=20&order=updated_at_desc&withDataSet=true&include=liveEvent');
+  const next = abemaMyListUrl(parseAbemaMyList(myListBody({ ...myListFixture(), paging: { next: 'next+/=&limit=100' } })).next);
+  assert.equal(next, `${first}&next=next%2B%2F%3D%26limit%3D100`);
+  assert.equal(abemaMyListUrl('a b*~é'), `${first}&next=a+b*%7E%C3%A9`);
+  for (const url of [first, next]) assert.ok(abemaApprovalResourceAllowed(url), url);
+  assert.throws(() => abemaMyListUrl(''), refusedWith('REFUSED'));
+});
+
+test('a rate-limited My List waits for Retry-After, bounded to a day, or a minute without one', () => {
+  assert.equal(abemaMyListRetryAt('120', NOW), NOW + 120_000);
+  assert.equal(abemaMyListRetryAt('99999999999999999', NOW), NOW + 86_400_000);
+  assert.equal(abemaMyListRetryAt(undefined, NOW), NOW + 60_000);
+  assert.equal(abemaMyListRetryAt('soon', NOW), NOW + 60_000);
+  assert.equal(abemaMyListRetryAt(new Date(NOW + 5000).toUTCString(), NOW), NOW + 5000);
+  assert.equal(abemaMyListRetryAt(new Date(NOW - 5000).toUTCString(), NOW), NOW);
+  assert.equal(abemaMyListRetryAt(new Date(NOW + 3 * 86_400_000).toUTCString(), NOW), NOW + 86_400_000);
+});
+
+async function connectedAccounts(replies) {
+  const store = memoryStore();
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 1 });
+  const run = await accounts(replies, store);
+  return run;
+}
+const pageOf = (ids, next) => ({ status: 200, body: myListBody({ mylist: ids.map(id => ({ contentId: id, contentType: 'CONTENT_TYPE_PROGRAM' })),
+  dataSet: { programs: ids.map(id => ({ id, title: `Title ${id}` })) }, ...(next ? { paging: { next } } : {}) }) });
+
+test('My List needs a validated account; its first page proves access and is the first browse', async () => {
+  const missing = await accounts();
+  assert.equal(missing.view().myList, 'AUTHORIZATION_REQUIRED');
+  assert.deepEqual(await missing.value.myList(INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  assert.equal(missing.window.lists.length, 0);
+  const { value, window, view, store } = await connectedAccounts({ myList: url => url.includes('&next=') ? pageOf(['b']) : pageOf(['a'], 'provider-next') });
+  // A saved account is not yet validated: no request is made for it.
+  assert.equal(view().myList, 'NOT_VERIFIED');
+  assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  assert.equal(window.lists.length, 0);
+  assert.equal(await value.check(INSTANCE, true), true);
+  // Until the first page is read, My List is still being checked.
+  assert.equal(view().myList, 'CHECKING');
+  await settle();
+  assert.equal(view().myList, 'AVAILABLE');
+  assert.deepEqual(window.lists, [{ url: abemaMyListUrl(), limit: ABEMA_MY_LIST_RESPONSE_LIMIT }]);
+  assert.ok(window.requests.every(request => request.bearer === store.records.get(INSTANCE).bearer));
+  // The proof's page is the first browse; its continuation is a single-use token.
+  const first = await value.myList(INSTANCE, null);
+  assert.equal(window.lists.length, 1);
+  assert.deepEqual(first.entries, [{ resource: { kind: 'episode', identity: 'a', intent: 'VIDEO' }, title: 'Title a', availability: 'UNKNOWN' }]);
+  assert.match(first.cursor, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.ok(!JSON.stringify(first).includes('provider-next'));
+  assert.deepEqual(await value.myList(INSTANCE, crypto.randomUUID()), { ok: false, failure: 'INVALID_INPUT', retryAtMs: null });
+  assert.equal(window.lists.length, 1);
+  // The wrong token used up the continuation, as Android's single-use rule does.
+  assert.deepEqual(await value.myList(INSTANCE, first.cursor), { ok: false, failure: 'INVALID_INPUT', retryAtMs: null });
+  const again = await value.myList(INSTANCE, null);
+  assert.equal(window.lists.length, 2);
+  const second = await value.myList(INSTANCE, again.cursor);
+  assert.deepEqual([second.ok, second.cursor, second.entries[0].title], [true, null, 'Title b']);
+  assert.equal(window.lists.at(-1).url, abemaMyListUrl('provider-next'));
+  assert.deepEqual(await value.myList(INSTANCE, again.cursor), { ok: false, failure: 'INVALID_INPUT', retryAtMs: null });
+});
+
+test('a refused, failed or unreadable first page leaves My List unavailable; browsing never changes the saved account', async () => {
+  for (const [reply, access] of [[{ status: 401 }, 'AUTHORIZATION_REQUIRED'], [{ status: 403 }, 'AUTHORIZATION_REQUIRED'],
+    [{ status: 500 }, 'NOT_VERIFIED'], [{ status: 200, body: '{"mylist":[{"contentId":"x","contentType":"CONTENT_TYPE_PROGRAM"}]}' }, 'NOT_VERIFIED'],
+    ['fail', 'NOT_VERIFIED'], [{ status: 429 }, 'NOT_VERIFIED']]) {
+    const { value, view, store } = await connectedAccounts({ myList: reply });
+    assert.equal(await value.check(INSTANCE), true);
+    await settle();
+    assert.deepEqual([view().status, view().myList], ['CONNECTED', access], JSON.stringify(reply));
+    assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+    assert.equal(store.records.get(INSTANCE).generation, 1);
+  }
+  // Later pages: 401/403 needs the account again (the grant is kept), 429 waits, others are temporary.
+  let reply = pageOf(['a']);
+  const { value, view, store, time } = await connectedAccounts({ myList: () => reply });
+  await value.check(INSTANCE); await settle();
+  await value.myList(INSTANCE, null);
+  reply = { status: 429, retryAfter: '30' };
+  assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'RATE_LIMITED', retryAtMs: time.now() + 30_000 });
+  reply = { status: 503 };
+  assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'TEMPORARY', retryAtMs: null });
+  reply = { status: 200, body: '{"mylist":' };
+  assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'TEMPORARY', retryAtMs: null });
+  assert.equal(view().myList, 'AVAILABLE');
+  reply = { status: 401 };
+  assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  assert.deepEqual([view().status, view().myList, view().saved, store.records.get(INSTANCE).generation], ['CONNECTED', 'AUTHORIZATION_REQUIRED', true, 1]);
+  // Checking the account again proves My List again.
+  reply = pageOf(['a']);
+  await value.check(INSTANCE); await settle();
+  assert.equal(view().myList, 'AVAILABLE');
+});
+
+test('expiry, Forget, a changed route or a new check end My List access and its pages', async () => {
+  const { value, view, time, window } = await connectedAccounts({ myList: url => pageOf(['a'], url.includes('&next=') ? undefined : 'more') });
+  await value.check(INSTANCE); await settle();
+  const first = await value.myList(INSTANCE, null);
+  window.currentRoute = 'other-route';
+  assert.equal(view().myList, 'NOT_VERIFIED');
+  assert.deepEqual(await value.myList(INSTANCE, first.cursor), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  window.currentRoute = 'system';
+  await value.check(INSTANCE); await settle();
+  const page = await value.myList(INSTANCE, null);
+  // A new check ends the earlier proof and its continuation.
+  await value.check(INSTANCE); await settle();
+  assert.deepEqual(await value.myList(INSTANCE, page.cursor), { ok: false, failure: 'INVALID_INPUT', retryAtMs: null });
+  time.advance(3_600_000);
+  assert.deepEqual([view().status, view().myList], ['RECONNECT_REQUIRED', 'RECONNECT_REQUIRED']);
+  assert.deepEqual(await value.myList(INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  await value.forget(INSTANCE);
+  assert.equal(view().myList, 'AUTHORIZATION_REQUIRED');
+  // While the account itself is being checked, so is My List.
+  const slow = await connectedAccounts({ profile: 'hang' });
+  void slow.value.check(INSTANCE); await settle();
+  assert.deepEqual([slow.view().progress, slow.view().myList], ['CHECKING', 'CHECKING']);
+  // A stalled request is abandoned at Android's 30 s limit, and Forget aborts one in flight.
+  const stalled = await connectedAccounts({ myList: () => 'hang' });
+  const checked = stalled.value.check(INSTANCE); await checked; await settle();
+  stalled.time.advance(30_000); await settle();
+  assert.equal(stalled.view().myList, 'NOT_VERIFIED');
+  const hanging = await connectedAccounts({ myList: () => hangOnce.next() });
+  const hangOnce = (function* () { yield pageOf(['a']); for (;;) yield 'hang'; })();
+  await hanging.value.check(INSTANCE); await settle();
+  await hanging.value.myList(INSTANCE, null);
+  const pending = hanging.value.myList(INSTANCE, null);
+  await settle();
+  await hanging.value.forget(INSTANCE);
+  assert.deepEqual(await pending, { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+});
+
+test('the My List bridge takes one instance id and null or a page token, from the app frame only', async () => {
+  const sender = { id: 7, mainFrame: { processId: 1, routingId: 1 } }, windows = new Set([sender]);
+  const handlers = new Map();
+  const { value } = await accounts();
+  installAbemaAccountIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, windows, value);
+  const app = { sender, senderFrame: { url: APP_ENTRY, origin: 'tachiai://app', parent: null, processId: 1, routingId: 1 } };
+  const handler = handlers.get(ABEMA_ACCOUNT_CHANNELS.myList);
+  assert.deepEqual(await handler(app, INSTANCE, null), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  assert.deepEqual(await handler(app, INSTANCE, crypto.randomUUID()), { ok: false, failure: 'ACCESS_REQUIRED', retryAtMs: null });
+  for (const [event, ...args] of [[app, INSTANCE], [app, INSTANCE, undefined], [app, INSTANCE, 'next'], [app, INSTANCE, null, 'x'], [app, 'x', null],
+    [{ sender, senderFrame: { ...app.senderFrame, url: 'https://abema.tv/', origin: 'https://abema.tv' } }, INSTANCE, null]])
+    assert.throws(() => handler(event, ...args), /Refused/);
 });

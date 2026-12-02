@@ -177,6 +177,24 @@ run against real providers yet.
     clears its sign-in profile. A sign-in ends as cancelled when ABEMA's
     route is replaced (including A → system → A), as Android's owner watch
     ends it.
+  - **My List** (`src/abema-my-list.ts`), ported from Android's read-only
+    collection adapter. Each validation of the saved account (opening the
+    provider, **Check connection** or a new sign-in) reads My List's first
+    page as Android's capability check does: Android's fixed `GET
+    https://api.p-c3-e.abema-tv.com/v1/mylist` (20 entries, newest first,
+    with the dataset joins and live events), sent from main with only the
+    bearer, over ABEMA's route through the sign-in profile like the account
+    checks, without cookies or redirects, at most 512 KiB in 30 s. Its
+    response is parsed with Android's strict rules: each reference must join
+    a dataset row by type and id, and only the entry's public identity and
+    title are kept. Until that page is read the list is not available; a 401
+    or 403 then needs the account again (the saved grant is kept), as on
+    Android. That first page is the first browse; a continuation becomes a
+    single-use random token, and ABEMA's own value stays in main. A new
+    validation, a changed account or route, expiry, Forget or deletion ends
+    the list and its tokens. The page gets the entries through the bridge's
+    `myList` call and the list's access in the status; never the account.
+    Browsing never changes ABEMA's list or the saved account.
   - Nothing here logs a URL, header, id or token.
 - **Pair offsets** (#897). The Timing offset each pair of specific streams
   last settled on is remembered as on Android: up to 64 pairs, keyed by

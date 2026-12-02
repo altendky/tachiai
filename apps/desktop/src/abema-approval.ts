@@ -300,7 +300,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // and session policy apply, without cookies, following no redirect. Proxy
   // credentials are answered only for the dispatcher; a server's challenge
   // is refused.
-  async request(instanceId: string, url: string, bearer: string, signal: AbortSignal): Promise<AbemaApprovalReply> {
+  async request(instanceId: string, url: string, bearer: string, signal: AbortSignal, limit = ACCOUNT_RESPONSE_LIMIT): Promise<AbemaApprovalReply> {
     const owned = await this.prepare(instanceId);
     if (!await this.routes.settled('abema') || signal.aborted) throw new AbemaAccountError(signal.aborted ? 'CANCELLED' : 'TEMPORARY');
     if (!abemaApprovalResourceAllowed(url) || !this.routes.carries('abema', url) || this.routes.blocks(url)) throw new AbemaAccountError('TEMPORARY');
@@ -324,20 +324,23 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
         request.on('abort', () => finish(() => reject(new AbemaAccountError('CANCELLED'))));
         request.on('response', response => {
           const status = response.statusCode;
-          if (status !== 200) { finish(() => resolve({ status })); try { request.abort(); } catch {} return; }
           const header = (name: string) => { const value = response.headers[name]; return Array.isArray(value) ? (value.length === 1 ? value[0] : undefined) : value; };
+          if (status !== 200) {
+            const retryAfter = status === 429 ? header('retry-after') : undefined;
+            finish(() => resolve(retryAfter === undefined ? { status } : { status, retryAfter })); try { request.abort(); } catch {} return;
+          }
           const type = header('content-type'), lengthText = header('content-length'), encoding = header('content-encoding');
           // Chromium decodes a compressed body; its Content-Length is then the encoded size.
           const encoded = encoding !== undefined && encoding.toLowerCase() !== 'identity';
           const length = lengthText === undefined ? -1 : /^\d{1,9}$/.test(lengthText) ? (encoded ? -1 : Number(lengthText)) : Infinity;
-          if (!accountJsonContentType(type) || length > ACCOUNT_RESPONSE_LIMIT) {
+          if (!accountJsonContentType(type) || length > limit) {
             finish(() => reject(new AbemaAccountError('REFUSED'))); try { request.abort(); } catch {} return;
           }
           const chunks: Buffer[] = [];
           let size = 0;
           response.on('data', chunk => {
             size += chunk.byteLength;
-            if (size > ACCOUNT_RESPONSE_LIMIT) { finish(() => reject(new AbemaAccountError('REFUSED'))); try { request.abort(); } catch {} return; }
+            if (size > limit) { finish(() => reject(new AbemaAccountError('REFUSED'))); try { request.abort(); } catch {} return; }
             chunks.push(chunk);
           });
           response.on('error', () => finish(() => reject(new AbemaAccountError('TEMPORARY'))));

@@ -1943,6 +1943,19 @@ by the TV screensaver; the awake rerun established these results. A-only and
 B-only geometry, volume/quality controls, selected failure recovery, two-selected
 failure layout, Mark settlement and persisted partial selections are covered by
 synthetic sources. This does not establish fresh provider decoding or audio.
+
+The web and desktop application now follow the same rules
+([#888](https://github.com/altendky/tachiai/issues/888)). Watch is enabled with
+A only, B only or both; with neither, the picker says "Choose at least one
+configured stream before opening the viewer." The selected feed fills the stage
+in both orientations, the empty slot gets no pane, player, preparation or route,
+and Timing, the A ↔ B mix, Centre mix, the other slot's mute, Swap primary feed
+and floating-feed drag/tap-to-swap are absent. The feed uses overall volume
+directly. That viewer has no skip, scrub or live controls for a pair or a
+single feed yet, so only the controls it already has changed. Owned Chrome
+tests cover the picker, a synthetic B-only viewer, a single Twitch feed through
+the normal adapter and the controlled fixture; they add no provider or audio
+observation.
 The ordinary APK, SHA-256
 `3d20fb1a614faba102347e55133cd71af85f9d82157bc759d0766a560b5a0422`,
 was installed in place on the SHIELD and the ordinary app was reopened.

@@ -65,6 +65,25 @@ test('a trusted entry can supply playback without treating public setup as autho
   expect(calls[0].sources.every((source: any) => source.availability === 'UNKNOWN')).toBe(true);
 });
 
+test('Watch opens one feed, A only or B only, as Android\'s picker allows', async ({ page }) => {
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body:
+    `import { bootApp } from '/harness/src/app-main.ts';
+     window.ownedAppCalls = [];
+     void bootApp({ available: () => true, watch: async (selection) => { window.ownedAppCalls.push(selection); } });` }));
+  await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
+  const watch = page.getByRole('button', { name: 'Watch', exact: true }), saved = await setup(page);
+  await page.getByRole('checkbox', { name: 'Assign Twitch · Izgonnabemei · Live to feed B', exact: true }).uncheck();
+  await expect(watch).toBeEnabled(); await expect(page.locator('#app-selection-status')).toHaveText('');
+  await watch.click();
+  await expect.poll(() => page.evaluate(() => (window as any).ownedAppCalls)).toEqual([{ A: saved.assignments.A, B: null }]);
+  await page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed A', exact: true }).uncheck();
+  await expect(watch).toBeDisabled();
+  await expect(page.locator('#app-selection-status')).toHaveText('Choose at least one configured stream before opening the viewer.');
+  await page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed B', exact: true }).check();
+  await expect(watch).toBeEnabled(); await watch.click();
+  await expect.poll(() => page.evaluate(() => (window as any).ownedAppCalls.at(-1))).toEqual({ A: null, B: saved.assignments.A });
+});
+
 test('a pending settings navigation cannot override a later browser Back', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Providers', level: 1, exact: true })).toBeVisible();

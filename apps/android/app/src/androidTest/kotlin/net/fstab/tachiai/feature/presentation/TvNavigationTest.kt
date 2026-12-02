@@ -243,7 +243,9 @@ class TvNavigationTest {
         val block = compose.onNodeWithTag("License text")
         compose.onNodeWithText("Line 1").assertIsDisplayed()
         block.focused().key(Key.DirectionDown)
-        compose.onNodeWithText("Line 1").assertDoesNotExist()
+        // A page scroll moves Line 1 out of view; the lazy list may keep it
+        // composed just off screen, so it need not stop existing.
+        compose.onNodeWithText("Line 1").assertIsNotDisplayed()
         block.focused().key(Key.DirectionUp)
         compose.onNodeWithText("Line 1").assertIsDisplayed()
         // Up at the top leaves the text for its Back button.

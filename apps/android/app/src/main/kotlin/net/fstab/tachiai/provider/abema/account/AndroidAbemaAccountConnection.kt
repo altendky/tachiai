@@ -17,6 +17,8 @@ import java.util.concurrent.Executors
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import net.fstab.tachiai.feature.connections.*
+import net.fstab.tachiai.platform.diagnostics.FailureDiagnostics
+import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.storage.*
 import net.fstab.tachiai.provider.abema.*
@@ -133,6 +135,23 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
                 networkEgressFactory = renewalEgressFactory)
         override fun toString() = "AndroidAbemaAccountConnectionBinding(redacted)"
     }
+}
+
+// ProvidersActivity's worker, after the registry removal of an ABEMA instance
+// committed (#893). Failures are diagnostics only: the instance is gone.
+internal fun androidAbemaAccountInstanceRemoved(context: Context, instanceId: String, abemaRemains: Boolean) {
+    val application = context.applicationContext
+    val diagnostics = runCatching { FailureDiagnostics.create(application) }.getOrNull()
+    fun failed() { runCatching { diagnostics?.report(FailureStage.CATALOG_AUTH_STORAGE) } }
+    if (!abemaRemains) try {
+        AbemaApprovalProfileResetMarker(File(application.noBackupFilesDir, ABEMA_APPROVAL_PROFILE_RESET_FILE)).mark()
+    } catch (_: Exception) { failed() }
+    try {
+        AbemaAccountInstanceRemoval(instanceId,
+            AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(application, instanceId)),
+            AndroidAbemaEmailGrantHandoff.inbox, AbemaAccountWorkers.worker,
+            { AndroidAbemaRenewalJobs.forgotten(application, instanceId) }, ::failed).remove()
+    } catch (_: Exception) { failed() }
 }
 
 // One native request owns one route/backend. Cleanup uncertainty retains the

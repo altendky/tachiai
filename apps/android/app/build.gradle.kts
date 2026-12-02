@@ -110,9 +110,11 @@ android {
         }
         // CI pre-release builds pass a rising code and a pre-release name;
         // local builds keep code 1, so any published build installs over them.
-        versionCode = providers.gradleProperty("tachiai.versionCode")
+        val releaseNumber = providers.gradleProperty("tachiai.versionCode")
             .map { value -> value.toInt().also { require(it in 1..2_100_000_000) { "Invalid tachiai.versionCode" } } }
-            .getOrElse(1)
+        versionCode = releaseNumber.getOrElse(1)
+        // #879: only a build given its code names the prerelease-N source; 0 is none.
+        buildConfigField("int", "RELEASE_NUMBER", releaseNumber.getOrElse(0).toString())
         versionName = providers.gradleProperty("tachiai.versionName").getOrElse("0.1.0")
         buildConfigField("boolean", "LOCAL_INSPECTION", "false")
         manifestPlaceholders["localInspectionEnabled"] = "false"

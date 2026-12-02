@@ -81,6 +81,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
     onProviders: (() -> Unit)? = null,
     onDeveloperTools: (() -> Unit)? = null,
     onScreenSharing: ((ScreenSharingTarget) -> Boolean)? = null,
+    onOpenSourceLicenses: () -> Unit = {},
     obsoleteSetup: Boolean = false, onResetStreamSettings: () -> Unit = {},
     playbackAvailable: Boolean = true, recoveryMessage: String? = null, onRecovery: (() -> Unit)? = null,
     assignmentRestoreGeneration: Long = 0,
@@ -159,24 +160,27 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
             verticalAlignment = Alignment.CenterVertically) {
             Text("Tachiai", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary, maxLines = 1)
-            if (onDeveloperTools != null || onScreenSharing != null && !television) {
-                Box {
-                    IconButton(onClick = { moreExpanded = true },
-                        modifier = Modifier.semantics { contentDescription = "More options" }) { Text("⋮") }
-                    DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                        onScreenSharing?.takeUnless { television }?.let {
-                            DropdownMenuItem(text = { Text("Screen sharing") }, onClick = {
-                                moreExpanded = false
-                                sharingSetupOpen = true
-                            })
-                        }
-                        onDeveloperTools?.let { action ->
-                            DropdownMenuItem(text = { Text("Developer tools") }, onClick = {
-                                moreExpanded = false
-                                action()
-                            })
-                        }
+            // Always shown: Open-source licenses is in every build (#879).
+            Box {
+                IconButton(onClick = { moreExpanded = true },
+                    modifier = Modifier.semantics { contentDescription = "More options" }) { Text("⋮") }
+                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                    onScreenSharing?.takeUnless { television }?.let {
+                        DropdownMenuItem(text = { Text("Screen sharing") }, onClick = {
+                            moreExpanded = false
+                            sharingSetupOpen = true
+                        })
                     }
+                    onDeveloperTools?.let { action ->
+                        DropdownMenuItem(text = { Text("Developer tools") }, onClick = {
+                            moreExpanded = false
+                            action()
+                        })
+                    }
+                    DropdownMenuItem(text = { Text("Open-source licenses") }, onClick = {
+                        moreExpanded = false
+                        onOpenSourceLicenses()
+                    })
                 }
             }
         }

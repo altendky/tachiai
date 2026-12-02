@@ -115,6 +115,34 @@ class PrototypeSourcePickerTest {
         compose.runOnIdle { assertEquals(1, developerTools); assertFalse(watched) }
     }
 
+    @Test fun openSourceLicensesIsAlwaysTheLastOverflowItemAndDoesNotOpenPlayback() {
+        var licenses = 0
+        var watched = false
+        compose.setContent { TachiaiPrototypeTheme(television = false) {
+            PrototypeSourcePicker(null, onScreenSharing = { true }, onDeveloperTools = {},
+                onOpenSourceLicenses = { licenses++ }, onWatch = { watched = true })
+        } }
+        compose.onNodeWithContentDescription("More options").performClick()
+        val tops = listOf("Screen sharing", "Developer tools", "Open-source licenses")
+            .map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(tops.sorted(), tops)
+        compose.onNodeWithText("Open-source licenses").performClick()
+        compose.onNodeWithText("Open-source licenses").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, licenses); assertFalse(watched) }
+    }
+
+    @Test fun overflowIsShownWithoutDeveloperToolsOrScreenSharing() {
+        var licenses = 0
+        compose.setContent { TachiaiPrototypeTheme(television = false) {
+            PrototypeSourcePicker(null, onOpenSourceLicenses = { licenses++ }, onWatch = {})
+        } }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Developer tools").assertDoesNotExist()
+        compose.onNodeWithText("Screen sharing").assertDoesNotExist()
+        compose.onNodeWithText("Open-source licenses").performClick()
+        compose.runOnIdle { assertEquals(1, licenses) }
+    }
+
     @Test fun screenSharingWithoutDeveloperToolsPreservesChoicesAndDoesNotStartPlayback() {
         val launches = mutableListOf<ScreenSharingTarget>()
         var opened: ConfiguredFeedAssignments? = null

@@ -18,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.view.KeyEvent
 import net.fstab.tachiai.feature.connections.ProviderInstancesScreen
 import net.fstab.tachiai.feature.connections.SettingsPageHeader
+import net.fstab.tachiai.feature.licenses.OpenSourceLicensesScreen
 import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.PrototypeSource
@@ -204,6 +205,53 @@ class TvNavigationTest {
             assertEquals(0, routes); assertEquals(1, providers)
             assertEquals(0, developers); assertEquals(0, watches)
         }
+    }
+
+    @Test fun releasePickerKeepsOverflowWithOnlyOpenSourceLicenses() {
+        var licenses = 0
+        var watches = 0
+        compose.setContent { Television {
+            PrototypeSourcePicker(null, onConnections = {}, onProviders = {}, onScreenSharing = { true },
+                onOpenSourceLicenses = { licenses++ }, onWatch = { watches++ })
+        } }
+        compose.onNodeWithText("Routes").focused().key(Key.DirectionUp)
+        compose.onNodeWithContentDescription("More options").focused().key(Key.DirectionCenter)
+        compose.onNodeWithText("Screen sharing").assertDoesNotExist()
+        compose.onNodeWithText("Developer tools").assertDoesNotExist()
+        compose.onNodeWithText("Open-source licenses").performClick()
+        compose.runOnIdle { assertEquals(1, licenses); assertEquals(0, watches) }
+    }
+
+    @Test fun licensesOpenFromTheRemoteAndTheTextScrollsByPage() {
+        val text = (1..400).joinToString("\n") { "Line $it" }.toByteArray()
+        var backs = 0
+        compose.setContent { Television {
+            OpenSourceLicensesScreen(0, listAssets = { path ->
+                when (path) {
+                    "licenses" -> arrayOf("zxing")
+                    "licenses/zxing" -> arrayOf("LICENSE")
+                    else -> emptyArray()
+                }
+            }, readAsset = { text }, onBack = { backs++ })
+        } }
+        compose.onNodeWithText("zxing/LICENSE").assertExists()
+        compose.onNodeWithContentDescription("Back to streams").focused().key(Key.DirectionDown)
+        compose.onNodeWithText("LICENSE-MIT").focused().key(Key.DirectionDown)
+        compose.onNodeWithText("LICENSE-APACHE").focused().key(Key.DirectionDown)
+        compose.onNodeWithText("zxing/LICENSE").focused().key(Key.DirectionCenter)
+        val block = compose.onNodeWithTag("License text")
+        compose.onNodeWithText("Line 1").assertIsDisplayed()
+        block.focused().key(Key.DirectionDown)
+        compose.onNodeWithText("Line 1").assertDoesNotExist()
+        block.focused().key(Key.DirectionUp)
+        compose.onNodeWithText("Line 1").assertIsDisplayed()
+        // Up at the top leaves the text for its Back button.
+        block.focused().key(Key.DirectionUp)
+        compose.onNodeWithContentDescription("Back to open-source licenses").focused().key(Key.DirectionCenter)
+        compose.onNodeWithText("Source code: https://github.com/altendky/tachiai").assertExists()
+        compose.onNodeWithText("Corresponding source", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("zxing/LICENSE").assertExists()
+        compose.runOnIdle { assertEquals(0, backs) }
     }
 
     @Test fun deletingFocusedProviderLeavesAnEnabledFallbackWithoutOpeningAnotherProvider() {

@@ -435,6 +435,13 @@ one narrow preload for saved routes and update checks. For the Status panel's
 **Copy** button ([#908](https://github.com/altendky/tachiai/issues/908)), the app
 origin alone may write to the clipboard; it cannot read it, and provider frames
 get neither. Android copies through its `ClipboardManager`.
+The Open-source licenses screen reads the web build's notices from
+`licenses/index.json`, which the web build generates. Desktop adds the
+package's own notices, which live outside the web root, at
+`licenses/desktop/`: the main process lists `native-licenses` and Electron's
+license files from disk on each request and serves only listed files, as
+plain text, at the app origin. Android enumerates its license asset
+directories instead.
 
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's

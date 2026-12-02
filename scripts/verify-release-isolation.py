@@ -25,6 +25,7 @@ REQUIRED_COMPONENTS = {
         ".feature.connections.AbemaApprovalBrowserActivity",
         ".feature.connections.AbemaShareActivity",
         ".feature.connections.TwitchCatalogConnectionActivity",
+        ".feature.licenses.OpenSourceLicensesActivity",
     },
     "service": {
         ".provider.abema.AbemaEpisodeMetadataService",

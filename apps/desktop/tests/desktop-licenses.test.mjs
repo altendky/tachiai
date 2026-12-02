@@ -1,0 +1,55 @@
+// The desktop package's own notices for the Open-source licenses screen
+// (#879), served at the app origin from an index listed from disk.
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { desktopLicenseFiles, packagedLicenseRoots, releaseNumber, serveDesktopLicenses } from '../dist/desktop-licenses.js';
+
+const base = 'tachiai://app/harness/licenses/desktop/';
+const get = (url, method = 'GET') => serveDesktopLicenses(roots, new Request(url, { method }));
+let directory, roots;
+test.before(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'tachiai-licenses-'));
+  const resources = join(directory, 'install', 'resources'), native = join(resources, 'native-licenses');
+  await mkdir(join(native, 'openconnect'), { recursive: true });
+  await writeFile(join(native, 'THIRD-PARTY-NOTICES.md'), '# Notices\n');
+  await writeFile(join(native, 'openconnect', 'COPYING.LGPL'), 'LGPL text\n');
+  await writeFile(join(directory, 'install', 'LICENSES.chromium.html'), '<p>Chromium</p>');
+  await writeFile(join(directory, 'secret.txt'), 'not a notice');
+  await symlink(join(directory, 'secret.txt'), join(native, 'linked.txt'));
+  roots = packagedLicenseRoots(resources, '0.1.0-pre.1316');
+});
+test.after(() => rm(directory, { recursive: true, force: true }));
+
+test('the index lists the native notices and the Electron files present, and names the release', async () => {
+  assert.deepEqual(await desktopLicenseFiles(roots), ['native/THIRD-PARTY-NOTICES.md', 'native/openconnect/COPYING.LGPL', 'electron/LICENSES.chromium.html']);
+  const response = await get(base + 'index.json');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { files: ['native/THIRD-PARTY-NOTICES.md', 'native/openconnect/COPYING.LGPL', 'electron/LICENSES.chromium.html'], release: 1316 });
+});
+
+test('listed files are served as plain text, and nothing else is', async () => {
+  const html = await get(base + 'electron/LICENSES.chromium.html');
+  assert.equal(html.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+  assert.equal(html.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(await html.text(), '<p>Chromium</p>');
+  assert.equal(await (await get(base + 'native/openconnect/COPYING.LGPL')).text(), 'LGPL text\n');
+  for (const path of ['native/linked.txt', 'native/../../../secret.txt', 'native/%2E%2E/%2E%2E/%2E%2E/secret.txt', 'electron/LICENSE.electron.txt', 'native/openconnect', 'other/x'])
+    // Refused here, or (once the URL drops its dot segments) not this module's to answer.
+    assert.notEqual((await get(base + path))?.status ?? 404, 200, path);
+  assert.equal((await get(base + 'index.json', 'POST')).status, 405);
+});
+
+test('only app-origin requests under licenses/desktop/ are answered', async () => {
+  assert.equal(await get('tachiai://app/harness/app.html'), undefined);
+  assert.equal(await get('tachiai://abema/harness/licenses/desktop/index.json'), undefined);
+  assert.equal(await get('https://example.com/harness/licenses/desktop/index.json'), undefined);
+  assert.equal((await serveDesktopLicenses(undefined, new Request(base + 'index.json'))).status, 404);
+});
+
+test('only CI pre-release versions name a release', () => {
+  assert.equal(releaseNumber('0.1.0-pre.1316'), 1316);
+  for (const version of ['0.1.0', '0.1.0-pre.0', '0.1.0-pre.12a', undefined]) assert.equal(releaseNumber(version), undefined);
+});

@@ -42,6 +42,25 @@ test.describe('product shell', () => {
     } finally { await app.close(); }
   });
 
+  test('the Open-source licenses screen adds the desktop package\'s own notices', async () => {
+    const notices = join(userData, 'native-licenses');
+    await mkdir(join(notices, 'openconnect'), { recursive: true });
+    await writeFile(join(notices, 'THIRD-PARTY-NOTICES.md'), '# Desktop native notices\n');
+    await writeFile(join(notices, 'openconnect', 'COPYING.LGPL'), 'LGPL text\n');
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_LICENSES: notices });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      await page.getByRole('button', { name: 'More options', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Open-source licenses', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 3, name: 'native-licenses', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 3, name: 'tachiai-core-licenses', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'THIRD-PARTY-NOTICES.md', exact: true }).click();
+      await expect(page.locator('.license-text')).toHaveText('# Desktop native notices\n');
+      expect(await page.evaluate(async () => (await fetch('/harness/licenses/desktop/index.json')).ok)).toBe(true);
+    } finally { await app.close(); }
+  });
+
   test('refuses navigation away from the app and files outside the web root', async () => {
     const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
     try {

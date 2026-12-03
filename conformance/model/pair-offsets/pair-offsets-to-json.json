@@ -1,0 +1,340 @@
+{
+  "function": "pair_offsets_to_json",
+  "description": "Writing the canonical tachiai-pair-offsets document.",
+  "cases": [
+    {
+      "name": "canonical text",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            },
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": "{\"format\":\"tachiai-pair-offsets\",\"schema\":{\"major\":1,\"minor\":0},\"records\":[{\"key\":\"01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d\",\"offsetMs\":-1200,\"enabled\":true,\"correspondence\":{\"aMs\":1200,\"bMs\":5000,\"aLive\":false,\"bLive\":true,\"aTimeline\":{\"kind\":\"dash\",\"availabilityStartTimeMs\":1700000000000,\"periodStartMs\":3600},\"bTimeline\":{\"kind\":\"hls\",\"samples\":[{\"sequence\":10,\"startTimeMs\":1700000000000,\"durationMs\":6000,\"discontinuity\":0},{\"sequence\":11,\"startTimeMs\":1700000006000,\"durationMs\":6000,\"discontinuity\":1}]},\"residualMs\":3}},{\"key\":\"740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a\",\"offsetMs\":26400,\"enabled\":false,\"correspondence\":null},{\"key\":\"a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091\",\"offsetMs\":0,\"enabled\":true,\"correspondence\":{\"aMs\":0,\"bMs\":0,\"aLive\":false,\"bLive\":false,\"aTimeline\":{\"kind\":\"replay\",\"durationMs\":3600000},\"bTimeline\":null,\"residualMs\":-2}}]}"
+      }
+    },
+    {
+      "name": "records written sorted by key",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": []
+            },
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": "{\"format\":\"tachiai-pair-offsets\",\"schema\":{\"major\":1,\"minor\":0},\"records\":[{\"key\":\"01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d\",\"offsetMs\":-1200,\"enabled\":true,\"correspondence\":{\"aMs\":1200,\"bMs\":5000,\"aLive\":false,\"bLive\":true,\"aTimeline\":{\"kind\":\"dash\",\"availabilityStartTimeMs\":1700000000000,\"periodStartMs\":3600},\"bTimeline\":{\"kind\":\"hls\",\"samples\":[{\"sequence\":10,\"startTimeMs\":1700000000000,\"durationMs\":6000,\"discontinuity\":0},{\"sequence\":11,\"startTimeMs\":1700000006000,\"durationMs\":6000,\"discontinuity\":1}]},\"residualMs\":3}},{\"key\":\"740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a\",\"offsetMs\":26400,\"enabled\":false,\"correspondence\":null},{\"key\":\"a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091\",\"offsetMs\":0,\"enabled\":true,\"correspondence\":{\"aMs\":0,\"bMs\":0,\"aLive\":false,\"bLive\":false,\"aTimeline\":{\"kind\":\"replay\",\"durationMs\":3600000},\"bTimeline\":null,\"residualMs\":-2}}]}"
+      }
+    },
+    {
+      "name": "unknown fields written sorted, newer minor kept",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 1,
+              "enabled": true,
+              "correspondence": null,
+              "extra": [
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "1"
+                },
+                {
+                  "path": "",
+                  "name": "alpha",
+                  "json": "true"
+                }
+              ]
+            },
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 4,
+          "extra": [
+            {
+              "path": "",
+              "name": "note",
+              "json": "\"x\""
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": "{\"format\":\"tachiai-pair-offsets\",\"schema\":{\"major\":1,\"minor\":4},\"records\":[{\"key\":\"01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d\",\"offsetMs\":-1200,\"enabled\":true,\"correspondence\":{\"aMs\":1200,\"bMs\":5000,\"aLive\":false,\"bLive\":true,\"aTimeline\":{\"kind\":\"dash\",\"availabilityStartTimeMs\":1700000000000,\"periodStartMs\":3600},\"bTimeline\":{\"kind\":\"hls\",\"samples\":[{\"sequence\":10,\"startTimeMs\":1700000000000,\"durationMs\":6000,\"discontinuity\":0},{\"sequence\":11,\"startTimeMs\":1700000006000,\"durationMs\":6000,\"discontinuity\":1}]},\"residualMs\":3}},{\"key\":\"740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a\",\"offsetMs\":1,\"enabled\":true,\"correspondence\":null,\"alpha\":true,\"zeta\":1}],\"note\":\"x\"}"
+      }
+    },
+    {
+      "name": "empty",
+      "input": {
+        "offsets": {
+          "records": [],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": "{\"format\":\"tachiai-pair-offsets\",\"schema\":{\"major\":1,\"minor\":0},\"records\":[]}"
+      }
+    },
+    {
+      "name": "an unknown field repeating a known one",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 1,
+              "enabled": true,
+              "correspondence": null,
+              "extra": [
+                {
+                  "path": "",
+                  "name": "enabled",
+                  "json": "false"
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "records[0]",
+            "reason": {
+              "kind": "duplicate"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an invalid record",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 86400001,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "records[0].offsetMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "duplicate keys",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "records[1].key",
+            "reason": {
+              "kind": "duplicate"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

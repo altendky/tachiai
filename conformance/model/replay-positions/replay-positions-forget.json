@@ -1,0 +1,114 @@
+{
+  "function": "replay_positions_forget",
+  "description": "Start over and Play again remove the selected positions.",
+  "cases": [
+    {
+      "name": "removes the keys",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            },
+            {
+              "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 0,
+              "extra": []
+            },
+            {
+              "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 604800000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "keys": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        ]
+      },
+      "expected": {
+        "ok": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            },
+            {
+              "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 604800000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "nothing to remove",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "keys": []
+      },
+      "expected": {
+        "ok": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "an invalid key",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "keys": [
+          "x"
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "keys[0]",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

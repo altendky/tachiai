@@ -563,6 +563,28 @@ mechanisms are each platform's own.
 - **Startup failures.** A walk that finds no route opens the viewer, where
   the feed names its route or its startup refusal with no recovery action,
   as on Android (#955).
+- **Connection status.** A provider's Connection line is the core's startup
+  status (`route_startup_status`) in Android's words. Android's provider
+  details walk reads the provider on each route (Twitch validates the saved
+  grant read-only, ABEMA reads its first Channels page): a read that works
+  shows `Using X`; a Twitch grant that is missing, past its stated expiry or
+  refused holds the route, `Using X · sign-in`; a rejection with DNS,
+  connect or pre-TLS timeout evidence (`startup_rejection_retryable`) tries
+  the next route and, after the last, reads `All configured routes failed`;
+  any other rejection reads `Connection stopped` at whatever route it
+  happened. Later account or catalog failures leave the line alone. Here the
+  engine's walk does not read the provider, so the instance's account check
+  or first ABEMA read over the route the engine chose stands in for the
+  attempt, with the same outcomes. While no route carries a desktop
+  provider, the line is main's latest walk for that provider: its progress
+  for the instance it walked, and its end without a route for every
+  instance. A browser instance without a configured System network has
+  nothing it could run, so its walk is exhausted (D4). A fetch exposes no
+  transport evidence, so a failed read here always reads `Connection
+  stopped`. When the route itself is unreachable, Android would try the
+  next route or read `All configured routes failed`; on desktop only main's
+  walk, which finds a dead route by its tunnel, moves to another route, and
+  a browser never does.
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show

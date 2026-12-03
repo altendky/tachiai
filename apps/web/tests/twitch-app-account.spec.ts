@@ -807,12 +807,12 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     await f.account.dispose();
     // Each provider request records whether the desktop route was ready when it was sent.
     const transport = f.options.fetch, route = crypto.randomUUID();
-    f.sent = []; f.routeReady = true; f.readies = [];
+    f.sent = []; f.routeReady = true; f.readies = []; f.current = { route, name: { kind: 'imported', title: 'Japan' } };
     f.options.fetch = async (input: string, init: RequestInit) => { f.sent.push(new URL(input).pathname + ' ' + f.routeReady); return transport(input, init); };
     // The route engine in main: the instance's route carries Twitch, and
     // each request is admitted over it first.
     f.routes = { runsSavedRoutes: true, configured: (provider: { routes: string[] }) => provider.routes.length > 0, name: (id: string) => id === route ? 'Japan' : undefined,
-      current: () => ({ route, name: { kind: 'imported', title: 'Japan' } }), subscribe: () => () => {},
+      current: () => f.current, walk: () => f.walk, subscribe: () => () => {},
       ready: async (service: string) => { f.readies.push(service + ' ready'); return f.routeReady; },
       admission: (instanceId: string, service: string) => ({ admit: async () => { f.readies.push(service + ' ' + (instanceId === f.id)); return f.routeReady; }, close() {} }) };
     const create = (routed: boolean) => (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) => {
@@ -865,6 +865,21 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     await f.manager.forget(f.provider); return { sent: [...f.sent], revoked: f.revoked.length, tombstone: (await f.store.read(f.id)).grant === null };
   });
   expect(forgotten).toEqual({ sent: ['/oauth2/revoke true'], revoked: 1, tombstone: true });
+  // Android's read-only validation holds the route for sign-in without a
+  // saved grant. While no route carries Twitch, Connection shows the
+  // engine's walk: its own instance's progress, and its end for every instance.
+  const walks = await page.evaluate(() => {
+    const f = (window as any).accountTest, other = { ...f.provider, id: crypto.randomUUID() }, japan = { kind: 'imported', title: 'Japan' };
+    const lines = [f.manager.connectionStatus(f.provider)];
+    f.current = undefined; lines.push(f.manager.connectionStatus(f.provider));
+    f.walk = { instanceId: f.id, status: { kind: 'trying', ordinal: 2, count: 2, route: japan } };
+    lines.push(f.manager.connectionStatus(f.provider), f.manager.connectionStatus(other));
+    f.walk = { instanceId: f.id, status: { kind: 'allFailed' } };
+    lines.push(f.manager.connectionStatus(f.provider), f.manager.connectionStatus(other));
+    return lines;
+  });
+  expect(walks).toEqual(['Using Japan · sign-in', 'Waiting for route', 'Trying 2 of 2 · Japan', 'Waiting for route',
+    'All configured routes failed', 'All configured routes failed']);
 });
 
 test('the desktop app asks for a route for an instance without one', async ({ page }) => {

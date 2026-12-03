@@ -163,6 +163,8 @@ test('providers go only through the route the engine chose, fail closed otherwis
     assert.notEqual(manager.identity('abema'), identity);
     assert.ok(manager.identity('abema').startsWith('route#'));
     assert.deepEqual(manager.current().abema, { route: ROUTE, name: { kind: 'imported', title: 'Tokyo 1' } });
+    // Main's own walk is the provider's latest walk.
+    assert.deepEqual(manager.walkStatuses().abema, { instanceId: ABEMA, status: { kind: 'using', route: { kind: 'imported', title: 'Tokyo 1' } } });
     assert.equal(await ended(direct), true);
     assert.ok(closes > before);
     assert.ok(attached.closes > attachedBefore);
@@ -283,6 +285,8 @@ test('the startup walk tries the next route when one fails, and reports each sta
       [{ kind: 'trying', ordinal: 2, count: 2, route: { kind: 'imported', title: 'Tokyo 2' } }, false],
       [{ kind: 'using', route: { kind: 'imported', title: 'Tokyo 2' } }, true]]);
     assert.ok(dead.seen.includes('CONNECT owned-twitch.localhost:443 HTTP/1.1'));
+    // A page's Connection hears the provider's latest walk and its instance.
+    assert.deepEqual(manager.walkStatuses(), { abema: null, twitch: { instanceId: TWITCH, status: statuses.at(-1).status } });
     assert.equal(await manager.ready('twitch'), true);
     const { auth, port } = await dispatcherAuth(manager, proxies);
     const before = dead.seen.length;
@@ -299,6 +303,7 @@ test('the startup walk tries the next route when one fails, and reports each sta
     const failed = progressOf();
     const none = await manager.startup('7/again', [{ instanceId: TWITCH, service: 'twitch' }], failed.progress, new AbortController().signal);
     assert.equal(failed.statuses.at(-1).status.kind, 'allFailed');
+    assert.deepEqual(manager.walkStatuses().twitch, { instanceId: TWITCH, status: { kind: 'allFailed' } });
     const { log, sink } = viewer(manager);
     const run = manager.play('7/', '7/again', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
     assert.ok(none && run);

@@ -58,6 +58,25 @@ const currentRoute = (value: unknown): { route: string; name: FailureRoute } | u
   const name = failureRoute(value.name);
   return name ? { route: value.route as string, name } : undefined;
 };
+const STATUS_KINDS = new Set<RouteStartupStatus['kind']>(['waitingForRoute', 'trying', 'closing', 'using', 'usingSignIn', 'cancelled', 'timedOut',
+  'routesChanged', 'cleanupUnconfirmed', 'allFailed', 'stopped']);
+const count = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 64;
+// A startup status line from main, with exactly its fields.
+const startupStatus = (value: unknown): RouteStartupStatus | undefined => {
+  if (!value || typeof value !== 'object' || !STATUS_KINDS.has((value as { kind: RouteStartupStatus['kind'] }).kind)) return undefined;
+  const status = value as RouteStartupStatus, route = (named: unknown) => named === null || failureRoute(named) !== null;
+  switch (status.kind) {
+    case 'trying': return record(value, ['kind', 'ordinal', 'count', 'route']) && count(status.ordinal) && count(status.count) && route(status.route) ? status : undefined;
+    case 'closing': return record(value, ['kind', 'ordinal']) && count(status.ordinal) ? status : undefined;
+    case 'using': case 'usingSignIn': return record(value, ['kind', 'route']) && route(status.route) ? status : undefined;
+    default: return record(value, ['kind']) ? status : undefined;
+  }
+};
+const walkStatus = (value: unknown): { instanceId: string; status: RouteStartupStatus } | undefined => {
+  if (!record(value, ['instanceId', 'status']) || !uuid(value.instanceId)) return undefined;
+  const status = startupStatus(value.status);
+  return status && { instanceId: value.instanceId, status };
+};
 
 // The route store, and the route engine in main, when the desktop bridge exists.
 export class DesktopAppRoutes implements AppRoutes {
@@ -66,6 +85,7 @@ export class DesktopAppRoutes implements AppRoutes {
   private offered: readonly AppRouteKind[] = [];
   private reported?: { key: string; sent: Promise<void> };
   private routes: Partial<Record<AppService, { route: string; name: FailureRoute }>> = {};
+  private walks: Partial<Record<AppService, { instanceId: string; status: RouteStartupStatus }>> = {};
   readonly runsSavedRoutes = true;
   private readonly listeners = new Set<() => void>();
   private readonly runs = new Map<number, AppRouteRun>();
@@ -96,9 +116,14 @@ export class DesktopAppRoutes implements AppRoutes {
   private async readCurrent(): Promise<void> {
     try {
       const value = await this.bridge.current();
-      if (!record(value, ['abema', 'twitch'])) return;
+      if (!record(value, ['abema', 'twitch']) && !record(value, ['abema', 'twitch', 'walks'])) return;
       const abema = currentRoute(value.abema), twitch = currentRoute(value.twitch);
       this.routes = { ...(abema ? { abema } : {}), ...(twitch ? { twitch } : {}) };
+      // Main's latest walk for each provider, the status line its Connection
+      // shows while no route carries it.
+      const walks = record(value.walks, ['abema', 'twitch']) ? value.walks : undefined;
+      const walked = { abema: walkStatus(walks?.abema), twitch: walkStatus(walks?.twitch) };
+      this.walks = { ...(walked.abema ? { abema: walked.abema } : {}), ...(walked.twitch ? { twitch: walked.twitch } : {}) };
     } catch {}
   }
   // Whether this desktop build runs a kind of route. Import refuses the others.
@@ -132,6 +157,7 @@ export class DesktopAppRoutes implements AppRoutes {
   // its traffic; its walk decides which.
   configured(provider: AppProvider): boolean { return provider.routes.length > 0; }
   current(service: AppService): { route: string; name: FailureRoute } | undefined { return this.routes[service]; }
+  walk(service: AppService): { instanceId: string; status: RouteStartupStatus } | undefined { return this.walks[service]; }
   // Waits until main carries this provider's traffic through its route.
   async ready(service: AppService): Promise<boolean> {
     try { return ok(await this.bridge.ready(service)); } catch { return false; }

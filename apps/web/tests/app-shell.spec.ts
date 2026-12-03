@@ -156,8 +156,9 @@ test('explicit empty route pools persist without System fallback and can be expl
   await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
   await page.getByRole('menuitem', { name: 'System network', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers[0].routes).toEqual(['system']);
-  // Android's route startup status: this browser's ABEMA read fails here.
-  await expect(page.locator('.section-status')).toHaveText('All configured routes failed');
+  // Android's route startup status: this browser's ABEMA read fails here,
+  // which stops the walk at its route.
+  await expect(page.locator('.section-status')).toHaveText('Connection stopped');
   await expect(page.getByRole('button', { name: 'Connect by email', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add link', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();

@@ -564,7 +564,8 @@ test.describe('desktop routes', () => {
       // then the previous setup (ABEMA and Twitch on the System network)
       // answers, so wait for ABEMA to be on its route rather than for a ready
       // answer the previous setup also gives.
-      await expect.poll(() => bridge(page, 'current')).toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
+      await expect.poll(() => bridge(page, 'current').then(({ abema, twitch }: any) => ({ abema, twitch })))
+        .toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
       expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       // A provider without configured routes has none.
       expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: false });

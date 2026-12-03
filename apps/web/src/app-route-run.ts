@@ -19,6 +19,9 @@ export interface AppRoutes {
   // name, once it carries the provider; undefined where routes are per
   // instance (a browser: System network).
   current(service: AppService): { route: string; name: FailureRoute } | undefined;
+  // The status line of the engine's latest walk for a provider and the
+  // instance it walked, where routes are per provider (desktop main).
+  walk?(service: AppService): { instanceId: string; status: RouteStartupStatus } | undefined;
   // Whether this app runs saved routes (the desktop app).
   readonly runsSavedRoutes: boolean;
   // An account or catalog operation of an instance, bound to its current

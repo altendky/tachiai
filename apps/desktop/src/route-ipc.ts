@@ -81,7 +81,7 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     async (_sender, [instances]) => { await routes.settings(instances); return { ok: true }; });
   handle(ROUTE_CHANNELS.ready, args => args.length === 1 && validRouteProvider(args[0]),
     async (_sender, [provider]) => ({ ok: await routes.ready(provider) }));
-  handle(ROUTE_CHANNELS.current, args => args.length === 0, async () => routes.current());
+  handle(ROUTE_CHANNELS.current, args => args.length === 0, async () => ({ ...routes.current(), walks: routes.walkStatuses() }));
   handle(ROUTE_CHANNELS.bind, args => args.length === 2 && validRouteId(args[0]) && validRouteProvider(args[1]), async (sender, [instanceId, provider]) => {
     const binding = await routes.bind(owner(sender), instanceId, provider);
     return binding === undefined ? { ok: false } : { ok: true, binding };

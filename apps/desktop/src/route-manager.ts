@@ -95,6 +95,8 @@ export class RouteManager {
   private readonly runOwners = new Map<number, string>();
   private readonly bindingOwners = new Map<number, string>();
   private readonly evidence = new Map<RouteProvider, { evidence: RouteTransportEvidence; at: number }>();
+  // Each provider's latest walk status line and the instance it walked.
+  private readonly walked: Partial<Record<RouteProvider, { instanceId: string; status: RouteStartupStatus }>> = {};
   private nextId = 1;
   // Each provider's route and route lists, and how often they have changed,
   // so an ABEMA sign-in can tell that its route moved or its instances'
@@ -221,10 +223,12 @@ export class RouteManager {
     if (this.runs.handle(effect)) return;
     switch (effect.kind) {
       case 'progress': {
-        const walk = this.walkOf(effect.scope);
-        if (!walk?.progress || walk.cancelled) return;
+        const walk = this.walkOf(effect.scope), instanceId = walk?.scopes.find(entry => entry.scope === effect.scope)?.instanceId;
+        if (!walk || walk.cancelled || !instanceId) return;
         const status = this.core.routeStartupStatus(effect.progress);
-        walk.progress(status, TERMINAL.has(status.kind));
+        walk.progress?.(status, TERMINAL.has(status.kind));
+        this.walked[walk.service] = { instanceId, status };
+        this.changed();
         return;
       }
       case 'tryRoute': this.attempt(effect.scope, effect.attempt, effect.instanceId, effect.candidate.configuration, effect.deadlineMs); return;
@@ -660,6 +664,13 @@ export class RouteManager {
       return { route: choice.kind === 'systemNetwork' ? 'system' : choice.routeId, name: answer.candidate.name };
     };
     return { abema: named('abema'), twitch: named('twitch') };
+  }
+
+  // Each provider's latest walk (main's own, or a Watch startup's): its
+  // status line and the instance it walked. A page's Connection shows it
+  // while no route carries the provider.
+  walkStatuses(): Record<RouteProvider, { instanceId: string; status: RouteStartupStatus } | null> {
+    return { abema: this.walked.abema ?? null, twitch: this.walked.twitch ?? null };
   }
 
   // An account or catalog operation's binding (R4), pinned to the

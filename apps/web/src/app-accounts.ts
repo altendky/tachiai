@@ -10,7 +10,7 @@ import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series'
 import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { routeStartupStatusText } from './app-route-text';
-import type { FailureRoute } from '../../../build/core/web/tachiai_core_web.js';
+import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress } from '../../../build/core/web/tachiai_core_web.js';
 
 const messages = {
   disconnected: 'Not connected', restoring: 'Reading saved Twitch account…', requesting: 'Requesting Twitch activation…',
@@ -27,22 +27,73 @@ function status(value: TwitchAppAccountObservation) {
   return value.connected && value.displayName ? `Connected · ${value.displayName}` : messages[value.state];
 }
 
+// The shared core's startup status (route_startup_status), as Android's
+// providerStartupStatus reads it.
+type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus'>;
+let loadingCore: Promise<StartupCore> | undefined;
+function loadStartupCore(): Promise<StartupCore> {
+  const loading = loadingCore ??= (async () => {
+    const core: typeof import('../../../build/core/web/tachiai_core_web.js') =
+      await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+    await core.default(); return core;
+  })();
+  loading.catch(() => { if (loadingCore === loading) loadingCore = undefined; });
+  return loading;
+}
+
+// An instance's provider read over its route, as Android's startup attempt
+// (AbemaChannelStartupObservation, twitchStartupRejection): its phase and,
+// once it stopped, the closed reason.
+type StartupRead = { phase: RouteStartupPhase; failure?: ProviderStartupFailure };
+// Android's rejection for a failed ABEMA read. This page sees no transport
+// evidence, only that the request failed.
+function abemaStartupFailure(error: unknown): ProviderStartupFailure {
+  if (!(error instanceof AbemaAppChannelError)) return 'unknown';
+  if (error.category === 'CLEANUP_FAILED') return 'cleanupUnconfirmed';
+  if (error.category === 'RATE_LIMITED') return 'rateLimited';
+  if (error.httpStatus !== undefined) return 'http';
+  if (error.category === 'NETWORK_FAILED' || error.category === 'TIME_LIMIT_REACHED') return 'transport';
+  return error.category === 'INVALID_RESPONSE' || error.category === 'RESPONSE_LIMIT' ? 'malformed' : 'unknown';
+}
+// Android's read-only validation of a Twitch instance's saved grant: a
+// validated grant is admitted; none saved, one past its stated expiry or
+// refused, or an authorization in progress holds the route for sign-in (the
+// walk runs again once an account action finishes); every other answer
+// stops. `started`: the instance's first check has begun.
+function twitchStartupRead(value: TwitchAppAccountObservation, started: boolean): StartupRead {
+  if (value.state === 'restoring' || value.state === 'checking') return { phase: 'trying' };
+  if (value.connected) return { phase: 'selected' };
+  if (value.reason === 'cleanup-unconfirmed') return { phase: 'cleanupUnconfirmed', failure: 'cleanupUnconfirmed' };
+  if (value.reason === 'storage-failed') return { phase: 'failed', failure: 'unknown' };
+  if (!started) return { phase: 'idle' };
+  if (!value.hasSavedGrant) return { phase: 'heldForMutation' };
+  switch (value.reason) {
+    case 'network': return { phase: 'failed', failure: 'transport' };
+    case 'invalid-response': return { phase: 'failed', failure: 'malformed' };
+    case 'validation-failed': return { phase: 'failed', failure: 'authentication' };
+    case 'cancelled': case 'stale': case 'busy': return { phase: 'cancelled', failure: 'cancelled' };
+    default: return { phase: 'heldForMutation' };
+  }
+}
+
 // One controller per configured provider instance. No grants pass through the
 // public settings model, DOM, history, source URLs or playback observations.
 export class BrowserAppAccounts implements AppAccounts {
   private readonly store: TwitchAppAccountStorage;
-  private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string; admission?: AppRouteAdmission }>();
+  // `started`: the account's first check over the instance's route has begun.
+  private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string; admission?: AppRouteAdmission; started: boolean }>();
   private readonly providers = new Map<string, AppProvider>();
   // An ABEMA instance's public catalog, whether its route has carried a
-  // provider read yet (the route startup status Connection shows), and its
-  // binding to the instance's current route.
+  // provider read yet (the route startup status Connection shows) or the
+  // read stopped, and its binding to the instance's current route.
   private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string;
-    state: 'idle' | 'trying' | 'verified' | 'failed'; admission?: AppRouteAdmission }>();
+    state: 'idle' | 'trying' | 'verified' | 'failed'; failure?: ProviderStartupFailure; admission?: AppRouteAdmission }>();
   private readonly listeners = new Set<() => void>();
   private readonly retained = new Map<TwitchAppAccount, number>();
   private readonly detached = new Map<TwitchAppAccount, string>();
   private poll?: ReturnType<typeof setTimeout>;
   private admitted = false;
+  private core?: StartupCore;
   // In the desktop app: its ABEMA accounts, whose My List main reads, and its
   // Twitch grant store in main, in place of this origin's IndexedDB. `routes`
   // is the shared route engine (desktop main's, or this page's): an
@@ -55,10 +106,14 @@ export class BrowserAppAccounts implements AppAccounts {
     abema?: DesktopAbemaAccounts; routes?: AppRoutes & { name?(id: string): string | undefined; readonly runsSavedRoutes?: boolean };
     twitch?: TwitchAppAccountStorage } = {}) {
     this.store = dependencies.twitch ?? new TwitchAppAccountStore();
+    this.loadCore();
     document.addEventListener('visibilitychange', this.schedule);
     window.addEventListener('pageshow', this.schedule);
     window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
     window.addEventListener('focus', () => { for (const { account } of this.entries.values()) if (account.current()) void account.check(); });
+  }
+  private loadCore() {
+    if (!this.core) void loadStartupCore().then(core => { if (!this.core) { this.core = core; this.changed(); } }, () => {});
   }
   private changed = () => { for (const listener of this.listeners) { try { listener(); } catch {} } this.schedule(); };
   private schedule = () => {
@@ -80,7 +135,7 @@ export class BrowserAppAccounts implements AppAccounts {
     for (const entry of this.abema.values()) { entry.catalog.close(); entry.series.close(); entry.admission?.close(); } this.abema.clear();
   }
   sync(providers: readonly AppProvider[]) {
-    this.admitted = true;
+    this.admitted = true; this.loadCore();
     this.providers.clear(); for (const provider of providers) this.providers.set(provider.id, structuredClone(provider));
     for (const [id, entry] of this.abema) {
       const provider = this.providers.get(id);
@@ -111,7 +166,8 @@ export class BrowserAppAccounts implements AppAccounts {
       const routed = admission ? this.routed(admission) : undefined;
       const account = this.dependencies.createAccount?.(provider.id, this.store, routed) ??
         new TwitchAppAccount(provider.id, { store: this.store, ...(routed ? { fetch: routed(createClosedBrowserFetch(admittedTwitchAppApi)) } : {}) });
-      this.entries.set(provider.id, { account, off: account.subscribe(this.changed), routes: JSON.stringify(provider.routes), admission });
+      const entry = { account, off: account.subscribe(this.changed), routes: JSON.stringify(provider.routes), admission, started: false };
+      this.entries.set(provider.id, entry);
       const owned = () => this.entries.get(provider.id)?.account === account;
       void (prior.get(provider.id) ?? Promise.resolve()).then(async () => {
         if (!owned()) return;
@@ -119,7 +175,7 @@ export class BrowserAppAccounts implements AppAccounts {
         // A route starts before the account's first check, as ABEMA's
         // discovery waits for it; a route that never works refuses it.
         await this.dependencies.routes?.ready('twitch');
-        if (owned()) return account.restore();
+        if (owned()) { entry.started = true; return account.restore(); }
       });
     }
   }
@@ -186,38 +242,60 @@ export class BrowserAppAccounts implements AppAccounts {
       ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
   }
   // Android's route startup status under Connection (providerStartupStatus),
-  // in the core's structured statuses: it names the route the route engine
-  // carries the instance over and that route's place among its routes. With
-  // no route the engine could select every configured route failed, as when
-  // the selected route was the last to try and failed; a failure with later
-  // routes untried reads as Android's stopped startup.
+  // through the shared core (route_startup_status). Android's walk reads the
+  // provider on each route: Twitch validates the saved grant, ABEMA reads its
+  // first Channels page. A read that succeeds uses the route; a Twitch
+  // instance without a usable grant holds it for sign-in; a rejection moves
+  // on only when startup_rejection_retryable confirms the route itself was
+  // unavailable (DNS, connect or pre-TLS timeout evidence), and every other
+  // rejection stops the walk at that route, whatever its place. Here the
+  // route engine chooses the route without reading the provider (main's walk
+  // in the desktop app, a configured System network in a browser), and the
+  // instance's account check or first ABEMA read is its attempt over that
+  // route. A fetch exposes no transport evidence, so the core never retries
+  // a failed read: it stops. Only the engine's own walk exhausts the routes.
+  // Each Twitch account check is a new attempt, as Android's walk runs again
+  // on resume and after an account action. Once an ABEMA read has used the
+  // route, a later failure is the catalog's own and the line keeps the
+  // route, as Android's does.
   connectionStatus(provider: AppProvider) {
     const count = provider.routes.length;
     if (!count) return 'Choose a route';
-    const text = routeStartupStatusText, route = this.engineRoute(provider);
-    if (!this.admitted) return text({ kind: 'waitingForRoute' });
-    const waiting = text({ kind: 'waitingForRoute' }), allFailed = text({ kind: 'allFailed' });
-    const trying = route ? text({ kind: 'trying', ordinal: route.ordinal, count, route: route.name }) : waiting;
-    const using = route ? text({ kind: 'using', route: route.name }) : waiting;
-    const failed = route && route.ordinal < count ? text({ kind: 'stopped' }) : allFailed;
+    const core = this.core, waiting = routeStartupStatusText({ kind: 'waitingForRoute' });
+    if (!this.admitted || !core) return waiting;
+    const line = (progress: Partial<RouteStartupProgress> & Pick<RouteStartupProgress, 'phase'>) =>
+      routeStartupStatusText(core.routeStartupStatus({ ordinal: 0, count, route: null, failure: null, exhausted: false, ...progress }));
+    // A browser runs no saved route, so its walk skips every route but a
+    // configured System network (D4): without one, none could be tried.
+    if (!this.configured(provider)) return line({ phase: 'failed', failure: 'configurationUnavailable', exhausted: true });
+    const routes = this.dependencies.routes, current = routes?.current(provider.service);
+    let ordinal: number, name: RouteStartupProgress['route'];
+    if (current) {
+      // The provider's one route in the desktop app (UX-014), once it
+      // carries the provider. A route this instance does not list carries
+      // none of its requests.
+      ordinal = provider.routes.indexOf(current.route) + 1; name = current.name;
+      if (!ordinal) return waiting;
+    } else if (routes?.runsSavedRoutes) {
+      // No route carries the provider yet: the engine's walk for it, which
+      // names its own instance's routes. Its end without a route holds for
+      // every instance of the provider.
+      const walk = routes.walk?.(provider.service);
+      return walk && (walk.instanceId === provider.id || walk.status.kind === 'allFailed' || walk.status.kind === 'stopped')
+        ? routeStartupStatusText(walk.status) : waiting;
+    } else { ordinal = provider.routes.indexOf('system') + 1; name = { kind: 'systemNetwork' }; }
+    let read: StartupRead;
     if (provider.service === 'abema') {
       const entry = this.abema.get(provider.id);
-      if (!entry || !this.abemaRoute(provider)) return allFailed;
-      return { idle: waiting, trying, verified: using, failed }[entry.state];
+      if (!entry) return waiting;
+      read = entry.state === 'failed' ? { phase: entry.failure === 'cleanupUnconfirmed' ? 'cleanupUnconfirmed' : 'failed', failure: entry.failure }
+        : { phase: ({ idle: 'idle', trying: 'trying', verified: 'selected' } as const)[entry.state] };
+    } else {
+      const entry = this.entries.get(provider.id);
+      if (!entry) return waiting;
+      read = twitchStartupRead(entry.account.observe(), entry.started);
     }
-    if (!this.configured(provider)) return allFailed;
-    const value = this.entries.get(provider.id)?.account.observe();
-    if (!value || ['restoring', 'checking'].includes(value.state)) return trying;
-    return value.reason === 'network' ? failed : using;
-  }
-  // The route that carries the instance now and its place among the
-  // instance's routes: the provider's one route in the desktop app (UX-014),
-  // or a browser's configured System network.
-  private engineRoute(provider: AppProvider): { ordinal: number; name: FailureRoute } | undefined {
-    const current = this.dependencies.routes?.current(provider.service);
-    if (current) { const index = provider.routes.indexOf(current.route); return index < 0 ? undefined : { ordinal: index + 1, name: current.name }; }
-    const index = provider.routes.indexOf('system');
-    return !this.dependencies.routes?.runsSavedRoutes && index >= 0 ? { ordinal: index + 1, name: { kind: 'systemNetwork' } } : undefined;
+    return line({ ...read, ordinal, route: name });
   }
   private owned(provider: AppProvider) {
     const account = this.get(provider.id);
@@ -249,11 +327,15 @@ export class BrowserAppAccounts implements AppAccounts {
     try {
       const result = await run(entry.catalog);
       if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
-      entry.state = 'verified'; this.changed(); return result;
+      entry.state = 'verified'; entry.failure = undefined; this.changed(); return result;
     } catch (error) {
-      // A refused input, a missing item or a requested wait is no route failure.
+      // A refused input, a missing item or a cancelled request answers
+      // nothing about the route. Any other failure stops the first read, as
+      // Android's startup does; once a read has used the route, a later
+      // failure is the catalog's own and the route stays in use.
       const category = error instanceof AbemaAppChannelError ? error.category : undefined;
-      if (!['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'CANCELLED'].includes(category ?? '') && this.abema.get(provider.id) === entry) { entry.state = 'failed'; this.changed(); }
+      if (entry.state === 'verified' || this.abema.get(provider.id) !== entry) throw error;
+      if (!['INVALID_INPUT', 'NOT_FOUND', 'CANCELLED'].includes(category ?? '')) { entry.state = 'failed'; entry.failure = abemaStartupFailure(error); this.changed(); }
       else if (entry.state === 'trying') { entry.state = 'idle'; this.changed(); }
       throw error;
     }

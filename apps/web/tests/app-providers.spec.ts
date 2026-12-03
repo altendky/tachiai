@@ -59,11 +59,12 @@ async function boot(page: Page, streams: unknown[] = []) {
 const calls = (page: Page) => page.evaluate(() => (window as any).t.calls as Array<Record<string, unknown>>);
 
 test('Connection shows the route startup status; without a route only the route choice remains', async ({ page }) => {
-  // In a browser the ABEMA read fails here, so its only route failed.
+  // In a browser the ABEMA read fails here without transport evidence, so
+  // the walk stops at its only route rather than finding every route failed.
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure ABEMA', exact: true }).click();
   const status = section(page, 'Connection').locator('.section-status');
-  await expect(status).toHaveText('All configured routes failed');
+  await expect(status).toHaveText('Connection stopped');
   await expect(status).toHaveCSS('white-space', 'nowrap');
   await page.getByRole('button', { name: 'Remove route: System network', exact: true }).click();
   await expect(status).toHaveText('Choose a route');
@@ -76,17 +77,48 @@ test('Connection shows the route startup status; without a route only the route 
   await expect(page.getByRole('dialog')).toContainText('Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop.');
 });
 
-test('a second configured route reads as a stopped startup, never as every route failing', async ({ page }) => {
+test('a failed provider read stops the walk at its route, whatever its place; only the engine exhausts the routes', async ({ page }) => {
   const status = await page.evaluate(async () => {
-    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts');
-    const accounts = new BrowserAppAccounts(), provider = { id: '00000000-0000-0000-0000-000000000001', service: 'abema' as const, defaultName: 'ABEMA',
-      customName: null, routes: ['system', '11111111-2222-4333-8444-555555555555'], streams: [] };
-    const before = accounts.connectionStatus(provider); accounts.sync([provider]);
-    const idle = accounts.connectionStatus(provider);
-    await accounts.browse(provider, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
-    return [before, idle, accounts.connectionStatus(provider), accounts.connectionStatus({ ...provider, routes: [] })];
+    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'), { AbemaAppChannelError } = await import('/harness/src/abema-app-catalog.ts');
+    const saved = '11111111-2222-4333-8444-555555555555', id = '00000000-0000-0000-0000-000000000001';
+    const provider = (routes: string[]) => ({ id, service: 'abema' as const, defaultName: 'ABEMA', customName: null, routes, streams: [] });
+    // Each read answers in turn: a value, or a failure to throw.
+    const answers: unknown[] = [];
+    const reads = (accounts: InstanceType<typeof BrowserAppAccounts>) => {
+      (accounts as any).abema.get(id).catalog.browse = async () => { const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; };
+    };
+    const read = (accounts: InstanceType<typeof BrowserAppAccounts>, value: ReturnType<typeof provider>) =>
+      accounts.browse(value, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
+    const settled = async (accounts: InstanceType<typeof BrowserAppAccounts>, value: ReturnType<typeof provider>) => {
+      for (let i = 0; i < 250 && accounts.connectionStatus(value) === 'Waiting for route'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      return accounts.connectionStatus(value);
+    };
+    const lines: Record<string, string[]> = {};
+    // System network second of two: before sync, idle, then an HTTP refusal
+    // (as for a region), which stops rather than reading as every route failing.
+    let accounts = new BrowserAppAccounts(), value = provider([saved, 'system']);
+    lines.refused = [accounts.connectionStatus(value)]; accounts.sync([value]); lines.refused.push(accounts.connectionStatus(value));
+    reads(accounts); answers.push(new AbemaAppChannelError('NETWORK_FAILED', 403)); await read(accounts, value);
+    lines.refused.push(await settled(accounts, value), accounts.connectionStatus({ ...value, routes: [] })); accounts.suspend();
+    // A request that failed without transport evidence stops as well.
+    accounts = new BrowserAppAccounts(); value = provider(['system', saved]); accounts.sync([value]);
+    reads(accounts); answers.push(new AbemaAppChannelError('NETWORK_FAILED')); await read(accounts, value);
+    lines.transport = [await settled(accounts, value)];
+    // A later read that works uses the route; once in use, a failure is the
+    // catalog's own and the route stays in use.
+    answers.push({ entries: [] }); await read(accounts, value); lines.transport.push(accounts.connectionStatus(value));
+    answers.push(new AbemaAppChannelError('NETWORK_FAILED', 500)); await read(accounts, value); lines.transport.push(accounts.connectionStatus(value));
+    accounts.suspend();
+    // Only saved routes, which a browser cannot run: the walk finds none to try.
+    accounts = new BrowserAppAccounts(); value = provider([saved]); accounts.sync([value]);
+    lines.none = [await settled(accounts, value)]; accounts.suspend();
+    return lines;
   });
-  expect(status).toEqual(['Waiting for route', 'Waiting for route', 'Connection stopped', 'Choose a route']);
+  expect(status).toEqual({
+    refused: ['Waiting for route', 'Waiting for route', 'Connection stopped', 'Choose a route'],
+    transport: ['Connection stopped', 'Using System network', 'Using System network'],
+    none: ['All configured routes failed'],
+  });
 });
 
 test('a provider name or route that cannot be saved offers Retry saving or Discard unsaved changes', async ({ page }) => {

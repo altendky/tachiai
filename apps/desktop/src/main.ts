@@ -208,9 +208,10 @@ if (!app.requestSingleInstanceLock()) {
     const core = loadCore(coreDirectory(app.isPackaged));
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
-    // Pages show each provider's current route; they hear when it changes.
+    // Pages show each provider's current route, or its walk's status line;
+    // they hear when either changes.
     let current = '';
-    routes.subscribe(() => { const now = JSON.stringify(routes.current()); if (now !== current) { current = now; routesChanged(); } });
+    routes.subscribe(() => { const now = JSON.stringify([routes.current(), routes.walkStatuses()]); if (now !== current) { current = now; routesChanged(); } });
     installRouteIpc(ipcMain, appWindows, store, routes);
     approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
     const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);

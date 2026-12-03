@@ -112,7 +112,7 @@ test('guest broadcast slots: future not started, airing plays the channel, ended
     const ended = { id: 'SLOT_1', channelId: 'abema-news', startAt: s - 7200, endAt: s - 3600, timeshiftEndAt: s + 86400, timeshiftFreeEndAt: s + 3600,
       flags: { timeshift: true, timeshiftFree: true }, broadcastRegionPolicies: { linear: 1, timeshift: 'BROADCAST_REGION_ALLOW_ALL' }, playback: { dash } };
     const plan = (slot: unknown, raw: Record<string, unknown> = {}) => {
-      try { return abemaAppSlotPlan({ slot, ...raw }, 'abema-news', 'SLOT_1', now); } catch (error) { return { refused: (error as any).notice ?? 'refused' }; }
+      try { return abemaAppSlotPlan({ slot, ...raw }, 'abema-news', 'SLOT_1', now); } catch (error) { return { refused: (error as any).notice ?? 'refused', startMs: (error as any).startMs }; }
     };
     return {
       future: plan({ ...ended, startAt: s + 60, endAt: s + 3600 }),
@@ -131,7 +131,8 @@ test('guest broadcast slots: future not started, airing plays the channel, ended
     };
   });
   const dash = 'https://vod-abematv.akamaized.net/slot/SLOT_1/playlist.mpd', end = 1_800_000_000_000 + 3600000;
-  expect(result).toEqual({ future: { refused: 'not-live-yet' }, airing: { mode: 'linear' }, airingPaused: { refused: 'unsupported-media' },
+  // A slot that hasn't started carries its scheduled start for waiting (#587).
+  expect(result).toEqual({ future: { refused: 'not-live-yet', startMs: 1_800_000_060_000 }, airing: { mode: 'linear' }, airingPaused: { refused: 'unsupported-media' },
     airingRegion: { refused: 'unsupported-media' }, endedFree: { mode: 'catch-up', playlists: { dash }, expiresAtMs: end },
     noFreeEnd: { mode: 'catch-up', playlists: { dash }, expiresAtMs: 1_800_000_000_000 + 86400000 },
     premiumOnly: { refused: 'unsupported-media' }, freeWindowClosed: { refused: 'unsupported-media' }, timeshiftClosed: { refused: 'unsupported-media' },

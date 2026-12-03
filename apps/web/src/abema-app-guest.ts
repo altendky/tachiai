@@ -5,6 +5,7 @@ import { abemaAppLiveScope, abemaAppReplayScope, type AbemaAppLiveScope, type Ab
 import { ABEMA_APP_CHANNELS, ABEMA_APP_REGION_PAGE, AbemaAppLiveRefusal, abemaAppLiveChannel, abemaAppRegion, abemaAppSlotPlan, abemaAppSlotUri,
   validateAbemaAppLiveSelection, type AbemaAppLivePlaylists } from './abema-app-live';
 import { ABEMA_APP_VERSION } from './abema-bundles';
+import type { FeedFailureReason } from './feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
 
 // metadata: a guest only for catalog reads (the series content list, #622),
@@ -73,6 +74,8 @@ export class AbemaAppGuest {
   // Closed diagnostics only: the step that was open, its HTTP status and why.
   private closedPhase?: AbemaAppGuestPhase;
   private status?: number;
+  // A provider request rejected before any HTTP response (Android's FETCH_REJECTED_BEFORE_HTTP).
+  private networkFailed = false;
   private timedOut = false;
   private readonly externalAbort = () => this.close();
   private constructor(private readonly options: AbemaAppGuestOptions) {
@@ -90,9 +93,16 @@ export class AbemaAppGuest {
   private failure(error: unknown): PlaybackFailureError {
     if (error instanceof PlaybackFailureError) return error;
     const closed = this.state.phase === 'closed', phase = guestPhase(closed ? this.closedPhase ?? 'closed' : this.state.phase);
-    const notice = error instanceof AbemaAppLiveRefusal ? error.notice : undefined;
-    const value: PlaybackFailure = { stage: this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase],
-      ...(phase ? { phase } : {}), ...(this.status === undefined ? {} : { httpStatus: this.status }), ...(notice ? { notice } : {}) };
+    const refusal = error instanceof AbemaAppLiveRefusal ? error : undefined;
+    const stage = this.timedOut ? 'timeout' : closed || this.options.signal.aborted ? 'cancelled' : GUEST_STAGES[this.state.phase];
+    // Android's reasons for the same helper outcomes (CachedPrototypeAbemaSession):
+    // its deadline, a stop, a request rejected before any HTTP response, an
+    // HTTP refusal, then the provider's own refusal; else its fallback.
+    const status = this.status, reason: FeedFailureReason | undefined = stage === 'timeout' ? 'preparation-timeout' :
+      stage === 'cancelled' ? 'stopped' : this.networkFailed ? 'network-failed' :
+        status !== undefined && status >= 400 ? status === 404 ? 'media-not-found' : 'http-rejected' : refusal?.notice;
+    const value: PlaybackFailure = { stage, ...(phase ? { phase } : {}), ...(status === undefined ? {} : { httpStatus: status }),
+      ...(reason ? { reason } : {}), ...(reason === 'not-live-yet' && refusal?.startMs !== undefined ? { scheduledStartMs: refusal.startMs } : {}) };
     return new PlaybackFailureError('ABEMA preparation unavailable.', value);
   }
   private active(): void {
@@ -105,9 +115,13 @@ export class AbemaAppGuest {
     }
     this.lastClock = clock; this.lastWall = wall;
   }
+  private async request(uri: string, init: RequestInit): Promise<Response> {
+    try { return await this.fetch(uri, init); }
+    catch (error) { if (!this.signal.aborted) this.networkFailed = true; throw error; }
+  }
   private async json(uri: string, init: RequestInit, maximum = 65536, nodes?: number): Promise<Record<string, unknown>> {
     this.active(); this.status = undefined;
-    const response = await this.fetch(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+    const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
     this.status = httpStatus(response.status);
     this.active(); if (response.status !== 200 || response.redirected) throw refused();
     const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum, nodes); this.active();
@@ -200,7 +214,7 @@ export class AbemaAppGuest {
   // Bounded provider text (the public region page and region CDN check).
   private async text(uri: string, maximum: number): Promise<string> {
     this.active(); this.status = undefined;
-    const response = await this.fetch(uri, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
+    const response = await this.request(uri, { method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
     this.status = httpStatus(response.status);
     this.active(); if (response.status !== 200 || response.redirected) throw refused();
     const text = await abemaAppBody(response, maximum, this.signal); this.active(); return text;

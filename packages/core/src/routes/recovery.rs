@@ -203,6 +203,10 @@ impl RouteRecoveryPasses {
             .map(|pass| pass.failed.clone())
             .unwrap_or_default()
     }
+
+    pub(crate) fn add(&mut self, key: &str, failed_route: &str) {
+        self.automatic(key, failed_route);
+    }
 }
 
 /// Apply events to a viewer's recovery passes (`None` for a new viewer). One

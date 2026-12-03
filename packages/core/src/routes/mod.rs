@@ -10,11 +10,13 @@
 //! URL: a saved route crosses as an opaque configuration digest and the
 //! user's own display name.
 
+mod engine;
 mod pool;
 mod presentation;
 mod recovery;
 mod transport;
 
+pub use engine::*;
 pub use pool::*;
 pub use presentation::*;
 pub use recovery::*;

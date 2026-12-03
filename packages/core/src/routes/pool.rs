@@ -246,3 +246,24 @@ pub(crate) fn resolve(pool: &RoutePool, expected: Option<&str>) -> Result<usize,
         Err(RoutePoolFailure::ProfileMissing)
     }
 }
+
+impl RouteSettings {
+    pub(crate) fn instance(&self, instance_id: &str) -> Option<&InstanceRoutes> {
+        let mut matches = self
+            .instances
+            .iter()
+            .filter(|instance| instance.instance_id == instance_id);
+        match (matches.next(), matches.next()) {
+            (Some(instance), None) => Some(instance),
+            _ => None,
+        }
+    }
+
+    /// The instance's pool, or `None` when it is absent, ambiguous or of
+    /// another service (Android's `OWNER_MISMATCH`).
+    pub(crate) fn pool(&self, instance_id: &str, service: RouteService) -> Option<RoutePool> {
+        self.instance(instance_id)
+            .filter(|instance| instance.service == service)
+            .map(|instance| route_pool(instance.clone()))
+    }
+}

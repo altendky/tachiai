@@ -103,6 +103,9 @@ functions! {
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
     chromium_transport_evidence(error);
+    route_engine_apply(capabilities, state, steps);
+    route_engine_run(capabilities, steps);
+    route_for(state, query);
     route_pane_notice(from, trying, change);
     route_pool(instance);
     route_pool_resolve(pool, expected_proof);

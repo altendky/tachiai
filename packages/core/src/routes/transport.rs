@@ -37,6 +37,15 @@ pub struct StartupRejection {
     pub transport: Option<RouteTransportEvidence>,
 }
 
+impl StartupRejection {
+    pub(crate) fn of(reason: ProviderStartupFailure) -> Self {
+        Self {
+            reason,
+            transport: None,
+        }
+    }
+}
+
 /// Whether transport evidence shows the route itself was unavailable: DNS or
 /// connection failures, or a timeout proven to be before TLS, and never a
 /// local cancellation.

@@ -44,6 +44,9 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         pairToken != null && applied != null && command == null && pendingSave == null, pendingSave != null,
         preference == persistedPreference, message, enabledApplied)
 
+    // Whether a pair has been bound in this session.
+    val bound get() = boundOnce
+
     // The first binding's applied offset is normally zero. A pair resumed from
     // remembered replay positions starts at its resumed displacement instead
     // (#655 part 2); null when that is unknown.

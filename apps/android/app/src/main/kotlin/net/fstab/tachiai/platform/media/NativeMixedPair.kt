@@ -816,6 +816,11 @@ internal class NativeMixedPair(
     // and the requested offset is no longer valid (#660).
     fun goLive(): NativePairSkipPlan = moveTogether(::nativeLivePlan)
 
+    // Start over with a live feed (user, 2026-12-02): the same held
+    // transaction, moving only the replay back to its start; the live feed is
+    // held and resumed but not moved, so the requested offset is no longer valid.
+    fun startOverReplays(): NativePairSkipPlan = moveTogether(::nativeReplayStartPlan)
+
     private fun moveTogether(planner: (Map<NativeMixedSide, NativeTimingSnapshot?>) -> NativePairSkipPlan): NativePairSkipPlan {
         lastSkipPlan = null
         if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)

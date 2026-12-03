@@ -61,7 +61,22 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
       }
       throw Error('Owned endpoint refused');
     };
-    const id = crypto.randomUUID(), store = new TwitchAppAccountStore();
+    // The desktop app's store, over an in-memory stand-in for main's compare-and-set.
+    const memoryMain = () => {
+      const records = new Map<string, any>(), ok = (value: unknown) => structuredClone({ ok: true, value });
+      return { read: async (key: string) => ok(records.get(key) ?? null),
+        replace: async (key: string, expected: string | null, grant: unknown) => {
+          if ((records.get(key)?.revision ?? null) !== expected) return ok(null);
+          const committed = { schema: 1, instanceId: key, revision: crypto.randomUUID(), grant }; records.set(key, committed); return ok(committed);
+        },
+        clear: async (key: string) => {
+          const previous = records.get(key) ?? null; records.set(key, { schema: 1, instanceId: key, revision: crypto.randomUUID(), grant: null });
+          return ok({ previous, unknown: false });
+        },
+        migrate: async () => ok('kept'), subscribe: () => () => {} };
+    };
+    const id = crypto.randomUUID(), store = flags.desktopStore
+      ? new (await import('/harness/src/app-twitch-account-desktop.ts')).DesktopTwitchAccountStore(memoryMain()) : new TwitchAppAccountStore();
     const options = { store, fetch: transport, now: () => clock.mono, wallNow: () => clock.wall };
     const account = new TwitchAppAccount(id, options);
     (window as any).accountTest = { account, id, store, options, clock, counts, flags, gates, revoked, authorization, refreshForms, apiTokens, invalidations: 0, peers: [] };
@@ -706,6 +721,121 @@ test('an unavailable-route manager exposes local Forget while saved authority st
   expect(result).toMatchObject({ observed: { connected: false, saved: true, canForget: true }, after: { connected: false, saved: false, canForget: false }, noTransport: true, tombstone: true });
 });
 
+test('the desktop app runs a routed instance\'s account over its saved route only; a browser still refuses that route', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    // Each provider request records whether the desktop route was ready when it was sent.
+    const transport = f.options.fetch, route = crypto.randomUUID();
+    f.sent = []; f.routeReady = true; f.readies = [];
+    f.options.fetch = async (input: string, init: RequestInit) => { f.sent.push(new URL(input).pathname + ' ' + f.routeReady); return transport(input, init); };
+    f.routes = { usable: () => true, name: (id: string) => id === route ? 'Japan' : undefined,
+      ready: async (service: string, id: string) => { f.readies.push(service + ' ' + (id === route)); return f.routeReady; } };
+    const create = (routed: boolean) => (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) => {
+      if (routed !== !!wrap) throw Error('Unexpected transport');
+      const account = new TwitchAppAccount(id, { ...f.options, store, fetch: wrap ? wrap(f.options.fetch) : f.options.fetch }); f.peers.push(account); return account;
+    };
+    f.manager = new BrowserAppAccounts({ createAccount: create(true), routes: f.routes });
+    f.browser = new BrowserAppAccounts({ createAccount: create(false) });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [route, 'system'] };
+    f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
+  const connected = await page.evaluate(() => { const f = (window as any).accountTest;
+    return { view: f.manager.observe(f.provider), connection: f.manager.connectionStatus(f.provider), discover: f.manager.canDiscover(f.provider),
+      admitted: f.manager.get(f.id) !== undefined, sent: [...f.sent], readies: [...f.readies] }; });
+  expect(connected).toMatchObject({ view: { status: 'Connected · owned_account', busy: false, connected: true, saved: true },
+    connection: 'Connected · Japan', discover: true, admitted: true, sent: ['/oauth2/validate true'] });
+  // The route is awaited before the first check and again for its request.
+  expect(connected.readies.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(connected.readies)).toEqual(new Set(['twitch true']));
+  // Discovery and lookup go through the account, so over the route as well.
+  const lookup = await page.evaluate(async () => { const f = (window as any).accountTest; f.sent.length = 0;
+    await f.manager.lookup(f.provider, 'https://www.twitch.tv/owned_account', new AbortController().signal).catch(() => {}); return [...f.sent]; });
+  expect(lookup.length).toBeGreaterThan(0);
+  expect(lookup.every(entry => entry.endsWith(' true'))).toBe(true);
+  // While the route is not ready nothing is sent at all: no System network fallback.
+  const down = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.routeReady = false; f.sent.length = 0; const before = { ...f.counts };
+    const checked = await f.peers[0].check(); const view = f.manager.observe(f.provider);
+    let lookup = 'sent'; try { await f.manager.lookup(f.provider, 'https://www.twitch.tv/owned_account', new AbortController().signal); } catch { lookup = 'refused'; }
+    await f.manager.connect(f.provider).catch(() => {});
+    return { checked, view, lookup, sent: [...f.sent], untouched: JSON.stringify(before) === JSON.stringify(f.counts),
+      connection: f.manager.connectionStatus(f.provider), discover: f.manager.canDiscover(f.provider) };
+  });
+  expect(down).toMatchObject({ checked: 'failed', view: { status: 'Twitch could not be reached. Check the connection and retry.', connected: false, saved: true },
+    lookup: 'refused', sent: [], untouched: true, connection: 'Not verified', discover: false });
+  // A browser has no route transport: it keeps its message and sends nothing.
+  const browser = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.sent.length = 0; f.browser.sync([f.provider]);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const value = { view: f.browser.observe(f.provider), admitted: f.browser.get(f.id) !== undefined, sent: [...f.sent], connection: f.browser.connectionStatus(f.provider) };
+    f.browser.suspend(); return value;
+  });
+  expect(browser).toMatchObject({ view: { status: 'Saved Twitch account. The selected route is unavailable in this browser.', busy: true, connected: false },
+    admitted: false, sent: [], connection: 'Not verified' });
+  // Forget revokes over the route once it is ready again.
+  const forgotten = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.routeReady = true; f.sent.length = 0;
+    await f.manager.forget(f.provider); return { sent: [...f.sent], revoked: f.revoked.length, tombstone: (await f.store.read(f.id)).grant === null };
+  });
+  expect(forgotten).toEqual({ sent: ['/oauth2/revoke true'], revoked: 1, tombstone: true });
+});
+
+test('the desktop app asks for a route for an instance without one', async ({ page }) => {
+  await fixture(page);
+  const view = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    const manager = new BrowserAppAccounts({ routes: { usable: () => true, ready: async () => true }, createAccount: (id, store, wrap) => {
+      if (wrap) throw Error('Unexpected route'); const account = new TwitchAppAccount(id, { ...f.options, store }); f.peers.push(account); return account;
+    } }), provider = { ...defaultAppConfig().providers[1], id: f.id, routes: [] };
+    manager.sync([provider]); await new Promise(resolve => setTimeout(resolve, 50));
+    const value = { view: manager.observe(provider), admitted: manager.get(f.id) !== undefined, counts: { ...f.counts } }; manager.suspend(); return value;
+  });
+  expect(view).toMatchObject({ view: { status: 'Not connected. Choose a route to use this provider.', connected: false }, admitted: false,
+    counts: { device: 0, token: 0, validate: 0, revoke: 0, api: 0 } });
+});
+
+test('the desktop app sends a System network instance\'s requests only once main reports System network in use', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    const transport = f.options.fetch;
+    f.sent = []; f.readies = []; f.waiting = []; f.held = false;
+    f.options.fetch = async (input: string, init: RequestInit) => { f.sent.push(new URL(input).pathname); return transport(input, init); };
+    // While playback holds another route, main answers System network only on release.
+    const routes = { usable: () => true, ready: (service: string, id: string) => { f.readies.push(service + ' ' + id);
+      return f.held ? new Promise(resolve => f.waiting.push(resolve)) : Promise.resolve(true); } };
+    f.manager = new BrowserAppAccounts({ routes, createAccount: (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) => {
+      if (!wrap) throw Error('Unexpected transport');
+      const account = new TwitchAppAccount(id, { ...f.options, store, fetch: wrap(f.options.fetch) }); f.peers.push(account); return account;
+    } });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] };
+    f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
+  expect(new Set(await page.evaluate(() => (window as any).accountTest.readies))).toEqual(new Set(['twitch system']));
+  // Held: a lookup waits and sends nothing, over the held route or any other.
+  const held = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.held = true; f.sent.length = 0;
+    f.lookup = f.manager.lookup(f.provider, 'https://www.twitch.tv/owned_account', new AbortController().signal).then(() => 'done', () => 'failed');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return { sent: [...f.sent], waiting: f.waiting.length };
+  });
+  expect(held).toEqual({ sent: [], waiting: 1 });
+  // Released: it goes out over System network.
+  const released = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.held = false; for (const resolve of f.waiting.splice(0)) resolve(true);
+    await f.lookup; return [...f.sent];
+  });
+  expect(released.length).toBeGreaterThan(0);
+});
+
 test('deleting a provider forgets its saved account, revoking over its system route', async ({ page }) => {
   await fixture(page); await connect(page);
   await page.evaluate(async () => {
@@ -746,4 +876,21 @@ test('deleting a provider while its activation is polling saves no late grant', 
   expect(result).toEqual({ polled: 'cancelled', current: false });
   await expect.poll(() => page.evaluate(async () => { const f = (window as any).accountTest; return (await f.store.read(f.id))?.grant ?? null; })).toBeNull();
   expect(await page.evaluate(() => (window as any).accountTest.counts.validate)).toBe(0);
+});
+
+test('the desktop app\'s store keeps the account behaviour: connect, restore, refresh on expiry and Forget', async ({ page }) => {
+  await fixture(page, { desktopStore: true, tokenExpiry: 10 }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    const connected = (await f.store.read(f.id)).grant.accessToken;
+    await f.account.dispose(); f.account = new TwitchAppAccount(f.id, f.options);
+    const restored = await f.account.restore();
+    f.clock.wall += 11000; f.clock.mono += 11000;
+    const response = await f.account.request('https://api.twitch.tv/helix/users?login=owned_account'), refreshed = (await f.store.read(f.id)).grant;
+    const forgotten = await f.account.forget();
+    return { connected, restored, status: response.status, refreshed: refreshed.accessToken, marker: 'refreshing' in refreshed, refresh: f.counts.refresh,
+      forgotten, saved: (await f.store.read(f.id)).grant, revoked: f.revoked, legacy: (await indexedDB.databases()).map(entry => entry.name) };
+  });
+  expect(result).toEqual({ connected: 'SYNTHETIC_ACCESS', restored: 'connected', status: 200, refreshed: 'SYNTHETIC_RENEWED', marker: false, refresh: 1,
+    forgotten: 'revoked', saved: null, revoked: ['SYNTHETIC_RENEWED'], legacy: [] });
 });

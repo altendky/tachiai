@@ -12,6 +12,8 @@ interface DesktopRouteBridge {
   remove(id: string): Promise<unknown>;
   assign(assignments: Record<AppService, string>): Promise<unknown>;
   ready(provider: AppService, routeId: string): Promise<unknown>;
+  hold(session: string, provider: AppService, route: string): Promise<unknown>;
+  release(session: string, provider?: AppService): Promise<unknown>;
   subscribe(listener: () => void): () => void;
   kinds(): Promise<unknown>;
 }
@@ -65,6 +67,8 @@ export class DesktopAppRoutes {
   remove(id: string): Promise<AppRouteSummary[]> { return this.call(this.bridge.remove(id)); }
   // A saved route this app can run for playback.
   usable(id: string): boolean { return this.known.some(route => route.id === id && this.offers(route.kind)); }
+  // A saved route's name, once its summary has been read.
+  name(id: string): string | undefined { return this.known.find(route => route.id === id)?.name; }
   // Reports each provider's first route, as Android routes it: the desktop
   // carries one route per provider, so instances that disagree refuse it.
   // Resolves once main has applied it, before any request for those providers.
@@ -79,10 +83,25 @@ export class DesktopAppRoutes {
     this.assigned = { key, sent };
     return sent;
   }
-  // Waits until main carries this provider's traffic through this route.
+  // Waits until main carries this provider's traffic through this route, a
+  // saved route or 'system'; during playback, until another held route is
+  // released.
   async ready(service: AppService, routeId: string): Promise<boolean> {
     try { const result = await this.bridge.ready(service, routeId); return record(result, ['ok']) && result.ok === true; }
     catch { return false; }
+  }
+  // Playback holds this provider's current route, System network or a saved
+  // route, under its session id: main keeps the provider on it, postponing
+  // route changes and the route's deletion, until it is released, as an
+  // Android playback run owns its route session. False if the provider does
+  // not use this route now.
+  async hold(session: string, service: AppService, route: string): Promise<boolean> {
+    try { const result = await this.bridge.hold(session, service, route); return record(result, ['ok']) && result.ok === true; }
+    catch { return false; }
+  }
+  // Releases one provider's hold, or all of the session's.
+  release(session: string, service?: AppService): void {
+    void Promise.resolve().then(() => service === undefined ? this.bridge.release(session) : this.bridge.release(session, service)).catch(() => {});
   }
 }
 
@@ -90,6 +109,6 @@ let routes: DesktopAppRoutes | undefined;
 export function desktopAppRoutes(): DesktopAppRoutes | undefined {
   if (routes) return routes;
   const bridge = (globalThis as { tachiaiDesktop?: { routes?: DesktopRouteBridge } }).tachiaiDesktop?.routes;
-  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'subscribe', 'kinds'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
+  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'hold', 'release', 'subscribe', 'kinds'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
   return routes = new DesktopAppRoutes(bridge);
 }

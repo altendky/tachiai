@@ -1,6 +1,7 @@
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { MediaCheckpoint, MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
+import { feedFailureReason, scheduledStart, type FeedFailure, type FeedFailureReason } from './feed-failure';
 
 // A closed list must name every member of its type, so a new provider value
 // cannot reach the Status panel without being admitted here first.
@@ -18,18 +19,6 @@ export type PlaybackFailurePhase = 'setup' | 'source' | 'identity' | 'stream' | 
   'runtime' | 'guest' | 'profile' | 'token' | 'program' | 'gateway' | 'region' | 'channel' | 'slot' | 'selection' | 'media';
 export const PLAYBACK_FAILURE_PHASES = closed<PlaybackFailurePhase>()(['setup', 'source', 'identity', 'stream', 'gql', 'confirm',
   'runtime', 'guest', 'profile', 'token', 'program', 'gateway', 'region', 'channel', 'slot', 'selection', 'media']);
-// A provider refusal with its own feed message, Android's
-// PrototypeFailureReason for the same refusal: NOT_LIVE_YET, CHANNEL_NOT_OPEN,
-// UNSUPPORTED_MEDIA and PREPARATION_FAILED.
-export type PlaybackNotice = 'not-live-yet' | 'channel-not-open' | 'unsupported-media' | 'preparation-failed';
-export const PLAYBACK_NOTICES = closed<PlaybackNotice>()(['not-live-yet', 'channel-not-open', 'unsupported-media', 'preparation-failed']);
-// Android's exact texts (PrototypeFeedFailure.kt), one sentence per line.
-export const PLAYBACK_NOTICE_TEXT: Readonly<Record<PlaybackNotice, string>> = {
-  'not-live-yet': 'This show hasn\'t started yet.',
-  'channel-not-open': 'This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.',
-  'unsupported-media': 'This prototype cannot play the media format or provider configuration.',
-  'preparation-failed': 'The provider could not prepare this feed.',
-};
 // 'invalidated': the shared account was retired without a recorded reason.
 export type PlaybackAccountReason = TwitchAppAccountReason | 'invalidated';
 const ACCOUNT_REASONS = closed<PlaybackAccountReason>()(['network', 'invalid-response', 'validation-failed', 'expired', 'denied',
@@ -49,7 +38,11 @@ const METHODS = closed<NonNullable<TwitchMediaDiagnostic['method']>>()(['GET', '
 export interface PlaybackFailure {
   stage: PlaybackFailureStage;
   phase?: PlaybackFailurePhase;
-  notice?: PlaybackNotice;
+  // The feed's Android failure reason, set by the provider adapter that knows
+  // it (PrototypeFailureReason); feedFailureOf falls back on the stage.
+  reason?: FeedFailureReason;
+  // A provider's scheduled start for a show that isn't live yet (#587).
+  scheduledStartMs?: number;
   httpStatus?: number;
   gqlErrors?: boolean;
   accountReason?: PlaybackAccountReason;
@@ -89,8 +82,10 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
     const result: PlaybackFailure = { stage: member(PLAYBACK_FAILURE_STAGES, field(value, 'stage')) ?? 'unknown' };
     const phase = member(PLAYBACK_FAILURE_PHASES, field(value, 'phase'));
     if (phase) result.phase = phase;
-    const notice = member(PLAYBACK_NOTICES, field(value, 'notice'));
-    if (notice) result.notice = notice;
+    const reason = feedFailureReason(field(value, 'reason'));
+    if (reason) result.reason = reason;
+    const start = scheduledStart(field(value, 'scheduledStartMs'));
+    if (start !== undefined && reason === 'not-live-yet') result.scheduledStartMs = start;
     const status = httpStatus(field(value, 'httpStatus'));
     if (status !== undefined) result.httpStatus = status;
     const gql = field(value, 'gqlErrors');
@@ -113,4 +108,18 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
     }
     return result;
   } catch { return { stage: 'unknown' }; }
+}
+
+// The feed's failure as the viewer shows it: the adapter's reason, else
+// Android's fallback for the step that failed. A session that failed with no
+// classification (a controlled fixture's player) failed in its player.
+export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure {
+  if (!failure) return { reason: 'player-failed' };
+  const reason = failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' : failure.stage === 'cleanup' ? 'cleanup-failed' :
+    failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' : 'preparation-failed');
+  // Android shows a refusal's status (300 to 599) only with the reasons that name one.
+  const status = (reason === 'http-rejected' || reason === 'media-not-found') && failure.httpStatus !== undefined &&
+    failure.httpStatus >= 300 ? failure.httpStatus : undefined;
+  return { reason, ...(status === undefined ? {} : { httpStatus: status }),
+    ...(reason === 'not-live-yet' && failure.scheduledStartMs !== undefined ? { scheduledStartMs: failure.scheduledStartMs } : {}) };
 }

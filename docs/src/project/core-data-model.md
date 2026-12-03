@@ -2,14 +2,15 @@
 
 Status: **design proposal** for Phase 2 of
 [#991](https://github.com/altendky/tachiai/issues/991). Nothing here is
-implemented. Rules marked **Flag** depart from Android, or choose between
-Android rules that disagree with each other; they need the user's decision
-before implementation (see [Open questions](#open-questions)).
+implemented. The questions this proposal raised (**Q1**–**Q8**) were decided
+on 2026-12-03; see [Decisions (2026-12-03)](#decisions-2026-12-03). Rules that
+cite them depart from Android, or choose between Android rules that disagree
+with each other.
 
 Phase 2 moves Tachiai's persisted setup and account records into one typed
 Rust model, with one canonical serialized form and one set of validation
 rules. Android is the reference: where the platforms disagree today, the shared
-rule is Android's unless this page flags it. Platforms keep their storage
+rule is Android's unless a decision below says otherwise. Platforms keep their storage
 locations, locks and encryption (Android Keystore envelopes, browser
 IndexedDB with an origin key, Electron `safeStorage`). The core parses,
 validates and serializes; it never reads files, encrypts, logs or sends.
@@ -57,9 +58,9 @@ drift in those areas it does so only so the later phases inherit the list.
 
 | # | Topic | Shared rule | Basis |
 | --- | --- | --- | --- |
-| M1 | Crate | New crate `tachiai-model`; `tachiai-sync` depends on it; `tachiai-core` stays dependency-free | Sync decision D6 |
+| M1 | Crate | New crate `tachiai-model`; `tachiai-sync` depends on it | Organization (**Q8**) |
 | M2 | Text length unit | UTF-16 code units | Android and web; sync changes |
-| M3 | Forbidden characters | Cc anywhere; Cf checked per UTF-16 unit, so only BMP format characters are refused | Android; **Flag Q1** |
+| M3 | Forbidden characters | Cc anywhere; Cf checked per UTF-16 unit, so only BMP format characters are refused | Android (**Q1**) |
 | M4 | Enum spellings | Lowercase tokens in canonical JSON; legacy uppercase only inside hash-key inputs | Sync already lowercase |
 | M5 | Serialization | One JSON document type per store, each with `format` and `schema {major, minor}` | Sync envelope style |
 | M6 | Forward compatibility | Unknown fields and unknown enum values are preserved and written back | Sync requirement |
@@ -67,10 +68,10 @@ drift in those areas it does so only so the later phases inherit the list.
 | M8 | Secrets | `Secret` type: redacted `Debug`, no `Display`, no serde, zeroized, explicit reveal | #991 principle 3 |
 | M9 | Migration | Write new, read back and verify, then delete the legacy record | PR #987 pattern |
 | M10 | Times | Integer milliseconds, `0..=2^53-1`, so JavaScript can hold them exactly | Web/desktop interop |
-| M11 | Capacity | Count limits bind; document byte limits are sized to fit the maximum count | **Flag Q3** |
+| M11 | Capacity | Count limits bind; document byte limits are sized to fit the maximum count | **Q3** |
 | M12 | Route references | `{"system": true}` or `{"route": id, "nameSnapshot": name}` | Sync shape plus Android's cached name |
 | M13 | Twitch refresh marker | Holds no usable credentials (Android) | Android |
-| M14 | Public links | Android's parsers; trim and scheme-case unified only with approval | **Flag Q2** |
+| M14 | Public links | Android's parsers, both trimming Unicode white space and accepting any scheme case | User decision (**Q2**) |
 | M15 | Pair-offset playback kind | A BROADCAST feed is REPLAY (Android); web keys are migrated by dual lookup | Android |
 
 ## Crate and module layout
@@ -78,9 +79,10 @@ drift in those areas it does so only so the later phases inherit the list.
 `tachiai-model` lives in `packages/model`. It depends on `serde`,
 `serde_json`, `zeroize` and `sha2`, pinned to exact versions like
 `tachiai-sync` (`packages/sync/Cargo.toml`), and forbids `unsafe`. It has no
-logging dependency. `tachiai-core` keeps its zero-dependency rule (sync
-decision D6); if the user prefers a single crate, the modules move unchanged
-(**Q8**).
+logging dependency. It is a separate crate for organization, so that
+`tachiai-sync` can depend on the model without the engines (**Q8**). It is not
+kept separate to keep `tachiai-core` dependency-free: #991 Phase 1 may add
+`serde` to the core for wasm marshalling.
 
 ```text
 packages/model/src/
@@ -219,8 +221,9 @@ maximum, every string at its longest four-byte-per-unit form) and the limit is
 set to the next power of two above it. Platforms must accept that size in
 their encrypted containers. Android's global 8192-byte plaintext limit
 (`A/platform/storage/PrivateSecretStore.kt:9`) therefore becomes a per-slot
-limit for the new slots. See **Q3**: today Android's 8 KiB limit binds before
-the count limits for streams and pair offsets.
+limit for the new slots. Today Android's 8 KiB limit binds before the count
+limits for streams and pair offsets; under **Q3** the counts are the real
+limits, and each new slot is sized so a store full to its counts fits.
 
 ## Records
 
@@ -427,7 +430,8 @@ Local. Android only today (`A/feature/connections/ProviderTextTranslationStore.k
 
 Profiles are added and removed, never edited or renamed, on every platform.
 Android has no inventory-level byte limit other than its 8 KiB record
-envelope, which the JSON form would exceed sooner (**Q3**).
+envelope, which the JSON form would exceed sooner. The new inventory slot is
+sized for 8 profiles of 8 KiB each (**Q3**).
 
 The route shell that sync carries (`name`, `protocol`, `lead`) is a projection
 of a profile; the configuration never syncs.
@@ -653,7 +657,7 @@ the web's extra fields reconciled.
 | `generation` | UUID | changes when the credential pair changes: connect, refresh, reconnect marker, forget |
 | `state` | `ready`, `refreshing`, `reconnect`, `cleared` | |
 | `ready` | object, present only in `ready` | below |
-| `retiringAccessToken` | `Secret` or absent | an old access token kept only to revoke it; never used for requests (**Q4**) |
+| `retiringAccessToken` | `Secret` or absent | an old access token kept only until its revoke attempt, then cleared whether or not Twitch confirmed it; never used for requests (**Q4**) |
 
 `ready` fields:
 
@@ -752,8 +756,7 @@ desktop: `D/abema-account-store.ts:13-22`.
 `Secret` wraps `zeroize::Zeroizing<Box<str>>`.
 
 - `Debug` prints the constant `Secret(<redacted>)`, so records can derive
-  `Debug` safely; there is no `Display` (**Q6** on whether to omit `Debug`
-  entirely).
+  `Debug` safely; there is no `Display` (**Q6**).
 - No `Serialize` or `Deserialize`. Secret-bearing documents (`RouteInventory`,
   `TwitchGrantRecord`, `AbemaGrantRecord`) implement neither; they serialize
   only through `to_storage_bytes(&self) -> Zeroizing<Vec<u8>>` and parse only
@@ -788,8 +791,10 @@ Source: `A/provider/abema/AbemaPublicResourceParser.kt:25-54`.
 
 1. Raw input 1..=2048 UTF-16 units with no Cc or Cf (BMP rule), checked before
    trimming.
-2. Trim ASCII spaces only (`trim(' ')`); the web uses JavaScript `trim()`
-   (`W/app-public-links.ts:7`). **Q2.**
+2. Trim Unicode white space at both ends, as the Twitch parser does
+   (**Q2**). Android's ABEMA parser trims only ASCII spaces today
+   (`trim(' ')`); the web uses JavaScript `trim()`
+   (`W/app-public-links.ts:7`).
 3. Scheme `https`, ignoring case. Host `abema.tv`, ignoring case; `www.`,
    `m.`, a trailing dot and other hosts are refused.
 4. Port absent or 443 (`:443`, `:0443` and a bare `:` are accepted, as Java's
@@ -824,8 +829,10 @@ Source: `A/provider/twitch/catalog/TwitchCatalogPublicInput.kt:32-50`.
 2. `[1-9][0-9]{0,31}` is `BroadcasterId`. Any other all-digit input is invalid.
 3. Lowercased (`Locale.ROOT`), `[a-z0-9_]{1,64}` is `Login`. Reserved route
    names are not checked for bare input.
-4. Otherwise a URI: scheme exactly `https` (**case-sensitive**, unlike Android's
-   ABEMA parser and the web's local import, `W/app-public-links.ts:9`; **Q2**);
+4. Otherwise a URI: scheme `https`, ignoring case, as the ABEMA parser does
+   (**Q2**; Android's Twitch parser and the web's connected parser are
+   case-sensitive today, the web's local import is not,
+   `W/app-public-links.ts:9`);
    host `twitch.tv` or `www.twitch.tv` ignoring case; port absent or 443; no
    userinfo (empty included), query or fragment; raw path equal to the decoded
    path (no percent-encoding).
@@ -1205,12 +1212,16 @@ edge cases are settled.
   origin and a non-extractable key, so only the page can migrate them; desktop
   main cannot read IndexedDB.
 - **Downgrades** after migration lose the migrated data on the older version
-  (**Q5**).
+  (accepted, **Q5**).
 - **Visible effects on web and desktop** from adopting Android's rules: no
   first-run sample streams or default pair, stale A/B choices emptied, empty
   userinfo links refused, WireGuard profiles without routed DNS refused at
   import. These remove existing differences rather than add new ones
   (#991 principle 8), but they should be named in the switch-over PRs.
+- **Visible effects on Android** from the decisions: links with surrounding
+  Unicode white space or an upper-case scheme are accepted by both parsers
+  (**Q2**), Reconnect and Forget revoke Twitch tokens (**Q4**), and full
+  stores hold their documented counts (**Q3**).
 
 ## Platform disagreements
 
@@ -1232,8 +1243,8 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 11 | Stream ID uniqueness | W per provider; A per list; sync global | Global (**Q7**) |
 | 12 | Reserved IDs in grant stores | W Twitch refuses `…0001`; D ABEMA accepts `…0002` | Both refuse the other service's ID |
 | 13 | Empty registry | A uncommitted defaults; W defaults with seeds | A |
-| 14 | Link trimming | A ABEMA ASCII space; A Twitch Unicode; W JavaScript `trim` | A per parser (**Q2**) |
-| 15 | Link scheme case | A ABEMA insensitive; A Twitch sensitive; W local insensitive; W connected sensitive | A per parser (**Q2**) |
+| 14 | Link trimming | A ABEMA ASCII space; A Twitch Unicode; W JavaScript `trim` | Unicode white space, both parsers (**Q2**) |
+| 15 | Link scheme case | A ABEMA insensitive; A Twitch sensitive; W local insensitive; W connected sensitive | Any case, both parsers (**Q2**) |
 | 16 | Empty userinfo in links | A refuses; W accepts | A |
 | 17 | Unparsable Twitch URL | A `INVALID_INPUT`; W uncaught `TypeError` | `InvalidInput` |
 | 18 | Pair-offset playback kind of `broadcast` | A `REPLAY`; W `LIVE` (`W/app-playback.ts:168`) | A, with web key fallback |
@@ -1253,7 +1264,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 32 | Twitch validation 400 or mismatch | A persists `reconnect`; W keeps the grant | A (state exists in the record; behaviour Phase 3) |
 | 33 | Validate `login: null` | A accepts; W refuses | A |
 | 34 | `expires_in: 3600.0` | A refuses; W accepts | A |
-| 35 | Twitch revocation | W revokes on reconnect and Forget; A never | **Q4** |
+| 35 | Twitch revocation | W revokes on reconnect and Forget, keeping an unrevoked token to retry; A never | Revoke on Reconnect and Forget everywhere; the local copy is deleted even if revoke fails (**Q4**) |
 | 36 | Twitch device flow | A: `interval` optional, default 5 s, at most 300 s; `user_code` `[A-Za-z0-9-]{4,64}`; host `www.twitch.tv` only; `slow_down` capped at expiry; 16 KiB responses; 10 s connect, 15 s read, 30 s budget. W: `interval` required, at most 60 s; `user_code` `[A-Z0-9]{4,16}`; `twitch.tv` also accepted; cap one hour; 64 KiB; 10 s total | Phase 3, A |
 | 37 | Twitch poll `invalid_device_code` | A `INVALID_CODE`; W invalid response | Phase 3, A |
 | 38 | ABEMA `acceptedAtMs` | A ≥ 0; D > 0 | A |
@@ -1269,43 +1280,52 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 48 | 500-result truncation | A `> 500` or `= 500` with a cursor; W `>= 500` | Phase 3, A |
 | 49 | Documentation | `connection-import.md:120` says the registry writes version 2; code writes 3 | Corrected separately |
 
-## Open questions
+## Decisions (2026-12-03)
 
-These need the user's decision before the affected step is implemented.
+Q1, Q3, Q6, Q7 and Q8 are technical decisions; Q2, Q4 and Q5 are the user's.
 
-- **Q1. Supplementary format characters (2a).** Android accepts Cf code points
+- **Q1. Supplementary format characters (2a).** Keep Android's rule: Cc is
+  refused everywhere, Cf only in the BMP. Android accepts Cf code points
   outside the BMP, such as the tag characters in subdivision flag emoji (for
-  example the Scotland flag), because it checks each UTF-16 unit. The web refuses them.
-  Proposed: keep Android's rule, so no stored Android name becomes invalid and
-  flag emoji stay usable.
-- **Q2. Link trimming and scheme case (2b).** Android's own parsers disagree:
-  ABEMA trims only ASCII spaces and accepts `HTTPS://`; Twitch trims all
-  Unicode white space and refuses `HTTPS://`. Proposed: both trim Unicode
-  white space and accept any scheme case. This only widens what Android
-  accepts, but it changes visible behaviour, so it needs approval; otherwise
-  each parser keeps Android's current rule.
-- **Q3. Capacity (2d, 2g).** Android's 8 KiB record limit binds before the
-  documented counts: about 13 rich pair-offset records fit instead of 64, a
-  provider with long Japanese titles can fill before 32 streams, and routes
-  share 8 KiB in total. Proposed: the counts (64, 32, 8) are the limits, each
-  route configuration stays at most 8 KiB, and document byte limits are
-  computed to fit. This raises what a full Android store can hold.
-- **Q4. Twitch revocation (2e, Phase 3).** The web revokes the old access token
-  on reconnect and both tokens on Forget; Android never revokes. Proposed:
-  revocation is good hygiene and Android looks wrong here; the record supports
-  it through `retiringAccessToken`. Adopting it on Android is a Phase 3
-  behaviour change.
-- **Q5. Downgrades (2g).** After a verified migration the legacy record is
-  deleted, so an older build installed in place sees an empty store, and its
-  changes are discarded on the next upgrade. Proposed: accept this for
-  personal builds rather than keep two copies in sync.
-- **Q6. `Debug` on `Secret` (2a).** #991 says no `Debug`/`Display` output.
-  Proposed: `Debug` prints only `Secret(<redacted>)`, which lets records derive
-  `Debug` without hand-written implementations that could leak. The literal
-  alternative is no `Debug` at all.
-- **Q7. Global stream IDs (2d).** Require stream IDs to be unique across all
+  example the Scotland flag), because it checks each UTF-16 unit; the web
+  refuses them. No stored Android name becomes invalid and flag emoji stay
+  usable.
+- **Q2. Link trimming and scheme case (2b).** User decision, "Accept both":
+  the ABEMA and Twitch link parsers both trim all Unicode white space and
+  accept any letter case in the scheme, on every platform. Android's ABEMA
+  parser trimmed only ASCII spaces and its Twitch parser refused `HTTPS://`;
+  both now accept these.
+- **Q3. Capacity (2d, 2g).** The stated counts (64 pair offsets, 32 streams per
+  provider, 8 route profiles of at most 8 KiB each) are the real limits, and
+  storage is sized so a store full to those counts fits. This fixes Android's
+  8 KiB shared record, which overflows first today (about 13 rich pair-offset
+  records, or fewer than 32 streams with long Japanese titles). A full Android
+  store can therefore hold more than it does now.
+- **Q4. Twitch revocation (2e, Phase 3).** User decision, "Revoke everywhere":
+  every platform revokes the replaced access token on Reconnect and both tokens
+  on Forget. If revocation fails, the local copy is still deleted;
+  `retiringAccessToken` is cleared after the attempt. Android, which never
+  revokes, gains this in Phase 3; the web stops keeping an unrevoked token.
+- **Q5. Downgrades (2g).** User decision, "Accept it": after a verified
+  migration the legacy record is deleted, so an older build installed in place
+  starts without that setup, and its changes are discarded on the next upgrade.
+  No second copy is kept in sync.
+- **Q6. `Debug` on `Secret` (2a).** `Secret` has a `Debug` that prints only
+  `Secret(<redacted>)`, so records can derive `Debug` without hand-written
+  implementations that could leak. It has no `Display` and no serde.
+- **Q7. Global stream IDs (2d).** Stream IDs must be unique across all
   providers, as sync already assumes. Existing data should satisfy it; a
-  collision would fail migration rather than be renamed.
-- **Q8. Crate placement (2a).** A separate `tachiai-model` crate keeps
-  `tachiai-core` dependency-free (sync decision D6). The alternative is to let
-  `tachiai-core` take the `serde` dependencies.
+  collision is treated as corrupt data and fails migration rather than being
+  renamed.
+- **Q8. Crate placement (2a).** Keep the separate `tachiai-model` crate, with
+  `tachiai-sync` depending on it, for organization. The core's dependency-free
+  rule is no longer the reason: #991 Phase 1 may add `serde` to `tachiai-core`
+  for wasm marshalling.
+
+### Remaining open
+
+- **Q2 follow-up: control white space.** Step 1 of both parsers refuses Cc
+  before trimming, so tab, line feed and carriage return, which are Unicode
+  white space but also Cc, still refuse a pasted link instead of being trimmed.
+  Trimming them too would move the control check after trimming. This
+  page keeps Android's order until the user decides.

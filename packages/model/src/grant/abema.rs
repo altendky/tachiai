@@ -153,6 +153,15 @@ struct AbemaAccount {
     extra: Vec<ExtraField>,
 }
 
+/// A legacy store's decoded account, for [`AbemaGrantRecord::from_legacy`].
+pub struct LegacyAbemaAccount {
+    pub user_id: Secret,
+    pub bearer: Secret,
+    pub expires_at_ms: i64,
+    pub accepted_at_ms: i64,
+    pub generation: i64,
+}
+
 /// One instance's ABEMA grant record. Opaque: it holds secrets.
 #[export(opaque)]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +223,50 @@ impl AbemaGrantRecord {
         Ok(Self {
             instance: instance.to_owned(),
             account: None,
+            stored_minor: 0,
+            extra: Vec::new(),
+        })
+    }
+
+    /// A record from a legacy store's decoded fields, under the shared rules
+    /// (for migrations). The generation is kept exactly.
+    pub fn from_legacy(
+        instance: &str,
+        account: Option<LegacyAbemaAccount>,
+    ) -> Result<Self, ModelError> {
+        check_instance(instance, "instance")?;
+        let account = match account {
+            None => None,
+            Some(legacy) => {
+                if !valid_user_id(legacy.user_id.reveal()) {
+                    return Err(ModelError::new("account.userId", Reason::Pattern));
+                }
+                if !valid_bearer(legacy.bearer.reveal()) {
+                    return Err(ModelError::new("account.bearer", Reason::Pattern));
+                }
+                let range = |value: i64, min: i64, name: &str| {
+                    if (min..=MAX_MS).contains(&value) {
+                        Ok(value)
+                    } else {
+                        Err(ModelError::new(
+                            format!("account.{name}"),
+                            Reason::OutOfRange,
+                        ))
+                    }
+                };
+                Some(AbemaAccount {
+                    expires_at_ms: range(legacy.expires_at_ms, 1, "expiresAtMs")?,
+                    accepted_at_ms: range(legacy.accepted_at_ms, 0, "acceptedAtMs")?,
+                    generation: range(legacy.generation, 1, "generation")?,
+                    user_id: legacy.user_id,
+                    bearer: legacy.bearer,
+                    extra: Vec::new(),
+                })
+            }
+        };
+        Ok(Self {
+            instance: instance.to_owned(),
+            account,
             stored_minor: 0,
             extra: Vec::new(),
         })
@@ -428,4 +481,29 @@ pub fn reveal_abema_bearer(grant: &AbemaGrantRecord) -> Option<String> {
 #[export]
 pub fn reveal_abema_user_id(grant: &AbemaGrantRecord) -> Option<String> {
     grant.user_id().map(|secret| secret.reveal().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The largest valid record (extras excluded) fits the byte limit, which
+    /// is the next power of two above it.
+    #[test]
+    fn document_limit_fits_the_largest_record() {
+        let record = AbemaGrantRecord::from_legacy(
+            "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+            Some(LegacyAbemaAccount {
+                user_id: Secret::new(&"u".repeat(256)),
+                // Every byte escaped in JSON.
+                bearer: Secret::new(&"\"".repeat(MAX_ABEMA_BEARER)),
+                expires_at_ms: MAX_MS,
+                accepted_at_ms: MAX_MS,
+                generation: MAX_MS,
+            }),
+        )
+        .unwrap();
+        let length = record.to_storage_bytes().unwrap().len();
+        assert_eq!(length.next_power_of_two(), MAX_ABEMA_GRANT_DOCUMENT_BYTES);
+    }
 }

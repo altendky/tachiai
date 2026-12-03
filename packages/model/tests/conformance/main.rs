@@ -280,6 +280,7 @@ macro_rules! result {
 
 mod foundation;
 mod grant_abema;
+mod grant_migrations;
 mod grant_twitch;
 mod resource;
 
@@ -288,6 +289,7 @@ const AREAS: &[(Dispatch, &[&str])] = &[
     (foundation::invoke, foundation::FUNCTIONS),
     (grant_abema::invoke, grant_abema::FUNCTIONS),
     (grant_twitch::invoke, grant_twitch::FUNCTIONS),
+    (grant_migrations::invoke, grant_migrations::FUNCTIONS),
     (resource::invoke, resource::FUNCTIONS),
 ];
 

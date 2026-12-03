@@ -13,8 +13,11 @@ use std::path::Path;
 const REVIEWED: &[(&str, usize)] = &[
     // Storage serialization, rule checks, constant-time comparison and the
     // `reveal_*` binding functions (`Authorization` headers, revocation).
-    ("grant/abema.rs", 10),
+    ("grant/abema.rs", 12),
     ("grant/twitch.rs", 10),
+    // Rule checks on decoded legacy tokens.
+    ("legacy/android_grants.rs", 2),
+    ("legacy/web_grants.rs", 3),
 ];
 
 fn count(directory: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {

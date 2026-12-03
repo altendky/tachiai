@@ -526,8 +526,9 @@ changes:
    too; a configured stream gone from its instance's list sends
    `StreamRemoved`. An unchanged route is re-pinned to its instance's new pool
    and the viewer's later preparations and account checks bind to it;
-   `AbemaEpisodePlaybackOwnership` follows the run's owner instead of refusing
-   after any pool change.
+   `AbemaEpisodePlaybackOwnership` and a playing Twitch feed's connection
+   (`TwitchCatalogRunOwner`) follow the run's owner instead of refusing after
+   any pool change.
 
 Not yet checked on a device: a route switch with the debug route fault
 trigger, D3 with two instances on one saved route, and each R12 change while

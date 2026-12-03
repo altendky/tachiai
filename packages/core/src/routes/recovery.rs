@@ -2,6 +2,7 @@
 //! `FeedRouteRecovery.kt`: the trigger, the group, the walk order and the
 //! recovery pass.
 
+use crate::catalog::CatalogPageFailure;
 use crate::export;
 use crate::feed::{
     FeedAutoRecoveryDecision, FeedFailure, FeedFailureReason, PlayerFailureCategory,
@@ -69,6 +70,30 @@ pub fn route_switch_wanted(
     decision == FeedAutoRecoveryDecision::Exhausted
         && configured_routes > 1
         && route_transport_feed_failure(failure, transport)
+}
+
+/// A Twitch catalog failure while preparing a feed (the configured
+/// broadcaster's Helix identity and stream requests) as the feed's reason.
+/// A temporary failure whose request never reached Twitch, with the startup
+/// walk's route availability evidence (R3), is a retryable network failure
+/// (#271): it spends the retry burst and then walks the configured routes.
+/// Every other failure keeps its catalog reason.
+#[export]
+pub fn twitch_catalog_feed_failure_reason(
+    failure: CatalogPageFailure,
+    transport: Option<RouteTransportEvidence>,
+) -> FeedFailureReason {
+    use CatalogPageFailure as C;
+    use FeedFailureReason as R;
+    match failure {
+        C::AccessRequired | C::NotVerified => R::CatalogConnectionRequired,
+        C::RateLimited => R::CatalogRateLimited,
+        C::Temporary if transport.is_some_and(route_transport_retryable) => R::NetworkFailed,
+        C::Temporary => R::CatalogUnavailable,
+        C::NotFound => R::MediaNotFound,
+        C::Unsupported => R::UnsupportedMedia,
+        C::InvalidInput => R::PreparationFailed,
+    }
 }
 
 /// A feed's current route for grouping: its service and the route it groups

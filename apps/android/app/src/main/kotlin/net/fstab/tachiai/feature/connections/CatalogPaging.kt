@@ -44,7 +44,7 @@ internal fun List<CatalogEntrySource>.resolve(previous: List<CatalogEntry>, page
     }
 }
 
-private fun CatalogFailure.page() = when (this) {
+internal fun CatalogFailure.page() = when (this) {
     CatalogFailure.ACCESS_REQUIRED -> CatalogPageFailure.ACCESS_REQUIRED
     CatalogFailure.UNSUPPORTED -> CatalogPageFailure.UNSUPPORTED
     CatalogFailure.NOT_VERIFIED -> CatalogPageFailure.NOT_VERIFIED

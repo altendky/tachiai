@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.catalog
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
+import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 
 // Public identity only. Adapters normalize URLs into these bounded identifiers;
 // grants, signed media URLs and account/session objects never enter this model.
@@ -157,6 +158,16 @@ internal sealed interface CatalogResult<out T> {
     data class Value<T>(val value: T) : CatalogResult<T>
     data class Failure(val reason: CatalogFailure, val retryAtEpochMs: Long? = null) : CatalogResult<Nothing> {
         init { require(retryAtEpochMs == null || reason == CatalogFailure.RATE_LIMITED && retryAtEpochMs >= 0) }
+        // #271: a temporary failure's transport evidence, when its request
+        // failed before the provider answered. Classification input only; it
+        // takes no part in equality and carries no exception or URL.
+        var transport: ProviderTransportEvidence? = null
+            private set
+        constructor(reason: CatalogFailure, retryAtEpochMs: Long?, transport: ProviderTransportEvidence?) :
+            this(reason, retryAtEpochMs) {
+            require(transport == null || reason == CatalogFailure.TEMPORARY)
+            this.transport = transport
+        }
     }
 }
 

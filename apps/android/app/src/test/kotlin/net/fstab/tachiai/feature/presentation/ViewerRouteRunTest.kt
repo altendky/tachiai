@@ -236,6 +236,77 @@ class ViewerRouteRunTest {
         assertFalse(h.run.moving(0))
     }
 
+    // The playing feeds' owner-bound checks as the viewer builds them
+    // (PrototypeActivity.routeOwnerCheck), one per slot.
+    private fun ownerChecks(h: Harness, instance: ProviderInstance, vararg slots: Int) = slots.map { slot ->
+        val owner = checkNotNull(h.run.owner(instance.id))
+        h.run.ownerCheck(slot, instance.id, owner.choice, owner.configuration, h.read)
+    }
+
+    // A fail-closed binding (R4) pinned to the feed's route when it started,
+    // as the Twitch playback connection was before it followed the run.
+    private fun pinnedBinding(stores: Stores, instance: ProviderInstance): () -> Boolean {
+        val admission = net.fstab.tachiai.platform.network.ProviderRouteAdmission(stores.pool(instance.id).resolve().proof)
+        return { admission.check { expected -> stores.pool(instance.id).resolve(expected).routes } }
+    }
+
+    @Test fun `Twitch playback keeps its connection when an unused route is added`() {
+        val stores = Stores(listOf(routed(twitch, saved(tokyo1, "Tokyo 1"))))
+        val h = Harness(stores::read)
+        play(h, stores, twitch, twitch)
+        ready(h, 0, 1)
+        h.take()
+        val connections = ownerChecks(h, twitch, 0, 1).map { net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogRunOwner(it) }
+        val failClosed = pinnedBinding(stores, twitch)
+        assertTrue(connections.all { it.follows() == true }); assertTrue(failClosed())
+        stores.instances = listOf(routed(twitch, saved(tokyo1, "Tokyo 1"), saved(tokyo2, "Tokyo 2")))
+        // The device's failure: a connection that fails closed refuses here.
+        assertFalse(failClosed())
+        // Following the run, both feeds' connections keep playing (R12).
+        repeat(3) { assertTrue(connections.all { it.follows() == true && it.canContinue() }) }
+        assertEquals(emptyList<RouteEffect>(), h.take())
+        assertFalse(h.run.moving(0) || h.run.moving(1))
+        assertNull(h.run.answer(0).paneText()); assertEquals("Tokyo 1", h.run.answer(1).statusText())
+    }
+
+    @Test fun `removing Twitch's route in use switches its feeds before their connection refuses`() {
+        val stores = Stores(listOf(routed(twitch, saved(tokyo1, "Tokyo 1"), saved(tokyo2, "Tokyo 2"))))
+        val h = Harness(stores::read)
+        play(h, stores, twitch, twitch)
+        ready(h, 0, 1)
+        h.take()
+        val connections = ownerChecks(h, twitch, 0, 1).map { net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogRunOwner(it) }
+        stores.instances = listOf(routed(twitch, saved(tokyo2, "Tokyo 2")))
+        // The next media request's check reads the settings first: the run
+        // starts the R12 switch, then the old connection refuses for good.
+        assertEquals(false, connections[0].follows())
+        val effects = h.take()
+        val switching = effects.filterIsInstance<RouteEffect.FailFeeds>().single()
+        assertEquals(setOf(h.run.feed(0), h.run.feed(1)), switching.feeds.toSet())
+        assertEquals(PrototypeFailureReason.ROUTE_SWITCHING, switching.failure.toPrototype().reason)
+        assertTrue(h.run.moving(0) && h.run.moving(1))
+        assertEquals(false, connections[1].follows())
+        assertFalse(connections.any { it.canContinue() })
+        val attempt = toFirstAttempt(h, effects)
+        assertEquals(FailureRouteName("Tokyo 2"), attempt.candidate.name.title())
+        assertEquals("The route Tokyo 1 was removed. Trying Tokyo 2…", h.run.answer(0).paneText())
+        assertEquals("The route Tokyo 1 was removed. Trying Tokyo 2…", h.run.answer(1).paneText())
+    }
+
+    @Test fun `ABEMA media requests keep following the run when an unused route is added`() {
+        val stores = Stores(listOf(routed(abemaA, saved(tokyo1, "Tokyo 1")), twitch))
+        val h = Harness(stores::read)
+        play(h, stores, abemaA)
+        h.run.send(RouteEvent.SharedRouteApplied(h.run.run, null, true))
+        ready(h, 0)
+        h.take()
+        val media = ownerChecks(h, abemaA, 0).single()
+        stores.instances = listOf(routed(abemaA, saved(tokyo1, "Tokyo 1"), saved(tokyo2, "Tokyo 2")), twitch)
+        repeat(3) { assertEquals(true, media()) }
+        assertEquals(emptyList<RouteEffect>(), h.take())
+        assertFalse(h.run.moving(0))
+    }
+
     @Test fun `a removed provider or stream stops its feed without an action`() {
         val stores = Stores(listOf(routed(abemaA, saved(tokyo1, "Tokyo 1")), routed(twitch, saved(tokyo2, "Tokyo 2"))))
         val h = Harness(stores::read)

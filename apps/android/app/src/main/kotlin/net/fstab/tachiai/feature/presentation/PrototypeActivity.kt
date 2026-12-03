@@ -1080,16 +1080,19 @@ open class PrototypeActivity : ComponentActivity() {
                         val routeChoice = checkNotNull(routeChoices[instanceId])
                         val ownerProof = checkNotNull(routeOwners[instanceId]).proof
                         val startupValidation = startupTwitchValidation[instanceId].takeUnless { attemptState.retrying }
+                        // R6, R12: the feed's connection follows the run's route.
+                        val followRun = routeRun?.let { routeOwnerCheck(it, index, instanceId, checkNotNull(routeOwners[instanceId])) }
                         val preparation = {
                             CatalogTwitchPreparation(this, instanceId, profile, routeChoice, feedActive,
-                                openConnection = route::open, expectedOwnerProof = ownerProof, startupValidation = startupValidation)
+                                openConnection = route::open, expectedOwnerProof = ownerProof, followRun = followRun,
+                                startupValidation = startupValidation)
                         }
                         if (supportedConfiguredTwitchBroadcaster(source.resource)) {
                             configuredTwitchBroadcasterSession(this, source.resource, feedActive, events,
                                 liveIdentityResolverFactory = {
                                     androidTwitchLiveIdentityResolver(this, instanceId, profile, feedActive,
                                         twitchBroadcasterRetryGate, expectedRoute = routeChoice,
-                                        expectedOwnerProof = ownerProof)
+                                        expectedOwnerProof = ownerProof, followRun = followRun)
                                 }, openConnection = route::open,
                                 diagnostics = feedDiagnostics(index, attempt), preparationFactory = preparation,
                                 onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } },
@@ -2883,23 +2886,14 @@ open class PrototypeActivity : ComponentActivity() {
         } catch (_: java.util.concurrent.RejectedExecutionException) { repinningRoutes = false }
     }
 
-    // R6, R12: an ABEMA media request continues while the run still plays
-    // through this route. Another edit re-pins it instead of refusing; a
-    // changed or removed route moves the feed. Null: a cancelled read.
+    // R6, R12: an ABEMA media request, or a Twitch feed's connection,
+    // continues while the run still plays through this route. Another edit
+    // re-pins it instead of refusing; a changed or removed route moves the
+    // feed. Null: a cancelled read.
     private fun routeOwnerCheck(routeRun: ViewerRouteRun, index: Int, instanceId: String,
-        owner: ProviderEffectiveRoute): () -> Boolean? {
-        val read = androidRouteSettingsRead(this)
-        val choice = owner.choice.toCore()
-        val configuration = owner.candidate.configuration
-        return {
-            when (routeRun.observeSettings(read)) {
-                OwnerRead.Cancelled -> null
-                OwnerRead.Failed -> false
-                else -> routeRun.owner(instanceId)?.let { it.choice == choice && it.configuration == configuration } == true &&
-                    !routeRun.moving(index)
-            }
-        }
-    }
+        owner: ProviderEffectiveRoute): () -> Boolean? =
+        routeRun.ownerCheck(index, instanceId, owner.choice.toCore(), owner.candidate.configuration,
+            androidRouteSettingsRead(this))
 
     // Debug builds only: apply shell-requested route faults (#271).
     private fun applyDebugRouteFaults() {

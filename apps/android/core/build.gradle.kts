@@ -34,6 +34,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // The vector runner, shared with :app's text checks.
+    sourceSets.getByName("test").kotlin.directories += "src/conformance/kotlin"
     publishing {
         singleVariant("release") {
             withSourcesJar()
@@ -52,6 +54,10 @@ androidComponents {
 dependencies {
     api("${libs.jna.get()}@aar")
     testImplementation(libs.jna)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    // The conformance runner maps vector JSON onto the generated types.
+    testImplementation(libs.kotlin.reflect)
 }
 
 tasks.configureEach {
@@ -61,6 +67,12 @@ tasks.configureEach {
 tasks.withType<Test>().configureEach {
     dependsOn(prepareCore)
     systemProperty("jna.library.path", generatedCore.dir("native/host").asFile.absolutePath)
+    systemProperty("tachiai.core.exports", generatedCore.file("exports.json").asFile.absolutePath)
+    systemProperty("tachiai.conformance", repositoryRoot.dir("conformance").asFile.absolutePath)
+    // Rerun when the vectors, export listing or native library change.
+    inputs.dir(repositoryRoot.dir("conformance")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(generatedCore.file("exports.json")).withPathSensitivity(PathSensitivity.NONE)
+    inputs.dir(generatedCore.dir("native/host")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 afterEvaluate {

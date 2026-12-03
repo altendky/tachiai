@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { withSavedStreams } from './app-saved-streams';
 
 test('normal app prepares duplicate configured Twitch feeds, plays owned bytes and keeps the account on Sources', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
@@ -31,7 +32,7 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
       subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
     calls.invalidate = id => { const owner = calls.owners.get(id).owner; owner.valid = false; for (const cb of owner.invalidations) cb(); };
     const store = new AppConfigStore();
-    await store.change(config => { const provider = config.providers[1], stream = provider.streams[2];
+    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
@@ -52,11 +53,12 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
     const { AppConfigStore, createProvider } = await import('/harness/src/app-config.ts');
     const config = await new AppConfigStore().change(value => {
       const next = createProvider(value, 'twitch'), provider = next.providers.at(-1)!;
-      next.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return next;
+      provider.streams.push({ ...value.providers[1].streams[2], id: crypto.randomUUID() });
+      next.assignments.B = { instanceId: provider.id, itemId: provider.streams[0].id }; return next;
     }); return config.assignments.A!.instanceId;
   });
-  await expect(page.locator('#app-source-list input')).toHaveCount(20);
-  await expect(page.getByRole('checkbox', { name: 'Assign Twitch · Virtual Japan · Live using Twitch 2 to feed B', exact: true })).toBeChecked();
+  await expect(page.locator('#app-source-list input')).toHaveCount(14);
+  await expect(page.getByRole('checkbox', { name: 'Assign Virtual Japan · Live using Twitch 2 to feed B', exact: true })).toBeChecked();
   await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
   await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Twitch 2 · Virtual Japan · Live');
@@ -94,7 +96,7 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
-    await new AppConfigStore().change(config => { const provider = config.providers[1];
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
       config.assignments.A = null; config.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
@@ -191,7 +193,7 @@ test('the desktop app routes each provider by its first route and waits for it b
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
     const store = new AppConfigStore();
-    const config = await store.change(config => { const provider = config.providers[1], stream = provider.streams[2];
+    const config = await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     const routes = new DesktopAppRoutes(bridge);
     await routes.summaries();
@@ -210,16 +212,28 @@ test('the desktop app routes each provider by its first route and waits for it b
   ` }));
   await page.goto('app.html');
   await page.waitForFunction(() => (window as any).ownedDesktopRoutes?.desktop);
-  expect(await page.evaluate(() => { const { browser, desktop, source } = (window as any).ownedDesktopRoutes;
-    return { browser: browser.available(source), reason: browser.unavailableReason(source), desktop: desktop.available(source),
-      openvpn: desktop.available({ ...source, routes: ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'] }),
-      unknown: desktop.available({ ...source, routes: ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'] }) }; }))
-    .toEqual({ browser: false, reason: 'The selected route is unavailable. Review it in Providers.', desktop: true, openvpn: false, unknown: false });
+  // Routes are checked after Watch, in its startup (Android's route startup
+  // status): a route this app cannot run fails there, before any request.
+  expect(await page.evaluate(async () => { const { browser, desktop, source } = (window as any).ownedDesktopRoutes;
+    const run = async (playback: any, routes: string[]) => {
+      const steps: string[] = [], configured = { ...source, routes };
+      try {
+        await playback.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: null }, [configured],
+          { signal: new AbortController().signal, progress: (step: any) => steps.push(step.phase + ' ' + step.count), entered() {}, exited() {} });
+        return steps;
+      } catch { return [...steps, 'refused']; }
+    };
+    return { supported: [browser.available(source), desktop.available(source)], browser: await run(browser, source.routes),
+      openvpn: await run(desktop, ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', 'system']), unknown: await run(desktop, ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60']) }; }))
+    .toEqual({ supported: [true, true], browser: ['trying 1', 'failed 1', 'refused'], openvpn: ['trying 2', 'failed 2', 'refused'], unknown: ['trying 1', 'failed 1', 'refused'] });
   // One provider's feeds must share its first route: the route carries all its hosts.
   expect(await page.evaluate(async () => { const { desktop, source } = (window as any).ownedDesktopRoutes;
     const other = { ...source, id: crypto.randomUUID(), routes: ['system'] };
     try { await desktop.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: { itemId: other.id, instanceId: other.instanceId } }, [source, other]); return 'started'; }
     catch { return 'refused'; } })).toBe('refused');
+  // The refused attempts above each released their own session; only what
+  // follows this Watch matters below.
+  const watched: number = await page.evaluate(() => (window as any).ownedDesktopRoutes.events.length);
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
   // Playback holds Twitch's route, so a route change waits for the next Watch:
@@ -228,7 +242,7 @@ test('the desktop app routes each provider by its first route and waits for it b
   const playing = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.currentTime));
   const before = await playing();
   await expect.poll(async () => { const now = await playing(); return now.length === 2 && now.every((time, index) => time > before[index] + .3); }, { timeout: 15000 }).toBe(true);
-  expect((await page.evaluate(() => (window as any).ownedDesktopRoutes.events)).filter((event: string) => event.startsWith('release'))).toEqual([]);
+  expect((await page.evaluate(() => (window as any).ownedDesktopRoutes.events)).slice(watched).filter((event: string) => event.startsWith('release'))).toEqual([]);
   if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).ownedDesktopRoutes.events.at(-1))).toBe('release true');
@@ -240,7 +254,7 @@ test('the desktop app routes each provider by its first route and waits for it b
   expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
   expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
   // The hold comes before the route is awaited, and closing the viewer releases it.
-  expect(events.filter(event => /^(hold|release)/.test(event))).toEqual(['hold twitch true', 'release true']);
+  expect(events.slice(watched).filter(event => /^(hold|release)/.test(event))).toEqual(['hold twitch true', 'release true']);
   expect(events.indexOf('hold twitch true')).toBeLessThan(events.indexOf('ready twitch true'));
 });
 
@@ -279,7 +293,7 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
-    await new AppConfigStore().change(config => { const provider = config.providers[1], stream = provider.streams[2];
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
@@ -400,7 +414,7 @@ test('the failure serializer copies only closed fields and values', async ({ pag
   });
 });
 
-test('ABEMA admits configured episodes, live channels and broadcast slots once its runtime is ready', async ({ page, baseURL }) => {
+test('ABEMA admits configured episodes, live channels and broadcast slots; its runtime and routes are checked after Watch', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
@@ -412,11 +426,7 @@ test('ABEMA admits configured episodes, live channels and broadcast slots once i
     const sources = [source('episode', '394-72_s10_p8529', 'VIDEO'), source('channel', 'abema-news', 'CHANNEL'), source('slot', 'abema-news/SLOT_1', 'BROADCAST'),
       source('slot', 'abema-news', 'BROADCAST'), source('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), source('slot', 'abema-news/../x', 'BROADCAST'),
       source('channel', 'abema-news', 'BROADCAST'), source('channel', '-x', 'CHANNEL'), source('series', 'x', 'COLLECTION')];
-    const before = sources.map(value => playback.available(value));
-    (playback as any).abemaReady = true;
-    return { before, after: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }),
-      reason: playback.unavailableReason(sources[1]) };
+    return { supported: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }) };
   });
-  expect(result).toEqual({ before: Array(9).fill(false), after: [true, true, true, false, false, false, false, false, false], routed: false,
-    reason: 'ABEMA playback is not available yet.' });
+  expect(result).toEqual({ supported: [true, true, true, false, false, false, false, false, false], routed: true });
 });

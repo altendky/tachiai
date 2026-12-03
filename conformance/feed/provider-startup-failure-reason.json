@@ -1,0 +1,166 @@
+{
+  "function": "provider_startup_failure_reason",
+  "description": "A provider startup refusal keeps its own existing reason; a route that failed names the route (null) (ProviderStartupFeedFailureTest).",
+  "cases": [
+    {
+      "name": "Twitch transport",
+      "input": {"provider":"twitch","startup":"transport"},
+      "expected": null
+    },
+    {
+      "name": "Twitch configurationUnavailable",
+      "input": {"provider":"twitch","startup":"configurationUnavailable"},
+      "expected": null
+    },
+    {
+      "name": "Twitch choiceRequired",
+      "input": {"provider":"twitch","startup":"choiceRequired"},
+      "expected": null
+    },
+    {
+      "name": "Twitch authentication",
+      "input": {"provider":"twitch","startup":"authentication"},
+      "expected": "catalogConnectionRequired"
+    },
+    {
+      "name": "Twitch entitlement",
+      "input": {"provider":"twitch","startup":"entitlement"},
+      "expected": null
+    },
+    {
+      "name": "Twitch drm",
+      "input": {"provider":"twitch","startup":"drm"},
+      "expected": "licenseFailed"
+    },
+    {
+      "name": "Twitch tls",
+      "input": {"provider":"twitch","startup":"tls"},
+      "expected": "networkSecurityFailed"
+    },
+    {
+      "name": "Twitch region",
+      "input": {"provider":"twitch","startup":"region"},
+      "expected": null
+    },
+    {
+      "name": "Twitch http",
+      "input": {"provider":"twitch","startup":"http"},
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "Twitch rateLimited",
+      "input": {"provider":"twitch","startup":"rateLimited"},
+      "expected": "catalogRateLimited"
+    },
+    {
+      "name": "Twitch malformed",
+      "input": {"provider":"twitch","startup":"malformed"},
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "Twitch unknown",
+      "input": {"provider":"twitch","startup":"unknown"},
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "Twitch cancelled",
+      "input": {"provider":"twitch","startup":"cancelled"},
+      "expected": null
+    },
+    {
+      "name": "Twitch deadline",
+      "input": {"provider":"twitch","startup":"deadline"},
+      "expected": "preparationTimeout"
+    },
+    {
+      "name": "Twitch revoked",
+      "input": {"provider":"twitch","startup":"revoked"},
+      "expected": null
+    },
+    {
+      "name": "Twitch cleanupUnconfirmed",
+      "input": {"provider":"twitch","startup":"cleanupUnconfirmed"},
+      "expected": "cleanupFailed"
+    },
+    {
+      "name": "ABEMA transport",
+      "input": {"provider":"abema","startup":"transport"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA configurationUnavailable",
+      "input": {"provider":"abema","startup":"configurationUnavailable"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA choiceRequired",
+      "input": {"provider":"abema","startup":"choiceRequired"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA authentication",
+      "input": {"provider":"abema","startup":"authentication"},
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "ABEMA entitlement",
+      "input": {"provider":"abema","startup":"entitlement"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA drm",
+      "input": {"provider":"abema","startup":"drm"},
+      "expected": "licenseFailed"
+    },
+    {
+      "name": "ABEMA tls",
+      "input": {"provider":"abema","startup":"tls"},
+      "expected": "networkSecurityFailed"
+    },
+    {
+      "name": "ABEMA region",
+      "input": {"provider":"abema","startup":"region"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA http",
+      "input": {"provider":"abema","startup":"http"},
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "ABEMA rateLimited",
+      "input": {"provider":"abema","startup":"rateLimited"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA malformed",
+      "input": {"provider":"abema","startup":"malformed"},
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "ABEMA unknown",
+      "input": {"provider":"abema","startup":"unknown"},
+      "expected": "abemaAccountUnavailable"
+    },
+    {
+      "name": "ABEMA cancelled",
+      "input": {"provider":"abema","startup":"cancelled"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA deadline",
+      "input": {"provider":"abema","startup":"deadline"},
+      "expected": "preparationTimeout"
+    },
+    {
+      "name": "ABEMA revoked",
+      "input": {"provider":"abema","startup":"revoked"},
+      "expected": null
+    },
+    {
+      "name": "ABEMA cleanupUnconfirmed",
+      "input": {"provider":"abema","startup":"cleanupUnconfirmed"},
+      "expected": "cleanupFailed"
+    }
+  ]
+}

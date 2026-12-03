@@ -437,6 +437,21 @@ forgets the deleted instance's Twitch account
 unavailable, local clearing does not send revocation over an unconfigured
 direct connection.
 
+The picker follows Android's selection, Watch and startup states
+([#967](https://github.com/altendky/tachiai/issues/967)); the mechanisms
+differ. A/B choices are part of the public setup record rather than a
+separate selection store, so a removed choice is emptied in the same write
+that removes its item, and an older record's stale choice when it is read.
+While Watch starts, the page reports its own steps with Android's startup
+texts: it tries only each provider's first route (the desktop carries one
+route per provider), so the status counts the configured routes but never
+tries a later one. ABEMA plays as a guest here, so the account renewal message
+of Android's startup does not occur. Recovery's Restart relaunches the desktop
+app through its main process (`app.relaunch`, then the normal quit, which
+stops routes first) and reloads the page in a browser; Android restarts its
+own process. In development web builds Developer tools opens the playback
+harness page, where Android's debug builds open their native access probe.
+
 Normal ABEMA replay uses verified generated static assets and an isolated
 network-denied computation worker for unchanged public source factories. Its
 owned child executes the original opaque license caller beside the browser CDM;
@@ -522,10 +537,17 @@ refuses them while the route is starting or failed, and sends everything
 else direct. Each process gets fresh loopback proxy credentials. A route
 carries its provider's hosts for the whole app, so both feeds of one provider
 must use the same first route ([UX-014](ux-variations.md)); provider
-instances whose first routes differ refuse that provider's traffic. Twitch
-grants are not yet in OS storage; see
-[its README](../../../apps/desktop/README.md). They stay in the app origin's
-IndexedDB and refresh through the browser code described above.
+instances whose first routes differ refuse that provider's traffic.
+
+Twitch grants live in the main process, encrypted with `safeStorage` with the
+same keyring checks as saved routes, as Android keeps them in Keystore-protected
+storage ([#975](https://github.com/altendky/tachiai/issues/975)). Main keeps the
+browser store's record, revision compare-and-set, refresh marker and Forget
+record, one file per provider instance; the page still makes every Twitch
+request and refreshes through the browser code described above. Records an
+earlier build kept in the app origin's IndexedDB move to main once and are then
+deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
+[desktop Twitch grant storage](security-and-privacy.md#desktop-twitch-grant-storage--975).
 
 Route changes during playback follow Android (user decision, 2026-12-02): only
 automatic route recovery moves a playing feed, and settings changes apply at

@@ -1,0 +1,666 @@
+{
+  "function": "feed_failure_transient_while_waiting",
+  "description": "Passing failures that waiting rides out; refusals that need the user leave waiting (FeedWaitingStateTest).",
+  "cases": [
+    {
+      "name": "loginMissing alone",
+      "input": {
+        "failure": {
+          "reason": "loginMissing",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "loginExpired alone",
+      "input": {
+        "failure": {
+          "reason": "loginExpired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "loginUnavailable alone",
+      "input": {
+        "failure": {
+          "reason": "loginUnavailable",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "loginRejected alone",
+      "input": {
+        "failure": {
+          "reason": "loginRejected",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountUnavailable alone",
+      "input": {
+        "failure": {
+          "reason": "abemaAccountUnavailable",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "catalogConnectionRequired alone",
+      "input": {
+        "failure": {
+          "reason": "catalogConnectionRequired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "catalogUnavailable alone",
+      "input": {
+        "failure": {
+          "reason": "catalogUnavailable",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "catalogRateLimited alone",
+      "input": {
+        "failure": {
+          "reason": "catalogRateLimited",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "mediaNotFound alone",
+      "input": {
+        "failure": {
+          "reason": "mediaNotFound",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "httpRejected alone",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "networkFailed alone",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "networkSecurityFailed alone",
+      "input": {
+        "failure": {
+          "reason": "networkSecurityFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routeFailed alone",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routeSwitching alone",
+      "input": {
+        "failure": {
+          "reason": "routeSwitching",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routesExhausted alone",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "mediaBlocked alone",
+      "input": {
+        "failure": {
+          "reason": "mediaBlocked",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "mediaApprovalRequired alone",
+      "input": {
+        "failure": {
+          "reason": "mediaApprovalRequired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "unsupportedMedia alone",
+      "input": {
+        "failure": {
+          "reason": "unsupportedMedia",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "licenseFailed alone",
+      "input": {
+        "failure": {
+          "reason": "licenseFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "preparationTimeout alone",
+      "input": {
+        "failure": {
+          "reason": "preparationTimeout",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "preparationFailed alone",
+      "input": {
+        "failure": {
+          "reason": "preparationFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "channelNotAiring alone",
+      "input": {
+        "failure": {
+          "reason": "channelNotAiring",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "channelNotOpen alone",
+      "input": {
+        "failure": {
+          "reason": "channelNotOpen",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "notLiveYet alone",
+      "input": {
+        "failure": {
+          "reason": "notLiveYet",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "playerFailed alone",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "replayEnded alone",
+      "input": {
+        "failure": {
+          "reason": "replayEnded",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "broadcastEnded alone",
+      "input": {
+        "failure": {
+          "reason": "broadcastEnded",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "playbackLimit alone",
+      "input": {
+        "failure": {
+          "reason": "playbackLimit",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "livePositionFailed alone",
+      "input": {
+        "failure": {
+          "reason": "livePositionFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "liveWindowExpired alone",
+      "input": {
+        "failure": {
+          "reason": "liveWindowExpired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "originalPlayerNotPaused alone",
+      "input": {
+        "failure": {
+          "reason": "originalPlayerNotPaused",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "cleanupFailed alone",
+      "input": {
+        "failure": {
+          "reason": "cleanupFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "stopped alone",
+      "input": {
+        "failure": {
+          "reason": "stopped",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "providerRemoved alone",
+      "input": {
+        "failure": {
+          "reason": "providerRemoved",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "streamRemoved alone",
+      "input": {
+        "failure": {
+          "reason": "streamRemoved",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 408 rejection passes",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 408,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 429 rejection passes",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 429,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 500 rejection passes",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 500,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 503 rejection passes",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 503,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 599 rejection passes",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 599,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 400 rejection refuses",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 400,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 404 rejection refuses",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 404,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a network failure with HTTP 401 refuses",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": 401,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a network failure with HTTP 403 refuses",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": 403,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    }
+  ]
+}

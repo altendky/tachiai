@@ -1,0 +1,321 @@
+{
+  "function": "feed_failure_is_valid",
+  "description": "The failure record rules (PrototypeFeedFailure init; FeedWaitingStateTest, RouteFailureMessageTest, PrototypeFeedFailureTest bounded diagnostics).",
+  "cases": [
+    {
+      "name": "a reason alone",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP -1 is out of range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": -1,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 0 is out of range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 0,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 99 is out of range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 99,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 600 is out of range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 600,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 100 is in range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 100,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 404 is in range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 404,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 599 is in range",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 599,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a scheduled start only with not live yet",
+      "input": {
+        "failure": {
+          "reason": "mediaNotFound",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": 1800000000000,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not live yet with a scheduled start",
+      "input": {
+        "failure": {
+          "reason": "notLiveYet",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": 1800000000000,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a scheduled start of 0 is refused",
+      "input": {
+        "failure": {
+          "reason": "notLiveYet",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": 0,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "the latest scheduled start",
+      "input": {
+        "failure": {
+          "reason": "notLiveYet",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": 99999999999000,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a scheduled start past year 5138 is refused",
+      "input": {
+        "failure": {
+          "reason": "notLiveYet",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": 99999999999001,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "routes only on route reasons",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"systemNetwork"}],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a route failure names one route",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"imported","title":"Tokyo 1"}],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "a route failure cannot name two routes",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"systemNetwork"},{"kind":"imported","title":"Tokyo 1"}],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "exhausted routes may be empty",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "eight distinct exhausted routes",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"imported","title":"Tokyo 1"},{"kind":"imported","title":"Tokyo 2"},{"kind":"imported","title":"Tokyo 3"},{"kind":"imported","title":"Tokyo 4"},{"kind":"imported","title":"Tokyo 5"},{"kind":"imported","title":"Tokyo 6"},{"kind":"imported","title":"Tokyo 7"},{"kind":"imported","title":"Tokyo 8"}],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "nine exhausted routes are too many",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"imported","title":"Tokyo 1"},{"kind":"imported","title":"Tokyo 2"},{"kind":"imported","title":"Tokyo 3"},{"kind":"imported","title":"Tokyo 4"},{"kind":"imported","title":"Tokyo 5"},{"kind":"imported","title":"Tokyo 6"},{"kind":"imported","title":"Tokyo 7"},{"kind":"imported","title":"Tokyo 8"},{"kind":"imported","title":"Tokyo 9"}],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "exhausted routes are distinct",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"systemNetwork"},{"kind":"imported","title":"Tokyo 1"},{"kind":"systemNetwork"}],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a player failure with its code",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {"category":"other","code":2004},
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    }
+  ]
+}

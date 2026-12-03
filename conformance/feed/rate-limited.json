@@ -1,0 +1,81 @@
+{
+  "function": "feed_failure_rate_limited",
+  "description": "Rate limits back waiting checks off longer (FeedWaitingStateTest).",
+  "cases": [
+    {
+      "name": "catalog rate limited",
+      "input": {
+        "failure": {
+          "reason": "catalogRateLimited",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 429",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 429,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 429 on any reason",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": 429,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "HTTP 503",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 503,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "a network failure",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        }
+      },
+      "expected": false
+    }
+  ]
+}

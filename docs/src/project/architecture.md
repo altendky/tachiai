@@ -200,9 +200,15 @@ verifies its minimum dimensions, activation, and mixed-audio behavior.
 ## Shared code
 
 The [shared Rust core](shared-rust-core.md) contains the current pure timing and
-seek-planning extraction, with separate native and web bindings. Android uses
-the generated native library through `:core`; player dispatch, DRM, account and
-route ownership remain platform/provider responsibilities. The original
+seek-planning extraction. Each exported item has one Rust definition that
+generates the Kotlin/Swift and TypeScript bindings, and shared conformance
+vectors run through all of them. Android uses the generated native library
+through `:core`, the web interface the browser Wasm module, and Electron's main
+process can load the same Wasm as a Node module; player dispatch, DRM, account
+and route ownership remain platform/provider responsibilities. On 2026-12-03 the
+user decided to grow the core so behavior is defined once and each platform
+keeps only its native UI and effects
+([#991](https://github.com/altendky/tachiai/issues/991)). The original
 incremental-sharing guidance below explains the boundary rather than a ban on
 the now-identified portable rules.
 

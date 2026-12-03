@@ -1,0 +1,176 @@
+{
+  "function": "event_mark_offset_ms",
+  "description": "Relative progress from user-marked events on two independent clocks.",
+  "cases": [
+    {
+      "name": "equal progress despite unrelated origins",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 150,
+        "markedBMs": 9000000,
+        "currentBMs": 9000050
+      },
+      "expected": 0
+    },
+    {
+      "name": "equal progress at large safe origins",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": 0,
+        "markedBMs": 9007199254740991,
+        "currentBMs": 9007199254740991
+      },
+      "expected": 0
+    },
+    {
+      "name": "positive means A is ahead",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 175,
+        "markedBMs": 5000,
+        "currentBMs": 5050
+      },
+      "expected": 25
+    },
+    {
+      "name": "negative means B is ahead",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 150,
+        "markedBMs": 5000,
+        "currentBMs": 5075
+      },
+      "expected": -25
+    },
+    {
+      "name": "a paused feed contributes no progress",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 100,
+        "markedBMs": 5000,
+        "currentBMs": 5025
+      },
+      "expected": -25
+    },
+    {
+      "name": "a backward seek is negative progress",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 75,
+        "markedBMs": 5000,
+        "currentBMs": 5000
+      },
+      "expected": -25
+    },
+    {
+      "name": "forward seek versus pause",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 125,
+        "markedBMs": 5000,
+        "currentBMs": 5000
+      },
+      "expected": 25
+    },
+    {
+      "name": "both moved backward equally",
+      "input": {
+        "markedAMs": 100,
+        "currentAMs": 75,
+        "markedBMs": 5000,
+        "currentBMs": 4975
+      },
+      "expected": 0
+    },
+    {
+      "name": "largest safe progress difference",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": 9007199254740991,
+        "markedBMs": 0,
+        "currentBMs": 0
+      },
+      "expected": 9007199254740991
+    },
+    {
+      "name": "negative markedAMs -1 has no measurement",
+      "input": {
+        "markedAMs": -1,
+        "currentAMs": 0,
+        "markedBMs": 0,
+        "currentBMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "negative markedAMs -9007199254740991 has no measurement",
+      "input": {
+        "markedAMs": -9007199254740991,
+        "currentAMs": 0,
+        "markedBMs": 0,
+        "currentBMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "negative currentAMs -1 has no measurement",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": -1,
+        "markedBMs": 0,
+        "currentBMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "negative currentAMs -9007199254740991 has no measurement",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": -9007199254740991,
+        "markedBMs": 0,
+        "currentBMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "negative markedBMs -1 has no measurement",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": 0,
+        "markedBMs": -1,
+        "currentBMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "negative markedBMs -9007199254740991 has no measurement",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": 0,
+        "markedBMs": -9007199254740991,
+        "currentBMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "negative currentBMs -1 has no measurement",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": 0,
+        "markedBMs": 0,
+        "currentBMs": -1
+      },
+      "expected": null
+    },
+    {
+      "name": "negative currentBMs -9007199254740991 has no measurement",
+      "input": {
+        "markedAMs": 0,
+        "currentAMs": 0,
+        "markedBMs": 0,
+        "currentBMs": -9007199254740991
+      },
+      "expected": null
+    }
+  ]
+}

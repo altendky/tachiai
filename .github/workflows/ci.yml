@@ -165,9 +165,10 @@ jobs:
           save-rust-cache: "true"
 
       # The shared suite runs once, on debug. Inspect reuses debug's code and
-      # tests, and release has no tests of its own.
+      # tests, and release has no tests of its own. :core runs the shared
+      # conformance vectors and export checks through the Kotlin binding.
       - working-directory: apps/android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest
 
   android-checks:
     name: Android / Lint and variant tests
@@ -645,6 +646,8 @@ jobs:
           name: tachiai-core-bindings-${{ github.sha }}
           path: |
             build/core/web/
+            build/core/node/
+            build/core/exports.json
             build/core/bindings/swift/
             build/core/bindings/kotlin/
             build/core/licenses/
@@ -743,6 +746,10 @@ jobs:
           path: apps/web/build/tools/ffmpeg-8.1
           key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
 
+      - name: Run the conformance vectors through the browser and Node core modules
+        if: matrix.part == 'harness'
+        run: node --test packages/core-web/tests/*.test.mjs
+
       - name: Test the playback harness
         if: matrix.part == 'harness'
         working-directory: apps/web
@@ -755,6 +762,16 @@ jobs:
         with:
           name: web-interface-${{ github.sha }}
           path: apps/web/build/dist
+          if-no-files-found: error
+          retention-days: 1
+
+      # The shared core's Node build, for the desktop main process.
+      - name: Upload the core Node module for the desktop jobs
+        if: matrix.part == 'harness'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: core-node-${{ github.sha }}
+          path: build/core/node
           if-no-files-found: error
           retention-days: 1
 
@@ -969,6 +986,11 @@ jobs:
         with:
           name: web-interface-${{ github.sha }}
           path: apps/web/build/dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-node-${{ github.sha }}
+          path: build/core/node
 
       - name: Install the virtual display and Electron's libraries
         if: runner.os == 'Linux'

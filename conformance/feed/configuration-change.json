@@ -1,0 +1,26 @@
+{
+  "function": "feed_configuration_change",
+  "description": "What a saved-setup change does to a playing feed (#993; user decisions of 2026-12-03).",
+  "cases": [
+    {
+      "name": "an edited route tries the edited route first",
+      "input": {"change":"routeEdited"},
+      "expected": {"kind":"recoverRoute","walk":"editedRouteFirst"}
+    },
+    {
+      "name": "a removed route walks from the first route",
+      "input": {"change":"routeRemoved"},
+      "expected": {"kind":"recoverRoute","walk":"firstRoute"}
+    },
+    {
+      "name": "a removed provider stops the feed",
+      "input": {"change":"providerRemoved"},
+      "expected": {"kind":"fail","reason":"providerRemoved"}
+    },
+    {
+      "name": "a removed stream stops the feed",
+      "input": {"change":"streamRemoved"},
+      "expected": {"kind":"fail","reason":"streamRemoved"}
+    }
+  ]
+}

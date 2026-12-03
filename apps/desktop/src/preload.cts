@@ -1,17 +1,21 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, pair offsets, updates and keep-awake bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, Twitch account, pair offsets, updates, keep-awake and recovery bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
 if (window.top === window && location.origin === 'tachiai://app' && location.pathname === '/harness/app.html') {
-  const listeners = new Set<() => void>(), accountListeners = new Set<() => void>();
+  const listeners = new Set<() => void>(), accountListeners = new Set<() => void>(), twitchListeners = new Set<(instanceId: string) => void>();
   ipcRenderer.on('tachiai:routes:changed', () => {
     for (const listener of listeners) { try { listener(); } catch {} }
   });
   ipcRenderer.on('tachiai:abema-account:changed', () => {
     for (const listener of accountListeners) { try { listener(); } catch {} }
+  });
+  ipcRenderer.on('tachiai:twitch-account:changed', (_event, instanceId: unknown) => {
+    if (typeof instanceId !== 'string') return;
+    for (const listener of twitchListeners) { try { listener(instanceId); } catch {} }
   });
   contextBridge.exposeInMainWorld('tachiaiDesktop', {
     routes: {
@@ -52,6 +56,20 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
         return () => { accountListeners.delete(call); };
       },
     },
+    // Saved Twitch grant records (twitch-account-store.ts), one provider
+    // instance's at a time; changes elsewhere arrive as that instance's id.
+    twitchAccount: {
+      read: (instanceId: unknown) => ipcRenderer.invoke('tachiai:twitch-account:read', instanceId),
+      replace: (instanceId: unknown, revision: unknown, grant: unknown) => ipcRenderer.invoke('tachiai:twitch-account:replace', instanceId, revision, grant),
+      clear: (instanceId: unknown) => ipcRenderer.invoke('tachiai:twitch-account:clear', instanceId),
+      migrate: (instanceId: unknown, record: unknown) => ipcRenderer.invoke('tachiai:twitch-account:migrate', instanceId, record),
+      subscribe: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = (instanceId: string) => { (listener as (instanceId: string) => void)(instanceId); };
+        twitchListeners.add(call);
+        return () => { twitchListeners.delete(call); };
+      },
+    },
     // Remembered pair offsets (pair-offset-store.ts), one pair's record at a time.
     pairOffsets: {
       read: (key: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:read', key),
@@ -63,6 +81,10 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       check: () => ipcRenderer.invoke('tachiai:updates:check'),
       download: () => ipcRenderer.invoke('tachiai:updates:download'),
       restart: () => ipcRenderer.invoke('tachiai:updates:restart'),
+    },
+    // Restart after a playback cleanup failure (recovery-ipc.ts).
+    recovery: {
+      restart: () => ipcRenderer.invoke('tachiai:recovery:restart'),
     },
     // Keeps the display awake while the viewer is open (keep-awake-ipc.ts).
     keepAwake: {

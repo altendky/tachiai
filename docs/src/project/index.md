@@ -169,10 +169,12 @@ apps/
   android/
   ios/                    # reserved until an iOS spike begins
 packages/
-  core/                   # platform-independent Rust timing rules
-  core-ffi/               # generated native-language interface
-  core-web/               # browser/Wasm interface
+  core/                   # platform-independent Rust rules, one definition per export
+  core-macros/            # the #[export] attribute that generates every binding
+  core-ffi/               # native library for the generated Kotlin/Swift interface
+  core-web/               # browser/Node Wasm module
   web-adapters/           # possible shared provider-page code
+conformance/              # shared input/expected vectors run by every binding
 docs/src/project/
 ```
 
@@ -181,3 +183,6 @@ rules: playback timing and seek planning. Its independent Rust, native-binding
 and browser-binding packages retain platform playback, authentication, routing
 and UI behind host adapters. This does not establish iOS or desktop provider
 support; those integration reviews and device tests remain separate.
+The [core route ownership engine](core-route-ownership.md) designs the next
+extraction: route selection, holds and automatic route recovery as one Rust
+state machine that Android, desktop and the web drive.

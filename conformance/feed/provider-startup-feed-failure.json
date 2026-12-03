@@ -1,0 +1,88 @@
+{
+  "function": "provider_startup_feed_failure",
+  "description": "A feed whose provider startup selected no route (ProviderStartupFeedFailureTest).",
+  "cases": [
+    {
+      "name": "a refused System network Twitch startup does not blame the network",
+      "input": {"provider":"twitch","startup":"authentication","route":{"kind":"systemNetwork"}},
+      "expected": {
+        "reason": "catalogConnectionRequired",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": "authentication"
+      }
+    },
+    {
+      "name": "a refused ABEMA account startup",
+      "input": {"provider":"abema","startup":"authentication","route":{"kind":"imported","title":"Tokyo 1"}},
+      "expected": {
+        "reason": "abemaAccountUnavailable",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": "authentication"
+      }
+    },
+    {
+      "name": "a route that could not reach the provider is named",
+      "input": {"provider":"twitch","startup":"transport","route":{"kind":"systemNetwork"}},
+      "expected": {
+        "reason": "routeFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [{"kind":"systemNetwork"}],
+        "startup": "transport"
+      }
+    },
+    {
+      "name": "an unavailable route configuration is named",
+      "input": {
+        "provider": "abema",
+        "startup": "configurationUnavailable",
+        "route": {"kind":"imported","title":"Tokyo 1"}
+      },
+      "expected": {
+        "reason": "routeFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [{"kind":"imported","title":"Tokyo 1"}],
+        "startup": "configurationUnavailable"
+      }
+    },
+    {
+      "name": "a failure outside the provider startup",
+      "input": {"provider":"twitch","startup":null,"route":{"kind":"imported","title":"Tokyo 1"}},
+      "expected": {
+        "reason": "routeFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [{"kind":"imported","title":"Tokyo 1"}],
+        "startup": null
+      }
+    },
+    {
+      "name": "no route known",
+      "input": {"provider":"abema","startup":"revoked","route":null},
+      "expected": {
+        "reason": "routeFailed",
+        "httpStatus": null,
+        "player": null,
+        "transientPreparation": false,
+        "scheduledStartEpochMs": null,
+        "routes": [],
+        "startup": "revoked"
+      }
+    }
+  ]
+}

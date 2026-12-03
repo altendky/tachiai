@@ -3,6 +3,22 @@
 //! All clock values are signed 64-bit **milliseconds**. Unknown values are
 //! [`None`], never a guessed zero or a platform-specific sentinel. Results are
 //! plans, not evidence that a player accepted or completed an operation.
+//!
+//! Every exported item carries `#[export]` (`tachiai-core-macros`), which
+//! supplies its canonical `serde` form and, behind the `uniffi` and `wasm`
+//! features, its Kotlin/Swift and TypeScript bindings from this one definition.
+
+pub(crate) use tachiai_core_macros::export;
+
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
+
+#[cfg(feature = "wasm")]
+mod wasm;
+
+mod feed;
+
+pub use feed::*;
 
 /// Observed timing and capabilities of one playback window.
 ///
@@ -11,6 +27,7 @@
 /// position outside `[0, duration_ms]`. `window_start_ms`, when known, gives
 /// that window's content-clock origin; it does not establish synchronization
 /// between unrelated streams.
+#[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeekContext {
     pub position_ms: Option<i64>,
@@ -28,6 +45,7 @@ pub struct SeekContext {
 /// A host may dispatch [`Self::Requested`] or [`Self::Clamped`];
 /// [`Self::NoChange`] requires no seek. Default-position plans must use the
 /// player's default-position command rather than an arbitrary-position command.
+#[export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeekPlan {
     Requested { target_ms: i64 },
@@ -43,7 +61,8 @@ pub enum SeekPlan {
 ///
 /// Negative window-relative positions are allowed when the resulting clock is
 /// nonnegative. This function does not require seek capability or a duration.
-pub fn content_time_ms(context: &SeekContext) -> Option<i64> {
+#[export]
+pub fn content_time_ms(context: SeekContext) -> Option<i64> {
     let origin = context.window_start_ms?;
     if origin < 0 {
         return None;
@@ -60,6 +79,7 @@ pub fn content_time_ms(context: &SeekContext) -> Option<i64> {
 /// A is ahead of B. Pauses and seeks are reflected in the observed progress;
 /// this is neither a synchronization claim nor a plan to move either player.
 /// Negative input clocks or checked-arithmetic overflow produce no measurement.
+#[export]
 pub fn event_mark_offset_ms(
     marked_a_ms: i64,
     current_a_ms: i64,
@@ -82,7 +102,8 @@ pub fn event_mark_offset_ms(
 /// Missing position or nonpositive/unknown duration takes precedence over an
 /// advertisement, which takes precedence over unsupported arbitrary seeking.
 /// An unchanged bounded position is `NoChange`, even if the request was clamped.
-pub fn plan_absolute_seek(context: Option<&SeekContext>, target_ms: i64) -> SeekPlan {
+#[export]
+pub fn plan_absolute_seek(context: Option<SeekContext>, target_ms: i64) -> SeekPlan {
     let Some(context) = context else {
         return SeekPlan::Unavailable;
     };
@@ -106,7 +127,8 @@ pub fn plan_absolute_seek(context: Option<&SeekContext>, target_ms: i64) -> Seek
 /// Addition saturates on overflow before applying absolute-seek policy. A stale
 /// position outside a sliding window cannot turn a backward request forward,
 /// a forward request backward, or a zero movement into a different position.
-pub fn plan_relative_seek(context: Option<&SeekContext>, delta_ms: i64) -> SeekPlan {
+#[export]
+pub fn plan_relative_seek(context: Option<SeekContext>, delta_ms: i64) -> SeekPlan {
     let Some(position) = context.and_then(|value| value.position_ms) else {
         return SeekPlan::Unavailable;
     };
@@ -132,7 +154,8 @@ pub fn plan_relative_seek(context: Option<&SeekContext>, delta_ms: i64) -> SeekP
 /// Nonlive/unsupported capability takes precedence over missing clocks, which
 /// take precedence over an advertisement. A default beyond the observed window
 /// is clamped; the host still dispatches its default-position player command.
-pub fn plan_live_default(context: Option<&SeekContext>) -> SeekPlan {
+#[export]
+pub fn plan_live_default(context: Option<SeekContext>) -> SeekPlan {
     let Some(context) = context else {
         return SeekPlan::Unavailable;
     };

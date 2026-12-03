@@ -5,7 +5,8 @@ import org.junit.Test
 
 class FeedWaitingStateTest {
     private val epoch = 1_800_000_000_000L
-    private fun state(jitter: Long = 0) = FeedWaitingState { bound -> minOf(jitter, bound) }
+    // A jitter sample from 0 to FEED_JITTER_SCALE (a tenth of the interval).
+    private fun state(jitter: Long = 0) = FeedWaitingState { jitter }
     private fun FeedWaitingState.dueAt(now: Long): Long {
         var t = now
         while (takeDue(t) == null) { t += 1_000; check(t - now < 10_000_000) }
@@ -101,7 +102,7 @@ class FeedWaitingStateTest {
     }
 
     @Test fun anOccurrenceIsNotCheckedBeforeItsStartThenEveryFifteenSeconds() {
-        val s = state(jitter = 5_000)
+        val s = state(jitter = FEED_JITTER_SCALE)
         val start = epoch + 30 * 60_000
         s.waiting(FeedWaitingSignal(FeedWaitingKind.OCCURRENCE, start), true, 0, epoch)
         // Jitter only delays, so the first check is never before the start.
@@ -118,9 +119,12 @@ class FeedWaitingStateTest {
     }
 
     @Test fun jitterAddsAtMostATenthOfTheInterval() {
-        val s = FeedWaitingState { bound -> bound * 5 }
+        val s = FeedWaitingState { FEED_JITTER_SCALE * 5 }
         s.waiting(channel, true, 0, epoch)
         assertEquals(66_000L, s.dueAt(0))
+        val half = FeedWaitingState { FEED_JITTER_SCALE / 2 }
+        half.waiting(channel, true, 0, epoch)
+        assertEquals(63_000L, half.dueAt(0))
     }
 
     @Test fun passingFailuresBackOffAndGiveUpAfterFive() {

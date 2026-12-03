@@ -12,9 +12,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-tachiai-core.workspace = true
-wasm-bindgen.workspace = true
-js-sys.workspace = true
+tachiai-core = { workspace = true, features = ["wasm"] }
 
 [lints]
 workspace = true

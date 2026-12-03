@@ -282,6 +282,7 @@ mod foundation;
 mod grant_abema;
 mod grant_migrations;
 mod grant_twitch;
+mod links;
 mod resource;
 
 /// Every area's function table.
@@ -290,6 +291,7 @@ const AREAS: &[(Dispatch, &[&str])] = &[
     (grant_abema::invoke, grant_abema::FUNCTIONS),
     (grant_twitch::invoke, grant_twitch::FUNCTIONS),
     (grant_migrations::invoke, grant_migrations::FUNCTIONS),
+    (links::invoke, links::FUNCTIONS),
     (resource::invoke, resource::FUNCTIONS),
 ];
 

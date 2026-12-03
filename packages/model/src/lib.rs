@@ -27,6 +27,7 @@ pub mod id;
 pub mod json;
 pub mod legacy;
 pub mod limits;
+pub mod link;
 pub mod resource;
 pub mod secret;
 pub mod text;

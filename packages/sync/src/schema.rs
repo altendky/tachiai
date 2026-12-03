@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde_json::Value;
+use tachiai_model::limits;
+use tachiai_model::resource::{Intent, Service, is_identity, is_kind};
 
 use crate::document::{Record, RecordKey, SchemaVersion, State};
 
@@ -24,11 +26,12 @@ pub const DEVICE: &str = "device";
 /// The ID of the single `providerOrder` record.
 pub const PROVIDER_ORDER_ID: &str = "all";
 
-pub const MAX_PROVIDER_ROUTES: usize = 8;
+pub const MAX_PROVIDER_ROUTES: usize = limits::MAX_PROVIDER_ROUTES as usize;
 pub const MAX_ORDER: usize = 64;
-
-const SERVICES: &[&str] = &["abema", "twitch", "youtube"];
-const INTENTS: &[&str] = &["channel", "broadcast", "video", "collection"];
+/// Present providers a merged setup may hold before it needs review.
+pub const MAX_PROVIDERS: usize = limits::MAX_PROVIDER_INSTANCES as usize;
+/// Present streams one provider may hold before it needs review.
+pub const MAX_STREAMS_PER_PROVIDER: usize = limits::MAX_STREAMS_PER_PROVIDER as usize;
 const PROTOCOLS: &[&str] = &[
     "wireguard",
     "http-connect",
@@ -174,7 +177,7 @@ impl From<bool> for Check {
 
 fn check_field(kind: &str, field: &str, value: &Value) -> Check {
     match (kind, field) {
-        (PROVIDER, "service") => enumerated(value, SERVICES, "service"),
+        (PROVIDER, "service") => service(value),
         (PROVIDER, "defaultName") => text(value, 64).into(),
         (PROVIDER, "customName") => (value.is_null() || text(value, 64)).into(),
         (PROVIDER, "routes") => routes(value).into(),
@@ -194,6 +197,16 @@ fn check_field(kind: &str, field: &str, value: &Value) -> Check {
     }
 }
 
+/// The model's services. A well-formed unknown token, including the retired
+/// `youtube`, is a newer addition this version carries without using.
+fn service(value: &Value) -> Check {
+    match value.as_str().and_then(Service::from_token) {
+        Some(Service::Unsupported { token }) => Check::Unsupported(format!("service {token}")),
+        Some(_) => Check::Valid,
+        None => Check::Invalid,
+    }
+}
+
 /// A known enumeration. Unknown but well-formed values are newer additions.
 fn enumerated(value: &Value, known: &[&str], what: &str) -> Check {
     match value.as_str() {
@@ -210,24 +223,17 @@ fn token(value: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// Display text: 1 to `max` characters, no control characters.
+/// Display text under the model's rule: 1 to `max` UTF-16 code units,
+/// trimmed, no Cc and no BMP Cf characters.
 fn text(value: &Value, max: usize) -> bool {
-    value.as_str().is_some_and(|text| {
-        let count = text.chars().count();
-        (1..=max).contains(&count) && !text.chars().any(char::is_control) && text.trim() == text
-    })
+    value
+        .as_str()
+        .is_some_and(|text| tachiai_model::text::check(text, max).is_ok())
 }
 
 /// Canonical lowercase UUID text.
 pub fn uuid(value: &str) -> bool {
-    let groups: Vec<&str> = value.split('-').collect();
-    groups.len() == 5
-        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
-            group.len() == length
-                && group
-                    .chars()
-                    .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
-        })
+    tachiai_model::id::is_uuid(value)
 }
 
 fn language(value: &str) -> bool {
@@ -274,7 +280,8 @@ fn routes(value: &Value) -> bool {
         })
 }
 
-/// `{"kind", "identity", "intent"}`. A new intent is an unsupported addition.
+/// `{"kind", "identity", "intent"}` under the model's resource rules. A new
+/// intent is an unsupported addition.
 fn resource(value: &Value) -> Check {
     let Some(object) = exact_object(value, &["kind", "identity", "intent"]) else {
         return Check::Invalid;
@@ -282,27 +289,21 @@ fn resource(value: &Value) -> Check {
     let kind_ok = object
         .get("kind")
         .and_then(Value::as_str)
-        .is_some_and(|kind| {
-            let mut chars = kind.chars();
-            kind.len() <= 32
-                && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-                && chars
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-        });
+        .is_some_and(is_kind);
     let identity_ok = object
         .get("identity")
         .and_then(Value::as_str)
-        .is_some_and(|identity| {
-            let mut chars = identity.chars();
-            identity.len() <= 256
-                && chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-                && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-'))
-        });
+        .is_some_and(is_identity);
     if !kind_ok || !identity_ok {
         return Check::Invalid;
     }
-    match object.get("intent") {
-        Some(intent) => enumerated(intent, INTENTS, "intent"),
+    match object
+        .get("intent")
+        .and_then(Value::as_str)
+        .and_then(Intent::from_token)
+    {
+        Some(Intent::Unsupported { token }) => Check::Unsupported(format!("intent {token}")),
+        Some(_) => Check::Valid,
         None => Check::Invalid,
     }
 }
@@ -376,9 +377,20 @@ pub enum Violation {
         resource: String,
         streams: Vec<String>,
     },
+    /// More providers are present than one setup may hold.
+    TooManyProviders { providers: Vec<String> },
+    /// One provider holds more streams than it may.
+    TooManyStreams {
+        provider: String,
+        streams: Vec<String>,
+    },
 }
 
-/// Finds broken uniqueness rules among present records.
+/// Finds broken uniqueness and count rules among present records.
+///
+/// Like uniqueness, the model's count limits (16 providers, 32 streams per
+/// provider) can be broken together by two separately valid devices, so they
+/// are review items rather than schema errors.
 pub fn violations(state: &State) -> Vec<Violation> {
     let mut names: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for record in state.present(PROVIDER) {
@@ -398,17 +410,26 @@ pub fn violations(state: &State) -> Vec<Violation> {
         }
     }
     let mut resources: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut streams: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for record in state.present(STREAM) {
-        if let (Some(provider), Some(resource)) = (
-            record.value("provider").and_then(Value::as_str),
-            record.value("resource"),
-        ) {
+        let provider = record.value("provider").and_then(Value::as_str);
+        if let (Some(provider), Some(resource)) = (provider, record.value("resource")) {
             resources
                 .entry((provider.to_owned(), resource.to_string()))
                 .or_default()
                 .push(record.id.clone());
         }
+        if let Some(provider) = provider {
+            streams
+                .entry(provider.to_owned())
+                .or_default()
+                .push(record.id.clone());
+        }
     }
+    let providers: Vec<String> = state
+        .present(PROVIDER)
+        .map(|record| record.id.clone())
+        .collect();
     let duplicates = |entries: Vec<String>| (entries.len() > 1).then_some(entries);
     names
         .into_iter()
@@ -429,6 +450,17 @@ pub fn violations(state: &State) -> Vec<Violation> {
                         streams,
                     })
                 }),
+        )
+        .chain(
+            (providers.len() > MAX_PROVIDERS).then(|| Violation::TooManyProviders {
+                providers: providers.clone(),
+            }),
+        )
+        .chain(
+            streams
+                .into_iter()
+                .filter(|(_, streams)| streams.len() > MAX_STREAMS_PER_PROVIDER)
+                .map(|(provider, streams)| Violation::TooManyStreams { provider, streams }),
         )
         .collect()
 }

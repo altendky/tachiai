@@ -628,3 +628,76 @@ fn tombstones_are_dropped_once_every_peer_has_seen_them() {
     assert_eq!(prune_tombstones(&mut mine, &[&seen]), 1);
     assert!(mine.is_empty());
 }
+
+#[test]
+fn text_follows_the_model_rule() {
+    let one = VersionVector::from([(TV, 1)]);
+    let check = |name: Value| {
+        let mut provider = abema(json!(null), one.clone());
+        provider
+            .fields
+            .insert("customName".into(), Entry::new(name, one.clone()));
+        schema::check_record(&provider).is_ok()
+    };
+    // Lengths are UTF-16 code units, as Kotlin and JavaScript count them.
+    assert!(check(json!("a".repeat(62) + "😀")));
+    assert!(!check(json!("a".repeat(63) + "😀")));
+    assert!(check(json!("あ".repeat(64))));
+    // BMP format characters are refused; supplementary ones (flag tags) are not.
+    assert!(!check(json!("Sumo\u{200B}")));
+    assert!(!check(json!("\u{FEFF}Sumo")));
+    assert!(check(json!(
+        "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+    )));
+    assert!(!check(json!("Sumo\u{0085}")));
+    assert!(!check(json!("Sumo\u{00A0}")));
+}
+
+#[test]
+fn a_retired_or_new_service_is_carried_as_unsupported() {
+    let one = VersionVector::from([(TV, 1)]);
+    let mut provider = abema(json!(null), one.clone());
+    provider
+        .fields
+        .insert("service".into(), Entry::new(json!("youtube"), one.clone()));
+    assert_eq!(
+        schema::check_record(&provider).unwrap(),
+        Support::Unsupported("service youtube".into())
+    );
+}
+
+#[test]
+fn merged_counts_above_the_model_limits_need_review() {
+    let one = VersionVector::from([(TV, 1)]);
+    let provider = |index: usize| {
+        let mut record = abema(json!(format!("ABEMA {index}")), one.clone());
+        record.id = format!("00000000-0000-4000-8000-{index:012x}");
+        record
+    };
+    let stream = |index: usize| {
+        record(
+            STREAM,
+            &format!("10000000-0000-4000-8000-{index:012x}"),
+            &[
+                ("provider", json!(ABEMA), one.clone()),
+                (
+                    "resource",
+                    json!({ "kind": "episode", "identity": format!("e{index}"), "intent": "video" }),
+                    one.clone(),
+                ),
+                ("title", json!("Sumo"), one.clone()),
+            ],
+        )
+    };
+    let full = state((1..=16).map(provider).chain((0..32).map(stream)));
+    assert!(schema::violations(&full).is_empty());
+    let over = state((1..=17).map(provider).chain((0..33).map(stream)));
+    let violations = schema::violations(&over);
+    assert!(violations.iter().any(
+        |violation| matches!(violation, Violation::TooManyProviders { providers } if providers.len() == 17)
+    ));
+    assert!(violations.iter().any(|violation| matches!(
+        violation,
+        Violation::TooManyStreams { provider, streams } if provider == ABEMA && streams.len() == 33
+    )));
+}

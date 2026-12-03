@@ -1,0 +1,258 @@
+{
+  "function": "startup_rejection_retryable",
+  "description": "Whether a startup walk may try the next route (ProviderRouteStartup.retryable): an unavailable configuration, or a transport failure whose evidence shows route unavailability. Provider answers are terminal even with availability evidence.",
+  "cases": [
+    {
+      "name": "transport without evidence",
+      "input": {
+        "rejection": {"reason":"transport","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "transport with DNS evidence",
+      "input": {
+        "rejection": {"reason":"transport","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": true
+    },
+    {
+      "name": "configurationUnavailable without evidence",
+      "input": {
+        "rejection": {"reason":"configurationUnavailable","transport":null}
+      },
+      "expected": true
+    },
+    {
+      "name": "configurationUnavailable with DNS evidence",
+      "input": {
+        "rejection": {"reason":"configurationUnavailable","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": true
+    },
+    {
+      "name": "choiceRequired without evidence",
+      "input": {
+        "rejection": {"reason":"choiceRequired","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "choiceRequired with DNS evidence",
+      "input": {
+        "rejection": {"reason":"choiceRequired","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "authentication without evidence",
+      "input": {
+        "rejection": {"reason":"authentication","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "authentication with DNS evidence",
+      "input": {
+        "rejection": {"reason":"authentication","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "entitlement without evidence",
+      "input": {
+        "rejection": {"reason":"entitlement","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "entitlement with DNS evidence",
+      "input": {
+        "rejection": {"reason":"entitlement","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "drm without evidence",
+      "input": {
+        "rejection": {"reason":"drm","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "drm with DNS evidence",
+      "input": {
+        "rejection": {"reason":"drm","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls without evidence",
+      "input": {
+        "rejection": {"reason":"tls","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls with DNS evidence",
+      "input": {
+        "rejection": {"reason":"tls","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "region without evidence",
+      "input": {
+        "rejection": {"reason":"region","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "region with DNS evidence",
+      "input": {
+        "rejection": {"reason":"region","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "http without evidence",
+      "input": {
+        "rejection": {"reason":"http","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "http with DNS evidence",
+      "input": {
+        "rejection": {"reason":"http","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "rateLimited without evidence",
+      "input": {
+        "rejection": {"reason":"rateLimited","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "rateLimited with DNS evidence",
+      "input": {
+        "rejection": {"reason":"rateLimited","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "malformed without evidence",
+      "input": {
+        "rejection": {"reason":"malformed","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "malformed with DNS evidence",
+      "input": {
+        "rejection": {"reason":"malformed","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown without evidence",
+      "input": {
+        "rejection": {"reason":"unknown","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown with DNS evidence",
+      "input": {
+        "rejection": {"reason":"unknown","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled without evidence",
+      "input": {
+        "rejection": {"reason":"cancelled","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled with DNS evidence",
+      "input": {
+        "rejection": {"reason":"cancelled","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "deadline without evidence",
+      "input": {
+        "rejection": {"reason":"deadline","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "deadline with DNS evidence",
+      "input": {
+        "rejection": {"reason":"deadline","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "revoked without evidence",
+      "input": {
+        "rejection": {"reason":"revoked","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "revoked with DNS evidence",
+      "input": {
+        "rejection": {"reason":"revoked","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "cleanupUnconfirmed without evidence",
+      "input": {
+        "rejection": {"reason":"cleanupUnconfirmed","transport":null}
+      },
+      "expected": false
+    },
+    {
+      "name": "cleanupUnconfirmed with DNS evidence",
+      "input": {
+        "rejection": {"reason":"cleanupUnconfirmed","transport":{"failure":"dns","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "transport with a pre-TLS timeout",
+      "input": {
+        "rejection": {"reason":"transport","transport":{"failure":"timeout","phase":"connect","localCancellation":false}}
+      },
+      "expected": true
+    },
+    {
+      "name": "transport with a timeout of unknown phase",
+      "input": {
+        "rejection": {"reason":"transport","transport":{"failure":"timeout","phase":"unknown","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "transport with TLS evidence",
+      "input": {
+        "rejection": {"reason":"transport","transport":{"failure":"tls","phase":"tls","localCancellation":false}}
+      },
+      "expected": false
+    },
+    {
+      "name": "transport with a locally cancelled connection",
+      "input": {
+        "rejection": {"reason":"transport","transport":{"failure":"connect","phase":"connect","localCancellation":true}}
+      },
+      "expected": false
+    }
+  ]
+}

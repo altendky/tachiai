@@ -1,4 +1,6 @@
 import type { CommandResult, Observation } from './player';
+import type { TimingAttempt } from './pair';
+import type { SeekOutcome } from '../../../build/core/web/tachiai_core_web.js';
 import { observedQualityTitle, qualityExplanation, qualityTitle, type QualityControl } from './quality';
 
 // Android's viewer status text: the pair's play and timing status, the
@@ -8,15 +10,17 @@ export const STATUS_NOTE = 'Requested offsets are not measured synchronization. 
 export const PLAY_REQUESTED = 'Play requested; no synchronization lock.';
 export const PAUSED = 'Paused.';
 export const TIMING_HOLDING = 'Holding both; waiting for selected target clock (8 s maximum).';
+export const MARK_HOLDING = 'Holding both; waiting for all marked targets (8 s maximum).';
+// A live feed is never held further behind live than 6:00 (#618).
+export const LIVE_DELAY_LIMIT = 'Delay is limited to 6:00';
 
 // Kotlin's Double text: whole numbers keep one decimal place.
 const seconds = (ms: number) => { const value = ms / 1000; return Number.isInteger(value) ? value.toFixed(1) : String(value); };
 
-// The requested adjustment line in Status and Timing. Without Mark (#972's
-// Timing gaps) the web omits Android's "Fresh marks can still align the feeds."
+// The requested adjustment line in Status and Timing.
 export function adjustmentText(timed: boolean, valid: boolean, requestedMs: number): string {
   if (!timed) return 'Relative timing requires two playable feeds.';
-  if (!valid) return 'Earlier adjustment total is unknown.';
+  if (!valid) return 'Earlier adjustment total is unknown. Fresh marks can still align the feeds.';
   return `Requested A relative to B: ${seconds(requestedMs)} s (not measured).`;
 }
 
@@ -32,7 +36,10 @@ export const pauseStatus = (held: boolean) => held ? PAUSED : 'Pause refused; St
 // web's outside-window), an advertisement, no change, or no plan at all; a
 // dispatched seek that did not settle; or a held target observed within the
 // step's tolerance.
-export function timingStatus(result: CommandResult, stepMs: number): string | undefined {
+export function timingStatus(result: CommandResult, stepMs: number, attempt?: TimingAttempt): string | undefined {
+  // Without the live rewind buffer the web cannot build a delay (#973), so
+  // a step refused by recorded history is refused as Android's would be.
+  if (result === 'outside-window' && attempt?.delayLimited) return LIVE_DELAY_LIMIT;
   switch (result) {
     case 'completed': return `Selected held target observed within ${Math.min(100, Math.floor(stepMs / 2))} ms; no frame/audio precision claim.`;
     case 'cancelled': return undefined;
@@ -42,6 +49,21 @@ export function timingStatus(result: CommandResult, stepMs: number): string | un
     case 'failed': return 'Seek refused or changed; pause requested for both.';
     default: return 'Relative shift: UNAVAILABLE; no full step selected.';
   }
+}
+
+const outcomeName = (outcome: SeekOutcome) => outcome.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase();
+
+// Mark's alignment result, in NativeMixedPair.alignRelative's words.
+export function markStatus(result: CommandResult, attempt: TimingAttempt | undefined): string | undefined {
+  if (result === 'cancelled' || !attempt) return undefined;
+  if (result === 'completed') return 'All marked target clocks observed held; no frame/audio precision claim.';
+  if (attempt.held) return result === 'unavailable' ? 'Marked alignment refused after holding both feeds.' :
+    'Marked alignment timed out or its clock moved backward; both paused.';
+  if (attempt.planned === 'noChange') return 'No adjustment needed for the marked event.';
+  if (attempt.delayLimited) return LIVE_DELAY_LIMIT;
+  if (attempt.availableMs !== null) return `Marked alignment unavailable: requested ${seconds(Math.abs(attempt.deltaMs))} s; ` +
+    `combined current windows allow ${seconds(attempt.availableMs)} s.`;
+  return `Marked alignment refused: ${outcomeName(attempt.planned)}.`;
 }
 
 function capability(control: QualityControl): string {

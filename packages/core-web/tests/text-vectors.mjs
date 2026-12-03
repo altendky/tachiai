@@ -9,7 +9,7 @@
 export const TEXT_FUNCTIONS = Object.freeze([
   'feed_failure_message', 'feed_recovery_action', 'feed_waiting_message', 'waiting_remaining',
   // Timing; a pair offset message the host gave itself reads `{reason}`.
-  'behind_live_position', 'delay_build_countdown', 'live_notice', 'oldest_resume_notice', 'pair_offset_session_view',
+  'behind_live_position', 'delay_build_countdown', 'event_mark_notice', 'live_notice', 'oldest_resume_notice', 'pair_offset_session_view',
   'playback_clock', 'replay_resume_notice', 'skip_amount', 'skip_refusal', 'start_over_notice', 'transport_position',
 ]);
 

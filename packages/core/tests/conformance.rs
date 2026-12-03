@@ -124,6 +124,8 @@ functions! {
     delay_build_remaining_ms(movement_ms, peer_advance_ms, held_advance_ms);
     delay_build_restore_shift_ms(anchor, held, peer);
     delay_build_resumed(held, resume_clock_ms);
+    event_mark_notice(marked_a, marked_b, busy, offset_ms, alignment);
+    event_marks_apply(state, events);
     held_ready(sample);
     live_delay_exceeded(sample, movement_ms);
     live_delay_ms(sample);
@@ -134,6 +136,8 @@ functions! {
     live_plan(feeds);
     live_rewind_span_ms(provider_window_ms, behind_live_ms);
     live_skip_range(sample);
+    mark_alignment(offset_ms, outcome);
+    marked_alignment_plan(a, b, delta_ms);
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);

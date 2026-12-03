@@ -11,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadExports, loadSuites, runSuites } from './conformance.mjs';
+import { TEXT_FUNCTIONS, textCases } from './text-vectors.mjs';
 
 const root = path.resolve(fileURLToPath(import.meta.url), '../../../..');
 const output = path.join(root, 'build/core');
@@ -27,6 +28,14 @@ for (const [module, file] of Object.entries(MODULES)) {
   node[module] = require(path.join(output, `node/${file}.js`));
 }
 const MAX = Number.MAX_SAFE_INTEGER;
+
+test('every structured message vector pins its English', () => {
+  const cases = textCases(suites);
+  assert.deepEqual([...new Set(cases.map(item => item.function))].sort(), [...TEXT_FUNCTIONS].sort());
+  for (const item of cases) {
+    assert.ok(typeof item.text === 'string' || item.text === null, `${item.file}: ${item.name}`);
+  }
+});
 
 for (const [name, modules] of [['browser modules', web], ['Node modules', node]]) {
   const core = modules.tachiai_core;

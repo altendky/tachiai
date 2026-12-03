@@ -8,7 +8,7 @@ export type FeedFailureReason = 'login-missing' | 'login-expired' | 'login-unava
   'route-switching' | 'routes-exhausted' | 'media-blocked' | 'media-approval-required' | 'unsupported-media' |
   'license-failed' | 'preparation-timeout' | 'preparation-failed' | 'channel-not-airing' | 'channel-not-open' |
   'not-live-yet' | 'player-failed' | 'replay-ended' | 'broadcast-ended' | 'playback-limit' | 'live-position-failed' |
-  'live-window-expired' | 'original-player-not-paused' | 'cleanup-failed' | 'stopped';
+  'live-window-expired' | 'original-player-not-paused' | 'cleanup-failed' | 'stopped' | 'provider-removed' | 'stream-removed';
 
 // Android's exact texts, in its order. One sentence per line where Android
 // breaks them, to stay readable beside a floating feed.
@@ -48,6 +48,8 @@ export const FEED_FAILURE_TEXT: Readonly<Record<FeedFailureReason, string>> = {
   'original-player-not-paused': 'The original provider player could not be paused.',
   'cleanup-failed': 'Playback could not be safely stopped. Close and reopen Tachiai.',
   'stopped': 'Playback stopped.',
+  'provider-removed': 'This provider was removed.',
+  'stream-removed': 'This stream was removed.',
 };
 export const feedFailureReason = (value: unknown): FeedFailureReason | undefined =>
   typeof value === 'string' && Object.hasOwn(FEED_FAILURE_TEXT, value) ? value as FeedFailureReason : undefined;

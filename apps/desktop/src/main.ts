@@ -17,6 +17,8 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installTwitchAccountIpc } from './twitch-account-ipc.js';
+import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
 import { Updates } from './updates.js';
 import {
@@ -185,7 +187,7 @@ if (!app.requestSingleInstanceLock()) {
       await serveDesktopLicenses(licenseRoots, request) ?? serveAbemaRuntime(abemaRuntime, request));
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
-    // Saved routes, ABEMA accounts and pair offsets share one OS-backed encryption and its checks.
+    // Saved routes, ABEMA and Twitch accounts and pair offsets share one OS-backed encryption and its checks.
     const encryption = {
       available: async () => routeEncryptionUsable(process.platform, await safeStorage.isAsyncEncryptionAvailable(),
         process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : undefined, allowBasicText),
@@ -205,6 +207,7 @@ if (!app.requestSingleInstanceLock()) {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
+    installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});

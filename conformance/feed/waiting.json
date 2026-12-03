@@ -1,0 +1,1528 @@
+{
+  "function": "feed_waiting_apply",
+  "description": "Waiting for a live show: check timing, backoff, give-up, schedule lookup and the failure decision (FeedWaitingStateTest, #587, #560, #632). `jitter` samples run from 0 to 1000000, which adds a tenth of the interval.",
+  "cases": [
+    {
+      "name": "a channel without a start is checked every minute",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":59999,"check":1},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":2},
+          {"kind":"current","check":2},
+          {"kind":"takeDue","nowElapsedMs":120000,"check":3}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 2,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"check","check":null},
+          {"kind":"check","check":2},
+          {"kind":"answer","value":true},
+          {"kind":"check","check":null}
+        ]
+      }
+    },
+    {
+      "name": "a new signal replaces the check and reschedules",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":1},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":false,"nowElapsedMs":61000,"nowEpochMs":1800000061000,"jitter":0},
+          {"kind":"current","check":1},
+          {"kind":"takeDue","nowElapsedMs":120999,"check":2},
+          {"kind":"takeDue","nowElapsedMs":121000,"check":3}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000061000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 3,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"check","check":1},
+          {"kind":"done"},
+          {"kind":"answer","value":false},
+          {"kind":"check","check":null},
+          {"kind":"check","check":3}
+        ]
+      }
+    },
+    {
+      "name": "far from a known start checks every minute",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "the minute step is clamped to land on the start window",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000450000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000450000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 30000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "within two minutes before a start checks every 15 s",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000480000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000480000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 15000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "within two minutes after a start checks every 15 s",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000720000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000720000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 15000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "well past a channel start checks every minute",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000721000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000721000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a program start only applies while waiting",
+      "input": {"state":null,"events":[{"kind":"programStart","epochMs":1800000600000}]},
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a program start times the channel from the next scheduling",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000480000,"jitter":0},
+          {"kind":"programStart","epochMs":1800000600000},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":60000,"nowEpochMs":1800000540000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000540000,
+          "programStartEpochMs": 1800000600000,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 75000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a program start does not move the current check",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000480000,"jitter":0},
+          {"kind":"programStart","epochMs":1800000600000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000480000,
+          "programStartEpochMs": 1800000600000,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a provider start wins over a program start",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800004200000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000540000,"jitter":0},
+          {"kind":"programStart","epochMs":1800000600000},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000540000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800004200000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000540000,
+          "programStartEpochMs": 1800000600000,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "an occurrence ignores a program start",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"occurrence","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000540000,"jitter":0},
+          {"kind":"programStart","epochMs":1800000600000},
+          {"kind":"signal","signal":{"kind":"occurrence","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000540000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "occurrence",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000540000,
+          "programStartEpochMs": 1800000600000,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "an out-of-range program start is dropped",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"programStart","epochMs":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "cancel forgets the program start",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"programStart","epochMs":1800000600000},
+          {"kind":"cancel"}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "an occurrence is not checked before its start, even with the most jitter",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"occurrence","startEpochMs":1800001800000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":1000000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "occurrence",
+          "startEpochMs": 1800001800000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 1980000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "an occurrence past its start is checked every 15 s plus jitter",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"occurrence","startEpochMs":1800001800000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800002400000,"jitter":1000000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "occurrence",
+          "startEpochMs": 1800001800000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800002400000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 16500,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a far occurrence start is not checked early",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"occurrence","startEpochMs":1800018000000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":17999999,"check":1},
+          {"kind":"takeDue","nowElapsedMs":18000000,"check":2}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "occurrence",
+          "startEpochMs": 1800018000000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 2,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"check","check":null},{"kind":"check","check":2}]
+      }
+    },
+    {
+      "name": "jitter adds at most a tenth of the interval",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":5000000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 66000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "half jitter adds a twentieth",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":500000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 63000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "negative jitter adds nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":-1}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "passing failures back off and give up after five",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":1},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":120000,"check":2},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":120000,"nowEpochMs":1800000120000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":180000,"check":3},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":180000,"nowEpochMs":1800000180000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":300000,"check":4},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":300000,"nowEpochMs":1800000300000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":540000,"check":5},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":540000,"nowEpochMs":1800000540000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":540000,"nowEpochMs":1800000540000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"check","check":1},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"check","check":2},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"check","check":3},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"check","check":4},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"check","check":5},
+          {"kind":"transient","result":"gaveUp"},
+          {"kind":"transient","result":"notWaiting"}
+        ]
+      }
+    },
+    {
+      "name": "the backoff never undercuts the minute cadence",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 1,
+          "failedChecks": 1
+        },
+        "outcomes": [{"kind":"done"},{"kind":"transient","result":"waiting"}]
+      }
+    },
+    {
+      "name": "the third passing failure backs off two minutes",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 120000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 3,
+          "failedChecks": 3
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"waiting"}
+        ]
+      }
+    },
+    {
+      "name": "rate limits double the interval",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":1},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":120000,"check":2},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":120000,"nowEpochMs":1800000120000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000120000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 240000,
+          "issuedCheck": null,
+          "rateLimitStreak": 2,
+          "transientStreak": 0,
+          "failedChecks": 2
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"check","check":1},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"check","check":2},
+          {"kind":"transient","result":"waiting"}
+        ]
+      }
+    },
+    {
+      "name": "a not-live answer resets the rate limit backoff",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":120000,"nowEpochMs":1800000120000,"jitter":0},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":240000,"nowEpochMs":1800000240000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000240000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 300000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"done"}
+        ]
+      }
+    },
+    {
+      "name": "mixed passing failures still give up after five",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"waiting"},
+          {"kind":"transient","result":"gaveUp"}
+        ]
+      }
+    },
+    {
+      "name": "check now checks at once; a deferred check retries in 15 s",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"checkNow","nowElapsedMs":10000},
+          {"kind":"takeDue","nowElapsedMs":10000,"check":1},
+          {"kind":"checkNow","nowElapsedMs":10500},
+          {"kind":"deferred","check":1,"nowElapsedMs":11000},
+          {"kind":"takeDue","nowElapsedMs":25999,"check":2},
+          {"kind":"takeDue","nowElapsedMs":26000,"check":3}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 3,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"answer","value":true},
+          {"kind":"check","check":1},
+          {"kind":"answer","value":false},
+          {"kind":"done"},
+          {"kind":"check","check":null},
+          {"kind":"check","check":3}
+        ]
+      }
+    },
+    {
+      "name": "check now restarts the backoff",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"transientFailure","rateLimited":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"checkNow","nowElapsedMs":1000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 1000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"transient","result":"waiting"},{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "check now does nothing when not waiting",
+      "input": {"state":null,"events":[{"kind":"checkNow","nowElapsedMs":0}]},
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":false}]
+      }
+    },
+    {
+      "name": "deferring another check changes nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":1},
+          {"kind":"deferred","check":2,"nowElapsedMs":61000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 1,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"check","check":1},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a recheck makes a check due at once",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":1},
+          {"kind":"recheck","nowElapsedMs":61000},
+          {"kind":"takeDue","nowElapsedMs":61000,"check":2}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 2,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"check","check":1},{"kind":"done"},{"kind":"check","check":2}]
+      }
+    },
+    {
+      "name": "a negative elapsed time is ignored",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":-1,"nowEpochMs":1800000000000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "the schedule is looked up once per waiting period",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"jitter":0},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":false,"nowElapsedMs":120000,"nowEpochMs":1800000120000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000120000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 180000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a fresh waiting period needs a lookup",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":false,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": true,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"}]
+      }
+    },
+    {
+      "name": "going live ends the period and the next one looks up again",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":1800000600000,"notOpen":false},"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"started"},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":false,"nowElapsedMs":200000,"nowEpochMs":1800000200000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000200000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": true,
+          "accountRecheck": false,
+          "dueMs": 260000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "an ordinary failure while not waiting stays ordinary",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":false}]
+      }
+    },
+    {
+      "name": "not live yet enters waiting",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "not live yet on an occurrence waits for its start",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":1800000600000,"routes":[],"startup":null},"channel":false,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "occurrence",
+          "startEpochMs": 1800000600000,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 600000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "an account problem is rechecked once through readiness",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"transientAccount":false,"jitter":0},
+          {"kind":"takeDue","nowElapsedMs":60000,"check":1}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000060000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": true,
+          "dueMs": null,
+          "issuedCheck": 1,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true},{"kind":"answer","value":true},{"kind":"check","check":1}]
+      }
+    },
+    {
+      "name": "a not-live answer clears the recheck; two account failures in a row leave",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":61000,"nowEpochMs":1800000061000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":121000,"nowEpochMs":1800000121000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":122000,"nowEpochMs":1800000122000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [
+          {"kind":"answer","value":true},
+          {"kind":"answer","value":true},
+          {"kind":"answer","value":true},
+          {"kind":"answer","value":true},
+          {"kind":"answer","value":false}
+        ]
+      }
+    },
+    {
+      "name": "an account failure with an HTTP status leaves waiting",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":401,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":1000,"nowEpochMs":1800000001000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true},{"kind":"answer","value":false}]
+      }
+    },
+    {
+      "name": "a refusal that needs the user leaves waiting at once",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":200000,"nowEpochMs":1800000200000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"licenseFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":201000,"nowEpochMs":1800000201000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true},{"kind":"answer","value":false}]
+      }
+    },
+    {
+      "name": "a passing failure while waiting keeps waiting",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":300000,"nowEpochMs":1800000300000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":301000,"nowEpochMs":1800000301000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000301000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 361000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 1,
+          "failedChecks": 1
+        },
+        "outcomes": [{"kind":"answer","value":true},{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "an HTTP 429 while waiting is a rate limit",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"httpRejected","httpStatus":429,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":1000,"nowEpochMs":1800000001000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000001000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 61000,
+          "issuedCheck": null,
+          "rateLimitStreak": 1,
+          "transientStreak": 0,
+          "failedChecks": 1
+        },
+        "outcomes": [{"kind":"answer","value":true},{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "an ended occurrence does not wait",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"broadcastEnded","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":false,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":false}]
+      }
+    },
+    {
+      "name": "an ended channel waits and looks up the next show",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"broadcastEnded","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": true,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "a temporary account check failure is ridden out",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"notLiveYet","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":60000,"nowEpochMs":1800000060000,"transientAccount":false,"jitter":0},
+          {"kind":"failed","failure":{"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":61000,"nowEpochMs":1800000061000,"transientAccount":true,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000061000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": true,
+          "dueMs": 121000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 1,
+          "failedChecks": 1
+        },
+        "outcomes": [{"kind":"answer","value":true},{"kind":"answer","value":true},{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "a not-open channel is remembered until another signal",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":true},"lookedUp":true,"nowElapsedMs":1000,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":false},"lookedUp":true,"nowElapsedMs":2000,"nowEpochMs":1800000001000,"jitter":0},
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":true},"lookedUp":true,"nowElapsedMs":3000,"nowEpochMs":1800000002000,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": true,
+          "lastCheckedEpochMs": 1800000002000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 63000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "cancel clears not open",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"signal","signal":{"kind":"channel","startEpochMs":null,"notOpen":true},"lookedUp":true,"nowElapsedMs":1000,"nowEpochMs":1800000000000,"jitter":0},
+          {"kind":"cancel"}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": false,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": null,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"done"},{"kind":"done"}]
+      }
+    },
+    {
+      "name": "a channel not open failure waits named",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"failed","failure":{"reason":"channelNotOpen","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},"channel":true,"lookedUp":true,"nowElapsedMs":0,"nowEpochMs":1800000000000,"transientAccount":false,"jitter":0}
+        ]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": true,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"answer","value":true}]
+      }
+    },
+    {
+      "name": "a check continues from a given state",
+      "input": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": 60000,
+          "issuedCheck": null,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "events": [{"kind":"takeDue","nowElapsedMs":60000,"check":9}]
+      },
+      "expected": {
+        "state": {
+          "active": true,
+          "kind": "channel",
+          "startEpochMs": null,
+          "notOpen": false,
+          "lastCheckedEpochMs": 1800000000000,
+          "programStartEpochMs": null,
+          "startLookupNeeded": false,
+          "accountRecheck": false,
+          "dueMs": null,
+          "issuedCheck": 9,
+          "rateLimitStreak": 0,
+          "transientStreak": 0,
+          "failedChecks": 0
+        },
+        "outcomes": [{"kind":"check","check":9}]
+      }
+    }
+  ]
+}

@@ -85,6 +85,23 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    feed_airing_apply(state, events);
+    feed_auto_recovery_apply(state, events);
+    feed_configuration_change(change);
+    feed_ended_reason(player_ended, playing_ad, kind);
+    feed_failure_is_valid(failure);
+    feed_failure_latch_apply(state, events);
+    feed_failure_message(failure, viewer, checked_at_epoch_ms);
+    feed_failure_rate_limited(failure);
+    feed_failure_transient_while_waiting(failure);
+    feed_recovery_action(failure);
+    feed_waiting_apply(state, events);
+    feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
+    feed_waiting_signal(failure, channel);
+    provider_startup_failure_reason(provider, startup);
+    provider_startup_feed_failure(provider, startup, route);
+    viewer_retry_intent_apply(state, events);
+    waiting_remaining(remaining_ms);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -226,9 +243,17 @@ fn every_vector_matches_the_core() {
             }
             if let Some(unknown) = case
                 .keys()
-                .find(|key| !["name", "input", "expected"].contains(&key.as_str()))
+                .find(|key| !["name", "input", "expected", "text"].contains(&key.as_str()))
             {
                 failures.push(format!("{location}: unknown case field `{unknown}`"));
+            }
+            // English for a structured message, checked by the platforms'
+            // own text tables; the core has no text.
+            if case
+                .get("text")
+                .is_some_and(|text| !text.is_string() && !text.is_null())
+            {
+                failures.push(format!("{location}: `text` is a string or null"));
             }
             if let Err(error) = check_safe_integers(&Value::Object(case.clone()), &location) {
                 failures.push(error);

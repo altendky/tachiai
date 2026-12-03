@@ -17,7 +17,8 @@ import org.json.JSONObject
  * reflection, following the canonical serde form: records are objects with
  * camelCase fields, fieldless enums are camelCase strings and data-carrying
  * enums (and thrown errors) are objects tagged by `kind`. No per-function code
- * is needed here.
+ * is needed here. `:app`'s tests share this file to check their text tables
+ * against the vectors' `text`.
  *
  * Beyond plain values (see `packages/model/tests/conformance/main.rs`): bytes
  * are `{"utf8": …}` or `{"hex": …}`; an opaque argument is the call producing
@@ -130,6 +131,14 @@ object ConformanceVectors {
 
         fun close() { handles.forEach { it.close() }; handles.clear() }
     }
+
+    /** Every vector suite under `conformance/`, with its file. */
+    fun suites(): List<Pair<File, JSONObject>> =
+        property("tachiai.conformance").walkTopDown().filter { it.isFile && it.extension == "json" }.sorted()
+            .map { it to JSONObject(it.readText()) }.toList()
+
+    /** A canonical JSON value (from org.json) as the generated Kotlin type. */
+    fun decode(value: Any?, type: KType): Any? = fromJson(value, type)
 
     /** Every failing case, as a message; empty when all pass. */
     fun run(): List<String> {

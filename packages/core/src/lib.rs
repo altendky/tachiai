@@ -16,6 +16,10 @@ uniffi::setup_scaffolding!();
 #[cfg(feature = "wasm")]
 mod wasm;
 
+mod feed;
+
+pub use feed::*;
+
 /// Observed timing and capabilities of one playback window.
 ///
 /// `position_ms` and `default_position_ms` are relative to that window;

@@ -1,5 +1,7 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.compareTimelineEvidence
+
 internal const val MAX_NATIVE_TIMELINE_SAMPLES = 8
 
 // Bounded raw manifest scalars, never provider identity or playback authority.
@@ -40,31 +42,10 @@ internal enum class NativeTimelineConsistency { CONSISTENT, CHANGED, UNKNOWN }
 // CONSISTENT means "seems consistent", not a verified stream/content version.
 // The caller must separately bind the exact configured public resource. No
 // overlap is unknown, even if independent UTC timestamps appear continuous.
+// The rule is the shared core's (#991).
 internal fun compareNativeTimelineEvidence(saved: NativeTimelineEvidence?,
-    current: NativeTimelineEvidence?): NativeTimelineConsistency = when {
-    saved == null || current == null -> NativeTimelineConsistency.UNKNOWN
-    saved is NativeTimelineEvidence.Dash && current is NativeTimelineEvidence.Dash ->
-        if (saved == current) NativeTimelineConsistency.CONSISTENT else NativeTimelineConsistency.CHANGED
-    saved is NativeTimelineEvidence.Replay && current is NativeTimelineEvidence.Replay ->
-        if (saved.durationMs == current.durationMs) NativeTimelineConsistency.CONSISTENT else NativeTimelineConsistency.CHANGED
-    saved is NativeTimelineEvidence.Hls && current is NativeTimelineEvidence.Hls -> {
-        fun valid(samples: List<NativeHlsTimelineSample>) = samples.size in 1..MAX_NATIVE_TIMELINE_SAMPLES &&
-            samples.zipWithNext().all { (first, second) -> first.sequence < second.sequence }
-        if (!valid(saved.samples) || !valid(current.samples)) NativeTimelineConsistency.UNKNOWN
-        else if (current.samples.last().sequence < saved.samples.last().sequence) NativeTimelineConsistency.CHANGED
-        else if (current.samples.last().discontinuity != saved.samples.last().discontinuity) NativeTimelineConsistency.CHANGED
-        else {
-            val before = saved.samples.associateBy { it.sequence }
-            val overlap = current.samples.mapNotNull { sample -> before[sample.sequence]?.let { it to sample } }
-            when {
-                overlap.any { (first, second) -> first != second } -> NativeTimelineConsistency.CHANGED
-                overlap.isNotEmpty() -> NativeTimelineConsistency.CONSISTENT
-                else -> NativeTimelineConsistency.UNKNOWN
-            }
-        }
-    }
-    else -> NativeTimelineConsistency.UNKNOWN
-}
+    current: NativeTimelineEvidence?): NativeTimelineConsistency =
+    NativeTimelineConsistency.valueOf(compareTimelineEvidence(saved?.core(), current?.core()).name)
 
 internal fun nativeHlsTimelineSample(sequence: Long, playlistStartTimeUs: Long, relativeStartTimeUs: Long,
     durationUs: Long, discontinuitySequence: Long, relativeDiscontinuity: Long): NativeHlsTimelineSample? = try {

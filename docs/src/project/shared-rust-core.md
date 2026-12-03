@@ -7,9 +7,13 @@ It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module, and by the web interface's owned-media seek
 commands. The second is the [feed-failure engine](#feed-failures), which
 Android uses for its feed failures, waiting, automatic feed recovery and ended
-feeds. The third is the [route ownership engine](#route-ownership), which no
-platform calls yet. The core does not own players, accounts, route transports,
-networking, secrets, persistence or a user interface.
+feeds, and the web viewer for its feed failures and waiting. The third is the
+[timing engine](#timing): Advance, building delay, skip/Live/Start over, the
+pair offset session and remembered replay positions. The fourth is
+[catalog paging](#catalog-paging), which Android's Find streams uses. The fifth
+is the [route ownership engine](#route-ownership), which no platform calls yet.
+The core does not own players, accounts, route transports, networking, secrets,
+persistence or a user interface.
 
 ## Direction
 
@@ -88,6 +92,11 @@ core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
 build retains their notices (`packages/core-ffi/collect-licenses.py`).
+
+The core's release build is optimized for size in one codegen unit
+(`[profile.release.package.tachiai-core]`): its exported types'
+(de)serialization is most of the WebAssembly module the viewer loads, and none
+of it is hot.
 
 ## Bindings from one definition
 
@@ -212,9 +221,11 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
   Times stay native, so text uses a token clock: `{time:N}` is epoch N as the
   device's short local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its
   short weekday, and "another local day" compares UTC days. `{title}` is a
-  title the host adds. Android's check is `FeedTextConformanceTest` in `:app`,
-  which shares `:core`'s runner (`apps/android/core/src/conformance`). The
-  shared text catalog (phase 4) replaces these tables.
+  title the host adds, and `{reason}` a pair offset message the host wrote
+  itself. Android's checks are `FeedTextConformanceTest` and
+  `TimingTextConformanceTest` in `:app`, which share `:core`'s runner
+  (`apps/android/core/src/conformance`). The shared text catalog (phase 4)
+  replaces these tables.
 
 Runners: `packages/core/tests/conformance.rs` (Rust), `ConformanceVectors`
 in `apps/android/core/src/test` (Kotlin, through the JNA host library and
@@ -261,9 +272,12 @@ gives those outcomes. Android does not yet detect a removed provider, stream or
 route during playback, since its viewer reads the setup only before playback;
 that detection, and the route recovery itself, belong to the route engine.
 
-The web interface still uses its own port (`feed-failure.ts`,
-`feed-waiting.ts`); the JavaScript runner already executes these vectors
-through the browser and Node modules, ready for web to switch.
+The web viewer (and the desktop app, which reuses it) calls the same engine
+through the browser module: `feed-failure.ts` maps the web's kebab-case
+reasons and its observed failures onto the core's records and latch,
+`pair.ts` keeps each feed's waiting state, and `feed-text.ts` renders the
+structured messages with `Intl`. Its text test renders every text vector
+(`app-feed-states.spec.ts`).
 
 ## Route ownership
 
@@ -452,6 +466,86 @@ and scope results.
 The WebAssembly module grew from 675,836 to 1,548,099 bytes with this engine,
 mostly serde conversion of the engine's state and event types; the workspace
 builds it without size optimization.
+
+## Catalog paging
+
+`packages/core/src/catalog` holds the Find streams listing rules (#991
+phase 3), ported from Android's `StreamManagementController` with its tests
+turned into vectors under `conformance/catalog`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
+| Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
+| Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
+
+- **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
+  identity and intent, exactly. A listing shows each key once; a page adds its
+  new keys after the shown ones, and a repeated key keeps its first place and
+  row.
+- **The 500-result rule.** A listing shows at most 500 entries. More than
+  500, or exactly 500 with another page, is truncated: the first 500 stay and
+  no continuation is offered.
+- **Continuations.** A page whose next continuation is the one its request
+  sent is refused as a temporary failure.
+- **Rebuilds.** A provider may discard the shown listing's continuation, as
+  Android's adapters do when another query or lookup runs. More then reads
+  the listing again from its first page until it lists more than was shown,
+  ends or is truncated; the shown rows stay meanwhile. A rebuild refuses a
+  continuation it received before and stops after 500 pages. An entry repeated
+  across its pages keeps its place and takes the later row.
+- **Failures** keep the shown entries, except lost access and a refused
+  continuation of the shown listing (`InvalidInput` with a cursor, outside a
+  rebuild). Those clear every listing, Back step and kept tab listing.
+- **Navigation.** At most 8 child lists stack. Choosing the shown tab again,
+  outside a child list or lookup and when not loading, reloads it. Leaving a
+  tab keeps its own listing: the first Back step under a child list,
+  otherwise the shown listing unless it is still loading with nothing shown.
+  The 17 most recently kept tab listings remain.
+
+Hosts keep the entries, frames and requests. Each call passes the keys of the
+shown listing (Android builds the state from its snapshot each time); a
+`listed` outcome names each entry by its source (`previous` or `page` with an
+index), and navigation outcomes name the tab listings to keep and forget. Tab
+ids are the host's own (`@all` is Android's All tab). The web's Find streams
+(`app-discovery.ts`) still has its own copy of these rules; its switch follows
+[#1017](https://github.com/altendky/tachiai/pull/1017).
+
+## Timing
+
+`packages/core/src/timing` holds the timing engine (#991 phase 3, #973),
+ported from Android's media and presentation rules. Its vectors under
+`conformance/timing` were recorded from the core calls Android's existing
+unit tests make (each case is named after its test), so they pin the behavior
+those tests assert:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
+| Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice` | `NativeLiveRewind.kt` |
+| Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded` | `NativeRelativeNudge.kt` |
+| Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
+| Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
+| Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes, English) |
+| Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
+| Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
+| Constants | `timing_constants` | Android's constants, checked equal by `TimingTextConformanceTest` |
+
+Pair and timing-anchor tokens cross as host ids (`TokenIds` gives the same
+object the same id), and a pair offset command as an `instance`, so a command
+adjusted while a delay builds is a new command, as before. A pair offset
+message the host wrote itself (for example "Returned to live; …") is
+`HostReason { id }`, its text kept by the host. Replay and pair offset keys are
+SHA-256 of the same length-prefixed public identity Android hashed, so stored
+records keep their keys; the core carries its own SHA-256 rather than a
+cryptography dependency. `NativeMixedPair` keeps its transactions: dispatch,
+admission, session identity, holds and resumes, its status text and the
+reasons a held skip refused, while the rules it judges each poll by are the
+core's.
+
+The web interface still uses its own ports (`pair.ts`, `pair-offset.ts`,
+`player-commands.ts`); the JavaScript runner already executes these vectors.
 
 ## Behavior and platform boundary
 

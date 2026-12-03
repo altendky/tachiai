@@ -167,7 +167,8 @@ test('Back retires the provider presentation; Forward returns Sources without re
   // Approved common Back order: controls then viewer, with no iframe history entry.
   await page.goBack();
   await expect(page.locator('#dock')).toBeHidden();
-  await page.goBack();
+  // The next Back asks "Stop playback?" (#617).
+  await page.goBack(); await page.locator('#confirm-stop').click();
   await expect(page.locator('#picker')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).providerPairProof.observe().cleanup?.cleanupConfirmed)).toBe(true);
   await page.goForward(); await expect(page.locator('#picker')).toBeVisible();

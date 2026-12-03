@@ -1,0 +1,90 @@
+{
+  "function": "behind_live_position",
+  "description": "A live feed's distance behind its live point, as the position row shows it. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "live reads behind live or live within two seconds (1)",
+      "input": {
+        "behindMs": 0
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "LIVE"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (2)",
+      "input": {
+        "behindMs": -3000
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "LIVE"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (3)",
+      "input": {
+        "behindMs": 3000
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "LIVE"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (4)",
+      "input": {
+        "behindMs": 2999
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "LIVE"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (5)",
+      "input": {
+        "behindMs": 3001
+      },
+      "expected": {
+        "kind": "behindLive",
+        "behindMs": 3001
+      },
+      "text": "−0:03"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (6)",
+      "input": {
+        "behindMs": 95000
+      },
+      "expected": {
+        "kind": "behindLive",
+        "behindMs": 95000
+      },
+      "text": "−1:35"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (7)",
+      "input": {
+        "behindMs": 3599999
+      },
+      "expected": {
+        "kind": "behindLive",
+        "behindMs": 3599999
+      },
+      "text": "−59:59"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (8)",
+      "input": {
+        "behindMs": 3725000
+      },
+      "expected": {
+        "kind": "behindLive",
+        "behindMs": 3725000
+      },
+      "text": "−1:02:05"
+    }
+  ]
+}

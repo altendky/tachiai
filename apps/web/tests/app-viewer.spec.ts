@@ -82,7 +82,7 @@ test('one selected feed plays alone full-stage without pair-only controls, as on
   }), { timeout: 15000 }).toBe(true);
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.created)).toBe(1);
   await expect(page.locator('#pane-A')).toBeHidden(); await expect(page.locator('#pane-B video')).toHaveCount(1);
-  await expect(page.locator('#chip-B')).toHaveText('B · Owned configured stream 1');
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Owned configured stream 1');
   expect(await page.locator('#pane-B').boundingBox()).toEqual(await page.locator('#stage').boundingBox());
   if (await page.locator('#audio').isHidden()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await expect(page.locator('#timing')).toBeHidden();
@@ -144,7 +144,10 @@ test('common Back retires app playback and Forward never restores a retired owne
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.closed)).toBe(0);
   await page.goBack(); await expect(page.locator('#dock')).toBeHidden();
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.closed)).toBe(0);
-  await page.goBack();
+  // The next Back asks "Stop playback?" (#617); its Stop retires playback.
+  await page.goBack(); await expect(page.getByRole('dialog', { name: 'Stop playback?' })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).appViewerOwned.record.closed)).toBe(0);
+  await page.locator('#confirm-stop').click();
   await expect.poll(() => page.evaluate(() => (window as any).appViewerOwned.record.completions)).toBe(1);
   await page.goForward();
   await expect(page.locator('#viewer')).toBeHidden(); await expect(page.locator('video')).toHaveCount(0);
@@ -162,7 +165,7 @@ test('app unknown cleanup stays blocked and retained after Stop and repeated cal
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.created)).toBe(2);
 });
 
-test('a feed refused with a provider notice shows Android\'s message for it; others keep the generic failure', async ({ page }) => {
+test('a feed refused with a provider reason shows Android\'s pane for it; an unclassified one shows its preparation failure', async ({ page }) => {
   const origin = new URL(test.info().project.use.baseURL as string).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -178,7 +181,7 @@ test('a feed refused with a provider notice shows Android\'s message for it; oth
           qualities: [], quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' } });
         return { surface: document.createElement('div'), observe,
           load: async () => { state = 'failed'; changed(); return 'failed'; },
-          failure: () => state === 'failed' ? { stage: 'stream', phase: 'channel', ...(notices[source.id] ? { notice: notices[source.id] } : {}) } : undefined,
+          failure: () => state === 'failed' ? { stage: 'stream', phase: 'channel', ...(notices[source.id] ? { reason: notices[source.id] } : {}) } : undefined,
           play: async () => 'unavailable', pause() {}, relativePlan: () => ({ outcome: 'unavailable' }), seekRelative: async () => 'unavailable',
           setGain() {}, setQuality: () => 'unavailable', setQualityPreferences: () => 'unavailable', dispose: async () => {} };
       },
@@ -190,7 +193,77 @@ test('a feed refused with a provider notice shows Android\'s message for it; oth
   await page.goto('app.html');
   await expect.poll(() => page.evaluate(() => !!(window as any).appViewerNotice)).toBe(true);
   await page.locator('#watch').click();
-  await expect(page.locator('#message-A span')).toHaveText('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.', { useInnerText: true });
-  await expect(page.locator('#message-B span')).toHaveText('Playback failed.');
+  // A channel the provider isn't opening waits for it (#632).
+  await expect(page.locator('#message-A span')).toContainText('This channel isn\'t open for viewing right now. Waiting for it to open.\nLast checked ', { useInnerText: true });
+  await expect(page.getByRole('button', { name: 'A · Owned owned:a · Check now', exact: true })).toBeEnabled();
+  await expect(page.locator('#message-B span')).toHaveText('The provider could not prepare this feed.');
+  await expect(page.locator('#retry-B')).toBeHidden();
   await page.evaluate(() => (window as any).appViewerNotice.viewer.stop().catch(() => {}));
+});
+
+// The desktop keeps the display awake while the viewer is open, as Android's
+// viewer does (#975). A hidden page retires the viewer, which lets it go.
+test('the desktop keep-awake bridge is held while the app viewer is open', async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: unknown[] = [];
+    (window as any).keepAwakeCalls = calls;
+    (window as any).tachiaiDesktop = { keepAwake: { set: async (wanted: unknown) => { calls.push(wanted); return { ok: true }; } } };
+  });
+  await openViewer(page);
+  const calls = () => page.evaluate(() => (window as any).keepAwakeCalls);
+  expect(await calls()).toEqual([]);
+  await page.locator('#watch').click(); await playing(page);
+  expect(await calls()).toEqual([true]);
+  await page.evaluate(() => (window as any).appViewerOwned.viewer.stop());
+  expect(await calls()).toEqual([true, false]);
+  await page.locator('#watch').click(); await playing(page);
+  expect(await calls()).toEqual([true, false, true]);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(calls).toEqual([true, false, true, false]);
+  expect(await page.evaluate(() => (window as any).appViewerOwned.record.exited.length)).toBe(2);
+});
+
+// Media keys go through the pair's transport, as on Android, rather than
+// Chromium pausing each media element itself (#975).
+test('media session Play and Pause act on the pair through its transport; Stop and seeking do nothing', async ({ page }) => {
+  await page.addInitScript(() => {
+    const handlers: Record<string, unknown> = {};
+    (window as any).mediaHandlers = handlers;
+    const set = MediaSession.prototype.setActionHandler;
+    MediaSession.prototype.setActionHandler = function (action, handler) { handlers[action] = handler; return set.call(this, action, handler); };
+  });
+  await openViewer(page);
+  const session = () => page.evaluate(() => ({ state: navigator.mediaSession.playbackState,
+    actions: Object.entries((window as any).mediaHandlers).filter(([, handler]) => handler).map(([action]) => action).sort() }));
+  expect(await session()).toEqual({ state: 'none', actions: [] });
+  await page.locator('#watch').click(); await playing(page);
+  expect(await session()).toEqual({ state: 'playing', actions: ['pause', 'play', 'seekbackward', 'seekforward', 'seekto', 'stop'] });
+  const press = (action: string) => page.evaluate(action => (window as any).mediaHandlers[action]({ action }), action);
+  const paused = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.paused));
+  await press('pause');
+  await expect.poll(paused).toEqual([true, true]);
+  await expect(page.locator('#transport')).toHaveText('Play');
+  expect((await session()).state).toBe('paused');
+  const times = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.currentTime));
+  const before = await times();
+  await press('stop');
+  await page.evaluate(() => { const handlers = (window as any).mediaHandlers;
+    handlers.seekforward({ action: 'seekforward', seekOffset: 10 }); handlers.seekbackward({ action: 'seekbackward', seekOffset: 10 });
+    handlers.seekto({ action: 'seekto', seekTime: 0 }); });
+  await page.waitForTimeout(300);
+  expect(await paused()).toEqual([true, true]);
+  expect(await times()).toEqual(before);
+  await expect(page.locator('#transport')).toHaveText('Play');
+  await press('play'); await playing(page);
+  await expect(page.locator('#transport')).toHaveText('Pause');
+  expect((await session()).state).toBe('playing');
+  // The viewer's own Pause publishes the state a Play/Pause key toggles from.
+  if (await page.locator('#transport').isHidden()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#transport').click();
+  await expect.poll(async () => (await session()).state).toBe('paused');
+  await page.evaluate(() => (window as any).appViewerOwned.viewer.stop());
+  expect(await session()).toEqual({ state: 'none', actions: [] });
 });

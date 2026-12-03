@@ -1,0 +1,199 @@
+{
+  "function": "stale_live_resume",
+  "description": "#895. From the Android tests: NativeLiveRewindTest.",
+  "cases": [
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (1)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": -304,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": {
+        "kind": "oldest",
+        "targetMs": 5000
+      }
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (2)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": -304,
+        "durationMs": 6000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": {
+        "kind": "oldest",
+        "targetMs": 3000
+      }
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (3)",
+      "input": {
+        "positionMs": -1000,
+        "bufferedMs": -1000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": false
+      },
+      "expected": {
+        "kind": "liveDefault"
+      }
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (4)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": -304,
+        "durationMs": 32000,
+        "playRequested": false,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (5)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": -304,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": true,
+        "playedSinceSeek": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (6)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": 1000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (7)",
+      "input": {
+        "positionMs": 0,
+        "bufferedMs": 0,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (8)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": null,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing feed behind its window resumes at the oldest point only after it has played (9)",
+      "input": {
+        "positionMs": -350,
+        "bufferedMs": -304,
+        "durationMs": null,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": null
+    },
+    {
+      "name": "a window that slides while the resumed feed buffers does not loop at the oldest point (1)",
+      "input": {
+        "positionMs": 20000,
+        "bufferedMs": 20000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": false
+      },
+      "expected": null
+    },
+    {
+      "name": "a window that slides while the resumed feed buffers does not loop at the oldest point (2)",
+      "input": {
+        "positionMs": 14000,
+        "bufferedMs": 14000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": false
+      },
+      "expected": null
+    },
+    {
+      "name": "a window that slides while the resumed feed buffers does not loop at the oldest point (3)",
+      "input": {
+        "positionMs": 8000,
+        "bufferedMs": 8000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": false
+      },
+      "expected": null
+    },
+    {
+      "name": "a window that slides while the resumed feed buffers does not loop at the oldest point (4)",
+      "input": {
+        "positionMs": 2000,
+        "bufferedMs": 2000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": false
+      },
+      "expected": null
+    },
+    {
+      "name": "a window that slides while the resumed feed buffers does not loop at the oldest point (5)",
+      "input": {
+        "positionMs": -4000,
+        "bufferedMs": -4000,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": false
+      },
+      "expected": {
+        "kind": "liveDefault"
+      }
+    },
+    {
+      "name": "a window that slides while the resumed feed buffers does not loop at the oldest point (6)",
+      "input": {
+        "positionMs": -200,
+        "bufferedMs": -200,
+        "durationMs": 32000,
+        "playRequested": true,
+        "playingAd": false,
+        "playedSinceSeek": true
+      },
+      "expected": {
+        "kind": "oldest",
+        "targetMs": 5000
+      }
+    }
+  ]
+}

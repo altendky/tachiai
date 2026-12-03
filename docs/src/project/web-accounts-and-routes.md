@@ -16,7 +16,10 @@ unimplemented in the web app. The desktop (Electron) app
 now connects ABEMA accounts by observing ABEMA's own sign-in in a separate
 main-process window ([#882](https://github.com/altendky/tachiai/issues/882),
 [desktop README](../../../apps/desktop/README.md)); that observation is not
-available to an ordinary page, so the plain web handoff stays unresolved. Private grants must not be mixed into public
+available to an ordinary page, so the plain web handoff stays unresolved. The
+desktop app also keeps Twitch grants in its main process, encrypted with OS
+storage ([#975](https://github.com/altendky/tachiai/issues/975)), rather than in
+IndexedDB. Private grants must not be mixed into public
 setup exports or treated as equivalent to Android Keystore storage.
 
 Node/Vite build and development servers are tooling, not runtime application

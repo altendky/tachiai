@@ -1,0 +1,69 @@
+{
+  "function": "replay_resume_target_ms",
+  "description": "A retry resumes this session's last position. From the Android tests: ReplayPositionsTest, ReplayResumeLoadTest.",
+  "cases": [
+    {
+      "name": "retry uses this sessions position otherwise the saved one (1)",
+      "input": {
+        "retrying": false,
+        "retryPositionMs": null,
+        "savedPositionMs": 8000
+      },
+      "expected": 8000
+    },
+    {
+      "name": "retry uses this sessions position otherwise the saved one (2)",
+      "input": {
+        "retrying": true,
+        "retryPositionMs": 9000,
+        "savedPositionMs": 8000
+      },
+      "expected": 9000
+    },
+    {
+      "name": "retry uses this sessions position otherwise the saved one (3)",
+      "input": {
+        "retrying": true,
+        "retryPositionMs": null,
+        "savedPositionMs": 8000
+      },
+      "expected": 8000
+    },
+    {
+      "name": "retry uses this sessions position otherwise the saved one (4)",
+      "input": {
+        "retrying": true,
+        "retryPositionMs": null,
+        "savedPositionMs": null
+      },
+      "expected": null
+    },
+    {
+      "name": "retry uses this sessions position otherwise the saved one (5)",
+      "input": {
+        "retrying": false,
+        "retryPositionMs": 9000,
+        "savedPositionMs": null
+      },
+      "expected": null
+    },
+    {
+      "name": "start (1)",
+      "input": {
+        "retrying": false,
+        "retryPositionMs": null,
+        "savedPositionMs": 5335000
+      },
+      "expected": 5335000
+    },
+    {
+      "name": "start (2)",
+      "input": {
+        "retrying": true,
+        "retryPositionMs": 5395000,
+        "savedPositionMs": null
+      },
+      "expected": 5395000
+    }
+  ]
+}

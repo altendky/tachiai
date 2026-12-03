@@ -1,0 +1,60 @@
+{
+  "function": "delay_build_remaining_ms",
+  "description": "The countdown. From the Android tests: NativeDelayBuildTest.",
+  "cases": [
+    {
+      "name": "the countdown is the request less what the other feed has played since (1)",
+      "input": {
+        "movementMs": -90000,
+        "peerAdvanceMs": 0,
+        "heldAdvanceMs": 0
+      },
+      "expected": 90000
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (2)",
+      "input": {
+        "movementMs": -90000,
+        "peerAdvanceMs": 30000,
+        "heldAdvanceMs": 0
+      },
+      "expected": 60000
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (3)",
+      "input": {
+        "movementMs": -90000,
+        "peerAdvanceMs": 30000,
+        "heldAdvanceMs": 200
+      },
+      "expected": 60200
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (4)",
+      "input": {
+        "movementMs": -90000,
+        "peerAdvanceMs": 95000,
+        "heldAdvanceMs": 0
+      },
+      "expected": 0
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (5)",
+      "input": {
+        "movementMs": -5000,
+        "peerAdvanceMs": 30000,
+        "heldAdvanceMs": 0
+      },
+      "expected": 0
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (6)",
+      "input": {
+        "movementMs": -90000,
+        "peerAdvanceMs": 0,
+        "heldAdvanceMs": -22000
+      },
+      "expected": 68000
+    }
+  ]
+}

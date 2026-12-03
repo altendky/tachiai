@@ -1,0 +1,203 @@
+{
+  "function": "oldest_resume_notice",
+  "description": "The notice for an oldest-point resume. From the Android tests: NativeLiveRewindPairTest, NativeLiveRewindTest, NativeMarkedAlignmentTest, NativeMixedPairTest.",
+  "cases": [
+    {
+      "name": "a single feed paused past its oldest point resumes there",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a"
+          ]
+        },
+        "pair": false
+      },
+      "expected": {
+        "subject": {
+          "kind": "theFeed"
+        },
+        "offsetNotKept": false
+      },
+      "text": "The feed passed the oldest recorded point while paused, so playback resumed there."
+    },
+    {
+      "name": "a partner that cannot move as far stays put and the offset is no longer held",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            }
+          ],
+          "keepsOffset": false,
+          "stale": [
+            "a"
+          ]
+        },
+        "pair": true
+      },
+      "expected": {
+        "subject": {
+          "kind": "side",
+          "side": "a"
+        },
+        "offsetNotKept": true
+      },
+      "text": "A passed the oldest recorded point while paused, so playback resumed there; the offset was not kept."
+    },
+    {
+      "name": "a paused feed past its oldest point resumes there with its partner, keeping the offset",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            },
+            {
+              "side": "b",
+              "targetMs": 225000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a"
+          ]
+        },
+        "pair": true
+      },
+      "expected": {
+        "subject": {
+          "kind": "side",
+          "side": "a"
+        },
+        "offsetNotKept": false
+      },
+      "text": "A passed the oldest recorded point while paused, so playback resumed there."
+    },
+    {
+      "name": "a pair moves together and keeps its offset when both can (1)",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            },
+            {
+              "side": "b",
+              "targetMs": 65000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a"
+          ]
+        },
+        "pair": true
+      },
+      "expected": {
+        "subject": {
+          "kind": "side",
+          "side": "a"
+        },
+        "offsetNotKept": false
+      },
+      "text": "A passed the oldest recorded point while paused, so playback resumed there."
+    },
+    {
+      "name": "a pair moves together and keeps its offset when both can (2)",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            },
+            {
+              "side": "b",
+              "targetMs": 23000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a",
+            "b"
+          ]
+        },
+        "pair": true
+      },
+      "expected": {
+        "subject": {
+          "kind": "bothFeeds"
+        },
+        "offsetNotKept": false
+      },
+      "text": "Both feeds passed the oldest recorded point while paused, so playback resumed there."
+    },
+    {
+      "name": "selected buffered continuation supports both timing operations but never an explicit Play",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "b",
+              "targetMs": 5000
+            }
+          ],
+          "keepsOffset": false,
+          "stale": [
+            "b"
+          ]
+        },
+        "pair": true
+      },
+      "expected": {
+        "subject": {
+          "kind": "side",
+          "side": "b"
+        },
+        "offsetNotKept": true
+      },
+      "text": "B passed the oldest recorded point while paused, so playback resumed there; the offset was not kept."
+    },
+    {
+      "name": "untouched playing negative live point continues buffered data after a B advance only",
+      "input": {
+        "plan": {
+          "targets": [
+            {
+              "side": "a",
+              "targetMs": 5000
+            },
+            {
+              "side": "b",
+              "targetMs": 29000
+            }
+          ],
+          "keepsOffset": true,
+          "stale": [
+            "a"
+          ]
+        },
+        "pair": true
+      },
+      "expected": {
+        "subject": {
+          "kind": "side",
+          "side": "a"
+        },
+        "offsetNotKept": false
+      },
+      "text": "A passed the oldest recorded point while paused, so playback resumed there."
+    }
+  ]
+}

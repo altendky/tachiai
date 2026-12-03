@@ -1,0 +1,5380 @@
+{
+  "function": "pair_offset_drift_apply",
+  "description": "Diagnostic observation, never alignment authority or a reason to seek. From the Android tests: PairOffsetDriftObserverTest.",
+  "cases": [
+    {
+      "name": "sample (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 0,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000010000,
+            "lastBMs": 1700000010000
+          },
+          "lastNowMs": 0,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 0,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (2)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000010000,
+            "lastBMs": 1700000010000
+          },
+          "lastNowMs": 0,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000005000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000005200,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "nowMs": 5000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": null,
+          "lastNowMs": 5000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "changed",
+            "driftMs": null,
+            "baselineAgeMs": null,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (3)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": null,
+          "lastNowMs": 5000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000006000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000006200,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "nowMs": 6000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 6000,
+            "a": {
+              "clockMs": 1700000016000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 1700000016200,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "lastAMs": 1700000016000,
+            "lastBMs": 1700000016200
+          },
+          "lastNowMs": 6000,
+          "segment": 2
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 0,
+            "segment": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (4)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000010000,
+            "lastBMs": 1700000010000
+          },
+          "lastNowMs": 0,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000005000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000005200,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000021000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000022000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000021000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000022000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 5000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": null,
+          "lastNowMs": 5000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "unknown",
+            "driftMs": null,
+            "baselineAgeMs": null,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (5)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": null,
+          "lastNowMs": 5000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000006000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000006200,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000021000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000022000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000021000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000022000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 6000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 6000,
+            "a": {
+              "clockMs": 1700000016000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 1700000016200,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000021000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000022000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 21,
+                  "startTimeMs": 1700000021000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 22,
+                  "startTimeMs": 1700000022000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000016000,
+            "lastBMs": 1700000016200
+          },
+          "lastNowMs": 6000,
+          "segment": 2
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 0,
+            "segment": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (6)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 9000000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 9000000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 0,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 9000000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 9000000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000010000,
+            "lastBMs": 9000000010000
+          },
+          "lastNowMs": 0,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 0,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (7)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 9000000000000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 9000000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000010000,
+            "lastBMs": 9000000010000
+          },
+          "lastNowMs": 0,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000001000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000001000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 9000000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 1000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 9000000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000011000,
+            "lastBMs": 9000000011000
+          },
+          "lastNowMs": 1000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 1000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (8)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 1,
+                  "startTimeMs": 9000000001000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000011000,
+            "lastBMs": 9000000011000
+          },
+          "lastNowMs": 1000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000002000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000002000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 2000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000012000,
+            "lastBMs": 9000000012000
+          },
+          "lastNowMs": 2000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 2000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (9)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 2,
+                  "startTimeMs": 9000000002000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000012000,
+            "lastBMs": 9000000012000
+          },
+          "lastNowMs": 2000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000003000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000003000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 3000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000013000,
+            "lastBMs": 9000000013000
+          },
+          "lastNowMs": 3000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 3000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (10)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 3,
+                  "startTimeMs": 1700000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 3,
+                  "startTimeMs": 9000000003000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000013000,
+            "lastBMs": 9000000013000
+          },
+          "lastNowMs": 3000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000004000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000004000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 4000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000014000,
+            "lastBMs": 9000000014000
+          },
+          "lastNowMs": 4000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 4000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (11)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 4,
+                  "startTimeMs": 1700000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 4,
+                  "startTimeMs": 9000000004000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000014000,
+            "lastBMs": 9000000014000
+          },
+          "lastNowMs": 4000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000005000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000005000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 5000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000015000,
+            "lastBMs": 9000000015000
+          },
+          "lastNowMs": 5000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 5000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (12)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 5,
+                  "startTimeMs": 1700000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 5,
+                  "startTimeMs": 9000000005000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000015000,
+            "lastBMs": 9000000015000
+          },
+          "lastNowMs": 5000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000006000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000006000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 6000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000016000,
+            "lastBMs": 9000000016000
+          },
+          "lastNowMs": 6000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 6000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (13)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 6,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 6,
+                  "startTimeMs": 9000000006000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000016000,
+            "lastBMs": 9000000016000
+          },
+          "lastNowMs": 6000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000007000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000007000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 7000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000017000,
+            "lastBMs": 9000000017000
+          },
+          "lastNowMs": 7000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 7000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (14)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 7,
+                  "startTimeMs": 1700000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 7,
+                  "startTimeMs": 9000000007000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000017000,
+            "lastBMs": 9000000017000
+          },
+          "lastNowMs": 7000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000008000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000008000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 8000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000018000,
+            "lastBMs": 9000000018000
+          },
+          "lastNowMs": 8000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 8000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (15)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 8,
+                  "startTimeMs": 1700000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 8,
+                  "startTimeMs": 9000000008000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000018000,
+            "lastBMs": 9000000018000
+          },
+          "lastNowMs": 8000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000009000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000009000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 9000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000019000,
+            "lastBMs": 9000000019000
+          },
+          "lastNowMs": 9000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 9000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (16)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 9,
+                  "startTimeMs": 1700000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 9,
+                  "startTimeMs": 9000000009000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000019000,
+            "lastBMs": 9000000019000
+          },
+          "lastNowMs": 9000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000010000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000010000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 10000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000020000,
+            "lastBMs": 9000000020000
+          },
+          "lastNowMs": 10000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 10000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (17)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 9000000010000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000020000,
+            "lastBMs": 9000000020000
+          },
+          "lastNowMs": 10000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000011000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000011000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 11000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000021000,
+            "lastBMs": 9000000021000
+          },
+          "lastNowMs": 11000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 11000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (18)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 11,
+                  "startTimeMs": 9000000011000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000021000,
+            "lastBMs": 9000000021000
+          },
+          "lastNowMs": 11000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000012000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000012000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 12000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000022000,
+            "lastBMs": 9000000022000
+          },
+          "lastNowMs": 12000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 12000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (19)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 12,
+                  "startTimeMs": 1700000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 12,
+                  "startTimeMs": 9000000012000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000022000,
+            "lastBMs": 9000000022000
+          },
+          "lastNowMs": 12000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000013000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000013000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 13000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000023000,
+            "lastBMs": 9000000023000
+          },
+          "lastNowMs": 13000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 13000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (20)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 13,
+                  "startTimeMs": 1700000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 13,
+                  "startTimeMs": 9000000013000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000023000,
+            "lastBMs": 9000000023000
+          },
+          "lastNowMs": 13000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000014000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000014000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 14000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000024000,
+            "lastBMs": 9000000024000
+          },
+          "lastNowMs": 14000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 14000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (21)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 14,
+                  "startTimeMs": 1700000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 14,
+                  "startTimeMs": 9000000014000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000024000,
+            "lastBMs": 9000000024000
+          },
+          "lastNowMs": 14000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000015000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000015000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 15000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000025000,
+            "lastBMs": 9000000025000
+          },
+          "lastNowMs": 15000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 15000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (22)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 15,
+                  "startTimeMs": 1700000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 15,
+                  "startTimeMs": 9000000015000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000025000,
+            "lastBMs": 9000000025000
+          },
+          "lastNowMs": 15000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000016000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000016000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 16000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000026000,
+            "lastBMs": 9000000026000
+          },
+          "lastNowMs": 16000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 16000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (23)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 16,
+                  "startTimeMs": 1700000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 16,
+                  "startTimeMs": 9000000016000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000026000,
+            "lastBMs": 9000000026000
+          },
+          "lastNowMs": 16000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000017000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000017000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 1700000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 9000000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 17000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 1700000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 9000000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000027000,
+            "lastBMs": 9000000027000
+          },
+          "lastNowMs": 17000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 17000,
+            "segment": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sample (24)",
+      "input": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 17,
+                  "startTimeMs": 1700000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 1700000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 17,
+                  "startTimeMs": 9000000017000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 9000000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000027000,
+            "lastBMs": 9000000027000
+          },
+          "lastNowMs": 17000,
+          "segment": 1
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "timing": null,
+            "a": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000018000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 10000,
+              "durationMs": 60000,
+              "bufferedMs": 10000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000018000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": false,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 1700000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 9000000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 20,
+                  "startTimeMs": 9000000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "nowMs": 18000,
+            "blocked": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "pair": 1,
+          "revision": 0,
+          "timing": null,
+          "baseline": {
+            "atMs": 0,
+            "a": {
+              "clockMs": 1700000010000,
+              "live": true
+            },
+            "b": {
+              "clockMs": 9000000010000,
+              "live": true
+            },
+            "aWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 18,
+                  "startTimeMs": 1700000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 1700000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 20,
+                  "startTimeMs": 1700000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bWitness": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 18,
+                  "startTimeMs": 9000000018000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 19,
+                  "startTimeMs": 9000000019000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 20,
+                  "startTimeMs": 9000000020000,
+                  "durationMs": 1000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "lastAMs": 1700000028000,
+            "lastBMs": 9000000028000
+          },
+          "lastNowMs": 18000,
+          "segment": 1
+        },
+        "outcomes": [
+          {
+            "status": "measuring",
+            "driftMs": 0,
+            "baselineAgeMs": 18000,
+            "segment": 1
+          }
+        ]
+      }
+    }
+  ]
+}

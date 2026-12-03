@@ -1,0 +1,40 @@
+{
+  "function": "timing_constants",
+  "description": "Every timing constant, as Android declares them.",
+  "cases": [
+    {
+      "name": "the constants",
+      "input": {},
+      "expected": {
+        "liveRewindFloorBeyondWindowMs": 120000,
+        "liveRewindMarginMs": 30000,
+        "liveDelayLimitMs": 360000,
+        "liveRewindMaxSpanMs": 390000,
+        "liveRewindMaxBytes": 268435456,
+        "liveOldestResumeMarginMs": 5000,
+        "comfortableLiveMarginMs": 10000,
+        "delayBuildHoldMarginMs": 30000,
+        "delayBuildReanchorLimit": 3,
+        "delayBuildSlackMs": 60000,
+        "delayBuildResumeLimitMs": 8000,
+        "holdRecheckToleranceMs": 1000,
+        "skipEndMarginMs": 1000,
+        "liveSkipStartMarginMs": 5000,
+        "skipShortMs": 10000,
+        "skipLongMs": 60000,
+        "scrubCommitIdleMs": 1000,
+        "scrubAccelerateAfterMs": 500,
+        "liveEdgeMs": 3000,
+        "settleLimitMs": 8000,
+        "settleToleranceMs": 100,
+        "maxPairOffsetMs": 86400000,
+        "maxReplayPositionRecords": 200,
+        "maxReplayPositionMs": 604800000,
+        "replayPositionSaveIntervalMs": 10000,
+        "replayResumeStallMs": 8000,
+        "replayResumeLimitMs": 30000,
+        "replayResumeTargetToleranceMs": 1000
+      }
+    }
+  ]
+}

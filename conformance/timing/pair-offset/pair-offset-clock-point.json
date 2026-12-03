@@ -1,0 +1,636 @@
+{
+  "function": "pair_offset_clock_point",
+  "description": "A feed's clock point at `now_ms`, only while it plainly plays. From the samples the Android PairOffsetRetryEstimateTest and PairOffsetDeviationGuardTest record and compare.",
+  "cases": [
+    {
+      "name": "tick (1)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 44000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1200
+      },
+      "expected": {
+        "clockMs": -42800,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (2)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 12000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1200
+      },
+      "expected": {
+        "clockMs": -10800,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (3)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 44000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1400
+      },
+      "expected": {
+        "clockMs": -42600,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (4)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 12000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1400
+      },
+      "expected": {
+        "clockMs": -10600,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (5)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 44000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1600
+      },
+      "expected": {
+        "clockMs": -42400,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (6)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 12000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1600
+      },
+      "expected": {
+        "clockMs": -10400,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (7)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 44000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1800
+      },
+      "expected": {
+        "clockMs": -42200,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (8)",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": 12000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1800
+      },
+      "expected": {
+        "clockMs": -10200,
+        "sliding": true,
+        "liveOffset": true
+      }
+    },
+    {
+      "name": "tick (331)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1200
+      },
+      "expected": {
+        "clockMs": -38800,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (332)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1400
+      },
+      "expected": {
+        "clockMs": -38600,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (333)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1600
+      },
+      "expected": {
+        "clockMs": -38400,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (334)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1800
+      },
+      "expected": {
+        "clockMs": -38200,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (335)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 2000
+      },
+      "expected": {
+        "clockMs": -38000,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (336)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 2200
+      },
+      "expected": {
+        "clockMs": -37800,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (337)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 2400
+      },
+      "expected": {
+        "clockMs": -37600,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "tick (338)",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 50000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 0,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 2600
+      },
+      "expected": {
+        "clockMs": -37400,
+        "sliding": true,
+        "liveOffset": false
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (2)",
+      "input": {
+        "sample": {
+          "positionMs": 115000,
+          "durationMs": 120000,
+          "bufferedMs": 115000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1700000000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1005000
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (6)",
+      "input": {
+        "sample": {
+          "positionMs": 115000,
+          "durationMs": 120000,
+          "bufferedMs": 115000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1700000000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": -1
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (1)",
+      "input": {
+        "sample": null,
+        "nowMs": 1010000
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (2)",
+      "input": {
+        "sample": null,
+        "nowMs": 1000000
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (3)",
+      "input": {
+        "sample": {
+          "positionMs": null,
+          "durationMs": 120000,
+          "bufferedMs": 115000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1700000000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1010000
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (4)",
+      "input": {
+        "sample": {
+          "positionMs": null,
+          "durationMs": 120000,
+          "bufferedMs": 115000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1700000000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1000000
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (5)",
+      "input": {
+        "sample": {
+          "positionMs": -1,
+          "durationMs": 120000,
+          "bufferedMs": 115000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1700000000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1010000
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (6)",
+      "input": {
+        "sample": {
+          "positionMs": -1,
+          "durationMs": 120000,
+          "bufferedMs": 115000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1700000000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "nowMs": 1000000
+      },
+      "expected": null
+    }
+  ]
+}

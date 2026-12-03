@@ -1,0 +1,314 @@
+{
+  "function": "playback_clock",
+  "description": "A playback time in whole seconds. From the Android tests: ReplayPositionsTest, ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (1)",
+      "input": {
+        "ms": 60000,
+        "totalMs": 600000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 1,
+        "seconds": 0,
+        "withHours": false
+      },
+      "text": "1:00"
+    },
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (2)",
+      "input": {
+        "ms": 600000,
+        "totalMs": 600000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 10,
+        "seconds": 0,
+        "withHours": false
+      },
+      "text": "10:00"
+    },
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (3)",
+      "input": {
+        "ms": 0,
+        "totalMs": 600000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 0,
+        "withHours": false
+      },
+      "text": "0:00"
+    },
+    {
+      "name": "resume notice names where each feed resumed (1)",
+      "input": {
+        "ms": 8045000,
+        "totalMs": 17100000
+      },
+      "expected": {
+        "hours": 2,
+        "minutes": 14,
+        "seconds": 5,
+        "withHours": true
+      },
+      "text": "2:14:05"
+    },
+    {
+      "name": "resume notice names where each feed resumed (2)",
+      "input": {
+        "ms": 245000,
+        "totalMs": 600000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 4,
+        "seconds": 5,
+        "withHours": false
+      },
+      "text": "4:05"
+    },
+    {
+      "name": "resume notice names where each feed resumed (3)",
+      "input": {
+        "ms": 8057000,
+        "totalMs": 17100000
+      },
+      "expected": {
+        "hours": 2,
+        "minutes": 14,
+        "seconds": 17,
+        "withHours": true
+      },
+      "text": "2:14:17"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (1)",
+      "input": {
+        "ms": 3001,
+        "totalMs": 3001
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 3,
+        "withHours": false
+      },
+      "text": "0:03"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (2)",
+      "input": {
+        "ms": 95000,
+        "totalMs": 95000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 1,
+        "seconds": 35,
+        "withHours": false
+      },
+      "text": "1:35"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (3)",
+      "input": {
+        "ms": 3599999,
+        "totalMs": 3599999
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 59,
+        "seconds": 59,
+        "withHours": false
+      },
+      "text": "59:59"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (4)",
+      "input": {
+        "ms": 3725000,
+        "totalMs": 3725000
+      },
+      "expected": {
+        "hours": 1,
+        "minutes": 2,
+        "seconds": 5,
+        "withHours": true
+      },
+      "text": "1:02:05"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (5)",
+      "input": {
+        "ms": 85000,
+        "totalMs": 180000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 1,
+        "seconds": 25,
+        "withHours": false
+      },
+      "text": "1:25"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (6)",
+      "input": {
+        "ms": 180000,
+        "totalMs": 180000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 3,
+        "seconds": 0,
+        "withHours": false
+      },
+      "text": "3:00"
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (1)",
+      "input": {
+        "ms": 6130000,
+        "totalMs": 12240000
+      },
+      "expected": {
+        "hours": 1,
+        "minutes": 42,
+        "seconds": 10,
+        "withHours": true
+      },
+      "text": "1:42:10"
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (2)",
+      "input": {
+        "ms": 12240000,
+        "totalMs": 12240000
+      },
+      "expected": {
+        "hours": 3,
+        "minutes": 24,
+        "seconds": 0,
+        "withHours": true
+      },
+      "text": "3:24:00"
+    },
+    {
+      "name": "times use hours only for long totals (1)",
+      "input": {
+        "ms": 17100000,
+        "totalMs": 17100000
+      },
+      "expected": {
+        "hours": 4,
+        "minutes": 45,
+        "seconds": 0,
+        "withHours": true
+      },
+      "text": "4:45:00"
+    },
+    {
+      "name": "times use hours only for long totals (2)",
+      "input": {
+        "ms": 9999,
+        "totalMs": 3600000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 9,
+        "withHours": true
+      },
+      "text": "0:00:09"
+    },
+    {
+      "name": "times use hours only for long totals (3)",
+      "input": {
+        "ms": 3600000,
+        "totalMs": 3600000
+      },
+      "expected": {
+        "hours": 1,
+        "minutes": 0,
+        "seconds": 0,
+        "withHours": true
+      },
+      "text": "1:00:00"
+    },
+    {
+      "name": "times use hours only for long totals (4)",
+      "input": {
+        "ms": 725000,
+        "totalMs": 2700000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 12,
+        "seconds": 5,
+        "withHours": false
+      },
+      "text": "12:05"
+    },
+    {
+      "name": "times use hours only for long totals (5)",
+      "input": {
+        "ms": 2700000,
+        "totalMs": 2700000
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 45,
+        "seconds": 0,
+        "withHours": false
+      },
+      "text": "45:00"
+    },
+    {
+      "name": "times use hours only for long totals (6)",
+      "input": {
+        "ms": -5,
+        "totalMs": 59999
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 0,
+        "withHours": false
+      },
+      "text": "0:00"
+    },
+    {
+      "name": "times use hours only for long totals (7)",
+      "input": {
+        "ms": 59999,
+        "totalMs": 59999
+      },
+      "expected": {
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 59,
+        "withHours": false
+      },
+      "text": "0:59"
+    },
+    {
+      "name": "times use hours only for long totals (8)",
+      "input": {
+        "ms": 3601000,
+        "totalMs": 60000
+      },
+      "expected": {
+        "hours": 1,
+        "minutes": 0,
+        "seconds": 1,
+        "withHours": true
+      },
+      "text": "1:00:01"
+    }
+  ]
+}

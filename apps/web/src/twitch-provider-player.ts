@@ -9,9 +9,11 @@ import { TwitchOwnedLifetime } from './twitch-owned-lifetime';
 import { TwitchMediaDiagnostics, ownedMediaObserver } from './twitch-media-diagnostic';
 import { twitchMediaRequest } from './twitch-shaka-transport';
 import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-router';
-import { httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
+import { failureObservation, httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
+import type { FeedObservation } from './feed-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
+import { shakaPlayerCategory, twitchAccountFeedReason, twitchPlayerReason, twitchRequestReason } from './twitch-feed-failure';
 
 // Why an owner retired this feed without the feed itself failing first.
 export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
@@ -41,6 +43,9 @@ export class TwitchProviderPlayer implements PlayerSession {
   private readonly quality = new ProviderDefaultQuality();
   private readonly evidence = new TwitchMediaDiagnostics();
   private failed?: PlaybackFailure;
+  // Refused media requests, then the failure that stopped the feed, for the
+  // core's failure latch (as Android's PrototypeTwitchSession).
+  private readonly observations: FeedObservation<PlaybackFailure>[] = [];
   private phase: PlaybackFailurePhase = 'source';
   private mediaHttp?: number;
   private formats: PlayheadFormats = { basis: 'last-sdk-buffered-playhead' };
@@ -108,7 +113,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         this.prepareTimer = setTimeout(() => {
           // One deadline covers source preparation and media load; name which.
           this.evidence.loadTimeout();
-          this.fail({ stage: 'timeout', phase: this.phase, ...(this.phase === 'media' ? { media: this.evidence.snapshot() } : {}) });
+          this.fail({ stage: 'timeout', phase: this.phase, reason: 'preparation-timeout', ...(this.phase === 'media' ? { media: this.evidence.snapshot() } : {}) });
         }, remaining);
         const uri = await this.wait(this.options.freshSource(this.lifetime.signal, phase => { if (this.state === 'loading') this.phase = phase; }));
         this.phase = 'media';
@@ -121,7 +126,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         const route = this.route = new TwitchMediaRoute(current, replay);
         player.addEventListener('error', event => {
           if (!current()) return;
-          this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure());
+          this.evidence.sdk((event as Event & { detail?: unknown }).detail); this.fail(this.mediaFailure(this.behindLiveWindow()));
         });
         player.addEventListener('mediaqualitychanged', event => {
           if (!current()) return;
@@ -141,7 +146,8 @@ export class TwitchProviderPlayer implements PlayerSession {
         if (!current()) throw refused();
         player.getNetworkingEngine()!.registerRequestFilter((type, request) => {
           const identity = twitchMediaRequest(type, request.method);
-          const observe = ownedMediaObserver(current, this.evidence, () => {}, http => { this.mediaHttp ??= httpStatus(http); });
+          const observe = ownedMediaObserver(current, this.evidence, () => {},
+            http => { this.mediaHttp ??= httpStatus(http); this.requestRefused(http); });
           route.bind(request, observe); observe({ checkpoint: 'request-filter', ...identity });
           if (!current() || !request.uris.length || request.uris.some(value => !allowedTwitchMedia(value, replay))) throw refused();
           request.allowCrossSiteCredentials = false;
@@ -227,18 +233,38 @@ export class TwitchProviderPlayer implements PlayerSession {
   setQualityPreferences(value: QualityPreferences): CommandResult { return this.ready() ? this.quality.request(value) : 'unavailable'; }
 
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
-  private mediaFailure(): PlaybackFailure {
-    return { stage: 'media', phase: 'media', ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media: this.evidence.snapshot() };
+  failureObservations(): readonly FeedObservation<PlaybackFailure>[] { return this.state === 'failed' ? this.observations : []; }
+  // A refused media request, observed before the player fails.
+  private requestRefused(http: number | undefined): void {
+    const media = this.evidence.snapshot(), status = httpStatus(http), reason = twitchRequestReason(status, media.refusal);
+    if (!reason || !this.current()) return;
+    // Android's media size limit is an explicit terminal failure.
+    this.observations.push({ kind: reason === 'playback-limit' ? 'terminal' : 'remember',
+      failure: { stage: 'media', phase: 'media', reason, ...(status === undefined ? {} : { httpStatus: status }), media } });
+  }
+  // A live feed whose playhead is behind its seek range when the player fails.
+  private behindLiveWindow(): boolean {
+    try {
+      const range = this.player?.isLive() ? this.player.seekRange() : undefined;
+      return range !== undefined && Number.isFinite(range.start) && this.surface.currentTime < range.start;
+    } catch { return false; }
+  }
+  private mediaFailure(behindLiveWindow = false): PlaybackFailure {
+    const media = this.evidence.snapshot(), reason = twitchPlayerReason(media);
+    const category = reason === 'player-failed' ? shakaPlayerCategory(media.sdkCategory, media.sdkCode, behindLiveWindow) : undefined;
+    return { stage: 'media', phase: 'media', reason, ...(category ? { playerCategory: category } : {}),
+      ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media };
   }
   private retired(): PlaybackFailure {
     let retirement: TwitchFeedRetirement | undefined;
     try { retirement = this.options.retirement?.(); } catch {}
-    return retirement?.kind === 'account' ? { stage: 'account', phase: this.phase, accountReason: retirement.reason ?? 'invalidated' } :
-      { stage: 'cancelled', phase: this.phase };
+    if (retirement?.kind !== 'account') return { stage: 'cancelled', phase: this.phase, reason: 'stopped' };
+    const accountReason = retirement.reason ?? 'invalidated';
+    return { stage: 'account', phase: this.phase, reason: twitchAccountFeedReason(accountReason), accountReason };
   }
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;
-    this.failed = cause;
+    this.failed = cause; this.observations.push(failureObservation(cause));
     try { this.frozen = this.sample(); } catch {}
     this.state = 'failed'; this.wantsPlaying = false; ++this.playIntent;
     this.lifetime.abort(); this.route?.retire(); clearTimeout(this.prepareTimer);

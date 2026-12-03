@@ -3,6 +3,8 @@ export interface ViewerHistoryLayer {
   controls: boolean;
   panel?: ViewerHistoryPanel;
   menu: boolean;
+  // "Stop playback?" is open (#617).
+  confirm: boolean;
 }
 export interface ViewerHistorySnapshot extends ViewerHistoryLayer {
   mode: 'sources' | 'viewer';
@@ -13,7 +15,7 @@ interface Callbacks {
   stop(background?: boolean): Promise<void>;
   changed(): void;
 }
-type Kind = 'sources' | 'hidden' | 'controls' | 'panel' | 'menu';
+type Kind = 'sources' | 'hidden' | 'controls' | 'panel' | 'menu' | 'confirm';
 interface Entry {
   schema: 1; owner: string; id: string; parent: string | null; position: number;
   epoch: string | null; kind: Kind; panel?: ViewerHistoryPanel;
@@ -29,15 +31,21 @@ function entry(value: unknown): value is Entry {
   if (!record(value) || Object.keys(value).some(k => !['schema', 'owner', 'id', 'parent', 'position', 'epoch', 'kind', 'panel'].includes(k))) return false;
   return value.schema === 1 && uuid(value.owner) && uuid(value.id) && (value.parent === null || uuid(value.parent)) &&
     Number.isSafeInteger(value.position) && (value.position as number) >= 0 && (value.position as number) <= 4 &&
-    (value.epoch === null || uuid(value.epoch)) && ['sources', 'hidden', 'controls', 'panel', 'menu'].includes(value.kind as string) &&
+    (value.epoch === null || uuid(value.epoch)) && ['sources', 'hidden', 'controls', 'panel', 'menu', 'confirm'].includes(value.kind as string) &&
     (value.panel === undefined || panels.includes(value.panel as string)) &&
     (value.kind === 'panel' ? value.panel !== undefined : value.kind === 'menu' || value.panel === undefined) &&
     (value.position === 0 ? value.kind === 'sources' && value.parent === null && value.epoch === null : value.parent !== null);
 }
 const equal = (a: Entry, b: Entry) => ['schema', 'owner', 'id', 'parent', 'position', 'epoch', 'kind', 'panel']
   .every(k => a[k as keyof Entry] === b[k as keyof Entry]);
-const layer = (value: Entry): ViewerHistoryLayer => ({controls: value.kind !== 'hidden', menu: value.kind === 'menu',
-  ...(value.panel ? {panel: value.panel} : {})});
+// A layer is its entry with what lies beneath it: "Stop playback?" keeps
+// the controls, and any panel, of the entries before it.
+const layer = (value: Entry, chain: readonly Entry[]): ViewerHistoryLayer => {
+  if (value.kind !== 'confirm') return {controls: value.kind !== 'hidden', menu: value.kind === 'menu', confirm: false,
+    ...(value.panel ? {panel: value.panel} : {})};
+  const panel = chain.find(e => e.kind === 'panel')?.panel;
+  return {controls: chain.some(e => e.kind === 'controls'), menu: false, confirm: true, ...(panel ? {panel} : {})};
+};
 
 // The registry contains only public navigation ownership, never playback state.
 // It lets reload recognize this tab's old entries without using history.length.
@@ -151,8 +159,10 @@ export class ViewerHistory {
     if (this.snapshot.controls) {
       values.push({kind: 'controls', epoch});
       if (this.snapshot.panel) values.push({kind: 'panel', panel: this.snapshot.panel, epoch});
-      if (this.snapshot.menu) values.push({kind: 'menu', ...(this.snapshot.panel ? {panel: this.snapshot.panel} : {}), epoch});
+      if (this.snapshot.menu && !this.snapshot.confirm) values.push({kind: 'menu', ...(this.snapshot.panel ? {panel: this.snapshot.panel} : {}), epoch});
     }
+    // Back on "Stop playback?" keeps watching: it is the top layer.
+    if (this.snapshot.confirm) values.push({kind: 'confirm', epoch});
     return values;
   }
 
@@ -222,11 +232,21 @@ export class ViewerHistory {
   private apply(value: Entry): void {
     this.internal = true;
     try {
-      const next = layer(value);
+      const next = layer(value, this.chain(value));
       if (this.snapshot) this.snapshot = {...this.snapshot, ...next};
       this.callbacks.apply(next);
     } finally {this.internal = false;}
     this.notify();
+  }
+
+  private confirm(): void {
+    const next: ViewerHistoryLayer = {controls: false, menu: false, confirm: true};
+    this.internal = true;
+    try {
+      if (this.snapshot) this.snapshot = {...this.snapshot, ...next, panel: undefined};
+      this.callbacks.apply(next);
+    } finally {this.internal = false;}
+    this.sync(); this.notify();
   }
 
   private stop(background: boolean): Promise<void> {
@@ -250,7 +270,7 @@ export class ViewerHistory {
   private retire(background: boolean): Promise<void> {
     this.active = undefined;
     this.queuedBack = 0;
-    if (this.snapshot) this.snapshot = {...this.snapshot, mode: 'sources', controls: true, panel: undefined, menu: false};
+    if (this.snapshot) this.snapshot = {...this.snapshot, mode: 'sources', controls: true, panel: undefined, menu: false, confirm: false};
     return this.stop(background);
   }
 
@@ -306,6 +326,12 @@ export class ViewerHistory {
     this.queuedBack = 0; // An actual browser traversal supersedes queued UI work.
     if (incoming && this.active && incoming.epoch === this.active.epoch && incoming.kind !== 'sources') {
       this.apply(incoming); return;
+    }
+    // Back past the viewer's last layer asks "Stop playback?" instead of
+    // stopping (#617): the viewer stays, with the question as its top layer.
+    if (incoming && this.active && incoming.kind === 'sources' && previous?.owner === incoming.owner &&
+        previous.epoch === this.active.epoch && previous.position > incoming.position) {
+      this.confirm(); return;
     }
     const wasSources = !this.active;
     void this.retire(false);

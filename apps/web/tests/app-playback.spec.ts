@@ -264,6 +264,22 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   await expect(page.locator('#retry-B')).toBeHidden();
   // The engine's own failure is not reported back as the feed's.
   expect((await events()).filter(event => event.startsWith('event 5 feedFailed'))).toEqual([]);
+  // No route works: the failure replaces the feed's own, with Retry, which
+  // asks the engine to walk again once, and only when pressed.
+  const exhausted = { reason: 'routesExhausted', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null,
+    routes: [tokyo], startup: null };
+  await emit('run', { run: 5, effects: [{ kind: 'retireFeeds', switch: 8, feeds: [0] }, { kind: 'failFeeds', feeds: [0], failure: exhausted }] });
+  await expect(page.locator('#message-A span')).toHaveText('No configured route is working (Tokyo 2). Tachiai doesn\'t fall back to the System network.');
+  await expect(page.locator('#retry-A')).toHaveText('Retry');
+  expect((await events()).filter(event => event.startsWith('event 5 userRetry'))).toEqual([]);
+  // (Status covers part of the stage.)
+  await page.locator('#retry-A').dispatchEvent('click');
+  await expect.poll(async () => (await events()).filter(event => event.startsWith('event 5 userRetry'))).toEqual(['event 5 userRetry 0']);
+  // Its walk finds none again: the feed shows it without walking once more.
+  await emit('run', { run: 5, effects: [{ kind: 'failFeeds', feeds: [0], failure: exhausted }] });
+  await expect(page.locator('#message-A span')).toHaveText('No configured route is working (Tokyo 2). Tachiai doesn\'t fall back to the System network.');
+  await page.waitForTimeout(500);
+  expect((await events()).filter(event => event.startsWith('event 5 userRetry'))).toEqual(['event 5 userRetry 0']);
   // Closing the viewer ends the run.
   if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);

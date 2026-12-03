@@ -47,6 +47,9 @@ export class AppRouteRun {
   private readonly listeners = new Set<(effects: RunEffect[]) => void>();
   private readonly viewListeners = new Set<() => void>();
   private stopped = false;
+  // A stopViewer effect, latched for a viewer that is not open yet.
+  stopRequested = false;
+  get ended(): boolean { return this.stopped; }
   constructor(readonly id: number, private readonly send: (event: RunEvent) => void, private readonly end: () => void) {}
 
   // From the engine: effects in order, and the feeds whose views changed.
@@ -55,6 +58,7 @@ export class AppRouteRun {
     for (const effect of effects) {
       if (effect.kind === 'failFeeds') for (const feed of effect.feeds) this.imposed.set(feed, effect.failure);
       if (effect.kind === 'retryFeeds') for (const feed of effect.feeds) this.imposed.delete(feed);
+      if (effect.kind === 'stopViewer') this.stopRequested = true;
     }
     for (const view of views) this.views.set(view.feed, view);
     if (effects.length) for (const listener of [...this.listeners]) { try { listener([...effects]); } catch {} }

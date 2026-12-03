@@ -75,7 +75,14 @@ export class RouteEngineHost {
   // A late Tick is harmless: every deadline compares with the clock it gets.
   private schedule(atMs: number): void {
     clearTimeout(this.wake);
-    this.wake = setTimeout(() => { this.wake = undefined; this.post({ kind: 'tick' }); }, Math.max(0, atMs - this.now()));
+    this.wake = setTimeout(() => {
+      this.wake = undefined;
+      this.post({ kind: 'tick' });
+      // A timer may fire a moment early on this clock; the engine then keeps
+      // the same deadline and asks for no new wake.
+      const at = this.state.wakeMs;
+      if (!this.wake && !this.closed && at !== null) this.schedule(at);
+    }, Math.max(0, atMs - this.now() + 1));
   }
 
   close(): void { this.closed = true; this.queue.length = 0; clearTimeout(this.wake); this.wake = undefined; }
@@ -160,10 +167,11 @@ export class RouteRuns {
       burst.timer = undefined;
       if (this.runs.get(id) !== run) return;
       const [outcome] = this.burst(run, feed, [{ kind: 'takeDue', nowMs: this.host().now() }]);
-      if (outcome?.kind !== 'request' || !outcome.request) return;
+      // A timer may fire a moment before its due time on this clock.
+      if (outcome?.kind !== 'request' || !outcome.request) { if (burst.state?.pending) this.arm(id, feed); return; }
       burst.member++;
       run.sink.effects([{ kind: 'retryFeeds', feeds: [feed], retry: 'automatic' }]);
-    }, Math.max(0, due - this.host().now()));
+    }, Math.max(0, due - this.host().now() + 1));
   }
 
   event(id: number, event: RunEvent): void {

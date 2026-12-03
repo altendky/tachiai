@@ -292,3 +292,44 @@ test('a sidecar build reports only known kinds, once each, or none at all', () =
     '{"kinds":["socks5"],"extra":1}', '{"kinds":[1]}', 'not json'])
     assert.deepEqual(parseRouteKinds(text), [], text);
 });
+
+// D6: the startup walk's attempt reads a saved route's own answer to a tunnel
+// request; a feed's evidence is Chromium's error for the provider's request.
+test('a route attempt reads the route\'s tunnel answer, and Chromium\'s refused tunnel is the route\'s connect failure', async () => {
+  const { createServer } = await import('node:net');
+  const { probeRoute, ROUTE_CANCELLED, ROUTE_REFUSED, ROUTE_TIMED_OUT } = await import('../dist/route-probe.js');
+  const { loadCore } = await import('../dist/core.js');
+  const answers = ['HTTP/1.1 200 Connection established\r\n\r\n', 'HTTP/1.1 502 Bad Gateway\r\n\r\n', 'close', 'silent'];
+  const seen = [];
+  const server = createServer(socket => {
+    socket.on('error', () => {});
+    socket.once('data', chunk => {
+      seen.push(chunk.toString('latin1'));
+      const answer = answers.shift();
+      if (answer === 'close') socket.destroy(); else if (answer !== 'silent') socket.write(answer);
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    assert.equal(await probeRoute(port, 'Basic dXNlcjpwYXNz', 'owned-twitch.localhost:443', 2000), undefined);
+    assert.equal(seen[0], 'CONNECT owned-twitch.localhost:443 HTTP/1.1\r\nHost: owned-twitch.localhost:443\r\nProxy-Authorization: Basic dXNlcjpwYXNz\r\n\r\n');
+    assert.deepEqual(await probeRoute(port, 'Basic x', 'owned-twitch.localhost:443', 2000), ROUTE_REFUSED);
+    assert.deepEqual(await probeRoute(port, 'Basic x', 'owned-twitch.localhost:443', 2000), ROUTE_REFUSED);
+    assert.deepEqual(await probeRoute(port, 'Basic x', 'owned-twitch.localhost:443', 200), ROUTE_TIMED_OUT);
+    const controller = new AbortController(); controller.abort();
+    assert.deepEqual(await probeRoute(port, 'Basic x', 'owned-twitch.localhost:443', 2000, controller.signal), ROUTE_CANCELLED);
+  } finally { server.close(); }
+  // Nothing listening is the route's connect failure too.
+  assert.deepEqual(await probeRoute(port, 'Basic x', 'owned-twitch.localhost:443', 2000), ROUTE_REFUSED);
+  // The walk moves on after a refused or timed-out tunnel, and stops on a cancellation.
+  const core = loadCore(), retryable = evidence => core.startupRejectionRetryable({ reason: 'transport', transport: evidence });
+  assert.deepEqual([ROUTE_REFUSED, ROUTE_TIMED_OUT, ROUTE_CANCELLED].map(retryable), [true, true, false]);
+  // What Chromium reported for the dispatcher's and a route's refusals in
+  // the Electron routing fixture (routes.spec.ts) is retryable route evidence.
+  assert.deepEqual(core.chromiumTransportEvidence('net::ERR_TUNNEL_CONNECTION_FAILED'), ROUTE_REFUSED);
+  assert.equal(core.routeTransportRetryable(core.chromiumTransportEvidence('net::ERR_TUNNEL_CONNECTION_FAILED')), true);
+  // Main's own refusal is recorded by main as the route refusing; Chromium's
+  // name for it is no evidence of its own.
+  assert.equal(core.chromiumTransportEvidence('net::ERR_BLOCKED_BY_CLIENT'), null);
+});

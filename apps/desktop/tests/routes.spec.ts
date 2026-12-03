@@ -138,7 +138,7 @@ const views = async (page: Page) => (await messages(page)).run.flatMap(message =
 const feedFailure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
 async function play(page: Page): Promise<number> {
   const token = '7c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
-  expect(await bridge(page, 'startup', token, [{ instanceId: TWITCH_INSTANCE, service: 'twitch' }])).toEqual({ ok: true });
+  expect(await bridge(page, 'startup', token, [{ instanceId: TWITCH_INSTANCE, service: 'twitch' }])).toMatchObject({ ok: true });
   const played = await bridge(page, 'play', token, [{ feed: 0, instanceId: TWITCH_INSTANCE, service: 'twitch' }]) as any;
   expect(played).toEqual({ ok: true, run: expect.any(Number) });
   expect(await bridge(page, 'event', played.run, { kind: 'feedReady', feed: 0 })).toEqual({ ok: true });

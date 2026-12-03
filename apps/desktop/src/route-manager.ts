@@ -55,6 +55,8 @@ interface Walk {
 type Entry = { state: 'direct' } | { state: 'ready'; port: number; credentials: ProxyCredentials } | { state: 'starting' | 'failed' };
 
 const SYSTEM = 'SYSTEM';
+// What the dispatcher does with a provider: direct, refused, or which route port.
+const carried = (entry: Entry) => entry.state === 'ready' ? `ready:${entry.port}` : entry.state;
 const TERMINAL = new Set<RouteStartupStatus['kind']>(['using', 'usingSignIn', 'cancelled', 'timedOut', 'routesChanged', 'cleanupUnconfirmed', 'allFailed', 'stopped']);
 const basic = (credentials: ProxyCredentials) => `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
 
@@ -100,7 +102,7 @@ export class RouteManager {
   private identities: Record<RouteProvider, string> = { abema: '', twitch: '' };
   private generations: Record<RouteProvider, number> = { abema: 0, twitch: 0 };
   // What the dispatcher's last acknowledged table did with each provider.
-  private pushed: Record<RouteProvider, Entry['state']> = { abema: 'starting', twitch: 'starting' };
+  private pushed: Record<RouteProvider, string> = { abema: 'starting', twitch: 'starting' };
   private tableQueued = false;
   // Set only once the session's proxy is this process, with its table.
   private dispatcher?: RouteProcess;
@@ -132,6 +134,22 @@ export class RouteManager {
   // only resolves from the web sources.
   private get engine(): RouteEngineState { return this.host.engine as RouteEngineState; }
   private query(query: RouteQuery): RouteAnswer { return this.host.query(query) as RouteAnswer; }
+  // route_for(Service), asked on every request by blocks(): answered once
+  // per engine state.
+  private answered?: { state: RouteEngineState; answers: Partial<Record<RouteProvider, RouteAnswer>>; configured: Partial<Record<RouteProvider, Set<string>>> };
+  private serviceAnswer(service: RouteProvider): RouteAnswer {
+    return this.answers().answers[service] ??= this.query({ kind: 'service', service });
+  }
+  private answers() {
+    const state = this.engine;
+    if (this.answered?.state !== state) this.answered = { state, answers: {}, configured: {} };
+    return this.answered;
+  }
+  // The configurations the provider's instances configure now.
+  private configured(service: RouteProvider): Set<string> {
+    return this.answers().configured[service] ??= new Set((this.engine.settings?.instances ?? []).filter(instance => instance.service === service)
+      .flatMap(instance => instance.routes.map(route => route.choice.kind === 'systemNetwork' ? SYSTEM : route.config.kind === 'key' ? route.config.key : 'MISSING')));
+  }
   private post(...events: RouteEvent[]): void { this.host.post(...events); }
 
   private changed() { for (const listener of [...this.listeners]) { try { listener(); } catch {} } }
@@ -282,7 +300,8 @@ export class RouteManager {
     const entry = [...this.saved.values()].find(value => value.key === key);
     if (!entry || !this.offered.includes(entry.kind) || this.closing) return undefined;
     const transport: Transport = { key, kind: entry.kind, configuration: entry.configuration, state: 'starting',
-      held: current?.held ?? false, attempts: current?.attempts ?? 0, started: Promise.resolve(false) };
+      // Attempts still running count against the failed transport they used.
+      held: current?.held ?? false, attempts: 0, started: Promise.resolve(false) };
     this.transports.set(key, transport);
     transport.started = this.serial(() => this.launch(transport));
     this.queueTable();
@@ -348,9 +367,12 @@ export class RouteManager {
   // the state of that route's sidecar.
   private entry(provider: RouteProvider): Entry {
     if (this.closing) return { state: 'failed' };
-    const answer = this.query({ kind: 'service', service: provider });
+    const answer = this.serviceAnswer(provider);
     if (answer.kind === 'wait') return { state: 'starting' };
     if (answer.kind !== 'use') return { state: 'failed' };
+    // A playing selection outlives its route's removal until its switch moves
+    // it; meanwhile a route no instance configures carries nothing.
+    if (!this.configured(provider).has(answer.candidate.configuration)) return { state: 'failed' };
     if (answer.candidate.configuration === SYSTEM) return { state: 'direct' };
     const transport = this.transports.get(answer.candidate.configuration);
     if (transport?.state === 'ready' && transport.process?.port && transport.credentials)
@@ -383,7 +405,7 @@ export class RouteManager {
   private drained(): void {
     this.runs.settled();
     for (const provider of ROUTE_PROVIDERS) {
-      const answer = this.query({ kind: 'service', service: provider });
+      const answer = this.serviceAnswer(provider);
       const pools = (this.engine.settings?.instances ?? []).filter(instance => instance.service === provider)
         .map(instance => [instance.instanceId, instance.routes.map(route => [route.choice, route.config])]);
       const identity = JSON.stringify([answer.kind === 'use' ? answer.candidate.configuration : answer.kind, pools]);
@@ -463,7 +485,7 @@ export class RouteManager {
   // connections, so none opened under the previous table is reused.
   private async pushTable(target = this.dispatcher): Promise<boolean> {
     if (!target) return false;
-    const states = Object.fromEntries(ROUTE_PROVIDERS.map(provider => [provider, this.entry(provider).state])) as Record<RouteProvider, Entry['state']>;
+    const states = Object.fromEntries(ROUTE_PROVIDERS.map(provider => [provider, carried(this.entry(provider))])) as Record<RouteProvider, string>;
     const routes = this.table(), revision = ++this.revision;
     if (await target.apply(revision, { revision, routes })) {
       const moved = ROUTE_PROVIDERS.some(provider => this.pushed[provider] !== states[provider]) || JSON.stringify(routes) !== this.lastTable;
@@ -588,7 +610,9 @@ export class RouteManager {
 
   // Everything a window owns ends with it: its runs, its startups and its
   // bindings (navigation, renderer loss, destroy).
+  private readonly epochs = new Map<string, number>();
   release(prefix: string): void {
+    this.epochs.set(prefix, (this.epochs.get(prefix) ?? 0) + 1);
     for (const [run, owner] of [...this.runOwners]) if (owner === prefix) this.stopPlayback(owner, run);
     for (const [key, started] of [...this.startups]) if (key.startsWith(prefix)) { this.startups.delete(key); for (const walk of started.walks) this.closeWalk(walk); }
     for (const walk of [...this.walks]) if (!walk.background && walk.owner.startsWith(prefix)) this.closeWalk(walk);
@@ -611,8 +635,8 @@ export class RouteManager {
       // No dispatcher, and none to come: only the System network works.
       if (!this.dispatcher && !this.proxied && entry.state !== 'direct') return 'failed';
       if (entry.state === 'direct' && (this.pushed[provider] === 'direct' || !this.proxied)) return 'ready';
-      if (entry.state === 'ready' && this.pushed[provider] === 'ready' && this.dispatcher) return 'ready';
-      if (entry.state === 'starting' && this.query({ kind: 'service', service: provider }).kind === 'use') return 'waiting';
+      if (entry.state === 'ready' && this.pushed[provider] === carried(entry) && this.dispatcher) return 'ready';
+      if (entry.state === 'starting' && this.serviceAnswer(provider).kind === 'use') return 'waiting';
       if (entry.state === 'ready' || entry.state === 'direct') return 'waiting';
       return 'failed';
     };
@@ -630,7 +654,7 @@ export class RouteManager {
   // name, once it carries the provider.
   current(): Record<RouteProvider, { route: string; name: FailureRoute } | null> {
     const named = (provider: RouteProvider) => {
-      const answer = this.query({ kind: 'service', service: provider }), entry = this.entry(provider);
+      const answer = this.serviceAnswer(provider), entry = this.entry(provider);
       if (answer.kind !== 'use' || entry.state !== 'direct' && entry.state !== 'ready') return null;
       const choice = answer.candidate.choice;
       return { route: choice.kind === 'systemNetwork' ? 'system' : choice.routeId, name: answer.candidate.name };
@@ -642,8 +666,11 @@ export class RouteManager {
   // instance's candidate for the provider's current route. Any change to the
   // instance's routes refuses it for good; the next operation binds again.
   async bind(owner: string, instanceId: string, provider: RouteProvider): Promise<number | undefined> {
+    const epoch = this.epochs.get(owner) ?? 0;
     if (this.serviceOf(instanceId) !== provider || !await this.ready(provider) || this.closing) return undefined;
-    const answer = this.query({ kind: 'service', service: provider });
+    // The window may have gone while the route was awaited.
+    if ((this.epochs.get(owner) ?? 0) !== epoch) return undefined;
+    const answer = this.serviceAnswer(provider);
     const instance = this.engine.settings?.instances.find(entry => entry.instanceId === instanceId && entry.service === provider);
     if (answer.kind !== 'use' || !instance) return undefined;
     const candidate = this.core.routePool(instance).candidates.find(entry => entry.configuration === answer.candidate.configuration && entry.available);
@@ -658,10 +685,10 @@ export class RouteManager {
   }
 
   private admitted(binding: number, provider: RouteProvider): boolean {
-    const answer = this.query({ kind: 'binding', binding }), service = this.query({ kind: 'service', service: provider });
+    const answer = this.query({ kind: 'binding', binding }), service = this.serviceAnswer(provider);
     const entry = this.entry(provider);
     return answer.kind === 'use' && service.kind === 'use' && service.candidate.configuration === answer.candidate.configuration &&
-      (entry.state === 'direct' && (this.pushed[provider] === 'direct' || !this.proxied) || entry.state === 'ready' && this.pushed[provider] === 'ready');
+      (entry.state === 'direct' && (this.pushed[provider] === 'direct' || !this.proxied) || entry.state === 'ready' && this.pushed[provider] === carried(entry));
   }
 
   // Each request of a bound operation checks its binding first.
@@ -688,7 +715,7 @@ export class RouteManager {
   // The provider's route identity: whether it has a route, and how many
   // times its route or its instances' routes have changed.
   identity(provider: RouteProvider): string {
-    const answer = this.query({ kind: 'service', service: provider });
+    const answer = this.serviceAnswer(provider);
     return `${answer.kind === 'use' ? 'route' : answer.kind === 'refuse' ? 'conflict' : 'pending'}#${this.generations[provider]}`;
   }
 
@@ -751,8 +778,8 @@ export class RouteManager {
     if (!provider) return false;
     const entry = this.entry(provider);
     if (entry.state === 'direct') return this.proxied && this.pushed[provider] !== 'direct';
-    const blocked = !this.dispatcher || entry.state !== 'ready' || this.pushed[provider] !== 'ready';
-    if (blocked && entry.state === 'failed' && this.query({ kind: 'service', service: provider }).kind === 'use')
+    const blocked = !this.dispatcher || entry.state !== 'ready' || this.pushed[provider] !== carried(entry);
+    if (blocked && entry.state === 'failed' && this.serviceAnswer(provider).kind === 'use')
       this.evidence.set(provider, { evidence: ROUTE_REFUSED, at: this.host.now() });
     return blocked;
   }

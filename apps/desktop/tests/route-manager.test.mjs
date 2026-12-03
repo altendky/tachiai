@@ -475,3 +475,31 @@ test('bindings fail closed when the instance\'s routes change, and the next oper
     route.close();
   }
 });
+
+// A paused viewer switches only when it resumes (R12); meanwhile a playing
+// System network that was taken off the provider's routes carries nothing.
+test('a removed System network stops carrying its provider at once, even while a paused viewer holds it', { skip: !built && 'npm run build:sidecar first' }, async () => {
+  const route = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port)]);
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: ['system', ROUTE] }]);
+    await manager.startup('7/w', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    const { log, sink, event } = viewer(manager);
+    const run = manager.play('7/', '7/w', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
+    event(run, { kind: 'feedReady', feed: 0 });
+    assert.equal(await manager.ready('twitch'), true);
+    assert.equal(manager.blocks('https://owned-twitch.localhost/'), false);
+    event(run, { kind: 'paused', paused: true });
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [ROUTE] }]);
+    assert.equal(manager.blocks('https://owned-twitch.localhost/'), true);
+    assert.deepEqual(log.effects, []);
+    // Resumed, it switches to the route that is configured.
+    event(run, { kind: 'paused', paused: false });
+    await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
+  } finally {
+    await manager.stopAll();
+    route.close();
+  }
+});

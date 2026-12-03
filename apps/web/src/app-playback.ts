@@ -50,7 +50,9 @@ class RoutedSession implements PlayerSession {
   async load() { await this.ready(); return this.imposed ? 'failed' : this.inner.load(); }
   observe() { const value = this.inner.observe(); return this.imposed ? { ...value, state: 'failed' as const } : value; }
   failure() { return this.imposed ?? this.inner.failure?.(); }
-  impose(failure: PlaybackFailure) { if (this.imposed) return; this.imposed = failure; this.abort(); this.changed(); }
+  // A later engine failure replaces an earlier one (a switch's retirement,
+  // then its exhaustion).
+  impose(failure: PlaybackFailure) { const first = !this.imposed; this.imposed = failure; if (first) this.abort(); this.changed(); }
   play() { return this.inner.play(); }
   pause() { this.inner.pause(); }
   seekRelative(...args: Parameters<PlayerSession['seekRelative']>) { return this.inner.seekRelative(...args); }
@@ -65,6 +67,8 @@ class RoutedSession implements PlayerSession {
 interface FeedRoute {
   side: Side; feed: number; feedId: string; source: AppConfiguredSource;
   attempt: number; imposed?: number; reported?: { attempt: number; state: 'ready' | 'failed' };
+  // The next attempt only shows the engine's failure; it is not the user's Retry.
+  showing?: boolean;
   session?: RoutedSession; controller: AbortController; playingSince?: number; lastPlaying?: number; sustained: boolean;
 }
 const SUSTAINED_MS = 60000;
@@ -235,10 +239,11 @@ export class BrowserAppPlayback implements AppPlayback {
         entry.attempt++; entry.playingSince = undefined; entry.sustained = false; entry.session = undefined;
         // The engine's failure for this feed stands until it retries it; the
         // user's Retry after every route failed walks them again.
-        const imposed = run.failure(entry.feed);
+        const imposed = run.failure(entry.feed), showing = entry.showing;
+        entry.showing = false;
         if (imposed) {
           entry.imposed = entry.attempt;
-          if (imposed.reason !== 'routesExhausted') throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed));
+          if (imposed.reason !== 'routesExhausted' || showing) throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed));
           run.event({ kind: 'userRetry', feed: entry.feed });
           throw new PlaybackFailureError('Selected stream unavailable.', engineFailure({ ...imposed, reason: 'routeSwitching', routes: [] }));
         }
@@ -279,7 +284,7 @@ export class BrowserAppPlayback implements AppPlayback {
       entry.imposed = entry.attempt;
       if (entry.session) entry.session.impose(failure);
       // A feed without a player shows the engine's failure on its next attempt.
-      else viewer.retry(entry.side);
+      else { entry.showing = true; viewer.retry(entry.side); }
     };
     subscriptions.push(run.subscribe(effects => {
       for (const effect of effects) switch (effect.kind) {
@@ -336,6 +341,8 @@ export class BrowserAppPlayback implements AppPlayback {
     subscriptions.push(() => clearInterval(observer));
     try {
       if (startup?.signal.aborted) throw Error('Playback stopped.');
+      // The engine may stop the viewer as its run starts.
+      if (run.stopRequested) throw Error('Selected stream unavailable.');
       await viewer.watch({ A: a?.id, B: b?.id });
     }
     finally {

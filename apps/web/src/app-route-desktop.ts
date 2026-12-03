@@ -72,6 +72,8 @@ export class DesktopAppRoutes implements AppRoutes {
   // Run messages that arrive before play() answers with their run.
   private readonly early = new Map<number, { effects?: RunEffect[]; feeds?: RunFeedView[] }[]>();
   private readonly progress = new Map<string, (status: RouteStartupStatus, final: boolean) => void>();
+  // Runs that have stopped: their late messages are dropped.
+  private readonly ended = new Set<number>();
   constructor(private readonly bridge: DesktopRouteBridge) {
     bridge.subscribe(() => { void Promise.all([this.summaries().catch(() => {}), this.readCurrent()]).finally(() => this.notify()); });
     void this.summaries().then(() => this.notify(), () => {});
@@ -87,7 +89,7 @@ export class DesktopAppRoutes implements AppRoutes {
         const message = value as { run: number; effects?: RunEffect[]; feeds?: RunFeedView[] };
         const run = this.runs.get(message.run);
         if (run) run.receive(message.effects, message.feeds);
-        else this.early.set(message.run, [...(this.early.get(message.run) ?? []), { effects: message.effects, feeds: message.feeds }].slice(-64));
+        else if (!this.ended.has(message.run)) this.early.set(message.run, [...(this.early.get(message.run) ?? []), { effects: message.effects, feeds: message.feeds }].slice(-64));
       }
     });
   }
@@ -182,7 +184,7 @@ export class DesktopAppRoutes implements AppRoutes {
         if (!record(result, ['ok', 'run']) || result.ok !== true || typeof result.run !== 'number') return undefined;
         const id = result.run;
         const run = new AppRouteRun(id, event => { void this.bridge.event(id, event).catch(() => {}); },
-          () => { this.runs.delete(id); void this.bridge.stop(id).catch(() => {}); });
+          () => { this.runs.delete(id); this.early.delete(id); this.ended.add(id); void this.bridge.stop(id).catch(() => {}); });
         this.runs.set(id, run);
         for (const message of this.early.get(id) ?? []) run.receive(message.effects, message.feeds);
         this.early.delete(id);

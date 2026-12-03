@@ -1,5 +1,5 @@
 import type { AppPlayback } from './app-main';
-import { serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
+import { sameResource, serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
 import { appSourceId, AppQualityStore } from './app-quality-store';
 import { TwitchProviderPlayer, type TwitchFeedRetirement } from './twitch-provider-player';
@@ -11,6 +11,12 @@ import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
+import type { QualityDefaults, QualityStore } from './quality-store';
+
+// One selected feed: its configured item (base) and what it plays. A
+// collection plays the episode chosen under it (#550), with its own viewer
+// identity, so one collection can feed A and B with different episodes.
+interface Feed { id: string; base: AppConfiguredSource; source: AppConfiguredSource }
 
 export interface AppPlaybackAccount extends TwitchAccountRequests {
   current(): boolean;
@@ -99,36 +105,52 @@ export class BrowserAppPlayback implements AppPlayback {
   }
   async watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[]): Promise<void> {
     if (this.active || this.failedCleanup || this.viewer?.blocked) throw Error('Viewer unavailable.');
-    const chosen = (side: AppSide) => { const choice = selection[side];
-      return choice ? sources.find(source => source.instanceId === choice.instanceId && source.id === choice.itemId) : undefined; };
+    const chosen = (side: AppSide): Feed | undefined => {
+      const choice = selection[side], base = choice ? sources.find(source => source.instanceId === choice.instanceId && source.id === choice.itemId) : undefined;
+      if (!choice || !base) return undefined;
+      if (base.resource.intent !== 'COLLECTION') return { id: appSourceId(base), base, source: base };
+      const episode = choice.episode;
+      if (!episode || !sameResource(episode.collection, base.resource)) return undefined;
+      return { id: `${base.instanceId}:${crypto.randomUUID()}`, base,
+        source: { ...structuredClone(base), resource: structuredClone(episode.episode), title: episode.title } };
+    };
     // One feed may play alone, as on Android (#888); the empty slot gets no
     // player, preparation or route.
-    const a = chosen('A'), b = chosen('B'), feeds = [a, b].filter(source => source !== undefined);
-    if (!feeds.length || selection.A && (!a || !this.available(a)) || selection.B && (!b || !this.available(b))) throw Error('Selected stream unavailable.');
+    const a = chosen('A'), b = chosen('B'), feeds = [a, b].filter(feed => feed !== undefined);
+    if (!feeds.length || selection.A && (!a || !this.available(a.source)) || selection.B && (!b || !this.available(b.source))) throw Error('Selected stream unavailable.');
     // A desktop route carries all of its provider's hosts for the whole app,
     // so both feeds of one provider must use the same first route.
     const plan = new Map<AppService, string>();
-    for (const source of feeds) {
+    for (const { source } of feeds) {
       const route = source.routes[0], prior = plan.get(source.service);
       if (prior !== undefined && prior !== route) throw Error('Selected stream unavailable.');
       plan.set(source.service, route);
     }
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
+    for (const feed of feeds) catalogue.set(feed.id, structuredClone(feed.source));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
-    const feedOwners = new Map(feeds.map(source => [appSourceId(source), new AbortController()]));
+    const feedOwners = new Map(feeds.map(feed => [feed.id, new AbortController()]));
     const retiredByAccount = new Set<string>();
-    const store = new AppQualityStore([...catalogue.keys()]);
-    const accountOwners = new Map(feeds.filter(source => source.service === 'twitch').map(source => [source.instanceId, this.accounts.get(source.instanceId)!]));
+    // An episode keeps its collection item's quality defaults.
+    const bases = new Map(feeds.filter(feed => feed.id !== appSourceId(feed.base)).map(feed => [feed.id, appSourceId(feed.base)]));
+    const saved = new AppQualityStore([...catalogue.keys()].filter(id => !bases.has(id)));
+    const aliased = (defaults: QualityDefaults) => {
+      const result = { ...defaults }; for (const [id, base] of bases) if (defaults[base]) result[id] = defaults[base]; return result;
+    };
+    const store: QualityStore & { close(): Promise<void> } = { read: async () => aliased(await saved.read()),
+      save: async (id, kind, request) => aliased(await saved.save(bases.get(id) ?? id, kind, request)),
+      subscribe: changed => saved.subscribe(changed), close: () => saved.close() };
+    const accountOwners = new Map(feeds.filter(feed => feed.source.service === 'twitch').map(({ source }) => [source.instanceId, this.accounts.get(source.instanceId)!]));
     const releases = [...accountOwners.keys()].map(id => this.accounts.retain?.(id));
     this.active = true;
     const current = () => !lifetime.signal.aborted;
     this.configurationChanged = updated => {
-      for (const source of feeds) {
-        const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(source));
+      for (const { id, base } of feeds) {
+        const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(base));
         // Native public deletion does not revoke an already-running session.
         // A changed captured route/resource or unreadable setup cannot grant IO.
-        if (updated === undefined || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(source.routes) ||
-            JSON.stringify(replacement.resource) !== JSON.stringify(source.resource))) feedOwners.get(appSourceId(source))!.abort();
+        if (updated === undefined || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(base.routes) ||
+            JSON.stringify(replacement.resource) !== JSON.stringify(base.resource))) feedOwners.get(id)!.abort();
       }
     };
     const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); };
@@ -179,12 +201,12 @@ export class BrowserAppPlayback implements AppPlayback {
       onExit: result => { header.hidden = false; this.failedCleanup ||= !result.cleanupConfirmed; },
     });
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
-      for (const source of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
+      for (const { id, source } of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(id); feedOwners.get(id)!.abort(); }
     }));
     try {
       // Each provider's imported route carries its traffic before any feed.
       for (const [service, route] of plan) if (route !== 'system' && !await this.routes?.ready(service, route)) throw Error('Selected stream unavailable.');
-      await viewer.watch({ A: a && appSourceId(a), B: b && appSourceId(b) });
+      await viewer.watch({ A: a?.id, B: b?.id });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;

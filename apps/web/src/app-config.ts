@@ -7,7 +7,13 @@ export type AppRouteRef = string;
 export interface AppResource { kind: string; identity: string; intent: 'CHANNEL' | 'BROADCAST' | 'VIDEO' | 'COLLECTION' }
 export interface AppStream { id: string; title: string; resource: AppResource; availability: 'UNKNOWN' }
 export interface AppProvider { id: string; service: AppService; defaultName: string; customName: string | null; routes: AppRouteRef[]; streams: AppStream[] }
-export interface AppChoice { itemId: string; instanceId: string }
+// An exact episode chosen from a saved collection for one feed (Android's
+// ConfiguredEpisodeChoice, #550). It is bound to that collection's public
+// identity and is not a configured item; the child may be an on-demand video
+// or a broadcast the collection lists (#622).
+export interface AppEpisodeChoice { collection: AppResource; episode: AppResource; title: string }
+// A choice without an episode keeps its original two-field form.
+export interface AppChoice { itemId: string; instanceId: string; episode?: AppEpisodeChoice }
 export interface AppConfig { schema: 1; providers: AppProvider[]; assignments: Record<AppSide, AppChoice | null> }
 export interface AppConfiguredSource extends AppStream { instanceId: string; service: AppService; providerName: string; routes: readonly AppRouteRef[] }
 
@@ -54,6 +60,15 @@ function array(value: unknown, maximum: number): value is unknown[] {
     Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
 }
 const resourceKey = (resource: AppResource) => [resource.kind, resource.identity, resource.intent].join('|');
+const validResource = (value: unknown, intents: readonly string[]): value is AppResource => exact(value, ['kind', 'identity', 'intent']) &&
+  typeof value.kind === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(value.kind) &&
+  typeof value.identity === 'string' && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/.test(value.identity) && intents.includes(value.intent as string);
+const validEpisodeChoice = (value: unknown): value is AppEpisodeChoice => exact(value, ['collection', 'episode', 'title']) &&
+  validResource(value.collection, ['COLLECTION']) && validResource(value.episode, ['VIDEO', 'BROADCAST']) &&
+  typeof value.title === 'string' && validName(value.title, 160);
+export const sameResource = (a: AppResource, b: AppResource) => resourceKey(a) === resourceKey(b);
+export const sameEpisode = (a: AppEpisodeChoice | undefined, b: AppEpisodeChoice | undefined) =>
+  !!a && !!b && sameResource(a.collection, b.collection) && sameResource(a.episode, b.episode);
 export function validateAppConfig(raw: unknown): AppConfig {
   if (!exact(raw, ['schema', 'providers', 'assignments']) || raw.schema !== 1 || !array(raw.providers, 16) ||
     !exact(raw.assignments, ['A', 'B'])) throw refused();
@@ -87,7 +102,8 @@ export function validateAppConfig(raw: unknown): AppConfig {
   // silently chosen replacement instance or stream.
   for (const side of ['A', 'B']) {
     const choice = raw.assignments[side];
-    if (choice !== null && (!exact(choice, ['itemId', 'instanceId']) || !uuid(choice.itemId) || !uuid(choice.instanceId))) throw refused();
+    if (choice !== null && (!exact(choice, ['itemId', 'instanceId']) && !(exact(choice, ['itemId', 'instanceId', 'episode']) &&
+      validEpisodeChoice(choice.episode)) || !uuid(choice.itemId) || !uuid(choice.instanceId))) throw refused();
   }
   if (JSON.stringify(raw).length > 262144) throw refused();
   return copy(raw) as unknown as AppConfig;
@@ -98,6 +114,28 @@ export function configuredSources(config: AppConfig): AppConfiguredSource[] {
 }
 export function resolveChoice(config: AppConfig, choice: AppChoice | null): AppConfiguredSource | undefined {
   return choice ? configuredSources(config).find(source => source.id === choice.itemId && source.instanceId === choice.instanceId) : undefined;
+}
+// The slot's chosen episode, kept only while its item still holds that
+// collection, as Android drops it otherwise.
+export function choiceEpisode(config: AppConfig, choice: AppChoice | null): AppEpisodeChoice | undefined {
+  const source = resolveChoice(config, choice);
+  return source && choice?.episode && sameResource(source.resource, choice.episode.collection) ? choice.episode : undefined;
+}
+// Android's ConfiguredFeedAssignments.assign: changing a slot's item clears
+// its episode; re-checking the same item keeps it; unchecking empties the slot.
+export function assignChoice(config: AppConfig, side: AppSide, choice: AppChoice, checked: boolean): AppConfig {
+  const previous = config.assignments[side], same = previous?.itemId === choice.itemId && previous.instanceId === choice.instanceId;
+  if (checked) config.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId, ...(same && previous.episode ? { episode: previous.episode } : {}) };
+  else if (same) config.assignments[side] = null;
+  return config;
+}
+// Android's assignEpisode: assigns one exact episode under the collection
+// item; unchecking that episode empties the slot.
+export function assignEpisode(config: AppConfig, side: AppSide, choice: AppChoice, episode: AppEpisodeChoice, checked: boolean): AppConfig {
+  const previous = config.assignments[side];
+  if (checked) config.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId, episode: structuredClone(episode) };
+  else if (previous?.itemId === choice.itemId && previous.instanceId === choice.instanceId && sameEpisode(previous.episode, episode)) config.assignments[side] = null;
+  return config;
 }
 export function streamTitle(source: AppStream, service: AppService): string {
   const seed = seeds[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));

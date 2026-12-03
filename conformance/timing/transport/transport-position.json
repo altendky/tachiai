@@ -1,0 +1,71 @@
+{
+  "function": "transport_position",
+  "description": "The position row for a position within its span (the live point on a live feed). From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "live reads behind live or live within two seconds (1)",
+      "input": {
+        "positionMs": 85000,
+        "spanMs": 180000,
+        "live": true
+      },
+      "expected": {
+        "kind": "behindLive",
+        "behindMs": 95000
+      },
+      "text": "−1:35"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (2)",
+      "input": {
+        "positionMs": 179000,
+        "spanMs": 180000,
+        "live": true
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "LIVE"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (3)",
+      "input": {
+        "positionMs": 85000,
+        "spanMs": 180000,
+        "live": false
+      },
+      "expected": {
+        "kind": "replay",
+        "positionMs": 85000,
+        "spanMs": 180000
+      },
+      "text": "1:25 / 3:00"
+    },
+    {
+      "name": "live reads behind live or live within two seconds (4)",
+      "input": {
+        "positionMs": 180000,
+        "spanMs": 180000,
+        "live": true
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "LIVE"
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent",
+      "input": {
+        "positionMs": 6130000,
+        "spanMs": 12240000,
+        "live": false
+      },
+      "expected": {
+        "kind": "replay",
+        "positionMs": 6130000,
+        "spanMs": 12240000
+      },
+      "text": "1:42:10 / 3:24:00"
+    }
+  ]
+}

@@ -1,0 +1,617 @@
+{
+  "function": "replay_position_saver_apply",
+  "description": "Positions are written every interval while they change, and at once when forced. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "replay and live pair saves and forgets only the replay (1)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 0,
+          "saved": []
+        },
+        "events": [
+          {
+            "kind": "seed",
+            "positions": [
+              {
+                "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+                "positionMs": 8045000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 0,
+          "saved": [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045000
+            }
+          ]
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "replay and live pair saves and forgets only the replay (2)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 0,
+          "saved": [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 10000,
+            "current": [
+              {
+                "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+                "positionMs": 8045001
+              }
+            ],
+            "force": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045001
+            }
+          ]
+        },
+        "outcomes": [
+          [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045001
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "replay and live pair saves and forgets only the replay (3)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045001
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "forget",
+            "items": [
+              "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": []
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "replay and live pair saves and forgets only the replay (4)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": []
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 10100,
+            "current": [
+              {
+                "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+                "positionMs": 8045001
+              }
+            ],
+            "force": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10100,
+          "saved": [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045001
+            }
+          ]
+        },
+        "outcomes": [
+          [
+            {
+              "item": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+              "positionMs": 8045001
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (1)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": []
+        },
+        "events": [
+          {
+            "kind": "seed",
+            "positions": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 8000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 8000
+            }
+          ]
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (2)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 8000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 20000,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 8000
+              }
+            ],
+            "force": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 8000
+            }
+          ]
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (3)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 8000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 5000,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 12000
+              }
+            ],
+            "force": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 8000
+            }
+          ]
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (4)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 1000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 8000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 11000,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 12000
+              }
+            ],
+            "force": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 11000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 12000
+            }
+          ]
+        },
+        "outcomes": [
+          [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 12000
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (5)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 11000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 12000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 15000,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 16000
+              },
+              {
+                "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "positionMs": 1000
+              }
+            ],
+            "force": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 11000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 12000
+            }
+          ]
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (6)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 11000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 12000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 15500,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 16000
+              },
+              {
+                "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "positionMs": 1000
+              }
+            ],
+            "force": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 15500,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 16000
+            },
+            {
+              "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 1000
+            }
+          ]
+        },
+        "outcomes": [
+          [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 16000
+            },
+            {
+              "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 1000
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced (7)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 15500,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 16000
+            },
+            {
+              "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 1000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 60000,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 16000
+              },
+              {
+                "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "positionMs": 1000
+              }
+            ],
+            "force": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 15500,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 16000
+            },
+            {
+              "item": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 1000
+            }
+          ]
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "start over and play again forget so the next position is written (1)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 0,
+          "saved": []
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 10000,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 30000
+              }
+            ],
+            "force": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 30000
+            }
+          ]
+        },
+        "outcomes": [
+          [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 30000
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "start over and play again forget so the next position is written (2)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 30000
+            }
+          ]
+        },
+        "events": [
+          {
+            "kind": "forget",
+            "items": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": []
+        },
+        "outcomes": [
+          []
+        ]
+      }
+    },
+    {
+      "name": "start over and play again forget so the next position is written (3)",
+      "input": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10000,
+          "saved": []
+        },
+        "events": [
+          {
+            "kind": "due",
+            "nowMs": 10100,
+            "current": [
+              {
+                "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "positionMs": 30000
+              }
+            ],
+            "force": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "intervalMs": 10000,
+          "lastWriteMs": 10100,
+          "saved": [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 30000
+            }
+          ]
+        },
+        "outcomes": [
+          [
+            {
+              "item": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 30000
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

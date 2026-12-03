@@ -1,0 +1,102 @@
+{
+  "function": "live_delay_ms",
+  "description": "How far a live feed is held behind its own live point. From the Android tests: NativeLiveRewindTest.",
+  "cases": [
+    {
+      "name": "delay excludes the player's normal live latency (1)",
+      "input": {
+        "sample": {
+          "positionMs": 170000,
+          "durationMs": 180000,
+          "bufferedMs": 190000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "delay excludes the player's normal live latency (2)",
+      "input": {
+        "sample": {
+          "positionMs": 50000,
+          "durationMs": 180000,
+          "bufferedMs": 190000,
+          "liveOffsetMs": 130000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 120000
+    },
+    {
+      "name": "delay excludes the player's normal live latency (3)",
+      "input": {
+        "sample": {
+          "positionMs": 50000,
+          "durationMs": 180000,
+          "bufferedMs": 190000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 120000
+    },
+    {
+      "name": "delay excludes the player's normal live latency (4)",
+      "input": {
+        "sample": {
+          "positionMs": 170000,
+          "durationMs": 180000,
+          "bufferedMs": 190000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

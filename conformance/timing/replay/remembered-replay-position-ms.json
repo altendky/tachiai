@@ -1,0 +1,181 @@
+{
+  "function": "remembered_replay_position_ms",
+  "description": "A ready replay's position outside an advertisement. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (1)",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 60000
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (2)",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 60000
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (3)",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": true,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (4)",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (5)",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": false,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (6)",
+      "input": {
+        "sample": {
+          "positionMs": -1,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (7)",
+      "input": {
+        "sample": {
+          "positionMs": null,
+          "durationMs": 600000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "positions inside ads live or unready feeds are not remembered (8)",
+      "input": {
+        "sample": null
+      },
+      "expected": null
+    }
+  ]
+}

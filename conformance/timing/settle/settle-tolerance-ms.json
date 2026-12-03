@@ -1,0 +1,118 @@
+{
+  "function": "settle_tolerance_ms",
+  "description": "How closely a moved feed's clock must reach its target. From the Android tests: NativeDelayBuildTest, NativeMarkedAlignmentTest, NativeMixedPairTest, NativeTimingSettlementTest, PairOffsetPlaybackTest.",
+  "cases": [
+    {
+      "name": "advance steps use history then build and never push alive feed past its live point",
+      "input": {
+        "movementMs": -5000
+      },
+      "expected": 100
+    },
+    {
+      "name": "paused pair stays paused and live window slide preserves both clock targets (1)",
+      "input": {
+        "movementMs": -18450
+      },
+      "expected": 100
+    },
+    {
+      "name": "paused pair stays paused and live window slide preserves both clock targets (2)",
+      "input": {
+        "movementMs": 7950
+      },
+      "expected": 100
+    },
+    {
+      "name": "second selected target is rechecked immediately before its Play call",
+      "input": {
+        "movementMs": 5000
+      },
+      "expected": 100
+    },
+    {
+      "name": "dispatch and expire",
+      "input": {
+        "movementMs": -1000
+      },
+      "expected": 100
+    },
+    {
+      "name": "tenth-second relative settlement uses fifty ms while historical shifts retain one hundred (1)",
+      "input": {
+        "movementMs": -100
+      },
+      "expected": 50
+    },
+    {
+      "name": "tenth-second relative settlement uses fifty ms while historical shifts retain one hundred (2)",
+      "input": {
+        "movementMs": 100
+      },
+      "expected": 50
+    },
+    {
+      "name": "peer clock jump while pausing cannot create a continuation proof for another point",
+      "input": {
+        "movementMs": 1000
+      },
+      "expected": 100
+    },
+    {
+      "name": "all five relative steps dispatch exactly in both directions and source kinds (1)",
+      "input": {
+        "movementMs": -250
+      },
+      "expected": 100
+    },
+    {
+      "name": "all five relative steps dispatch exactly in both directions and source kinds (2)",
+      "input": {
+        "movementMs": 250
+      },
+      "expected": 100
+    },
+    {
+      "name": "all five relative steps dispatch exactly in both directions and source kinds (3)",
+      "input": {
+        "movementMs": -500
+      },
+      "expected": 100
+    },
+    {
+      "name": "all five relative steps dispatch exactly in both directions and source kinds (4)",
+      "input": {
+        "movementMs": 500
+      },
+      "expected": 100
+    },
+    {
+      "name": "only observed completion publishes a signed relative movement once",
+      "input": {
+        "movementMs": 2000
+      },
+      "expected": 100
+    },
+    {
+      "name": "poll (1)",
+      "input": {
+        "movementMs": 25000
+      },
+      "expected": 100
+    },
+    {
+      "name": "poll (2)",
+      "input": {
+        "movementMs": -25000
+      },
+      "expected": 100
+    },
+    {
+      "name": "poll (3)",
+      "input": {
+        "movementMs": 20000
+      },
+      "expected": 100
+    }
+  ]
+}

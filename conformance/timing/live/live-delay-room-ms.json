@@ -1,0 +1,558 @@
+{
+  "function": "live_delay_room_ms",
+  "description": "How much further back a live feed may move before passing the delay limit. From the Android tests: NativeDelayBuildTest, NativeLiveRewindPairTest, NativeLiveRewindTest, NativeMarkedAlignmentPlannerTest, NativeMarkedAlignmentTest, PairOffsetPlaybackTest, PairOffsetTimelineTest.",
+  "cases": [
+    {
+      "name": "a saved offset restore builds too and counts as applied only on resume",
+      "input": {
+        "sample": {
+          "positionMs": 4000,
+          "durationMs": 12000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 4000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 358000
+    },
+    {
+      "name": "a startup restore that must build waits for both feeds to play",
+      "input": {
+        "sample": {
+          "positionMs": 4000,
+          "durationMs": 12000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 4000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 358000
+    },
+    {
+      "name": "a startup restore longer than the provider window survives$run",
+      "input": {
+        "sample": {
+          "positionMs": 48000,
+          "durationMs": 56000,
+          "bufferedMs": 53000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999942000,
+          "defaultPositionMs": 48000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 358000
+    },
+    {
+      "name": "a direct shift or marked alignment past the delay limit is refused",
+      "input": {
+        "sample": {
+          "positionMs": 30000,
+          "durationMs": 390000,
+          "bufferedMs": 400000,
+          "liveOffsetMs": 365000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 380000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 5000
+    },
+    {
+      "name": "delay excludes the player's normal live latency (1)",
+      "input": {
+        "sample": {
+          "positionMs": 50000,
+          "durationMs": 180000,
+          "bufferedMs": 190000,
+          "liveOffsetMs": 130000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 240000
+    },
+    {
+      "name": "delay excludes the player's normal live latency (2)",
+      "input": {
+        "sample": {
+          "positionMs": 170000,
+          "durationMs": 180000,
+          "bufferedMs": 190000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (1)",
+      "input": {
+        "sample": {
+          "positionMs": 50000,
+          "durationMs": 60000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 350000
+    },
+    {
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (2)",
+      "input": {
+        "sample": {
+          "positionMs": 20500,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 320500
+    },
+    {
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (3)",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 60000,
+          "bufferedMs": 60000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 360000
+    },
+    {
+      "name": "safer exact single B wins over A near its live left edge",
+      "input": {
+        "sample": {
+          "positionMs": 11000,
+          "durationMs": 60000,
+          "bufferedMs": 11000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 311000
+    },
+    {
+      "name": "replay-only preference and replay alternative avoid unnecessary live seeks",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": 20000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "one second or less of improvement does not add a second SDK seek",
+      "input": {
+        "sample": {
+          "positionMs": 30000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 330000
+    },
+    {
+      "name": "exact boundary single gives way to a materially safer interior split",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": 20000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 320000
+    },
+    {
+      "name": "combined twenty six point four seconds remains valid without a minimum margin",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 60000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 310000
+    },
+    {
+      "name": "healthy preferred single is retained when splitting has worse live margin",
+      "input": {
+        "sample": {
+          "positionMs": 50000,
+          "durationMs": 60000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 350000
+    },
+    {
+      "name": "failed second target verification cannot claim both paused when first target refuses pause",
+      "input": {
+        "sample": {
+          "positionMs": 20500,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 320500
+    },
+    {
+      "name": "second dispatch refusal invalidates ledger and never retries (1)",
+      "input": {
+        "sample": {
+          "positionMs": 20500,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "second dispatch refusal invalidates ledger and never retries (2)",
+      "input": {
+        "sample": {
+          "positionMs": 20500,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "buffer or window proof lost before resume refuses the selected expired target",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": 20000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 320000
+    },
+    {
+      "name": "single source remains preferred and insufficient aggregate rooms refuse",
+      "input": {
+        "sample": {
+          "positionMs": 59000,
+          "durationMs": 60000,
+          "bufferedMs": 59000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "combined rooms deliver both signs with unrelated own clocks",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 60000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 310000
+    },
+    {
+      "name": "dispatch",
+      "input": {
+        "sample": {
+          "positionMs": 40000,
+          "durationMs": 120000,
+          "bufferedMs": 100000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "old marks may be outside DVR while the newly computed correction has legal current targets",
+      "input": {
+        "sample": {
+          "positionMs": 10000,
+          "durationMs": 60000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1060000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 310000
+    }
+  ]
+}

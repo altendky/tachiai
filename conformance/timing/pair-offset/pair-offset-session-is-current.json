@@ -1,0 +1,90 @@
+{
+  "function": "pair_offset_session_is_current",
+  "description": "Whether the command instance is the session's current command for its pair. From the Android tests: PairOffsetSessionTest.",
+  "cases": [
+    {
+      "name": "manual input supersedes unstarted startup and stale dispatch cannot apply it",
+      "input": {
+        "state": {
+          "preference": {
+            "offsetMs": -26400,
+            "enabled": true,
+            "correspondence": null
+          },
+          "persistedPreference": {
+            "offsetMs": -26400,
+            "enabled": true,
+            "correspondence": null
+          },
+          "observedCorrespondence": null,
+          "pair": 1,
+          "boundOnce": true,
+          "startupAttempted": true,
+          "restartAttempted": true,
+          "appliedMs": 0,
+          "enabledTargetMs": null,
+          "correspondenceEstablished": false,
+          "enabledApplied": false,
+          "command": {
+            "instance": 2,
+            "id": 2,
+            "origin": "manual",
+            "pair": 1,
+            "deltaMs": 1000,
+            "targetEnabled": true,
+            "targetOffsetMs": 1000,
+            "beforeSettlementRevision": 0,
+            "correspondence": null,
+            "timelineRestore": false,
+            "fallbackOffsetMs": 1000
+          },
+          "accepted": false,
+          "lastSeenRevision": 0,
+          "nextId": 2,
+          "nextInstance": 2,
+          "message": null,
+          "pendingSave": null
+        },
+        "instance": 2
+      },
+      "expected": true
+    },
+    {
+      "name": "bounds and busy input cannot commit or retry an unknown adjustment",
+      "input": {
+        "state": {
+          "preference": {
+            "offsetMs": 86400000,
+            "enabled": true,
+            "correspondence": null
+          },
+          "persistedPreference": {
+            "offsetMs": 86400000,
+            "enabled": true,
+            "correspondence": null
+          },
+          "observedCorrespondence": null,
+          "pair": 1,
+          "boundOnce": true,
+          "startupAttempted": true,
+          "restartAttempted": true,
+          "appliedMs": null,
+          "enabledTargetMs": null,
+          "correspondenceEstablished": false,
+          "enabledApplied": false,
+          "command": null,
+          "accepted": false,
+          "lastSeenRevision": 0,
+          "nextId": 1,
+          "nextInstance": 1,
+          "message": {
+            "kind": "waitForAdjustment"
+          },
+          "pendingSave": null
+        },
+        "instance": 1
+      },
+      "expected": false
+    }
+  ]
+}

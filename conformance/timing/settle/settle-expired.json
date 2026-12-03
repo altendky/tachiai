@@ -1,0 +1,118 @@
+{
+  "function": "settle_expired",
+  "description": "Whether a pending move has run out of time, or its clock moved backward. From the Android tests: NativeDelayBuildTest, NativeMarkedAlignmentTest, NativeMixedPairTest, NativePairSkipTest.",
+  "cases": [
+    {
+      "name": "live cancels and moves both forward keeping the previous offset",
+      "input": {
+        "elapsedMs": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "failed second target verification cannot claim both paused when first target refuses pause",
+      "input": {
+        "elapsedMs": 1
+      },
+      "expected": false
+    },
+    {
+      "name": "pause focus loss detach close timeout and rollback cancel restoration (1)",
+      "input": {
+        "elapsedMs": 8000
+      },
+      "expected": true
+    },
+    {
+      "name": "pause focus loss detach close timeout and rollback cancel restoration (2)",
+      "input": {
+        "elapsedMs": -1
+      },
+      "expected": true
+    },
+    {
+      "name": "both target clocks must settle before either resumes and manual nudge stays unchanged (1)",
+      "input": {
+        "elapsedMs": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "both target clocks must settle before either resumes and manual nudge stays unchanged (2)",
+      "input": {
+        "elapsedMs": 3
+      },
+      "expected": false
+    },
+    {
+      "name": "ordinary expired target cannot resume without its buffer and playback window",
+      "input": {
+        "elapsedMs": 4000
+      },
+      "expected": false
+    },
+    {
+      "name": "direct historical shift retains its hundred millisecond resume tolerance",
+      "input": {
+        "elapsedMs": 5000
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (1)",
+      "input": {
+        "elapsedMs": 6
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (2)",
+      "input": {
+        "elapsedMs": 12
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (3)",
+      "input": {
+        "elapsedMs": 18
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (4)",
+      "input": {
+        "elapsedMs": 21
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (5)",
+      "input": {
+        "elapsedMs": 24
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (6)",
+      "input": {
+        "elapsedMs": 27
+      },
+      "expected": false
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on (7)",
+      "input": {
+        "elapsedMs": 30
+      },
+      "expected": false
+    },
+    {
+      "name": "pair skip holds both seeks both and resumes keeping the offset",
+      "input": {
+        "elapsedMs": 500
+      },
+      "expected": false
+    }
+  ]
+}

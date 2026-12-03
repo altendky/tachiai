@@ -14,8 +14,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 // Android's English for the core's structured route messages, checked against
-// each vector's `text` (conformance/routes). The configuration-change notices
-// of 2026-12-03 have no Android text until the Android adapter adopts them.
+// each vector's `text` (conformance/routes), including the configuration-change
+// notices approved on 2026-12-03.
 class RouteTextConformanceTest {
     private fun title(route: FailureRoute?) = route?.toPrototype()?.title
 
@@ -43,12 +43,7 @@ class RouteTextConformanceTest {
         RouteStatusLine.NoneWorking -> feedRouteLabel(null, switching = false, exhausted = true)
     }
 
-    // Null: no Android text yet (R12's notices).
-    private fun noticeText(notice: RouteNotice): String? = when (notice) {
-        is RouteNotice.Trying -> routeSwitchMessage(title(notice.from), title(notice.trying))
-        is RouteNotice.NowUsing -> routeSwitchNotice(title(notice.route)!!)
-        is RouteNotice.RouteChanged, is RouteNotice.RouteRemoved -> null
-    }
+    private fun noticeText(notice: RouteNotice): String = routeNoticeText(notice)
 
     private val renderers: Map<String, Pair<kotlin.reflect.KType, (Any?) -> String?>> = mapOf(
         "route_startup_status" to (RouteStartupStatus::class.createType() to { value -> startupText(value as RouteStartupStatus) }),
@@ -59,7 +54,6 @@ class RouteTextConformanceTest {
     @Test fun `every structured route message renders its pinned English`() {
         val failures = mutableListOf<String>()
         val checked = mutableSetOf<String>()
-        var pending = 0
         for ((file, suite) in ConformanceVectors.suites()) {
             val function = suite.getString("function")
             val (type, render) = renderers[function] ?: continue
@@ -71,15 +65,12 @@ class RouteTextConformanceTest {
                 if (!case.has("text")) { failures += "$where: no text"; continue }
                 val expected = case.get("text").takeUnless { it == JSONObject.NULL } as String?
                 val value = ConformanceVectors.decode(case.opt("expected"), type)
-                if (value is RouteNotice.RouteChanged || value is RouteNotice.RouteRemoved) { pending++; continue }
                 val actual = render(value)
                 if (actual != expected) failures += "$where: expected <$expected>, got <$actual>"
             }
         }
         assertEquals(renderers.keys, checked)
         assertEquals(emptyList<String>(), failures)
-        // The approved R12 wordings wait for the Android adapter.
-        assertEquals(3, pending)
     }
 
     @Test fun `the now-using notice names the new route`() {

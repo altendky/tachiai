@@ -161,7 +161,7 @@ export class BrowserAppPlayback implements AppPlayback {
     let entered = false;
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
-      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const,
+      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
         label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
       qualityStore: store,
       ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {

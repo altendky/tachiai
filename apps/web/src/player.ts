@@ -23,6 +23,9 @@ export interface DiagnosticProviderSource {
 export interface ConfiguredProviderSource {
   readonly id: string;
   readonly kind: 'provider';
+  // A live channel (CHANNEL intent) rather than an exact broadcast or video:
+  // a channel that isn't live waits as a channel (#587).
+  readonly channel?: boolean;
 }
 export type Source = FixtureSource | DiagnosticProviderSource | ConfiguredProviderSource;
 

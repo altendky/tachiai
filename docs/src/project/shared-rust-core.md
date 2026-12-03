@@ -353,8 +353,15 @@ admission, session identity, holds and resumes, its status text and the
 reasons a held skip refused, while the rules it judges each poll by are the
 core's.
 
-The web interface still uses its own ports (`pair.ts`, `pair-offset.ts`,
-`player-commands.ts`); the JavaScript runner already executes these vectors.
+The web viewer takes its replay and live transport and remembered replay
+positions from these exports (#956): `viewer-transport.ts` maps players and
+keys into the core's values, `pair.ts` carries out the plans and the saver,
+and `timing-text.ts` renders the English, checked against the vectors' `text`
+by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
+`START_OVER_MS`, which is beyond the safe-integer range. Its pair offsets and
+Advance still use its own ports (`pair.ts`, `pair-offset.ts`,
+`player-commands.ts`, #973); the JavaScript runner already executes those
+vectors.
 
 ## Behavior and platform boundary
 

@@ -19,6 +19,7 @@ use crate::resource::{Intent, Resource, Service};
 use crate::selection::{FeedChoice, ViewerSelection, decode_android_episode};
 use crate::stream::{Availability, ConfiguredStream, StreamList};
 use crate::text_settings::{LanguageChoice, ProviderTextSettings, SourceLanguage};
+use tachiai_core::{CatalogResourceKey, picker_legacy_twitch_live};
 
 /// Android's `SourceRouteChoice`, including the legacy `SOURCE_DEFAULT`.
 #[derive(Clone, Debug, PartialEq)]
@@ -384,104 +385,29 @@ pub fn android_legacy_setups(
     finish_registry(instances)
 }
 
-/// MD5, for Java's name-based (version 3) UUIDs of legacy stream IDs.
-fn md5(message: &[u8]) -> [u8; 16] {
-    const S: [u32; 64] = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
-        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
-        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
-    ];
-    const K: [u32; 64] = [
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
-        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
-        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
-        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
-        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
-        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
-        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
-        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
-        0xeb86d391,
-    ];
-    let mut state: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
-    let mut data = message.to_vec();
-    data.push(0x80);
-    while data.len() % 64 != 56 {
-        data.push(0);
-    }
-    data.extend_from_slice(&((message.len() as u64).wrapping_mul(8)).to_le_bytes());
-    for chunk in data.chunks(64) {
-        let words: Vec<u32> = chunk
-            .chunks(4)
-            .map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]))
-            .collect();
-        let [mut a, mut b, mut c, mut d] = state;
-        for i in 0..64 {
-            let (f, g) = match i / 16 {
-                0 => ((b & c) | (!b & d), i),
-                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
-                2 => (b ^ c ^ d, (3 * i + 5) % 16),
-                _ => (c ^ (b | !d), (7 * i) % 16),
-            };
-            let rotated = a
-                .wrapping_add(f)
-                .wrapping_add(K[i])
-                .wrapping_add(words[g])
-                .rotate_left(S[i]);
-            a = d;
-            d = c;
-            c = b;
-            b = b.wrapping_add(rotated);
-        }
-        state = [
-            state[0].wrapping_add(a),
-            state[1].wrapping_add(b),
-            state[2].wrapping_add(c),
-            state[3].wrapping_add(d),
-        ];
-    }
-    let mut out = [0u8; 16];
-    for (position, word) in state.iter().enumerate() {
-        out[position * 4..position * 4 + 4].copy_from_slice(&word.to_le_bytes());
-    }
-    out
-}
-
-/// Java's `UUID.nameUUIDFromBytes`.
-fn name_uuid(name: &[u8]) -> String {
-    let mut bytes = md5(name);
-    bytes[6] = (bytes[6] & 0x0f) | 0x30;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = crate::encoding::hex(&bytes);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
-}
-
-/// Android's `configuredLegacyId(instance, source)`.
-pub fn configured_legacy_id(instance: &str, source: &str) -> String {
-    name_uuid(format!("tachiai:configured:v1:{instance}:{source}").as_bytes())
-}
-
 /// Saved built-in Twitch live entries name a login, not a broadcaster, so
-/// Android drops them on read (`legacyTwitchLiveSource`).
-fn legacy_twitch_live(instance: &str, provider: &Service, stream: &ConfiguredStream) -> bool {
+/// Android drops them on read (`legacyTwitchLiveSource`): the core's rule.
+pub(crate) fn legacy_twitch_live(
+    instance: &str,
+    provider: &Service,
+    stream: &ConfiguredStream,
+) -> bool {
     *provider == Service::Twitch
-        && [
-            ("TWITCH_LIVE", "izgonnabemei"),
-            ("TWITCH_CHILLHOP_LIVE", "chillhopradio"),
-            ("TWITCH_VIRTUAL_JAPAN_LIVE", "virtualjapan"),
-        ]
-        .iter()
-        .any(|(source, login)| {
-            stream.id == configured_legacy_id(instance, source)
-                && stream.resource == Resource::new("channel", login, Intent::Channel)
-        })
+        && picker_legacy_twitch_live(
+            instance.to_owned(),
+            stream.id.clone(),
+            CatalogResourceKey {
+                provider: provider.token().to_owned(),
+                kind: stream.resource.kind.clone(),
+                identity: stream.resource.identity.clone(),
+                intent: stream
+                    .resource
+                    .intent
+                    .legacy_name()
+                    .unwrap_or_default()
+                    .to_owned(),
+            },
+        )
 }
 
 fn legacy_intent(name: &str) -> Result<Intent, MigrationError> {
@@ -816,37 +742,4 @@ pub fn migrate_from_android_text_settings(
     plain: Vec<u8>,
 ) -> Result<ProviderTextSettings, MigrationError> {
     android_text_settings(&plain)
-}
-
-/// Android's legacy configured-stream ID for a former built-in source
-/// (`UUID.nameUUIDFromBytes("tachiai:configured:v1:<instance>:<SOURCE>")`).
-#[export]
-pub fn android_configured_legacy_id(instance: String, source: String) -> String {
-    configured_legacy_id(&instance, &source)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn md5_and_name_uuids() {
-        assert_eq!(
-            crate::encoding::hex(&md5(b"")),
-            "d41d8cd98f00b204e9800998ecf8427e"
-        );
-        assert_eq!(
-            crate::encoding::hex(&md5(b"The quick brown fox jumps over the lazy dog")),
-            "9e107d9d372bb6826bd81d3542a419d6"
-        );
-        // The web's seeds are Android's legacy IDs for the default instances.
-        assert_eq!(
-            configured_legacy_id(ABEMA_PROVIDER_ID, "ABEMA_LIVE"),
-            "75bd57ba-c5fc-3463-bd77-095104506aa6"
-        );
-        assert_eq!(
-            configured_legacy_id(TWITCH_PROVIDER_ID, "TWITCH_REPLAY"),
-            "a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09"
-        );
-    }
 }

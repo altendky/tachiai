@@ -35,7 +35,11 @@ const [links, config, quality, routes, pairOffset, pairRecord, twitchStore, twit
   pairStore] = await Promise.all([web('app-public-links'), web('app-config'), web('quality'),
   web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
   desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
-const qualityStore = await web('app-quality-store');
+const [qualityStore, picker] = await Promise.all([web('app-quality-store'), web('app-picker')]);
+// The web's Twitch account and picker take their rules from the shared core
+// (#991); under Node they are given the core's Node module instead of
+// fetching the browser one.
+const core = createRequire(import.meta.url)('../../build/core/node/tachiai_core_web.js');
 // The page loads the model's browser build; Node runs its Node build.
 const model = createRequire(import.meta.url)(join(root, 'build/core/node/tachiai_model_web.js'));
 (await web('app-model-loader')).provideAppModel(model);
@@ -145,7 +149,7 @@ function twitchController(grant, responses) {
     const answer = responses[path] ?? { status: 200, body: '' };
     return new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
   };
-  const account = new twitchAccount.TwitchAppAccount(TWITCH_INSTANCE, { store, fetch, now: () => 0, wallNow: () => NOW });
+  const account = new twitchAccount.TwitchAppAccount(TWITCH_INSTANCE, { store, fetch, now: () => 0, wallNow: () => NOW, core });
   return { account, written };
 }
 const twitchGrant = (fields = {}) => ({ clientId: 'ue6666qo983tsx6so1t0vnawi233wa', userId: '12345', login: null, scopes: ['user:read:follows'],
@@ -232,32 +236,33 @@ const adapters = {
   viewer_selection_assign: {
     legacy: async ({ selection, slot, stream, instance, checked }) => {
       const value = { schema: 1, providers: [], assignments: { A: appChoice(selection.a), B: appChoice(selection.b) } };
-      const next = config.assignChoice(value, sideOf(slot), { itemId: stream, instanceId: instance }, checked);
+      const next = picker.pickerApply(core, value, picker.pickerAssign(sideOf(slot), { itemId: stream, instanceId: instance }, checked)).config;
       return { a: modelChoice(next.assignments.A), b: modelChoice(next.assignments.B) };
     },
     expected: expected => ({ a: plainChoice(expected.a), b: plainChoice(expected.b) }),
   },
   viewer_selection_assign_episode: {
     legacy: async ({ selection, slot, stream, instance, episode, checked }) => {
-      const value = { schema: 1, providers: [], assignments: { A: appChoice(selection.a), B: appChoice(selection.b) } };
-      const next = config.assignEpisode(value, sideOf(slot), { itemId: stream, instanceId: instance }, appEpisode(episode), checked);
+      // The picker names an episode's provider by its instance's service, so
+      // each instance the case names is present (without streams).
+      const services = new Map([selection.a, selection.b].filter(choice => choice?.episode).map(choice => [choice.instance, choice.episode.provider]));
+      services.set(instance, episode.provider);
+      const providers = [...services].map(([id, kind]) => appProvider({ id, service: { kind }, defaultName: kind, customName: null, routes: [] }));
+      const value = { schema: 1, providers, assignments: { A: appChoice(selection.a), B: appChoice(selection.b) } };
+      const next = picker.pickerApply(core, value, picker.pickerAssignEpisode(episode.provider, sideOf(slot), { itemId: stream, instanceId: instance },
+        appEpisode(episode), checked)).config;
       return { a: modelChoice(next.assignments.A), b: modelChoice(next.assignments.B) };
     },
     expected: expected => ({ a: plainChoice(expected.a), b: plainChoice(expected.b) }),
   },
-  // The web keeps stale choices stored for visible repair (drift 9); its
-  // effective choice is what resolveChoice and choiceEpisode still find.
+  // The web's picker applies the core's SetupRead when the setup is read.
   viewer_selection_resolved_in: {
     legacy: async ({ selection, registry, lists }) => {
       const value = { schema: 1, providers: registry.instances.map(instance => appProvider(instance,
-        (lists.find(list => list.instance === instance.id)?.streams ?? []).map(appStream))), assignments: {} };
-      const effective = choice => {
-        const app = appChoice(choice);
-        if (!config.resolveChoice(value, app)) return null;
-        const episode = config.choiceEpisode(value, app);
-        return modelChoice({ itemId: app.itemId, instanceId: app.instanceId, ...(episode ? { episode } : {}) });
-      };
-      return { a: effective(selection.a), b: effective(selection.b) };
+        (lists.find(list => list.instance === instance.id)?.streams ?? []).map(appStream))),
+        assignments: { A: appChoice(selection.a), B: appChoice(selection.b) } };
+      const next = picker.pickerApply(core, value, picker.pickerSetupRead(value)).config;
+      return { a: modelChoice(next.assignments.A), b: modelChoice(next.assignments.B) };
     },
     expected: expected => ({ a: plainChoice(expected.a), b: plainChoice(expected.b) }),
   },
@@ -274,10 +279,10 @@ const adapters = {
     },
     expected: expected => !('error' in expected),
   },
-  pair_offset_identity: {
+  pair_offset_feeds_identity: {
     legacy: async ({ a, b }) => attempt(async () => {
       const identity = await pairOffset.PairOffsetIdentity.forPair(webFeed(a), webFeed(b));
-      return { key: identity.key, reversed: identity.toCanonical(1) === -1 };
+      return { digest: identity.key, reversed: identity.toCanonical(1) === -1 };
     }),
     expected: expected => ok(expected),
   },
@@ -285,7 +290,7 @@ const adapters = {
     function: 'pair_offset_legacy_web_identity',
     legacy: async ({ a, b }) => attempt(async () => {
       const identity = await pairOffset.PairOffsetIdentity.forPair(webFeed(a), webFeed(b));
-      return { key: identity.key, reversed: identity.toCanonical(1) === -1 };
+      return { digest: identity.key, reversed: identity.toCanonical(1) === -1 };
     }),
     expected: expected => ok(expected),
   },

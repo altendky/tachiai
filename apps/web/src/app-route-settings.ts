@@ -1,10 +1,17 @@
-import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, APP_ROUTE_KINDS, APP_ROUTE_LIMIT, type AppRouteImport } from './app-route-profile';
+import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, APP_ROUTE_KINDS, APP_ROUTE_LIMIT, type AppRouteImport, type AppRouteKind } from './app-route-profile';
 import { loadAppModel } from './app-model-loader';
 import { AppRouteStore, type AppRouteSummary } from './app-route-store';
 import { desktopAppRoutes } from './app-route-desktop';
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) => { const value = document.createElement(tag); if (text !== undefined) value.textContent = text; return value; };
 const button = (title: string, run: () => void) => { const value = node('button', title); value.type = 'button'; value.onclick = run; return value; };
+// Android's Routes texts (ConnectionProfilesScreen.kt, ConnectionProfilesActivity.kt).
+const PROTON_SETUP = '1. Sign in on Proton’s site in your browser.\n2. Downloads → WireGuard configuration: select Android and your desired server, then Create and Download.\n3. Open or share the downloaded file with Tachiai—not the web page.\n4. Preview and save here. No filename renaming is needed.\n\nAn export is a one-server profile, not access to the app’s automatic server selection. Use Import file if Open/Share is unavailable.';
+const WINDSCRIBE_SETUP = 'Paid Windscribe account required: Pro includes all locations; Build-A-Plan includes your paid locations.\n\n1. Sign in on Windscribe’s site in your browser.\n2. My Account → Config Generator → WireGuard: choose a location, a port (443 if unsure), and a new key pair for this device.\n3. Download Config, then open or share the downloaded file with Tachiai.\n4. Preview and save here. Use Import file if Open/Share is unavailable.\n\nChoose WireGuard. Password-based OpenVPN exports and IKEv2 are unsupported. This imports one configuration; it does not control Windscribe’s app or automatic server selection.';
+const SAVING_A_ROUTE = 'Saved locally with encryption, excluded from backups. The original downloaded file remains outside Tachiai; delete it yourself after saving if no longer needed.';
+const MANUAL_IMPORT = 'Input is hidden because configurations can contain private keys or proxy credentials.';
+// Android's route protocols, in its order.
+const KINDS: readonly AppRouteKind[] = ['wireguard', 'http-connect', 'socks5', 'openvpn', 'openconnect'];
 
 export class AppRouteSettings {
   // The desktop app keeps saved routes in OS-protected storage behind its
@@ -20,19 +27,27 @@ export class AppRouteSettings {
   private message = '';
   private generation = 0;
   private readGeneration = 0;
-  constructor(private readonly changed: () => void) {
+  // Whether the message is a read failure, which a later read clears.
+  private readFailed = false;
+  // info shows a titled help dialog, as the app's other Info controls do.
+  constructor(private readonly changed: () => void, private readonly info: (title: string, text: string) => void = () => {}) {
     this.store.subscribe(() => { void this.read(); }); void this.read();
   }
   summaries(): readonly AppRouteSummary[] { return this.routes ?? []; }
   get pending(): boolean { return this.busy; }
   async whenIdle(): Promise<void> { await this.work?.catch(() => {}); }
   label(id: string): string { return this.routes?.find(route => route.id === id)?.name ?? 'Saved route unavailable'; }
-  leave() { this.generation++; this.draft = undefined; this.input = this.name = ''; this.manual = false; }
+  // Android's Routes help, naming the kinds this app imports.
+  help(): string {
+    const desktop = desktopAppRoutes(), titles = KINDS.filter(kind => !desktop || desktop.offers(kind)).map(appRouteTitle).join(' or ');
+    return `Import and save ${titles} route configurations, then assign one in Providers. Saving does not connect or change your system VPN; the native viewer opens the selected route at playback.`;
+  }
+  leave() { this.generation++; this.draft = undefined; this.input = this.name = ''; this.manual = false; if (this.routes) this.message = ''; }
   private error(error: unknown) { this.message = error instanceof AppRouteError ? error.message : 'Saved routes could not be read or saved. Nothing was replaced.'; }
   private async read() {
     const generation = ++this.readGeneration;
-    try { const routes = await this.store.summaries(); if (generation === this.readGeneration) { this.routes = routes; this.message = ''; } }
-    catch (error) { if (generation === this.readGeneration) { this.routes = undefined; this.error(error); } }
+    try { const routes = await this.store.summaries(); if (generation === this.readGeneration) { this.routes = routes; if (this.readFailed) this.message = ''; this.readFailed = false; } }
+    catch (error) { if (generation === this.readGeneration) { this.routes = undefined; this.error(error); this.readFailed = true; } }
     finally { if (generation === this.readGeneration) this.changed(); }
   }
   private async preview(input: string | Uint8Array) {
@@ -44,7 +59,7 @@ export class AppRouteSettings {
       const model = await loadAppModel(), desktop = desktopAppRoutes();
       if (generation !== this.generation) return;
       const draft = parseAppRoute(model, input, desktop ? APP_ROUTE_KINDS.filter(kind => desktop.offers(kind)) : APP_ROUTE_KINDS);
-      this.draft = draft; this.name = '';
+      this.draft = draft; this.name = ''; this.message = 'Review before saving. No connection was started.';
     } catch (error) { if (generation !== this.generation) return; this.draft = undefined; this.error(error); }
     this.changed();
   }
@@ -53,10 +68,19 @@ export class AppRouteSettings {
     if (this.message) { const status = node('p', this.message); status.setAttribute('role', 'alert'); container.append(status); }
     if (this.busy) { const status = node('p', 'Processing…'); status.setAttribute('role', 'status'); container.append(status); }
     const add = section(this.draft ? 'Import preview' : 'Add route');
+    const help = (title: string, text: string) => {
+      const control = button('ⓘ', () => this.info(title, text)); control.className = 'icon-button'; control.setAttribute('aria-label', title + ' info'); return control;
+    };
     if (!this.draft) {
       const setup = node('div'); setup.className = 'button-stack';
-      for (const [title, url] of [['Set up Proton', 'https://account.protonvpn.com/downloads'], ['Set up Windscribe', 'https://windscribe.com/myaccount#configgenerator-wireguard']]) {
-        const link = node('a', title); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; setup.append(link);
+      // Android's setup buttons open the provider's page, each with its steps in Info.
+      for (const [title, url, info, steps, unavailable] of [
+        ['Set up Proton', 'https://account.protonvpn.com/downloads', 'Proton setup', PROTON_SETUP, 'No browser could open Proton. Use your browser to visit account.protonvpn.com → Downloads.'],
+        ['Set up Windscribe', 'https://windscribe.com/myaccount#configgenerator-wireguard', 'Windscribe setup', WINDSCRIBE_SETUP,
+          'No browser could open Windscribe. Use your browser to visit windscribe.com → My Account → Config Generator → WireGuard.']]) {
+        const row = node('div'); row.className = 'setup-row';
+        const open = button(title, () => { if (!window.open(url, '_blank', 'noopener,noreferrer') && !desktopAppRoutes()) { this.message = unavailable; this.changed(); } });
+        open.disabled = this.busy; row.append(open, help(info, steps)); setup.append(row);
       }
       const file = node('input'); file.type = 'file'; file.hidden = true;
       file.onchange = () => {
@@ -68,10 +92,13 @@ export class AppRouteSettings {
           .catch(() => { if (generation === this.generation) { this.error(new AppRouteError('TEXT')); this.changed(); } })
           .finally(() => { this.busy = false; this.changed(); });
       };
-      const importFile = button('Import file (fallback)', () => file.click()); importFile.disabled = this.busy || !this.routes || this.routes.length >= 8;
-      const manual = button(this.manual ? 'Close manual entry' : 'Paste / enter manually', () => { this.manual = !this.manual; this.input = ''; this.changed(); }); manual.disabled = this.busy || !this.routes || this.routes.length >= 8;
+      // As on Android, the route limit is reported when saving.
+      const importFile = button('Import file (fallback)', () => file.click()); importFile.disabled = this.busy;
+      const manual = button(this.manual ? 'Close manual entry' : 'Paste / enter manually', () => { this.manual = !this.manual; this.input = ''; this.changed(); }); manual.disabled = this.busy;
+      manual.className = 'text-button';
       setup.append(file, importFile, manual); add.append(setup);
       if (this.manual) {
+        const heading = node('div'); heading.className = 'section-heading'; heading.append(node('h2', 'Manual import'), help('Manual import', MANUAL_IMPORT)); add.append(heading);
         const field = node('label'); field.className = 'name-field';
         const input = node('input'); input.type = 'password'; input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = APP_ROUTE_LIMIT;
         input.value = this.input ? '•'.repeat(Math.min(this.input.length, 64)) : ''; let pasted = !!this.input;
@@ -89,6 +116,8 @@ export class AppRouteSettings {
         add.append(field, preview);
       }
     } else {
+      const heading = add.querySelector('h2')!, row = node('div'); row.className = 'section-heading';
+      heading.replaceWith(row); row.append(heading, help('Saving a route', SAVING_A_ROUTE));
       add.append(node('p', `${appRouteTitle(this.draft.kind)} · Endpoint: ${this.draft.endpoint}`),
         ...this.draft.publicKey ? [node('p', `Public key: ${this.draft.publicKey}`)] : [],
         node('p', 'Private keys and credentials: hidden'), node('p', 'Not connected or tested.'));
@@ -97,8 +126,13 @@ export class AppRouteSettings {
       const save = button('Save route', () => {
         if (this.busy || !this.draft || !validAppRouteName(this.name.trim())) return;
         const draft = this.draft, name = this.name.trim(); this.busy = true; this.message = ''; this.changed();
-        this.work = this.store.add(name, draft).then(routes => { this.routes = routes; this.draft = undefined; this.name = ''; })
-          .catch(error => this.error(error)).finally(() => { this.busy = false; this.changed(); });
+        this.work = this.store.add(name, draft).then(routes => {
+          this.routes = routes; this.draft = undefined; this.name = ''; this.message = 'Connection saved locally. It is not connected or tested.';
+        }).catch(error => {
+          // A kind this desktop build does not run keeps its own message (UX-016).
+          this.message = error instanceof AppRouteError && ['KIND', 'NAME'].includes(error.category) ? error.message :
+            'Could not save. Storage may be unavailable or full (8 profiles / 8 KiB total). Nothing was replaced.';
+        }).finally(() => { this.busy = false; this.changed(); });
       }); save.disabled = this.busy || !validAppRouteName(this.name.trim());
       input.oninput = () => { this.name = input.value; save.disabled = this.busy || !validAppRouteName(this.name.trim()); };
       const discard = button('Discard import', () => { if (!this.busy) { this.draft = undefined; this.name = ''; this.changed(); } }); discard.disabled = this.busy;
@@ -118,12 +152,13 @@ export class AppRouteSettings {
         const heading = node('h2', 'Delete route?'); heading.id = 'app-dialog-title';
         const confirm = button('Delete', () => {
           if (this.busy) return; this.busy = true; confirm.disabled = cancel.disabled = true;
-          this.work = this.store.remove(route.id).then(routes => { this.routes = routes; dialog.close(); })
-            .catch(error => { this.error(error); content.append(node('p', 'Route could not be deleted. Try again.')); })
-            .finally(() => { this.busy = false; confirm.disabled = cancel.disabled = false; this.changed(); });
+          this.work = this.store.remove(route.id).then(routes => { this.routes = routes; this.message = 'Local connection deleted.'; })
+            .catch(() => { this.message = 'Could not delete the saved connection. Close and reopen to retry.'; })
+            .finally(() => { this.busy = false; confirm.disabled = cancel.disabled = false; dialog.close(); this.changed(); });
         });
         const cancel = button('Cancel', () => { if (!this.busy) dialog.close(); });
-        content.replaceChildren(heading, node('p', `Delete ${route.name} and its locally stored configuration? This does not revoke it at your VPN or proxy provider or delete your downloaded file.`), cancel, confirm); dialog.showModal();
+        const actions = node('div'); actions.className = 'dialog-actions'; actions.append(cancel, confirm);
+        content.replaceChildren(heading, node('p', `Delete ${route.name} and its locally stored configuration? This does not revoke it at your VPN or proxy provider or delete your downloaded file.`), actions); dialog.showModal();
       }); remove.disabled = this.busy; row.append(copy, remove); saved.append(row);
     }
     container.append(add, saved);

@@ -1,0 +1,135 @@
+{
+  "function": "nudge_delay_limited",
+  "description": "Whether the step's backward option (A back for a negative delta, B back for a positive one) is refused by the live delay limit (#618). From the Android tests: NativeDelayBuildTest, NativeLiveRewindPairTest, NativeMixedPairTest.",
+  "cases": [
+    {
+      "name": "the delay limit still refuses arequest past six minutes",
+      "input": {
+        "a": {
+          "positionMs": 4000,
+          "durationMs": 12000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 4000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 4000,
+          "durationMs": 12000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 4000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        },
+        "deltaMs": 359000
+      },
+      "expected": true
+    },
+    {
+      "name": "a nudge that would pass the delay limit is refused with the limit",
+      "input": {
+        "a": {
+          "positionMs": 30000,
+          "durationMs": 390000,
+          "bufferedMs": 400000,
+          "liveOffsetMs": 365000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 380000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 385000,
+          "durationMs": 390000,
+          "bufferedMs": 400000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 380000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "deltaMs": -10000
+      },
+      "expected": true
+    },
+    {
+      "name": "relative closed zero and no full step never mutate playback",
+      "input": {
+        "a": {
+          "positionMs": 59000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "b": {
+          "positionMs": 1000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "deltaMs": 5000
+      },
+      "expected": false
+    }
+  ]
+}

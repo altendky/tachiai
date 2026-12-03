@@ -43,14 +43,12 @@ import net.fstab.tachiai.presentation.PairOffsetIdentity
 import net.fstab.tachiai.presentation.PrototypePlaybackKind
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.PrototypeSlot
-import net.fstab.tachiai.presentation.PrototypeSource
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ProviderSourceLanguage
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
-import net.fstab.tachiai.presentation.configuredLegacyId
 import net.fstab.tachiai.presentation.replayPositionKey
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.presentation.validSourceSetupName
@@ -460,15 +458,15 @@ internal object ModelDifferentialAdapters {
         "route-openconnect/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
         // Pair-offset key: Android's PairOffsetIdentity.forSelection over configured playback feeds
         // (playback kind by Android's rule); `reversed` observed through toCanonical. Errors collapse to refused.
-        "pair-offset-key/pair-offset-identity.json" to { input, expected ->
+        "pair-offset-key/pair-offset-feeds-identity.json" to { input, expected ->
             val actual = outcome {
                 val identity = PairOffsetIdentity.forSelection(ConfiguredPlaybackSelection(playbackFeed(input.getJSONObject("a")),
                     playbackFeed(input.getJSONObject("b"))))
-                mapOf("key" to identity.key, "reversed" to (identity.toCanonical(1L) == -1L))
+                mapOf("digest" to identity.key, "reversed" to (identity.toCanonical(1L) == -1L))
             }
             Compared(actual, refusedOrOk(expected))
         },
-        "replay-position-key/replay-position-key.json" to { input, expected ->
+        "replay-position-key/replay-position-resource-key.json" to { input, expected ->
             Compared(outcome { replayPositionKey(resource(input.string("provider"), input.getJSONObject("resource"))) }, refusedOrOk(expected))
         },
         // Quality: valid/invalid through NativeQualityRequest's checks (an unsupported codec is OTHER).
@@ -585,9 +583,6 @@ internal object ModelDifferentialAdapters {
             val actual = runCatching { readStreams(encodeStreamList(list), list.string("instance"), tag(list.getJSONObject("provider"))) }
                 .onFailure { if (it is NotApplicable) throw it }.isSuccess
             Compared(actual, expected == null)
-        },
-        "migrate-android-setup/android-configured-legacy-id.json" to { input, expected ->
-            Compared(configuredLegacyId(input.string("instance"), PrototypeSource.valueOf(input.string("source"))), expected)
         },
         // Legacy binary records read by Android's own stores: refused, or the fields both sides hold.
         "migrate-android-setup/migrate-from-android-provider-instances.json" to { input, expected ->

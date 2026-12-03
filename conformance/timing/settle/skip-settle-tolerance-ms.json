@@ -1,0 +1,307 @@
+{
+  "function": "skip_settle_tolerance_ms",
+  "description": "A pair skip's tolerance. From the Android tests: NativeDelayBuildTest, NativePairSkipTest.",
+  "cases": [
+    {
+      "name": "live cancels and moves both forward keeping the previous offset",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 84000,
+            "targetMs": 122000,
+            "liveClock": true,
+            "targetClockMs": 1700000000000
+          },
+          {
+            "side": "b",
+            "fromMs": 60000,
+            "targetMs": 98000,
+            "liveClock": true,
+            "targetClockMs": 1700000020000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a skip cancels with one seek that restores and moves the held feed",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 34000,
+            "targetMs": 24000,
+            "liveClock": true,
+            "targetClockMs": 1700000010000
+          },
+          {
+            "side": "b",
+            "fromMs": 34000,
+            "targetMs": 24000,
+            "liveClock": true,
+            "targetClockMs": 1700000010000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "pause during askip keeps the offset valid and timeout pauses both",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 100000,
+            "targetMs": 110000,
+            "liveClock": false,
+            "targetClockMs": 110000
+          },
+          {
+            "side": "b",
+            "fromMs": 40000,
+            "targetMs": 50000,
+            "liveClock": false,
+            "targetClockMs": 50000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92009,
+            "targetMs": 152009,
+            "liveClock": true,
+            "targetClockMs": 1699999850009
+          },
+          {
+            "side": "b",
+            "fromMs": 37994,
+            "targetMs": 97994,
+            "liveClock": true,
+            "targetClockMs": 1699999858012
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "paused pair skip stays paused",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 100000,
+            "targetMs": 160000,
+            "liveClock": false,
+            "targetClockMs": 160000
+          },
+          {
+            "side": "b",
+            "fromMs": 40000,
+            "targetMs": 100000,
+            "liveClock": false,
+            "targetClockMs": 100000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "pair skip holds both seeks both and resumes keeping the offset",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 100000,
+            "targetMs": 90000,
+            "liveClock": false,
+            "targetClockMs": 90000
+          },
+          {
+            "side": "b",
+            "fromMs": 40000,
+            "targetMs": 30000,
+            "liveClock": false,
+            "targetClockMs": 30000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a live pair goes live from behind its window and loses the offset",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 150000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          },
+          {
+            "side": "b",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 7170000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a paused live pair skip stays paused at its targets",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 100000,
+            "targetMs": 160000,
+            "liveClock": true,
+            "targetClockMs": 1160000
+          },
+          {
+            "side": "b",
+            "fromMs": 60000,
+            "targetMs": 120000,
+            "liveClock": true,
+            "targetClockMs": 1120000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a playing live pair goes live across the hold keeping its offset",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92009,
+            "targetMs": 288015,
+            "liveClock": true,
+            "targetClockMs": 1699999986015
+          },
+          {
+            "side": "b",
+            "fromMs": 37994,
+            "targetMs": 234000,
+            "liveClock": true,
+            "targetClockMs": 1699999994018
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a live pair skip settles on the content clock while the window slides",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 150000,
+            "targetMs": 140000,
+            "liveClock": true,
+            "targetClockMs": 1140000
+          },
+          {
+            "side": "b",
+            "fromMs": 120000,
+            "targetMs": 110000,
+            "liveClock": true,
+            "targetClockMs": 7110000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a live pair goes live from behind its window keeping the offset",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 60000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          },
+          {
+            "side": "b",
+            "fromMs": -20000,
+            "targetMs": 90000,
+            "liveClock": true,
+            "targetClockMs": 1090000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "controller skips asingle feed directly and refuses an incomplete pair",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 100000,
+            "targetMs": 90000,
+            "liveClock": false,
+            "targetClockMs": 90000
+          },
+          {
+            "side": "b",
+            "fromMs": 30000,
+            "targetMs": 20000,
+            "liveClock": false,
+            "targetClockMs": 20000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "a live pair skip does not settle on amoved content clock",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 150000,
+            "targetMs": 160000,
+            "liveClock": true,
+            "targetClockMs": 1160000
+          },
+          {
+            "side": "b",
+            "fromMs": 50000,
+            "targetMs": 60000,
+            "liveClock": false,
+            "targetClockMs": 60000
+          }
+        ]
+      },
+      "expected": 100
+    },
+    {
+      "name": "start over with alive feed holds both and seeks only the replay",
+      "input": {
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 245000,
+            "targetMs": 0,
+            "liveClock": false,
+            "targetClockMs": 0
+          }
+        ]
+      },
+      "expected": 100
+    }
+  ]
+}

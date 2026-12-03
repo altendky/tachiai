@@ -7,15 +7,19 @@ export interface AppCatalogPage { entries: Omit<AppStream, 'id'>[]; cursor?: str
 export type AppCatalogAccess = 'AVAILABLE' | 'AUTHORIZATION_REQUIRED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'CHECKING';
 // Android's CatalogFailure. A browse that rejects with one shows Android's
 // explanation (catalogFailureExplanation); other failures keep the generic message.
-export type AppCatalogFailure = 'ACCESS_REQUIRED' | 'NOT_VERIFIED' | 'INVALID_INPUT' | 'RATE_LIMITED' | 'TEMPORARY';
+export type AppCatalogFailure = 'ACCESS_REQUIRED' | 'UNSUPPORTED' | 'NOT_VERIFIED' | 'NOT_FOUND' | 'INVALID_INPUT' | 'RATE_LIMITED' | 'TEMPORARY';
 export class AppCatalogError extends Error {
   constructor(readonly failure: AppCatalogFailure, readonly retryAtMs?: number) { super('Catalogue unavailable.'); this.name = 'AppCatalogError'; }
 }
+// A list without its own access uses the instance's account access
+// (AppAccounts.access). lookup: whether a link or channel can be looked up
+// (Android's lookup capability), which offers Add link.
 export interface AppCatalogCapabilities {
-  browse: { id: string; title: string };
+  browse: { id: string; title: string; access?: AppCatalogAccess };
   collections: { id: string; title: string; access?: AppCatalogAccess }[];
   initial: string;
   search: boolean;
+  lookup?: boolean;
   children?: { kind: string; label: string; heading: string };
 }
 
@@ -54,12 +58,9 @@ export interface AppAccounts {
   refresh?(provider: AppProvider, resource: AppResource, signal: AbortSignal): Promise<Omit<AppStream, 'id'>>;
   catalog?(provider: AppProvider): AppCatalogCapabilities | undefined;
   canDiscover?(provider: AppProvider): boolean;
+  // Why discovery is unavailable, as Android's catalog access names it.
+  access?(provider: AppProvider): AppCatalogAccess;
   browse?(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal): Promise<AppCatalogPage>;
-  // Whether this query's entries are added as listed, without a metadata
-  // refresh first, as Android adds every browsed entry.
-  addsListed?(provider: AppProvider, query: AppCatalogQuery): boolean;
-  // Whether a saved collection offers episode choice on the picker (#550).
-  collectionEpisodes?(provider: AppProvider, resource: AppResource): boolean;
   // A collection's episodes, newest first: its first page (of a group, or the
   // first group), or the page a cursor continues.
   episodes?(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppEpisodePage>;

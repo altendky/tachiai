@@ -6,8 +6,9 @@ import type { TachiaiModel } from '#shared/app-model';
 // The shared Rust core for the main process: the Node builds of the same wasm
 // modules the interface uses (scripts/build-web-core.sh). Their functions
 // take and return plain objects typed by the generated declarations. The
-// playback core is not called by the app yet; the data model parses saved
-// routes (route-store.ts).
+// route manager runs the core's route engine (route-manager.ts), ABEMA renewal
+// uses its account schedules (abema-account.ts), and the data model parses
+// and restores saved routes (route-store.ts).
 export type TachiaiCore = typeof import('../../../build/core/node/tachiai_core_web.js');
 export type { TachiaiModel };
 

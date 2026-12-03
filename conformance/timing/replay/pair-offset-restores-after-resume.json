@@ -1,0 +1,69 @@
+{
+  "function": "pair_offset_restores_after_resume",
+  "description": "Whether a saved pair offset is restored at startup after this session resumed a feed. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "replay paired with live keeps its resume over the saved offset (1)",
+      "input": {
+        "resumed": false,
+        "feeds": [
+          "replay",
+          "replay"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "replay paired with live keeps its resume over the saved offset (2)",
+      "input": {
+        "resumed": false,
+        "feeds": [
+          "replay",
+          "live"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "replay paired with live keeps its resume over the saved offset (3)",
+      "input": {
+        "resumed": true,
+        "feeds": [
+          "replay",
+          "replay"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "replay paired with live keeps its resume over the saved offset (4)",
+      "input": {
+        "resumed": true,
+        "feeds": [
+          "replay",
+          "live"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "replay paired with live keeps its resume over the saved offset (5)",
+      "input": {
+        "resumed": true,
+        "feeds": [
+          "live",
+          "replay"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "replay paired with live keeps its resume over the saved offset (6)",
+      "input": {
+        "resumed": true,
+        "feeds": null
+      },
+      "expected": true
+    }
+  ]
+}

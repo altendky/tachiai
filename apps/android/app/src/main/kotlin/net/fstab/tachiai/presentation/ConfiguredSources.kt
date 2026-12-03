@@ -79,30 +79,18 @@ internal data class ConfiguredFeedAssignments(val a: ConfiguredFeedChoice?, val 
     fun choice(slot: PrototypeSlot) = if (slot == PrototypeSlot.A) a else b
     fun episode(slot: PrototypeSlot) = if (slot == PrototypeSlot.A) aEpisode else bEpisode
 
-    private fun with(slot: PrototypeSlot, choice: ConfiguredFeedChoice?, episode: ConfiguredEpisodeChoice?) =
-        if (slot == PrototypeSlot.A) copy(a = choice, aEpisode = episode) else copy(b = choice, bEpisode = episode)
-
+    // The transitions are the shared core's (#991, PickerCore.kt).
     // Changing a slot's item clears its episode; re-checking the same item keeps it.
-    fun assign(slot: PrototypeSlot, choice: ConfiguredFeedChoice, checked: Boolean): ConfiguredFeedAssignments {
-        val previous = choice(slot)
-        return if (checked) with(slot, choice, episode(slot).takeIf { previous == choice })
-            else if (previous == choice) with(slot, null, null) else this
-    }
+    fun assign(slot: PrototypeSlot, choice: ConfiguredFeedChoice, checked: Boolean): ConfiguredFeedAssignments =
+        pickerApply(pickerAssign(slot, choice, checked))
 
     // Assigns one exact episode of a collection item; unchecking it empties the slot.
     fun assignEpisode(slot: PrototypeSlot, choice: ConfiguredFeedChoice, episode: ConfiguredEpisodeChoice,
-        checked: Boolean): ConfiguredFeedAssignments =
-        if (checked) with(slot, choice, episode)
-        else if (choice(slot) == choice && episode(slot)?.sameEpisode(episode) == true) with(slot, null, null) else this
+        checked: Boolean): ConfiguredFeedAssignments = pickerApply(pickerAssignEpisode(slot, choice, episode, checked))
 
     // A removed item leaves its slot empty; it is never substituted. An episode
     // survives only while its item still holds the same collection.
-    fun resolvedIn(sources: List<ConfiguredSource>): ConfiguredFeedAssignments {
-        fun kept(choice: ConfiguredFeedChoice?) = choice?.takeIf { it.resolve(sources) != null }
-        fun episode(choice: ConfiguredFeedChoice?, episode: ConfiguredEpisodeChoice?) =
-            episode?.takeIf { choice?.resolve(sources)?.entry?.resource == it.collection }
-        return ConfiguredFeedAssignments(kept(a), kept(b), episode(kept(a), aEpisode), episode(kept(b), bEpisode))
-    }
+    fun resolvedIn(sources: List<ConfiguredSource>): ConfiguredFeedAssignments = pickerApply(pickerSetupRead(sources))
 }
 
 internal fun configuredLegacyId(instanceId: String, source: PrototypeSource): String {

@@ -1,6 +1,6 @@
 import type { PlayerFactory, Source } from './player';
 import type { QualityStore } from './quality-store';
-import type { PairLifecycle } from './pair';
+import type { PairLifecycle, ReplayPositions } from './pair';
 import type { PairOffsets } from './pair-offset';
 
 export interface PairBootstrap {
@@ -10,6 +10,8 @@ export interface PairBootstrap {
   readonly lifecycle?: PairLifecycle;
   // Remembered pair offsets, where this viewer saves them (the app, #897).
   readonly pairOffsets?: PairOffsets;
+  // Remembered replay positions, where this viewer saves them (#655 part 2).
+  readonly replayPositions?: ReplayPositions;
 }
 
 let configured: PairBootstrap | undefined;

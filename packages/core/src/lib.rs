@@ -16,6 +16,20 @@ uniffi::setup_scaffolding!();
 #[cfg(feature = "wasm")]
 mod wasm;
 
+mod accounts;
+mod catalog;
+mod feed;
+mod picker;
+mod routes;
+mod timing;
+
+pub use accounts::*;
+pub use catalog::*;
+pub use feed::*;
+pub use picker::*;
+pub use routes::*;
+pub use timing::*;
+
 /// Observed timing and capabilities of one playback window.
 ///
 /// `position_ms` and `default_position_ms` are relative to that window;

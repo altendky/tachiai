@@ -6,5 +6,5 @@
     "declaration": true
   },
   "include": [],
-  "files": ["../web/src/app-model.ts", "../web/src/app-route-profile.ts", "../web/src/pair-offset-record.ts"]
+  "files": ["../web/src/app-model.ts", "../web/src/app-route-profile.ts", "../web/src/pair-offset-record.ts", "../web/src/replay-position-record.ts", "../web/src/twitch-app-grant.ts", "../web/src/route-engine-host.ts"]
 }

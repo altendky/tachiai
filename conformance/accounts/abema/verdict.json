@@ -1,0 +1,71 @@
+{
+  "function": "abema_renewal_verdict",
+  "description": "What a renewal job's attempt outcome means (AbemaRenewalJobRun.completed; AbemaRenewalJobRunTest).",
+  "cases": [
+    {
+      "name": "success with cleanup confirmed",
+      "input": {"outcome":{"result":"success","cleanupConfirmed":true},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"completed","retrySafe":false}
+    },
+    {
+      "name": "success with cleanup unconfirmed",
+      "input": {"outcome":{"result":"success","cleanupConfirmed":false},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredCleanup","retrySafe":false}
+    },
+    {
+      "name": "interactionRequired with cleanup confirmed",
+      "input": {"outcome":{"result":"interactionRequired","cleanupConfirmed":true},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredInteraction","retrySafe":false}
+    },
+    {
+      "name": "interactionRequired with cleanup unconfirmed",
+      "input": {"outcome":{"result":"interactionRequired","cleanupConfirmed":false},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredCleanup","retrySafe":false}
+    },
+    {
+      "name": "cancelled with cleanup confirmed",
+      "input": {"outcome":{"result":"cancelled","cleanupConfirmed":true},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredStop","retrySafe":false}
+    },
+    {
+      "name": "cancelled with cleanup unconfirmed",
+      "input": {"outcome":{"result":"cancelled","cleanupConfirmed":false},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredCleanup","retrySafe":false}
+    },
+    {
+      "name": "temporaryFailure with cleanup confirmed",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredFailure","retrySafe":true}
+    },
+    {
+      "name": "temporaryFailure with cleanup unconfirmed",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":false},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredCleanup","retrySafe":false}
+    },
+    {
+      "name": "storageFailure with cleanup confirmed",
+      "input": {"outcome":{"result":"storageFailure","cleanupConfirmed":true},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredStorage","retrySafe":false}
+    },
+    {
+      "name": "storageFailure with cleanup unconfirmed",
+      "input": {"outcome":{"result":"storageFailure","cleanupConfirmed":false},"attemptCurrent":true,"transportRetryable":true},
+      "expected": {"disposition":"deferredCleanup","retrySafe":false}
+    },
+    {
+      "name": "a temporary failure without retryable transport evidence is not retry-safe",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"attemptCurrent":true,"transportRetryable":false},
+      "expected": {"disposition":"deferredFailure","retrySafe":false}
+    },
+    {
+      "name": "a stopped or replaced attempt is not retry-safe",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"attemptCurrent":false,"transportRetryable":true},
+      "expected": {"disposition":"deferredFailure","retrySafe":false}
+    },
+    {
+      "name": "neither current nor retryable",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"attemptCurrent":false,"transportRetryable":false},
+      "expected": {"disposition":"deferredFailure","retrySafe":false}
+    }
+  ]
+}

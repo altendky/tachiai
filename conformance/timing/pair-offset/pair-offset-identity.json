@@ -1,0 +1,238 @@
+{
+  "function": "pair_offset_identity",
+  "description": "The identity of a pair's saved offset. From the Android tests (PairOffsetPreferenceTest) and the shared model's key vectors: cases marked 'web golden' are apps/web/tests/app-pair-offset.spec.ts values, cross-checked against Android's JVM derivation. The model's checked form of a configured pair is pair_offset_feeds_identity.",
+  "cases": [
+    {
+      "name": "duplicate exact sources keep deterministic positive slot orientation",
+      "input": {
+        "a": {
+          "instanceId": "12345678-1234-1234-1234-123456789abc",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        },
+        "b": {
+          "instanceId": "12345678-1234-1234-1234-123456789abc",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "a84c434100abeace65e90b50d640ec284c67d54af9f8acc3770ea6e2704257e8",
+        "reversed": false
+      }
+    },
+    {
+      "name": "local remove readd does not change identity but resource instance and kind do$key (1)",
+      "input": {
+        "a": {
+          "instanceId": "12345678-1234-1234-1234-123456789abc",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        },
+        "b": {
+          "instanceId": "12345678-1234-1234-1234-123456789abd",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+        "reversed": false
+      }
+    },
+    {
+      "name": "local remove readd does not change identity but resource instance and kind do$key (2)",
+      "input": {
+        "a": {
+          "instanceId": "12345678-1234-1234-1234-123456789abd",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        },
+        "b": {
+          "instanceId": "12345678-1234-1234-1234-123456789abd",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "04439b6f77456c3c041226062b884ef7e31858ab97edf56fc457ef4af41c1e88",
+        "reversed": false
+      }
+    },
+    {
+      "name": "local remove readd does not change identity but resource instance and kind do$key (3)",
+      "input": {
+        "a": {
+          "instanceId": "12345678-1234-1234-1234-123456789abc",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "12346",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        },
+        "b": {
+          "instanceId": "12345678-1234-1234-1234-123456789abd",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "9831524e62b9666d0682509b096379618c50e2105623d7011fd3422520b1dc35",
+        "reversed": false
+      }
+    },
+    {
+      "name": "local remove readd does not change identity but resource instance and kind do$key (4)",
+      "input": {
+        "a": {
+          "instanceId": "12345678-1234-1234-1234-123456789abc",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "video",
+            "identity": "12345",
+            "intent": "VIDEO"
+          },
+          "playback": "replay"
+        },
+        "b": {
+          "instanceId": "12345678-1234-1234-1234-123456789abd",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+        "reversed": false
+      }
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions",
+      "input": {
+        "a": {
+          "instanceId": "12345678-1234-1234-1234-123456789abd",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        },
+        "b": {
+          "instanceId": "12345678-1234-1234-1234-123456789abc",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+        "reversed": true
+      }
+    },
+    {
+      "name": "ABEMA episode with a legacy Twitch channel (web golden)",
+      "input": {
+        "a": {
+          "instanceId": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "resource": {
+            "providerId": "abema",
+            "kind": "episode",
+            "identity": "394-72_s10_p8529",
+            "intent": "VIDEO"
+          },
+          "playback": "replay"
+        },
+        "b": {
+          "instanceId": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "channel",
+            "identity": "izgonnabemei",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        }
+      },
+      "expected": {
+        "digest": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+        "reversed": true
+      }
+    },
+    {
+      "name": "legacy Twitch channel with an ABEMA episode (web golden)",
+      "input": {
+        "a": {
+          "instanceId": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+          "resource": {
+            "providerId": "twitch",
+            "kind": "channel",
+            "identity": "izgonnabemei",
+            "intent": "CHANNEL"
+          },
+          "playback": "live"
+        },
+        "b": {
+          "instanceId": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "resource": {
+            "providerId": "abema",
+            "kind": "episode",
+            "identity": "394-72_s10_p8529",
+            "intent": "VIDEO"
+          },
+          "playback": "replay"
+        }
+      },
+      "expected": {
+        "digest": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+        "reversed": false
+      }
+    }
+  ]
+}

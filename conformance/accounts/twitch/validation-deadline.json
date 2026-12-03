@@ -1,0 +1,26 @@
+{
+  "function": "twitch_validation_deadline_ms",
+  "description": "How long a validation keeps the grant fresh (TwitchCatalogSession.validateInternal, refreshed).",
+  "cases": [
+    {
+      "name": "without a provider deadline, an hour",
+      "input": {"startedMs":1000,"providerDeadlineMs":null},
+      "expected": 3601000
+    },
+    {
+      "name": "a sooner provider deadline",
+      "input": {"startedMs":1000,"providerDeadlineMs":61000},
+      "expected": 61000
+    },
+    {
+      "name": "a later provider deadline is the hour",
+      "input": {"startedMs":1000,"providerDeadlineMs":36000000},
+      "expected": 3601000
+    },
+    {
+      "name": "at zero",
+      "input": {"startedMs":0,"providerDeadlineMs":null},
+      "expected": 3600000
+    }
+  ]
+}

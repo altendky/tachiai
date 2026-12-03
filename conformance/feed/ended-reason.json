@@ -1,0 +1,36 @@
+{
+  "function": "feed_ended_reason",
+  "description": "A feed has ended only when its own player reports the end of its media (FeedEndedTest, #553).",
+  "cases": [
+    {
+      "name": "an ended replay",
+      "input": {"playerEnded":true,"playingAd":false,"kind":"replay"},
+      "expected": "replayEnded"
+    },
+    {
+      "name": "an ended live broadcast",
+      "input": {"playerEnded":true,"playingAd":false,"kind":"live"},
+      "expected": "broadcastEnded"
+    },
+    {
+      "name": "an advertisement is never an end",
+      "input": {"playerEnded":true,"playingAd":true,"kind":"replay"},
+      "expected": null
+    },
+    {
+      "name": "a playing replay",
+      "input": {"playerEnded":false,"playingAd":false,"kind":"replay"},
+      "expected": null
+    },
+    {
+      "name": "a playing live broadcast",
+      "input": {"playerEnded":false,"playingAd":false,"kind":"live"},
+      "expected": null
+    },
+    {
+      "name": "an unknown kind",
+      "input": {"playerEnded":true,"playingAd":false,"kind":null},
+      "expected": null
+    }
+  ]
+}

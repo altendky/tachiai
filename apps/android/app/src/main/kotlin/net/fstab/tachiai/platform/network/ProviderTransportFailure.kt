@@ -12,6 +12,7 @@ import java.nio.channels.ClosedChannelException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import net.fstab.tachiai.core.routeTransportRetryable
 
 internal enum class ProviderTransportFailure { DNS, CONNECT, TIMEOUT, TLS, CANCELLED, UNKNOWN }
 internal enum class ProviderTransportPhase { UNKNOWN, DNS, CONNECT, TLS, REQUEST, RESPONSE }
@@ -39,11 +40,8 @@ internal data class ProviderTransportEvidence(
     val phaseAvailable: Boolean = false,
     val proxyPresent: Boolean = false,
 ) {
-    val retryableAvailability: Boolean get() = !localCancellationRequested && when (failure) {
-        ProviderTransportFailure.DNS, ProviderTransportFailure.CONNECT -> true
-        ProviderTransportFailure.TIMEOUT -> phase in setOf(ProviderTransportPhase.DNS, ProviderTransportPhase.CONNECT)
-        else -> false
-    }
+    // The shared core's classification (R3); diagnostic details never take part.
+    val retryableAvailability: Boolean get() = routeTransportRetryable(toRouteCore())
 }
 
 internal interface ProviderTransportFailureCarrier {

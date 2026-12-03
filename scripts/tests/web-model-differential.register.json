@@ -34,35 +34,35 @@
    "reason": "Q7 (drift 11): the web checks stream-ID uniqueness per provider; the shared rule requires it across the setup."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: Twitch broadcaster with an ABEMA broadcast slot (JVM)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: Twitch broadcaster with an ABEMA broadcast slot (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: ABEMA channel with its broadcast slot (JVM)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA channel with its broadcast slot (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: a collection has no playback kind",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: a collection has no playback kind",
    "reason": "Drift 18 area: the web keys any non-VIDEO feed as LIVE, collections included; the shared rule gives a collection no playback kind and refuses to key it."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: an unsupported intent cannot be keyed",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an unsupported intent cannot be keyed",
    "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: an uppercase instance ID",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an uppercase instance ID",
    "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: an uppercase provider",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an uppercase provider",
    "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: a non-ASCII identity (the web keyed it; Android's resources refuse it)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: a non-ASCII identity (the web keyed it; Android's resources refuse it)",
    "reason": "Input validation: PairOffsetIdentity.forPair keyed a non-ASCII identity; the shared resource rule (Android) refuses it."
   },
   {
@@ -99,27 +99,27 @@
   },
   {
    "case": "stream-list/stream-list-problem.json :: replay length on a video",
-   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
   },
   {
    "case": "stream-list/stream-list-problem.json :: replay length above a week",
-   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
   },
   {
    "case": "stream-list/stream-list-problem.json :: zero duration",
-   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
   },
   {
    "case": "stream-list/stream-list-problem.json :: scheduled start beyond the bound",
-   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
   },
   {
    "case": "stream-list/stream-list-problem.json :: negative scheduled start",
-   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
   },
   {
    "case": "stream-list/stream-list-problem.json :: bad quality",
-   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
   },
   {
    "case": "text/text-problem.json :: flag emoji with supplementary tag characters passes (Q1)",
@@ -148,10 +148,6 @@
   {
    "case": "twitch-token-response/parse-twitch-token-response.json :: body above 16 KiB",
    "reason": "Drift 36 area: the web reads Twitch OAuth responses up to 64 KiB; Android and the shared rule refuse bodies above 16 KiB."
-  },
-  {
-   "case": "twitch-validate-response/parse-twitch-validate-response.json :: null login accepted (web refused it)",
-   "reason": "Drift 33: the web refuses login: null in a validate response; Android and the shared rule accept it."
   },
   {
    "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",

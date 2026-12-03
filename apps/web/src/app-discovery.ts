@@ -1,33 +1,44 @@
-import type { AppProvider, AppStream } from './app-config';
+import type { AppProvider, AppResource, AppStream } from './app-config';
 import { samePublicResource } from './app-public-links';
+import { formatCatalogDuration } from './app-collection-episodes';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
+import { catalogFailureClears, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState, catalogShownListing, loadCatalogCore, resolveEntries,
+  type CatalogCore, type CatalogPageState } from './app-catalog-paging';
 
 type Entry = Omit<AppStream, 'id'>;
-interface Frame { query: AppCatalogQuery; title?: string; entries: Entry[]; cursor?: string; seen: Set<string> }
-const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) => {
-  const value = document.createElement(tag); if (text !== undefined) value.textContent = text; return value;
+// One listing (Android's DiscoveryFrame): a tab's root, search results or a
+// browsed parent's children, with the header that returns from it.
+interface Frame { query: AppCatalogQuery; heading?: string; backLabel?: string; entries: Entry[]; cursor?: string; truncated: boolean;
+  failure?: { failure: AppCatalogFailure; retryAtMs?: number } }
+const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
+  const value = document.createElement(tag); if (text !== undefined) value.textContent = text; if (className) value.className = className; return value;
 };
 const button = (title: string, run: () => void) => { const value = node('button', title); value.type = 'button'; value.onclick = run; return value; };
 
-// Android's entryDetails (StreamManagementScreen.kt). Web catalog entries do
-// not yet carry a known availability, schedule or length, so only the intent
-// and Availability unknown apply.
+// Android's entryDetails (StreamManagementScreen.kt): the intent, or a
+// browsable row's action, then availability, a known scheduled start and a
+// known length.
 const intentDetails = { CHANNEL: 'Ongoing channel', BROADCAST: 'Specific broadcast', VIDEO: 'On-demand video',
   COLLECTION: 'Show / series · choose an item before playback' } as const;
-const availabilityDetails = { UNKNOWN: 'Availability unknown' } as const;
-export const entryDetails = (entry: Entry) => `${intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}`;
-// Android's stream_plus and stream_check drawables.
-const icon = (path: string) => {
+const availabilityDetails = { UNKNOWN: 'Availability unknown', UPCOMING: 'Upcoming', LIVE: 'Live', OFFLINE: 'Offline', AVAILABLE: 'Available',
+  EXPIRED: 'Expired', UNAVAILABLE: 'Unavailable' } as const;
+export const entryDetails = (entry: Entry, actionLabel?: string) => `${actionLabel ? actionLabel + ' ›' : intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}` +
+  (entry.scheduledStartMs !== undefined ? ` · Scheduled ${new Date(entry.scheduledStartMs).toLocaleString()}` : '') +
+  (entry.durationSeconds !== undefined ? ` · ${formatCatalogDuration(entry.durationSeconds)}` : '');
+// Android's stream_plus, stream_check, stream_search and stream_remove drawables.
+export const icon = (path: string, size = 24) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '24'); svg.setAttribute('height', '24'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', String(size)); svg.setAttribute('height', String(size)); svg.setAttribute('aria-hidden', 'true');
   shape.setAttribute('d', path); shape.setAttribute('fill', 'currentColor'); svg.append(shape); return svg;
 };
 const PLUS = 'M11,5H13V11H19V13H13V19H11V13H5V11H11Z', CHECK = 'M9,16.2L4.8,12L3.4,13.4L9,19L21,7L19.6,5.6Z';
+const SEARCH = 'M9.5,3a6.5,6.5 0,1 0,3.97 11.65L19.82,21 21,19.82l-6.35,-6.35A6.5,6.5 0,0 0,9.5 3zM5,9.5a4.5,4.5 0,1 1,9 0,4.5 4.5,0 0,1 -9,0z';
+export const CLOSE = 'M6.4,5L12,10.6L17.6,5L19,6.4L13.4,12L19,17.6L17.6,19L12,13.4L6.4,19L5,17.6L10.6,12L5,6.4Z';
+export const REFRESH = 'M18,6L21,3V10H14L16.6,7.4A6,6 0,1 0,18 14H20A8,8 0,1 1,18 6Z', BACK = 'M20,11H7.83L13.42,5.41L12,4L4,12L12,20L13.42,18.59L7.83,13H20Z';
 
 // Android's catalogAccessExplanation and catalogFailureExplanation
-// (StreamManagementScreen.kt), for collections that need separate access.
-// CHECKING reads as Android's not-yet-loaded access.
+// (StreamManagementScreen.kt). CHECKING reads as Android's not-yet-loaded access.
 export const catalogAccessExplanation = (access: AppCatalogAccess) => ({
   AVAILABLE: 'Available',
   AUTHORIZATION_REQUIRED: 'Connect a catalog account to access this list.',
@@ -38,153 +49,364 @@ export const catalogAccessExplanation = (access: AppCatalogAccess) => ({
 export function catalogFailureExplanation(failure: AppCatalogFailure, retryAtMs?: number): string {
   switch (failure) {
     case 'ACCESS_REQUIRED': return 'Catalog account access is required. Your configured streams are retained.';
+    case 'UNSUPPORTED': return 'This catalog operation is not supported.';
     case 'NOT_VERIFIED': return 'Provider catalog access has not been verified.';
+    case 'NOT_FOUND': return 'No matching item was found. Your configured streams are retained.';
     case 'INVALID_INPUT': return 'The input or catalog selection is invalid.';
     case 'RATE_LIMITED': return 'The provider asked us to wait.' + (retryAtMs === undefined ? ' Try again later.' : ` Retry after ${new Date(retryAtMs).toLocaleString()}.`);
     case 'TEMPORARY': return 'The catalog could not be loaded. Retry; your configured streams are retained.';
   }
 }
-// Android's controller refuses a collection it cannot access before any request.
+// Android's metadataRefreshExplanation, for the Configured streams help.
+export const metadataRefreshExplanation = (access: AppCatalogAccess) => ({
+  AVAILABLE: undefined,
+  AUTHORIZATION_REQUIRED: 'Refresh metadata: Connect a catalog account.',
+  RECONNECT_REQUIRED: 'Refresh metadata: Reconnect the catalog account.',
+  NOT_VERIFIED: 'Refresh metadata access is not verified.',
+  CHECKING: 'Refresh metadata is unavailable until provider access is checked.',
+} as const)[access];
+const SAVE_FAILED = 'Configured streams could not be saved. Retry; the list was not replaced.';
+// Android's controller refuses a list it cannot access before any request.
 const unavailable = (access: AppCatalogAccess): AppCatalogFailure => access === 'NOT_VERIFIED' || access === 'CHECKING' ? 'NOT_VERIFIED' : 'ACCESS_REQUIRED';
-const collectionAccess = (capabilities: AppCatalogCapabilities | undefined, query: AppCatalogQuery) =>
-  'collection' in query ? capabilities?.collections.find(collection => collection.id === query.collection)?.access : undefined;
+const failureOf = (error: unknown) => error instanceof AppCatalogError ? { failure: error.failure, retryAtMs: error.retryAtMs } : { failure: 'TEMPORARY' as const };
+const emptyFrame = (query: AppCatalogQuery, heading?: string, backLabel?: string): Frame =>
+  ({ query, heading, backLabel, entries: [], truncated: false });
 
-// Account-derived discovery is memory-only. Leaving the instance or losing its
-// validated account erases results, continuations and drafts together.
+// Android's StreamManagementController for Find streams. Account-derived
+// discovery is memory-only: leaving the instance, changing its routes or its
+// account access erases results, continuations and drafts together.
 export class AppStreamDiscovery {
   private provider?: AppProvider;
+  private key = '';
   private frame?: Frame;
-  private parent?: Frame;
+  // Android's parents: the listings a child list returns to, innermost last.
+  private parents: Frame[] = [];
+  // Android's roots: each tab's last listing, shown again when it is chosen.
+  private readonly roots = new Map<string, Frame>();
+  // The chosen tab; none while search results show.
+  private tab?: string;
   private request?: AbortController;
   private serial = 0;
   private loading = false;
   private saving = false;
   private message = '';
-  // Android's failure behind the message, when the catalog reported one.
   private failure?: { failure: AppCatalogFailure; retryAtMs?: number };
+  private dismissed?: string;
+  // A refresh a Retry repeats (Android's lastRefreshId).
+  private lastRefresh?: { id: string; resource: AppResource };
   // A collection shown without access, browsed again once it has access.
   private blocked?: string;
   private search = '';
+  // The shared core's paging rules, once loaded.
+  private core?: CatalogCore;
+  private coreFailed = false;
+  // Listings whose continuation may be discarded (Android's
+  // staleContinuations): another catalog call ran since their last page, so
+  // More rebuilds them from their first page.
+  private readonly stale = new WeakSet<Frame>();
   constructor(private readonly accounts: AppAccounts, private readonly add: (provider: AppProvider, entry: Entry) => Promise<boolean>,
-    private readonly changed: () => void) {}
-  leave() {
-    this.serial++; this.request?.abort(); this.request = undefined; this.provider = undefined; this.frame = this.parent = undefined;
-    this.loading = this.saving = false; this.search = this.message = ''; this.failure = this.blocked = undefined;
+    private readonly changed: () => void,
+    // Saves a refreshed item's title, availability, start and length.
+    private readonly update: (provider: AppProvider, id: string, entry: Entry) => Promise<boolean> = async () => false) {
+    loadCatalogCore().then(core => { this.core = core; }, () => { this.coreFailed = true; })
+      .finally(() => { if (this.provider) this.changed(); });
   }
+  leave() {
+    this.serial++; this.request?.abort(); this.request = undefined; this.provider = undefined; this.frame = undefined; this.parents = []; this.roots.clear();
+    this.tab = undefined; this.loading = this.saving = false; this.search = this.message = ''; this.failure = this.blocked = this.lastRefresh = this.dismissed = undefined; this.key = '';
+  }
+  // Whether discovery or a stream write runs, when configured items wait as on Android.
+  get pending() { return this.loading || this.saving; }
   private available(provider: AppProvider) { return this.accounts.canDiscover?.(provider) ?? this.accounts.observe(provider)?.connected === true; }
-  private async load(query: AppCatalogQuery, title?: string, more = false) {
-    const provider = this.provider;
-    if (!provider || !this.accounts.browse || this.saving || !this.available(provider)) return;
-    this.request?.abort(); const request = this.request = new AbortController(), serial = ++this.serial;
-    const frame = more ? this.frame! : { query, title, entries: [], seen: new Set<string>() };
-    this.frame = frame; this.message = ''; this.failure = this.blocked = undefined;
-    const access = collectionAccess(this.accounts.catalog?.(provider), query);
-    if (access !== undefined && access !== 'AVAILABLE') {
-      this.request = undefined; this.loading = false; this.fail(unavailable(access)); this.blocked = (query as { collection: string }).collection;
-      frame.entries = []; frame.cursor = undefined; this.changed(); return;
+  // The instance's account access, which the browse list, search, children and refresh need.
+  access(provider: AppProvider): AppCatalogAccess {
+    return this.available(provider) ? 'AVAILABLE' : this.accounts.access?.(provider) ?? 'NOT_VERIFIED';
+  }
+  capabilities(provider: AppProvider): AppCatalogCapabilities {
+    return this.accounts.catalog?.(provider) ?? { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }],
+      initial: 'following', search: true, children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
+  }
+  // Android's tabs: the browse list, then each collection, with its access.
+  private tabs(provider: AppProvider) {
+    const capabilities = this.capabilities(provider), account = this.access(provider);
+    return [capabilities.browse, ...capabilities.collections].map(({ id, title, access }) => ({ id, title, access: access ?? account }));
+  }
+  private queryAccess(provider: AppProvider, query: AppCatalogQuery): AppCatalogAccess {
+    return 'collection' in query ? this.tabs(provider).find(tab => tab.id === query.collection)?.access ?? 'NOT_VERIFIED' : this.access(provider);
+  }
+  // Android's Find streams help: each list this instance cannot access and why.
+  accessHelp(provider: AppProvider) {
+    return this.tabs(provider).filter(tab => tab.access !== 'AVAILABLE').map(tab => `\n\n${tab.title}: ${catalogAccessExplanation(tab.access)}`).join('');
+  }
+  // A configured row's child listing (Browse videos ›), when its access allows it.
+  childrenOf(provider: AppProvider, resource: AppResource) {
+    const children = this.capabilities(provider).children;
+    return children && resource.kind === children.kind && this.access(provider) === 'AVAILABLE' ? children : undefined;
+  }
+  private fail(failure: AppCatalogFailure, retryAtMs?: number) { this.failure = { failure, retryAtMs }; if (this.frame) this.frame.failure = this.failure; }
+  // A failure clears discovery or shows with the listing kept, as the core decides.
+  private failed(failure: AppCatalogFailure, retryAtMs?: number, cursor?: string, paging?: CatalogPageState) {
+    if (this.core && catalogFailureClears(this.core, failure, cursor, paging)) this.clear(failure, retryAtMs); else this.fail(failure, retryAtMs);
+  }
+  // Every catalog call may discard the continuations of the listings shown
+  // and kept, as Android's adapters may; a listed page renews its own.
+  catalogCall() {
+    for (const frame of [this.frame, ...this.parents, ...this.roots.values()]) if (frame) this.stale.add(frame);
+  }
+  // Android's clearDiscovery: lost access erases every listing and Back step.
+  private clear(failure: AppCatalogFailure, retryAtMs?: number) {
+    this.parents = []; this.roots.clear(); this.lastRefresh = undefined;
+    this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
+    this.fail(failure, retryAtMs);
+  }
+  private cancel() { this.serial++; this.request?.abort(); this.request = undefined; this.loading = false; }
+  private async load(query: AppCatalogQuery, frame: Frame, more = false) {
+    const provider = this.provider, core = this.core;
+    if (!provider || !core || !this.accounts.browse || this.saving) return;
+    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
+    this.frame = frame; this.message = ''; this.failure = this.blocked = undefined; this.lastRefresh = undefined;
+    const cursor = more ? frame.cursor : undefined;
+    if (!more) { frame.entries = []; frame.cursor = undefined; frame.truncated = false; }
+    frame.failure = undefined;
+    const access = this.queryAccess(provider, query);
+    if (access !== 'AVAILABLE') {
+      this.request = undefined; this.failed(unavailable(access), undefined, cursor);
+      if ('collection' in query) this.blocked = query.collection;
+      this.changed(); return;
     }
     this.loading = true; this.changed();
     try {
-      const page: AppCatalogPage = await this.accounts.browse(provider, query, more ? frame.cursor : undefined, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
-      if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id || !this.available(provider)) return;
-      if (page.cursor && frame.seen.has(page.cursor)) throw Error('Repeated continuation');
-      if (page.cursor) frame.seen.add(page.cursor);
-      const merged = [...frame.entries];
-      for (const entry of page.entries) if (!merged.some(existing => samePublicResource(existing.resource, entry.resource))) merged.push(entry);
-      frame.entries = merged.slice(0, 500); frame.cursor = merged.length >= 500 ? undefined : page.cursor;
-      if (merged.length >= 500) this.message = 'Showing the first 500 results. Narrow your search for more.';
+      this.catalogCall();
+      const page: AppCatalogPage = await this.accounts.browse(provider, query, cursor, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
+      if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
+      const [paging, outcome] = catalogPage(core, catalogPageState(provider, frame.entries, frame.cursor, frame.truncated),
+        catalogPageEvent(provider, cursor, page.entries, page.cursor));
+      // The provider repeated the continuation it was sent.
+      if (outcome.kind !== 'listed') throw Error('Repeated continuation');
+      frame.entries = resolveEntries(outcome.entries, frame.entries, page.entries); frame.cursor = paging.nextCursor ?? undefined;
+      frame.truncated = paging.truncated; this.stale.delete(frame);
     } catch (error) {
       if (request.signal.aborted || serial !== this.serial) return;
-      if (!(error instanceof AppCatalogError)) { this.message = 'Streams could not be read. Check the provider connection and retry.'; return; }
-      this.fail(error.failure, error.retryAtMs);
-      // As on Android, lost access or a refused continuation clears the results.
-      if (error.failure === 'ACCESS_REQUIRED' || error.failure === 'INVALID_INPUT') { frame.entries = []; frame.cursor = undefined; }
+      const { failure, retryAtMs } = failureOf(error);
+      this.failed(failure, retryAtMs, cursor);
     }
     finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } }
   }
-  private fail(failure: AppCatalogFailure, retryAtMs?: number) {
-    this.failure = { failure, retryAtMs }; this.message = catalogFailureExplanation(failure, retryAtMs);
+  // Android's More for a listing whose continuation may be discarded: the
+  // shown rows stay while the core rebuilds the listing from its first page.
+  private async rebuild(frame: Frame) {
+    const provider = this.provider, core = this.core;
+    if (!provider || !core || !this.accounts.browse || this.saving) return;
+    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
+    this.frame = frame; this.message = ''; this.failure = undefined; this.lastRefresh = undefined; frame.failure = undefined;
+    let paging = catalogPageState(provider, frame.entries, frame.cursor, frame.truncated), cursor: string | undefined, rebuilt: Entry[] = [];
+    this.loading = true; this.changed();
+    try {
+      for (;;) {
+        const access = this.queryAccess(provider, frame.query);
+        if (access !== 'AVAILABLE') {
+          this.failed(unavailable(access), undefined, cursor, paging);
+          if ('collection' in frame.query) this.blocked = frame.query.collection;
+          return;
+        }
+        this.catalogCall();
+        const page: AppCatalogPage = await this.accounts.browse(provider, frame.query, cursor, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]));
+        if (request.signal.aborted || serial !== this.serial || this.provider?.id !== provider.id) return;
+        const [applied, outcome] = catalogPage(core, paging, catalogPageEvent(provider, cursor, page.entries, page.cursor, true));
+        paging = applied;
+        if (outcome.kind === 'rebuildNext') { rebuilt = resolveEntries(outcome.entries, rebuilt, page.entries); cursor = outcome.cursor; continue; }
+        // A repeated continuation or the page limit.
+        if (outcome.kind !== 'listed') throw Error('Catalog continuation refused');
+        frame.entries = resolveEntries(outcome.entries, rebuilt, page.entries); frame.cursor = applied.nextCursor ?? undefined;
+        frame.truncated = applied.truncated; this.stale.delete(frame); return;
+      }
+    } catch (error) {
+      if (request.signal.aborted || serial !== this.serial) return;
+      const { failure, retryAtMs } = failureOf(error);
+      this.failed(failure, retryAtMs, cursor, paging);
+    }
+    finally { if (serial === this.serial) { this.loading = false; this.request = undefined; this.changed(); } }
   }
+  // Android's More: the next page, or a rebuild once the continuation may be discarded.
+  private more(frame: Frame) {
+    if (this.loading || this.saving || !frame.cursor) return;
+    if (this.stale.has(frame)) void this.rebuild(frame); else void this.load(frame.query, frame, true);
+  }
+  // The shown listing, as the core's navigation reads it.
+  private shownListing() {
+    const query = this.frame?.query ?? { collection: this.tab ?? '' };
+    return catalogShownListing(this.tab, query, this.loading, !!this.frame?.entries.length, this.parents[0]?.query);
+  }
+  // Keeps the shown tab's root listing as the core decided: the first Back
+  // step under a child list, otherwise the shown listing.
+  private keepRoot(kept: boolean, evicted: readonly string[]) {
+    const root = this.parents[0] ?? this.frame;
+    if (kept && this.tab !== undefined && root) { this.roots.delete(this.tab); this.roots.set(this.tab, root); }
+    for (const tab of evicted) this.roots.delete(tab);
+  }
+  // Android's selectTab: the current tab again reloads it; another shows its
+  // kept results, or reads them the first time.
+  private select(id: string) {
+    const core = this.core;
+    if (this.saving || !core) return;
+    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'selectTab', tab: id, shown: this.shownListing() });
+    if (outcome.kind === 'reload') { const query = this.frame?.query ?? { collection: id }; void this.load(query, emptyFrame(query)); return; }
+    if (outcome.kind !== 'restore' && outcome.kind !== 'load') throw Error('Unexpected tab selection');
+    this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.lastRefresh = undefined;
+    const cached = outcome.kind === 'restore' ? this.roots.get(id) : undefined; this.tab = id;
+    if (cached) { this.frame = cached; this.failure = cached.failure; this.message = ''; this.blocked = undefined; this.changed(); }
+    else void this.load({ collection: id }, emptyFrame({ collection: id }));
+  }
+  private searchFor(text: string) {
+    const core = this.core;
+    if (this.saving || this.loading || !core) return;
+    const query = text.trim();
+    if (!query) { this.fail('INVALID_INPUT'); this.changed(); return; }
+    const outcome = catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'leave', shown: this.shownListing() });
+    if (outcome.kind !== 'left') throw Error('Unexpected search');
+    this.search = query; this.keepRoot(outcome.kept, outcome.evicted); this.cancel(); this.parents = []; this.tab = undefined;
+    void this.load({ search: query }, emptyFrame({ search: query }, 'Search results'));
+  }
+  // Android's children: the shown listing becomes a Back step with its label.
+  children(resource: AppResource, title: string) {
+    const provider = this.provider, frame = this.frame, core = this.core, children = provider && this.childrenOf(provider, resource);
+    if (!provider || !frame || !core || !children || this.loading || this.saving) return;
+    if (catalogNavigation(core, this.parents.length, this.roots.keys(), { kind: 'openChildren' }).kind === 'tooDeep') {
+      this.fail('INVALID_INPUT'); this.changed(); return;
+    }
+    const label = 'parent' in frame.query ? `Back to ${frame.heading ?? 'items'}` : 'search' in frame.query ? 'Back to search results' :
+      `Back to ${this.tabs(provider).find(tab => tab.id === (frame.query as { collection: string }).collection)?.title ?? 'results'}`;
+    this.parents.push(frame); this.lastRefresh = undefined;
+    void this.load({ parent: resource }, emptyFrame({ parent: resource }, `${children.heading} ${title}`, label));
+  }
+  // Back from a child list, as Android's Back does first. False when none is shown.
+  back(): boolean {
+    const frame = this.parents.pop(); if (!frame) return false;
+    this.cancel(); this.frame = frame; this.failure = frame.failure; this.message = ''; this.lastRefresh = undefined; this.changed(); return true;
+  }
+  // A configured stream's title, availability, start and length (Android's
+  // refresh): the listing is cleared while it runs; a failure offers Retry.
+  refresh(provider: AppProvider, stream: AppStream) {
+    if (this.provider?.id !== provider.id || this.loading || this.saving || this.retryWait() > 0 || !this.accounts.refresh) return;
+    const access = this.access(provider);
+    if (access !== 'AVAILABLE') { this.lastRefresh = undefined; this.fail(unavailable(access)); this.changed(); return; }
+    this.cancel(); const request = this.request = new AbortController(), serial = this.serial;
+    this.parents = []; this.roots.clear(); this.message = ''; this.failure = undefined;
+    this.frame = emptyFrame(this.tab !== undefined ? { collection: this.tab } : this.frame?.query ?? { collection: '' });
+    const target = { id: stream.id, resource: structuredClone(stream.resource) }; this.lastRefresh = target;
+    this.loading = true; this.catalogCall(); this.changed();
+    void this.accounts.refresh(provider, target.resource, AbortSignal.any([request.signal, AbortSignal.timeout(30000)])).then(async entry => {
+      if (request.signal.aborted || serial !== this.serial) return;
+      if (!samePublicResource(entry.resource, target.resource)) throw Error('Resource changed');
+      this.loading = false; this.saving = true; this.changed();
+      if (!await this.update(provider, target.id, entry)) throw Error('Refresh not saved');
+      if (serial === this.serial) this.lastRefresh = undefined;
+    }).catch(error => {
+      if (request.signal.aborted || serial !== this.serial) return;
+      const { failure, retryAtMs } = failureOf(error);
+      this.failed(failure, retryAtMs); this.lastRefresh = target;
+    }).finally(() => { if (serial === this.serial) { this.loading = this.saving = false; this.request = undefined; this.changed(); } });
+  }
+  // A configured-stream write that failed (Android's mutate message).
+  saveFailed() { this.message = SAVE_FAILED; this.dismissed = undefined; this.changed(); }
   private save(entry: Entry) {
-    const provider = this.provider, query = this.frame?.query;
+    const provider = this.provider;
     if (!provider || this.loading || this.saving) return;
-    // Entries of an account collection are added as listed, as on Android.
-    const listed = !!query && this.accounts.addsListed?.(provider, query) === true;
-    if (!listed && !this.accounts.refresh) return;
-    const request = this.request = new AbortController(), serial = ++this.serial;
-    this.saving = true; this.message = ''; this.failure = undefined; this.changed();
-    void (listed ? Promise.resolve(entry) : this.accounts.refresh!(provider, entry.resource, AbortSignal.any([request.signal, AbortSignal.timeout(30000)]))).then(async checked => {
-      if (request.signal.aborted || serial !== this.serial || !samePublicResource(entry.resource, checked.resource)) return;
-      if (!await this.add(provider, checked)) throw Error('Save refused');
-    }).catch(() => { if (!request.signal.aborted && serial === this.serial) this.message = 'Stream could not be added. Your configured streams are kept.'; })
-      .finally(() => { if (serial === this.serial) { this.saving = false; this.request = undefined; this.changed(); } });
+    // Entries are added as listed, as on Android.
+    const serial = this.serial; this.saving = true; this.message = ''; this.failure = undefined; this.changed();
+    void this.add(provider, structuredClone(entry)).then(saved => { if (!saved && serial === this.serial) this.message = SAVE_FAILED; },
+      () => { if (serial === this.serial) this.message = SAVE_FAILED; })
+      .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); } });
+  }
+  private retryWait() { const at = this.failure?.retryAtMs; return at === undefined ? 0 : at - Date.now(); }
+  // Android's retry: the refresh a failure interrupted, otherwise the listing shown.
+  private retry() {
+    if (this.loading || this.saving || this.retryWait() > 0 || !this.provider) return;
+    const stream = this.lastRefresh && this.provider.streams.find(item => item.id === this.lastRefresh!.id && samePublicResource(item.resource, this.lastRefresh!.resource));
+    if (stream) { this.refresh(this.provider, stream); return; }
+    const frame = this.frame; if (!frame) return;
+    if ('collection' in frame.query) this.blocked = undefined;
+    // A listing whose continuation may be discarded rebuilds, as Android's More.
+    if (frame.cursor && this.stale.has(frame)) { void this.rebuild(frame); return; }
+    void this.load(frame.query, frame);
+  }
+  // The text the snackbar shows (Android's feedback), and whether Retry catalog applies.
+  private feedback() {
+    const text = this.message || (this.failure ? catalogFailureExplanation(this.failure.failure, this.failure.retryAtMs) : '') ||
+      (this.frame?.truncated ? `Showing the first ${this.core?.catalogLimits().maxResults} results. More results were withheld; narrow your search or choose another collection.` : '');
+    const retry = !this.message && !!this.failure && ['TEMPORARY', 'RATE_LIMITED', 'ACCESS_REQUIRED'].includes(this.failure.failure);
+    return { text, retry };
   }
   render(container: HTMLElement, provider: AppProvider) {
-    if (this.provider?.id !== provider.id || JSON.stringify(this.provider.routes) !== JSON.stringify(provider.routes)) { this.leave(); this.provider = structuredClone(provider); }
-    else this.provider = structuredClone(provider);
-    const capabilities = this.accounts.catalog?.(provider) ?? { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }], initial: 'following', search: true,
-      children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
-    if (!this.accounts.browse || !this.available(provider)) {
-      if (this.frame) { this.leave(); this.provider = structuredClone(provider); }
-      container.append(node('p', 'Connect the provider account to browse or search streams.')); return;
+    const tabs = this.tabs(provider), key = JSON.stringify([provider.id, provider.routes, this.access(provider)]);
+    if (this.key !== key) { this.leave(); this.key = key; }
+    this.provider = structuredClone(provider);
+    // The shared core's paging rules load with the page; reading waits for them.
+    if (!this.core) {
+      if (this.coreFailed) { const status = node('p', catalogFailureExplanation('TEMPORARY')); status.setAttribute('role', 'status'); container.append(status); }
+      else { const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Reading streams'); container.append(bar); }
+      return;
     }
+    const capabilities = this.capabilities(provider);
     // Results from a collection that lost its access are erased; it is read
     // again once access returns.
-    const shown = this.frame && !this.parent ? collectionAccess(capabilities, this.frame.query) : undefined;
+    const shown = this.frame && !this.parents.length && 'collection' in this.frame.query ? tabs.find(tab => tab.id === (this.frame!.query as { collection: string }).collection)?.access : undefined;
     if (this.frame && shown !== undefined && shown !== 'AVAILABLE' && this.blocked === undefined) {
-      this.serial++; this.request?.abort(); this.request = undefined; this.loading = false;
-      this.frame.entries = []; this.frame.cursor = undefined; this.fail(unavailable(shown)); this.blocked = (this.frame.query as { collection: string }).collection;
+      this.cancel(); const collection = (this.frame.query as { collection: string }).collection;
+      if (catalogFailureClears(this.core, unavailable(shown))) this.clear(unavailable(shown)); else { this.frame.entries = []; this.frame.cursor = undefined; this.fail(unavailable(shown)); }
+      this.blocked = collection;
     } else if (this.frame && shown === 'AVAILABLE' && this.blocked !== undefined && !this.loading && !this.saving) {
-      const query = this.frame.query; this.blocked = undefined; queueMicrotask(() => { void this.load(query); });
+      const query = this.frame.query; this.blocked = undefined; queueMicrotask(() => { void this.load(query, emptyFrame(query)); });
     }
-    const controls = node('div'); controls.className = 'discovery-controls';
-    const tabs = node('div'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Stream collections');
-    for (const { id: collection, title, access } of [capabilities.browse as { id: string; title: string; access?: AppCatalogAccess }, ...capabilities.collections]) {
-      const tab = button(title, () => { this.parent = undefined; void this.load({ collection }); }); tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(!!this.frame && 'collection' in this.frame.query && this.frame.query.collection === collection));
+    if (!this.frame && !this.loading) {
+      this.tab = capabilities.initial; const query = { collection: capabilities.initial };
+      this.frame = emptyFrame(query); queueMicrotask(() => { if (this.provider?.id === provider.id && this.frame?.entries.length === 0 && !this.loading) void this.load(query, this.frame); });
+    }
+    const controls = node('div', undefined, 'discovery-controls');
+    const tabList = node('div'); tabList.setAttribute('role', 'tablist'); tabList.setAttribute('aria-label', 'Stream collections');
+    for (const { id, title, access } of tabs) {
+      const tab = button(title, () => this.select(id)); tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(id === this.tab));
       tab.disabled = this.saving || access === 'CHECKING';
-      // Android's tab marks a list it cannot access with an info icon and explains it.
-      if (access !== undefined) {
-        tab.setAttribute('aria-description', catalogAccessExplanation(access));
-        if (access !== 'AVAILABLE') { const icon = node('span', ' ⓘ'); icon.setAttribute('aria-hidden', 'true'); tab.append(icon); }
-      }
-      tabs.append(tab);
+      // Android's tab keeps a slot for its access icon and explains its access.
+      tab.setAttribute('aria-description', catalogAccessExplanation(access));
+      const mark = node('span', access === 'AVAILABLE' ? '' : ' ⓘ', 'tab-access'); mark.setAttribute('aria-hidden', 'true'); tab.append(mark);
+      tabList.append(tab);
     }
-    controls.append(tabs);
-    const field = node('label'), input = node('input'); input.type = 'search'; input.maxLength = 160; input.value = this.search; input.disabled = this.saving;
-    input.oninput = () => { this.search = input.value; }; field.append(node('span', 'Search streams'), input);
-    const search = button('Search streams', () => { const query = input.value.trim(); if (query) { this.search = query; this.parent = undefined; void this.load({ search: query }, 'Search results'); } }); search.disabled = this.saving;
-    input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); search.click(); } };
-    if (capabilities.search) controls.append(field, search); container.append(controls);
-    if (!this.frame && !this.loading) { this.frame = { query: { collection: capabilities.initial }, entries: [], seen: new Set() }; queueMicrotask(() => { void this.load({ collection: capabilities.initial }); }); }
+    controls.append(tabList);
+    if (capabilities.search) {
+      // Android's search field submits with its trailing icon or the keyboard's Search.
+      const mutable = !this.saving && !this.loading;
+      const field = node('div', undefined, 'search-field'), input = node('input'); input.type = 'search'; input.maxLength = 160; input.value = this.search;
+      input.disabled = !mutable; input.setAttribute('enterkeyhint', 'search'); input.setAttribute('aria-label', 'Search streams');
+      const submit = button('', () => this.searchFor(input.value)); submit.className = 'icon-button'; submit.setAttribute('aria-label', 'Search streams');
+      submit.append(icon(SEARCH)); submit.disabled = !mutable || !this.search.trim();
+      input.oninput = () => { this.search = input.value; submit.disabled = !mutable || !input.value.trim(); };
+      input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); if (!submit.disabled) submit.click(); } };
+      const box = node('span', undefined, 'search-box'); box.append(input, submit);
+      const label = node('span', 'Search streams'); label.setAttribute('aria-hidden', 'true'); field.append(label, box); controls.append(field);
+    }
+    container.append(controls);
     const frame = this.frame;
-    if (this.parent) container.append(button('Back to streams', () => { this.request?.abort(); this.serial++; this.loading = false; this.frame = this.parent; this.parent = undefined; this.message = ''; this.changed(); }));
-    if (frame?.title) container.append(node('h3', frame.title));
-    if (this.loading || this.saving) { const status = node('p', this.saving ? 'Saving stream…' : 'Reading streams…'); status.setAttribute('role', 'status'); container.append(status); }
-    if (this.message) {
-      const status = node('p', this.message); status.setAttribute('role', 'status'); container.append(status);
-      // Android offers Retry catalog for a temporary, rate-limited or access failure, after any requested wait.
-      const failure = this.failure;
-      if (!failure || ['TEMPORARY', 'RATE_LIMITED', 'ACCESS_REQUIRED'].includes(failure.failure)) {
-        const retry = button('Retry catalog', () => { if (frame) void this.load(frame.query, frame.title); });
-        const wait = failure?.retryAtMs === undefined ? 0 : failure.retryAtMs - Date.now();
-        if (wait > 0) { retry.disabled = true; setTimeout(this.changed, Math.min(wait, 1000)); }
-        container.append(retry);
-      }
-    }
-    if (frame && !frame.entries.length && !this.loading && !this.message) container.append(node('p', 'No catalog items found.'));
+    if (frame?.backLabel) {
+      // Android's page header for a child list: Back, then its heading.
+      const header = node('div', undefined, 'discovery-header'), back = button('', () => { this.back(); }); back.append(icon(BACK));
+      back.className = 'icon-button'; back.setAttribute('aria-label', frame.backLabel);
+      header.append(back, node('h3', frame.heading ?? 'Find streams')); container.append(header);
+    } else if (frame?.heading) container.append(node('h3', frame.heading));
+    if (frame && !frame.entries.length && !this.loading && !this.failure) container.append(node('p', 'No catalog items found.'));
     for (const entry of frame?.entries ?? []) {
       // Android's catalog row: the title and details browse its children, with
       // the action beside the details, a primary Add icon and a divider below.
-      const row = node('div'); row.className = 'settings-row catalog-row'; const children = entry.resource.kind === capabilities.children?.kind ? capabilities.children : undefined;
-      const copy = children ? node('button') : node('div'); copy.className = 'row-copy';
-      const details = node('span'); details.className = 'row-details'; details.append(node('small', entryDetails(entry)));
+      const row = node('div', undefined, 'settings-row catalog-row'), children = this.childrenOf(provider, entry.resource);
+      const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
+      const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(entry)));
       copy.append(node('strong', entry.title), details);
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', 'Browse ' + entry.title); copy.setAttribute('aria-description', children.label);
-        copy.onclick = () => { this.parent = this.frame; void this.load({ parent: entry.resource }, children.heading + ' ' + entry.title); };
+        copy.onclick = () => this.children(entry.resource, entry.title);
         copy.disabled = this.loading || this.saving;
-        const action = node('small', children.label + ' ›'); action.className = 'row-action'; action.setAttribute('aria-hidden', 'true'); details.append(action);
+        const action = node('small', children.label + ' ›', 'row-action'); action.setAttribute('aria-hidden', 'true'); details.append(action);
       }
       const already = provider.streams.some(stream => samePublicResource(stream.resource, entry.resource));
       const add = button('', () => this.save(entry)); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
@@ -192,6 +414,26 @@ export class AppStreamDiscovery {
       add.disabled = already || provider.streams.length >= 32 || this.loading || this.saving;
       row.append(copy, add); container.append(row);
     }
-    if (frame?.cursor) { const more = button('More items', () => { void this.load(frame.query, frame.title, true); }); more.disabled = this.loading || this.saving; container.append(more); }
+    if (frame?.cursor) { const more = button('More items', () => this.more(frame)); more.disabled = this.loading || this.saving; container.append(more); }
+    // Android's top progress bar and bottom snackbar overlay the page.
+    if (this.loading || this.saving) {
+      const bar = node('div', undefined, 'discovery-progress'); bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-label', this.saving ? 'Saving configured streams' : 'Reading streams'); container.append(bar);
+    }
+    const { text, retry } = this.feedback();
+    if (!text) this.dismissed = undefined;
+    if (text && this.dismissed !== text) {
+      const bar = node('div', undefined, 'snackbar'), status = node('p', text); status.setAttribute('role', 'status'); bar.append(status);
+      const actions = node('div', undefined, 'snackbar-actions');
+      if (retry) {
+        const again = button('Retry catalog', () => this.retry()), wait = this.retryWait();
+        again.className = 'text-button'; again.disabled = this.loading || this.saving || wait > 0;
+        if (wait > 0) setTimeout(this.changed, Math.min(wait, 1000));
+        actions.append(again);
+      }
+      const dismiss = button('', () => { this.dismissed = text; this.changed(); }); dismiss.className = 'icon-button';
+      dismiss.setAttribute('aria-label', 'Dismiss stream notice'); dismiss.append(icon(CLOSE)); actions.append(dismiss);
+      bar.append(actions); container.append(bar);
+    }
   }
 }

@@ -11,7 +11,7 @@
           "extra": []
         },
         "identity": {
-          "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
           "reversed": false
         },
         "preference": {
@@ -45,7 +45,7 @@
           "extra": []
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": true
         },
         "preference": {
@@ -154,7 +154,7 @@
           "extra": []
         },
         "identity": {
-          "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
           "reversed": false
         },
         "preference": {
@@ -242,7 +242,7 @@
           ]
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": false
         },
         "preference": {
@@ -737,7 +737,7 @@
           "extra": []
         },
         "identity": {
-          "key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
           "reversed": false
         },
         "preference": {
@@ -768,7 +768,7 @@
           "extra": []
         },
         "identity": {
-          "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
           "reversed": false
         },
         "preference": {
@@ -798,7 +798,7 @@
           "extra": []
         },
         "identity": {
-          "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
           "reversed": false
         },
         "preference": {
@@ -839,7 +839,7 @@
           "extra": []
         },
         "identity": {
-          "key": "x",
+          "digest": "x",
           "reversed": false
         },
         "preference": {
@@ -852,7 +852,7 @@
         "error": {
           "kind": "invalid",
           "error": {
-            "path": "identity.key",
+            "path": "identity.digest",
             "reason": {
               "kind": "pattern"
             }

@@ -17,16 +17,22 @@ import net.fstab.tachiai.presentation.ProviderInstance
 
 // Expected inputs come from the viewer's frozen route plan. Only checkWorker
 // reads protected stores; main admission uses the sticky in-memory result.
+//
+// With `followRun`, media requests follow the playback run's owner in the
+// route engine (#991 R6, R12) instead of refusing after any change to the
+// instance's routes: true while the run still plays through this route, false
+// once it does not (or its settings cannot be read), null for a cancelled read.
 internal class AbemaEpisodePlaybackOwnership(private val captured: AbemaCatalogRouteOwner,
     private val readOwner: () -> AbemaCatalogRouteOwner, private val canUse: () -> Boolean,
-    private val diagnostics: FailureReporter = FailureReporter.NONE) {
+    private val diagnostics: FailureReporter = FailureReporter.NONE,
+    private val followRun: (() -> Boolean?)? = null) {
     private val refused = AtomicBoolean()
     val instanceId get() = captured.instance.id
     val ownerProof get() = captured.proof()
     fun canContinue(): Boolean = !refused.get() && canUse()
     fun checkWorker(): Boolean {
         if (Thread.currentThread().isInterrupted || !canContinue()) return false
-        val matched = try { captured.sameOwnership(readOwner()) }
+        val matched = try { followRun?.let { follow -> follow() ?: return false } ?: captured.sameOwnership(readOwner()) }
         catch (error: Throwable) {
             // Media3 can cancel a loader while its protected owner read waits
             // for a file lock. Refuse that request without revoking the last
@@ -62,7 +68,7 @@ private fun cancelledOwnerRead(error: Throwable): Boolean {
 
 internal fun androidAbemaEpisodePlaybackOwnership(context: Context, instance: ProviderInstance,
     profile: ConnectionProfile?, canUse: () -> Boolean, diagnostics: FailureReporter,
-    expectedProof: String? = null): AbemaEpisodePlaybackOwnership {
+    expectedProof: String? = null, followRun: (() -> Boolean?)? = null): AbemaEpisodePlaybackOwnership {
     val application = context.applicationContext
     // Each media request re-checks this owner (#745); unchanged store
     // revisions keep its last verdict. Built on the first worker read.
@@ -81,5 +87,8 @@ internal fun androidAbemaEpisodePlaybackOwnership(context: Context, instance: Pr
     return AbemaEpisodePlaybackOwnership(captured, readOwner = {
         check(Looper.myLooper() != Looper.getMainLooper())
         abemaCatalogRouteOwnerRead(reads, captured, instance.id, captured.proof())
-    }, canUse = canUse, diagnostics = diagnostics)
+    }, canUse = canUse, diagnostics = diagnostics, followRun = followRun?.let { follow -> {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        follow()
+    } })
 }

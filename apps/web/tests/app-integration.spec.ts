@@ -70,7 +70,9 @@ test('Twitch resource parsing and explicit live refusal never dispatch an altern
     return { rejected, entry, failure, requests };
   });
   expect(result.rejected).toEqual(Array(6).fill(true)); expect(result.entry.resource).toEqual({ kind: 'broadcaster', identity: '123', intent: 'CHANNEL' });
-  expect(result.failure).toBe('Error: Twitch resource unavailable.'); expect(result.requests).toEqual(['/helix/users', '/helix/users', '/helix/streams', '/gql']);
+  expect(result.failure).toBe('Error: Twitch resource unavailable.'); expect(result.requests).toEqual(['/helix/users', '/helix/streams', '/helix/users', '/helix/streams', '/gql']);
+  // The looked-up channel is live now, as Android's exact lookup reads it.
+  expect(result.entry.availability).toBe('LIVE');
 });
 
 test('normal stream quality defaults bind instance and item and survive reload', async ({ page }) => {
@@ -125,8 +127,8 @@ test('normal provider discovery previews account-derived results and saves exact
   await page.getByRole('button', { name: 'Add Owned sample channel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add Owned sample channel', exact: true })).toBeDisabled();
   const config = await page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
-  expect(config.providers[1].streams[4].resource).toEqual({ kind: 'broadcaster', identity: '123', intent: 'CHANNEL' });
-  expect(config.providers[0].streams).toHaveLength(2);
+  expect(config.providers[1].streams.map(stream => stream.resource)).toEqual([{ kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }]);
+  expect(config.providers[0].streams).toHaveLength(0);
   expect(JSON.stringify(config)).not.toContain('OWNEDCODE');
 });
 

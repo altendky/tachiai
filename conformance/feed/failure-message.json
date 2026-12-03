@@ -1,0 +1,1320 @@
+{
+  "function": "feed_failure_message",
+  "description": "A failed feed's structured text and its exact English (`text`). Every reason's own text, the viewer's shorter wording, named routes, HTTP and player suffixes and the last-checked line of an off-air refusal (#557). `{timeSeconds:N}` stands for epoch N formatted as the device's local time with seconds.",
+  "cases": [
+    {
+      "name": "loginMissing text",
+      "input": {
+        "failure": {
+          "reason": "loginMissing",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"loginMissing"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "No saved Twitch login is available. Connect in Providers → Twitch."
+    },
+    {
+      "name": "loginExpired text",
+      "input": {
+        "failure": {
+          "reason": "loginExpired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"loginExpired"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The saved Twitch login expired. Reconnect in Providers → Twitch."
+    },
+    {
+      "name": "loginUnavailable text",
+      "input": {
+        "failure": {
+          "reason": "loginUnavailable",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"loginUnavailable"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The saved Twitch login could not be read. Reconnect in Providers → Twitch."
+    },
+    {
+      "name": "loginRejected text",
+      "input": {
+        "failure": {
+          "reason": "loginRejected",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"loginRejected"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Twitch rejected the saved login. Reconnect in Providers → Twitch."
+    },
+    {
+      "name": "abemaAccountUnavailable text",
+      "input": {
+        "failure": {
+          "reason": "abemaAccountUnavailable",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"abemaAccountUnavailable"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The saved ABEMA account is unavailable. Open ABEMA account in Providers to check the connection."
+    },
+    {
+      "name": "catalogConnectionRequired text",
+      "input": {
+        "failure": {
+          "reason": "catalogConnectionRequired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"catalogConnectionRequired"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Connect or reconnect the Twitch account in Providers."
+    },
+    {
+      "name": "catalogUnavailable text",
+      "input": {
+        "failure": {
+          "reason": "catalogUnavailable",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"catalogUnavailable"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Twitch channel discovery is unavailable. Check its connection in Providers."
+    },
+    {
+      "name": "catalogRateLimited text",
+      "input": {
+        "failure": {
+          "reason": "catalogRateLimited",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"catalogRateLimited"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Twitch channel discovery is rate limited. Try again later."
+    },
+    {
+      "name": "mediaNotFound text",
+      "input": {
+        "failure": {
+          "reason": "mediaNotFound",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"mediaNotFound"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The stream could not be found. A live channel may be offline."
+    },
+    {
+      "name": "httpRejected text",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"httpRejected"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The provider rejected a playback request."
+    },
+    {
+      "name": "networkFailed text",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"networkFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "A playback network request failed. Check your connection."
+    },
+    {
+      "name": "networkSecurityFailed text",
+      "input": {
+        "failure": {
+          "reason": "networkSecurityFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"networkSecurityFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "A secure playback connection could not be established."
+    },
+    {
+      "name": "routeFailed text",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"routeFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The selected route could not be prepared."
+    },
+    {
+      "name": "routeSwitching text",
+      "input": {
+        "failure": {
+          "reason": "routeSwitching",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"routeSwitching"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Switching to another configured route."
+    },
+    {
+      "name": "routesExhausted text",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"routesExhausted"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "No configured route is working."
+    },
+    {
+      "name": "mediaBlocked text",
+      "input": {
+        "failure": {
+          "reason": "mediaBlocked",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"mediaBlocked"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "A media destination was blocked by this prototype's network policy."
+    },
+    {
+      "name": "mediaApprovalRequired text",
+      "input": {
+        "failure": {
+          "reason": "mediaApprovalRequired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"mediaApprovalRequired"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "A new media destination is blocked pending approval."
+    },
+    {
+      "name": "unsupportedMedia text",
+      "input": {
+        "failure": {
+          "reason": "unsupportedMedia",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"unsupportedMedia"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This prototype cannot play the media format or provider configuration."
+    },
+    {
+      "name": "licenseFailed text",
+      "input": {
+        "failure": {
+          "reason": "licenseFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"licenseFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The video license could not be prepared."
+    },
+    {
+      "name": "preparationTimeout text",
+      "input": {
+        "failure": {
+          "reason": "preparationTimeout",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"preparationTimeout"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The feed did not finish preparing in time."
+    },
+    {
+      "name": "preparationFailed text",
+      "input": {
+        "failure": {
+          "reason": "preparationFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"preparationFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The provider could not prepare this feed."
+    },
+    {
+      "name": "channelNotAiring text",
+      "input": {
+        "failure": {
+          "reason": "channelNotAiring",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"channelNotAiring"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This channel isn't showing a program Tachiai can play right now.\nIt may be between broadcasts. Try again when the program starts."
+    },
+    {
+      "name": "channelNotOpen text",
+      "input": {
+        "failure": {
+          "reason": "channelNotOpen",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"channelNotOpen"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This channel isn't open for viewing right now.\nIt may be between broadcasts. Try again when the program starts."
+    },
+    {
+      "name": "notLiveYet text",
+      "input": {
+        "failure": {
+          "reason": "notLiveYet",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"notLiveYet"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This show hasn't started yet."
+    },
+    {
+      "name": "playerFailed text",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"playerFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The video player could not continue."
+    },
+    {
+      "name": "replayEnded text",
+      "input": {
+        "failure": {
+          "reason": "replayEnded",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"replayEnded"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This replay has ended."
+    },
+    {
+      "name": "broadcastEnded text",
+      "input": {
+        "failure": {
+          "reason": "broadcastEnded",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"broadcastEnded"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This broadcast has ended."
+    },
+    {
+      "name": "playbackLimit text",
+      "input": {
+        "failure": {
+          "reason": "playbackLimit",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"playbackLimit"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "A playback time or media size limit was reached."
+    },
+    {
+      "name": "livePositionFailed text",
+      "input": {
+        "failure": {
+          "reason": "livePositionFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"livePositionFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The current live position could not be prepared."
+    },
+    {
+      "name": "liveWindowExpired text",
+      "input": {
+        "failure": {
+          "reason": "liveWindowExpired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"liveWindowExpired"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The live position is outside or missing from the current window."
+    },
+    {
+      "name": "originalPlayerNotPaused text",
+      "input": {
+        "failure": {
+          "reason": "originalPlayerNotPaused",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"originalPlayerNotPaused"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The original provider player could not be paused."
+    },
+    {
+      "name": "cleanupFailed text",
+      "input": {
+        "failure": {
+          "reason": "cleanupFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"cleanupFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Playback could not be safely stopped. Close and reopen Tachiai."
+    },
+    {
+      "name": "stopped text",
+      "input": {
+        "failure": {
+          "reason": "stopped",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"stopped"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Playback stopped."
+    },
+    {
+      "name": "providerRemoved text",
+      "input": {
+        "failure": {
+          "reason": "providerRemoved",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"providerRemoved"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This provider was removed."
+    },
+    {
+      "name": "streamRemoved text",
+      "input": {
+        "failure": {
+          "reason": "streamRemoved",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"streamRemoved"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This stream was removed."
+    },
+    {
+      "name": "a provider removal in the viewer",
+      "input": {
+        "failure": {
+          "reason": "providerRemoved",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"providerRemoved"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This provider was removed."
+    },
+    {
+      "name": "a stream removal in the viewer",
+      "input": {
+        "failure": {
+          "reason": "streamRemoved",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"streamRemoved"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "This stream was removed."
+    },
+    {
+      "name": "the viewer says a player fell behind live",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {"category":"behindLiveWindow","code":1002},
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {"line":{"kind":"fellBehindLive"},"httpStatus":null,"playerCode":null,"checkedAtEpochMs":null},
+      "text": "Playback fell behind live."
+    },
+    {
+      "name": "elsewhere a player behind live keeps its code",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {"category":"behindLiveWindow","code":1002},
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"playerFailed"},
+        "httpStatus": null,
+        "playerCode": 1002,
+        "checkedAtEpochMs": null
+      },
+      "text": "The video player could not continue. Player error 1002."
+    },
+    {
+      "name": "the viewer says a network failure interrupted playback",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"connectionInterrupted"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Playback connection interrupted."
+    },
+    {
+      "name": "the viewer drops a network failure's HTTP status",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": 503,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"connectionInterrupted"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Playback connection interrupted."
+    },
+    {
+      "name": "a network failure with its HTTP status",
+      "input": {
+        "failure": {
+          "reason": "networkFailed",
+          "httpStatus": 503,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"networkFailed"},
+        "httpStatus": 503,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "A playback network request failed. Check your connection. HTTP 503."
+    },
+    {
+      "name": "not found with HTTP 404",
+      "input": {
+        "failure": {
+          "reason": "mediaNotFound",
+          "httpStatus": 404,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"mediaNotFound"},
+        "httpStatus": 404,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The stream could not be found. A live channel may be offline. HTTP 404."
+    },
+    {
+      "name": "an unknown player code",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {"category":"other","code":2004},
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"playerFailed"},
+        "httpStatus": null,
+        "playerCode": 2004,
+        "checkedAtEpochMs": null
+      },
+      "text": "The video player could not continue. Player error 2004."
+    },
+    {
+      "name": "HTTP and player suffixes in order",
+      "input": {
+        "failure": {
+          "reason": "httpRejected",
+          "httpStatus": 503,
+          "player": {"category":"other","code":6001},
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": false,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"httpRejected"},
+        "httpStatus": 503,
+        "playerCode": 6001,
+        "checkedAtEpochMs": null
+      },
+      "text": "The provider rejected a playback request. HTTP 503. Player error 6001."
+    },
+    {
+      "name": "a categorized player failure without a code",
+      "input": {
+        "failure": {
+          "reason": "playerFailed",
+          "httpStatus": null,
+          "player": {"category":"ioUnspecified","code":null},
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"playerFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The video player could not continue."
+    },
+    {
+      "name": "the System network route failed",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"systemNetwork"}],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"routeFailed","route":{"kind":"systemNetwork"}},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The System network connection could not be prepared."
+    },
+    {
+      "name": "an imported route failed",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"imported","title":"Tokyo 1"}],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"routeFailed","route":{"kind":"imported","title":"Tokyo 1"}},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The route Tokyo 1 could not be prepared. Tachiai doesn't fall back to the System network."
+    },
+    {
+      "name": "an unknown route failed",
+      "input": {
+        "failure": {
+          "reason": "routeFailed",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"routeFailed"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "The selected route could not be prepared."
+    },
+    {
+      "name": "exhausted imported routes in order",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"imported","title":"Tokyo 1"},{"kind":"imported","title":"Tokyo 2"}],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {
+          "kind": "routesExhausted",
+          "routes": [{"kind":"imported","title":"Tokyo 1"},{"kind":"imported","title":"Tokyo 2"}],
+          "noSystemFallback": true
+        },
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "No configured route is working (Tokyo 1, Tokyo 2). Tachiai doesn't fall back to the System network."
+    },
+    {
+      "name": "exhausted routes including System network",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"imported","title":"Tokyo 2"},{"kind":"systemNetwork"},{"kind":"imported","title":"Tokyo 1"}],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {
+          "kind": "routesExhausted",
+          "routes": [{"kind":"imported","title":"Tokyo 2"},{"kind":"systemNetwork"},{"kind":"imported","title":"Tokyo 1"}],
+          "noSystemFallback": false
+        },
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "No configured route is working (Tokyo 2, System network, Tokyo 1)."
+    },
+    {
+      "name": "only System network exhausted",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [{"kind":"systemNetwork"}],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"routesExhausted","routes":[{"kind":"systemNetwork"}],"noSystemFallback":false},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "No configured route is working (System network)."
+    },
+    {
+      "name": "exhausted without known routes",
+      "input": {
+        "failure": {
+          "reason": "routesExhausted",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"routesExhausted"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "No configured route is working."
+    },
+    {
+      "name": "a refused Twitch startup keeps its own text",
+      "input": {
+        "failure": {
+          "reason": "catalogConnectionRequired",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": "authentication"
+        },
+        "viewer": true,
+        "checkedAtEpochMs": null
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"catalogConnectionRequired"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": null
+      },
+      "text": "Connect or reconnect the Twitch account in Providers."
+    },
+    {
+      "name": "an off-air channel names its last check",
+      "input": {
+        "failure": {
+          "reason": "channelNotAiring",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": 1800000000000
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"channelNotAiring"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": 1800000000000
+      },
+      "text": "This channel isn't showing a program Tachiai can play right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at {timeSeconds:1800000000000}."
+    },
+    {
+      "name": "a closed channel names its last check",
+      "input": {
+        "failure": {
+          "reason": "channelNotOpen",
+          "httpStatus": null,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": 1800000000000
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"channelNotOpen"},
+        "httpStatus": null,
+        "playerCode": null,
+        "checkedAtEpochMs": 1800000000000
+      },
+      "text": "This channel isn't open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at {timeSeconds:1800000000000}."
+    },
+    {
+      "name": "the last check follows the HTTP status",
+      "input": {
+        "failure": {
+          "reason": "mediaNotFound",
+          "httpStatus": 404,
+          "player": null,
+          "transientPreparation": false,
+          "scheduledStartEpochMs": null,
+          "routes": [],
+          "startup": null
+        },
+        "viewer": true,
+        "checkedAtEpochMs": 1800000000000
+      },
+      "expected": {
+        "line": {"kind":"reason","reason":"mediaNotFound"},
+        "httpStatus": 404,
+        "playerCode": null,
+        "checkedAtEpochMs": 1800000000000
+      },
+      "text": "The stream could not be found. A live channel may be offline. HTTP 404.\nLast checked at {timeSeconds:1800000000000}."
+    }
+  ]
+}

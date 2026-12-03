@@ -9,8 +9,8 @@ use crate::keys::is_key;
 use crate::legacy::java_data::JavaReader;
 use crate::limits::{MAX_PAIR_OFFSET_RECORDS, MAX_REPLAY_POSITIONS};
 use crate::pair_offset::{
-    MAX_PAIR_OFFSET_TIMELINE_SAMPLES, PairOffsetCorrespondence, PairOffsetHlsSample,
-    PairOffsetRecord, PairOffsetTimeline, PairOffsets,
+    HlsTimelineSample, MAX_PAIR_OFFSET_TIMELINE_SAMPLES, PairOffsetCorrespondence,
+    PairOffsetRecord, PairOffsets, TimelineEvidence,
 };
 use crate::replay_position::{ReplayPositionEntry, ReplayPositions};
 
@@ -21,10 +21,10 @@ fn flag(reader: &mut JavaReader<'_>) -> Result<bool, MigrationError> {
 fn timeline(
     reader: &mut JavaReader<'_>,
     path: &str,
-) -> Result<Option<PairOffsetTimeline>, MigrationError> {
+) -> Result<Option<TimelineEvidence>, MigrationError> {
     Ok(match reader.u8()? {
         0 => None,
-        1 => Some(PairOffsetTimeline::Dash {
+        1 => Some(TimelineEvidence::Dash {
             availability_start_time_ms: reader.i64()?,
             period_start_ms: reader.i64()?,
         }),
@@ -35,16 +35,16 @@ fn timeline(
             }
             let mut samples = Vec::with_capacity(count);
             for _ in 0..count {
-                samples.push(PairOffsetHlsSample {
+                samples.push(HlsTimelineSample {
                     sequence: reader.i64()?,
                     start_time_ms: reader.i64()?,
                     duration_ms: reader.i64()?,
                     discontinuity: reader.i64()?,
                 });
             }
-            Some(PairOffsetTimeline::Hls { samples })
+            Some(TimelineEvidence::Hls { samples })
         }
-        3 => Some(PairOffsetTimeline::Replay {
+        3 => Some(TimelineEvidence::Replay {
             duration_ms: reader.i64()?,
         }),
         _ => return Err(MigrationError::Encoding),

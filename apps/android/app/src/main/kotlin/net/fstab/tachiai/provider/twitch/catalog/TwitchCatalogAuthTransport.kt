@@ -76,7 +76,7 @@ internal class TwitchCatalogAuthTransport(
         fun checkActive() {
             if (synchronized(lock) { closed }) throw InterruptedIOException()
             if (synchronized(lock) { revision != null && revision != pauseRevision }) throw DeviceRequestPaused()
-            if (clockMs() - started >= 30_000) throw CatalogResponseBudgetExceeded()
+            if (clockMs() - started >= TWITCH_ACCOUNT_POLICY.responseBudgetMs) throw CatalogResponseBudgetExceeded()
             if (!canRequest()) throw DeviceRequestPaused()
         }
         try {
@@ -104,8 +104,8 @@ internal class TwitchCatalogAuthTransport(
             }
             stage = DeviceRequestStage.CONFIGURE
             request.instanceFollowRedirects = false
-            request.connectTimeout = 10_000
-            request.readTimeout = 15_000
+            request.connectTimeout = TWITCH_ACCOUNT_POLICY.connectTimeoutMs.toInt()
+            request.readTimeout = TWITCH_ACCOUNT_POLICY.readTimeoutMs.toInt()
             request.useCaches = false
             request.requestMethod = if (form == null) "GET" else "POST"
             request.setRequestProperty("Accept", "application/json")

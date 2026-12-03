@@ -1,0 +1,164 @@
+{
+  "function": "replay_position_keys",
+  "description": "Each slot's key. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "replay and live pair saves and forgets only the replay",
+      "input": {
+        "slots": [
+          {
+            "playback": "live",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "broadcaster",
+              "identity": "12345",
+              "intent": "CHANNEL"
+            }
+          },
+          {
+            "playback": "replay",
+            "resource": {
+              "providerId": "abema",
+              "kind": "slot",
+              "identity": "sumo/CQ2AnExAX8s7LT",
+              "intent": "BROADCAST"
+            }
+          }
+        ]
+      },
+      "expected": [
+        null,
+        "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115"
+      ]
+    },
+    {
+      "name": "replay feeds remember positions and live feeds never (1)",
+      "input": {
+        "slots": [
+          {
+            "playback": "replay",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "video",
+              "identity": "12345",
+              "intent": "VIDEO"
+            }
+          },
+          null
+        ]
+      },
+      "expected": [
+        "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+        null
+      ]
+    },
+    {
+      "name": "replay feeds remember positions and live feeds never (2)",
+      "input": {
+        "slots": [
+          {
+            "playback": "replay",
+            "resource": {
+              "providerId": "abema",
+              "kind": "slot",
+              "identity": "sumo/CQ2AnExAX8s7LT",
+              "intent": "BROADCAST"
+            }
+          },
+          {
+            "playback": "replay",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "video",
+              "identity": "12345",
+              "intent": "VIDEO"
+            }
+          }
+        ]
+      },
+      "expected": [
+        "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+        "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf"
+      ]
+    },
+    {
+      "name": "replay feeds remember positions and live feeds never (3)",
+      "input": {
+        "slots": [
+          null,
+          {
+            "playback": "live",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "broadcaster",
+              "identity": "12345",
+              "intent": "CHANNEL"
+            }
+          }
+        ]
+      },
+      "expected": [
+        null,
+        null
+      ]
+    },
+    {
+      "name": "replay feeds remember positions and live feeds never (4)",
+      "input": {
+        "slots": [
+          {
+            "playback": "live",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "broadcaster",
+              "identity": "12345",
+              "intent": "CHANNEL"
+            }
+          },
+          {
+            "playback": "live",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "broadcaster",
+              "identity": "12346",
+              "intent": "CHANNEL"
+            }
+          }
+        ]
+      },
+      "expected": [
+        null,
+        null
+      ]
+    },
+    {
+      "name": "replay feeds remember positions and live feeds never (5)",
+      "input": {
+        "slots": [
+          {
+            "playback": "replay",
+            "resource": {
+              "providerId": "abema",
+              "kind": "slot",
+              "identity": "sumo/CQ2AnExAX8s7LT",
+              "intent": "BROADCAST"
+            }
+          },
+          {
+            "playback": "live",
+            "resource": {
+              "providerId": "twitch",
+              "kind": "broadcaster",
+              "identity": "12345",
+              "intent": "CHANNEL"
+            }
+          }
+        ]
+      },
+      "expected": [
+        "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115",
+        null
+      ]
+    }
+  ]
+}

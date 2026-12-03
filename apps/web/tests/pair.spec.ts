@@ -240,14 +240,14 @@ test('centre-unity mixing, mute restoration and fine arrows preserve the other c
   let state = await page.evaluate(() => window.pair.observe());
   expect(state.feeds.A?.volume).toBeCloseTo(0.8);
   expect(state.feeds.B?.volume).toBeCloseTo(0.4);
-  await page.getByRole('button', { name: 'Mute A', exact: true }).click();
+  await page.getByRole('button', { name: 'Mute A · Fixture A · DASH', exact: true }).click();
   state = await page.evaluate(() => window.pair.observe());
   expect(state.feeds.A?.volume).toBe(0);
   expect(state.feeds.A?.muted).toBe(true);
   expect(state.feeds.B?.volume).toBeCloseTo(0.4);
   expect(state.mix.balance).toBe(25);
-  await page.getByRole('button', { name: 'Unmute A', exact: true }).click();
-  await page.getByRole('button', { name: 'Mix toward B', exact: true }).click();
+  await page.getByRole('button', { name: 'Unmute A · Fixture A · DASH', exact: true }).click();
+  await page.getByRole('button', { name: 'Mix one percent toward B · Fixture B · HLS; hold to repeat', exact: true }).click();
   expect((await page.evaluate(() => window.pair.observe())).mix.balance).toBe(26);
   await page.getByRole('button', { name: 'Centre mix', exact: true }).click();
   state = await page.evaluate(() => window.pair.observe());
@@ -446,11 +446,11 @@ test('swap, floating drag and viewport resize retain both media elements and ses
   await page.locator('#pane-B').click({ position: { x: secondary.width / 2, y: secondary.height / 2 } });
   expect((await page.evaluate(() => window.pair.observe())).primary).toBe('B');
   secondary = (await page.locator('#pane-A').boundingBox())!;
-  // The visible toolbar overlays the video; the floating range stops above it.
-  const dock = await page.locator('#dock').boundingBox();
-  const rangeBottom = dock ? Math.min(dock.y, stage.y + stage.height) : stage.y + stage.height;
+  // The visible bars overlay the video; the floating range lies between them (#656).
+  const top = (await page.locator('#top-bar').boundingBox())!, bottom = (await page.locator('#bottom-bar').boundingBox())!;
+  const rangeTop = top.y + top.height, rangeBottom = Math.min(bottom.y, stage.y + stage.height);
   const dx = stage.x + (stage.width - secondary.width) * 0.2 - secondary.x;
-  const dy = stage.y + (rangeBottom - stage.y - secondary.height) * 0.7 - secondary.y;
+  const dy = rangeTop + (rangeBottom - rangeTop - secondary.height) * 0.7 - secondary.y;
   await page.mouse.move(secondary.x + secondary.width / 2, secondary.y + secondary.height / 2);
   await page.mouse.down();
   await page.mouse.move(secondary.x + secondary.width / 2 + dx, secondary.y + secondary.height / 2 + dy, { steps: 8 });
@@ -480,7 +480,7 @@ test('all common timing steps use actual Wasm/media settlement and leave both pa
   let total = 0;
   for (const step of [100, 250, 500, 1000, 5000]) {
     const before = await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!);
-    await page.getByRole('button', { name: `Advance A by ${step / 1000} seconds relative to B`, exact: true }).click();
+    await page.getByRole('button', { name: `Advance A · Fixture A · DASH by ${step / 1000} s relative to B · Fixture B · HLS`, exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
     const state = await page.evaluate(() => window.pair.observe());
     expect(state.status).toBe('completed');
@@ -491,6 +491,135 @@ test('all common timing steps use actual Wasm/media settlement and leave both pa
     total += step;
     expect(state.requestedAdjustmentMs).toBe(total);
   }
+});
+
+test('an Advance resumes the pair when both feeds were playing (#973)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  const before = await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!);
+  const result = await page.evaluate(async () => {
+    const pending = window.pair.advance('A', 1000), held = window.pair.observe();
+    return { held: { busy: held.busy, paused: held.feeds.A?.paused && held.feeds.B?.paused, desired: held.desiredPlaying }, result: await pending };
+  });
+  expect(result.held).toEqual({ busy: true, paused: true, desired: true });
+  expect(result.result).toBe('completed');
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.pair.observe();
+    return state.desiredPlaying && !state.feeds.A?.paused && !state.feeds.B?.paused;
+  })).toBe(true);
+  const state = await page.evaluate(() => window.pair.observe());
+  expect(state.requestedAdjustmentMs).toBe(1000);
+  expect(state.feeds.A!.positionMs! - before).toBeGreaterThanOrEqual(1000 - 100);
+});
+
+test('a refused Advance holds nothing and the pair plays on (#973)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  const result = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!;
+    // Neither feed can make the whole step: A has no room forward, B none back.
+    const observe = (player: typeof a, room: 'forward' | 'back') => {
+      const original = player.observe.bind(player);
+      player.observe = () => {
+        const value = original();
+        return room === 'forward' ? { ...value, positionMs: value.durationMs } : { ...value, positionMs: 0 };
+      };
+      return () => { delete (player as any).observe; };
+    };
+    const restore = [observe(a, 'forward'), observe(b, 'back')];
+    try { return { result: await window.pair.advance('A', 5000), state: window.pair.observe(), attempt: window.pair.lastTiming }; }
+    finally { restore.forEach(undo => undo()); }
+  });
+  expect(result.result).toBe('outside-window');
+  expect(result.attempt).toMatchObject({ kind: 'nudge', planned: 'outsideWindow', held: false });
+  expect(result.state.desiredPlaying).toBe(true);
+  expect(result.state.feeds.A?.paused || result.state.feeds.B?.paused).toBe(false);
+  expect(result.state.requestedAdjustmentMs).toBe(0);
+});
+
+test('Advance moves the feed that keeps more live-window headroom, not always the named one (#973)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  const result = await page.evaluate(async () => {
+    const a = window.pair.slots.A.current!, b = window.pair.slots.B.current!;
+    await a.seekRelative(BigInt(3000 - a.observe().positionMs!), true);
+    await b.seekRelative(BigInt(10000 - b.observe().positionMs!), true);
+    // A reports a live window whose live point is 6 s ahead: A moving 5 s
+    // forward would end 1 s from it, while B moving back keeps A 3 s inside.
+    const original = a.observe.bind(a);
+    a.observe = () => { const value = original(); return { ...value, live: true, windowStartMs: 1_000_000, durationMs: value.positionMs! + 6000 }; };
+    const before = { a: original().positionMs!, b: b.observe().positionMs! };
+    try {
+      const outcome = await window.pair.advance('A', 5000);
+      return { outcome, before, after: { a: original().positionMs!, b: b.observe().positionMs! }, state: window.pair.observe() };
+    } finally { delete (a as any).observe; }
+  });
+  expect(result.outcome).toBe('completed');
+  expect(result.after.a).toBe(result.before.a);
+  expect(Math.abs(result.after.b - (result.before.b - 5000))).toBeLessThanOrEqual(100);
+  expect(result.state.requestedAdjustmentMs).toBe(5000);
+});
+
+test('Mark rows follow Android: Advance <feed>, its steps and Mark, and the marked estimate (#973)', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  const a = 'A · Fixture A · DASH', b = 'B · Fixture B · HLS';
+  await expect(page.locator('#advance-A-label')).toHaveText(`Advance ${a}`);
+  await expect(page.locator('#advance-B-label')).toHaveText(`Advance ${b}`);
+  await expect(page.locator('#timing-panel')).not.toContainText('remain paused');
+  await expect(page.locator('#advance-A button')).toHaveText(['0.1 s', '0.25 s', '0.5 s', '1 s', '5 s', 'Mark']);
+  const markA = page.getByRole('button', { name: `Mark matching event in feed ${a}`, exact: true });
+  const markB = page.getByRole('button', { name: `Mark matching event in feed ${b}`, exact: true });
+  const result = page.locator('#mark-result');
+  await expect(result).toHaveText('Press Mark in each row when you see or hear the same event. The second mark aligns the feeds.');
+  await expect(result).toHaveAttribute('aria-label', `Event marks for ${a} and ${b}: ${await result.textContent()}`);
+  // Marking the same moment in both feeds finds no gap; the marks clear.
+  await markA.click();
+  await expect(markA).toHaveText('Marked');
+  await expect(markA).toHaveAttribute('aria-pressed', 'true');
+  await expect(markA).toHaveAttribute('aria-description', 'Event marked; activate to clear both marks');
+  await expect(result).toHaveText('A marked. Mark B at the same event to align automatically.');
+  // A marked button clears both marks.
+  await markA.click();
+  await expect(markA).toHaveText('Mark');
+  await expect(result).toHaveText('Press Mark in each row when you see or hear the same event. The second mark aligns the feeds.');
+  await markB.click();
+  await expect(result).toHaveText('B marked. Mark A at the same event to align automatically.');
+  await markA.click();
+  await expect(result).toHaveText('No adjustment needed for these marks. Marks cleared; mark another matching event.');
+  await expect(markA).toHaveText('Mark'); await expect(markB).toHaveText('Mark');
+  expect((await page.evaluate(() => window.pair.observe())).requestedAdjustmentMs).toBe(0);
+
+  // A is 2 s ahead of B after the event: the second mark moves A back 2 s.
+  await markA.click();
+  await page.evaluate(() => window.pair.slots.A.current!.seekRelative(2000n, true));
+  await markB.click();
+  await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
+  await expect(result).toHaveText('Alignment applied. Marks cleared; mark another matching event.');
+  let state = await page.evaluate(() => window.pair.observe());
+  expect(state.requestedAdjustmentMs).toBe(-2000);
+  expect(state.feeds.A?.paused && state.feeds.B?.paused).toBe(true);
+
+  // An alignment that does not settle keeps the marks and shows the estimate.
+  await markA.click();
+  await page.evaluate(() => window.pair.slots.A.current!.seekRelative(2000n, true));
+  await page.evaluate(() => {
+    const player = window.pair.slots.A.current!;
+    player.seekRelative = async () => 'failed';
+  });
+  await markB.click();
+  await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
+  await expect(result).toHaveText(/^Alignment requested from the marked event\. Marked estimate: A is about (1\.9|2\.0|2\.1) s ahead of B\. Advance B to close the gap\. Press a Marked button to clear both marks\.$/);
+  await expect(markA).toHaveText('Marked'); await expect(markB).toHaveText('Marked');
+  state = await page.evaluate(() => window.pair.observe());
+  expect(state.requestedAdjustmentMs).toBe(-2000);
+  await page.evaluate(() => { delete (window.pair.slots.A.current as any).seekRelative; });
+  await markB.click();
+  await expect(markA).toHaveText('Mark'); await expect(markB).toHaveText('Mark');
+  await expect(result).toHaveText('Press Mark in each row when you see or hear the same event. The second mark aligns the feeds.');
 });
 
 test('100 ms cannot settle at an unchanged clock', async ({ page }) => {
@@ -638,7 +767,9 @@ test('common Back order and idle visibility do not change playback', async ({ pa
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('#dock')).toBeHidden();
   expect((await page.evaluate(() => window.pair.observe())).desiredPlaying).toBe(true);
+  // The next Back asks "Stop playback?" (#617).
   await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Stop playback?' }).getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.locator('#picker')).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
   await watch(page);
@@ -661,8 +792,10 @@ test('Status Copy puts exactly the panel text shown at the click on the clipboar
   }, { capture: true }));
   await page.getByRole('button', { name: 'Copy playback status' }).click();
   const shown = await page.evaluate(() => document.body.dataset.shownAtCopy);
-  expect(shown).toContain('"feeds"');
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+  expect(shown).toMatch(/^Play requested; no synchronization lock\.\nRequested A relative to B: /);
+  // Android's Copy adds the panel's note after its details.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(`${shown}\nRequested offsets are not measured synchronization. Live movement is limited to the available window.`);
   await expect(page.locator('#status-panel')).toBeVisible();
 });
 

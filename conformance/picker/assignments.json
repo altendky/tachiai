@@ -1,0 +1,271 @@
+{
+  "function": "picker_assignments_apply",
+  "description": "How choices change the A and B feeds: another stream clears the feed's episode, the same stream keeps it, unchecking empties the feed, and a removed stream empties its feed without substitution (ConfiguredSourcesTest, ConfiguredEpisodeChoiceTest, ConfiguredPrototypeSelectionTest).",
+  "cases": [
+    {
+      "name": "a new picker has both feeds empty",
+      "input": {
+        "state": null,
+        "events": []
+      },
+      "expected": {
+        "state": {"a":null,"b":null},
+        "outcomes": []
+      }
+    },
+    {
+      "name": "checking one stream for both feeds keeps them independent",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"checked":true},
+          {"kind":"assign","side":"b","choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"checked":true},
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"checked":false},
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"checked":false},
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"checked":true}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "outcomes": ["changed","changed","unchanged","changed","changed"]
+      }
+    },
+    {
+      "name": "checking another stream replaces the feed's stream",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "events": [
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"checked":true}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "checking the feed's stream again changes nothing",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":null},
+        "events": [
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"checked":true}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":null},
+        "outcomes": ["unchanged"]
+      }
+    },
+    {
+      "name": "unchecking an empty feed changes nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"assign","side":"b","choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"checked":false}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":null},
+        "outcomes": ["unchanged"]
+      }
+    },
+    {
+      "name": "episodes are chosen per feed and cleared by another stream",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"assignEpisode","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"},"checked":true},
+          {"kind":"assignEpisode","side":"b","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"},"checked":true},
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"checked":true},
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001"},"checked":true}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "outcomes": ["changed","changed","unchanged","changed"]
+      }
+    },
+    {
+      "name": "unchecking the chosen episode empties the feed",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "events": [
+          {"kind":"assignEpisode","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"},"checked":false}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "unchecking an episode the feed does not hold changes nothing",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "events": [
+          {"kind":"assignEpisode","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"},"checked":false}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "outcomes": ["unchanged"]
+      }
+    },
+    {
+      "name": "unchecking the collection empties the feed and its episode",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "events": [
+          {"kind":"assign","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"checked":false}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "a retitled episode still unchecks",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "events": [
+          {"kind":"assignEpisode","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"幕内全取組ハイライト 12日目"},"checked":false}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":null},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "checking a retitled episode keeps the new title",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "events": [
+          {"kind":"assignEpisode","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"幕内全取組ハイライト 12日目"},"checked":true}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"幕内全取組ハイライト 12日目"}},"b":null},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "unchecking an episode under another stream changes nothing",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "events": [
+          {"kind":"assignEpisode","side":"a","choice":{"stream":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"},"checked":false}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "outcomes": ["unchanged"]
+      }
+    },
+    {
+      "name": "checking an episode replaces a plain stream",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "events": [
+          {"kind":"assignEpisode","side":"b","choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"slot","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"},"title":"大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"},"checked":true}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"slot","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"},"title":"大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"}}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "streams still configured keep both feeds and episodes",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "events": [
+          {"kind":"setupRead","streams":[{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"}]}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "outcomes": ["unchanged"]
+      }
+    },
+    {
+      "name": "a stream that no longer holds the collection drops its episodes",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "events": [
+          {"kind":"setupRead","streams":[{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}]}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "removed streams leave both feeds empty",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "events": [
+          {"kind":"setupRead","streams":[]}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":null},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "a removed stream empties its feed and is never substituted",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000017","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "events": [
+          {"kind":"setupRead","streams":[{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}]}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "a stream under a removed instance empties its feed",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000041","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "events": [
+          {"kind":"setupRead","streams":[{"id":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"789","intent":"CHANNEL"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000041","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}]}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "a stream listed twice empties its feed",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":null},
+        "events": [
+          {"kind":"setupRead","streams":[{"id":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"789","intent":"CHANNEL"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"1","intent":"VIDEO"},"availability":"unknown"}]}
+        ]
+      },
+      "expected": {
+        "state": {"a":null,"b":null},
+        "outcomes": ["changed"]
+      }
+    },
+    {
+      "name": "a stream's new availability and title keep it",
+      "input": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "events": [
+          {"kind":"setupRead","streams":[{"id":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"789","intent":"CHANNEL"},"availability":"unavailable"}]}
+        ]
+      },
+      "expected": {
+        "state": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000040","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "outcomes": ["unchanged"]
+      }
+    }
+  ]
+}

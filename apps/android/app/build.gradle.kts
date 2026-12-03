@@ -158,6 +158,8 @@ android {
         manifest.srcFile("src/debug/AndroidManifest.xml")
     }
     sourceSets.getByName("testInspect").kotlin.directories += "src/testDebug/kotlin"
+    // :core's vector runner, for checking the English tables against conformance/.
+    sourceSets.getByName("test").kotlin.directories += "../core/src/conformance/kotlin"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -246,6 +248,8 @@ dependencies {
     // duplicate. The Android runtime uses :core's JNA AAR and packaged libraries.
     testImplementation(libs.jna)
     testImplementation(libs.json)
+    // The shared vector runner maps vector JSON onto the generated core types.
+    testImplementation(libs.kotlin.reflect)
     testImplementation(libs.okhttp.tls)
     androidTestImplementation(libs.androidx.test.junit)
     // #573 isolate-host feasibility probe only; not in any app variant.
@@ -256,12 +260,14 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
-    systemProperty("jna.library.path",
-        rootProject.layout.projectDirectory.dir("../../build/core/native/host").asFile.absolutePath)
+    val repositoryRoot = rootProject.layout.projectDirectory.dir("../..")
+    systemProperty("jna.library.path", repositoryRoot.dir("build/core/native/host").asFile.absolutePath)
+    systemProperty("tachiai.core.exports", repositoryRoot.file("build/core/exports.json").asFile.absolutePath)
+    systemProperty("tachiai.conformance", repositoryRoot.dir("conformance").asFile.absolutePath)
     // ModelDifferentialTest runs the shared model's vectors against the legacy Kotlin rules.
-    val modelVectors = rootProject.layout.projectDirectory.dir("../../conformance/model")
-    systemProperty("tachiai.conformance.model", modelVectors.asFile.absolutePath)
-    inputs.dir(modelVectors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("tachiai.conformance.model", repositoryRoot.dir("conformance/model").asFile.absolutePath)
+    // Rerun when the vectors or their text change.
+    inputs.dir(repositoryRoot.dir("conformance")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 val verifySharedDebugKeystore = tasks.register<VerifyDebugKeystore>("verifySharedDebugKeystore") {

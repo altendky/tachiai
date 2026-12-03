@@ -86,7 +86,7 @@ internal class TwitchDeviceHttpTransport(
         var stage = DeviceRequestStage.OPEN
         fun checkActive() {
             if (synchronized(lock) { closed }) throw InterruptedIOException()
-            if (clockMs() - startedAt >= 30_000) throw DeviceResponseBudgetExceeded()
+            if (clockMs() - startedAt >= TWITCH_ACCOUNT_POLICY.responseBudgetMs) throw DeviceResponseBudgetExceeded()
         }
         try {
             val request = synchronized(lock) {
@@ -100,8 +100,8 @@ internal class TwitchDeviceHttpTransport(
             }
             stage = DeviceRequestStage.CONFIGURE
             request.instanceFollowRedirects = false
-            request.connectTimeout = 10_000
-            request.readTimeout = 15_000
+            request.connectTimeout = TWITCH_ACCOUNT_POLICY.connectTimeoutMs.toInt()
+            request.readTimeout = TWITCH_ACCOUNT_POLICY.readTimeoutMs.toInt()
             request.useCaches = false
             request.requestMethod = if (form == null) "GET" else "POST"
             request.setRequestProperty("Accept", "application/json")

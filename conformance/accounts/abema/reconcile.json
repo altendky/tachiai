@@ -1,0 +1,71 @@
+{
+  "function": "abema_renewal_reconcile",
+  "description": "Reconciling a renewal plan with the current grant (AbemaRenewalJobLedger.reconcile; AbemaRenewalJobLedgerTest).",
+  "cases": [
+    {
+      "name": "seeding a grant starts a plan due at the early due time",
+      "input": {"plan":null,"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": {"kind":"started","plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"}}
+    },
+    {
+      "name": "a repeated reconcile keeps the plan",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "a running plan is kept",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "an interrupted plan is kept",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredInterrupted"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "an exhausted plan is kept",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":730000,"attempts":3,"earlyAttempts":1,"disposition":"exhausted"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "an untouched plan due at natural expiry moves to the early due time",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14400000,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000}},
+      "expected": {"kind":"rescheduled","plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13500000,"attempts":0,"earlyAttempts":0,"disposition":"due"}}
+    },
+    {
+      "name": "an untouched plan already at its early due time is kept",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13500000,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "an untouched plan due earlier is kept",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13499999,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "a retrying plan due at natural expiry is kept",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14400000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000}},
+      "expected": {"kind":"kept"}
+    },
+    {
+      "name": "a new accepted generation starts a new plan",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"generation":{"generation":2,"acceptedWallMs":11000,"expiresWallMs":20000}},
+      "expected": {"kind":"started","plan":{"generation":{"generation":2,"acceptedWallMs":11000,"expiresWallMs":20000},"dueWallMs":15500,"attempts":0,"earlyAttempts":0,"disposition":"due"}}
+    },
+    {
+      "name": "a changed expiry is a new generation",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":20000}},
+      "expected": {"kind":"started","plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":20000},"dueWallMs":10500,"attempts":0,"earlyAttempts":0,"disposition":"due"}}
+    },
+    {
+      "name": "forgetting the grant removes the plan",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":null},
+      "expected": {"kind":"removed"}
+    },
+    {
+      "name": "no plan and no grant",
+      "input": {"plan":null,"generation":null},
+      "expected": {"kind":"removed"}
+    }
+  ]
+}

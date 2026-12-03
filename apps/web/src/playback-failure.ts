@@ -1,7 +1,9 @@
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { MediaCheckpoint, MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
-import { feedFailureReason, scheduledStart, type FeedFailure, type FeedFailureReason } from './feed-failure';
+import type { FailureRoute, PlayerFailureCategory, ProviderStartupFailure } from '../../../build/core/web/tachiai_core_web.js';
+import { coreFeedReason, feedFailure, feedFailureReason, PLAYER_FAILURE_CATEGORIES, scheduledStart, type FeedFailure,
+  type FeedFailureReason, type FeedObservation } from './feed-failure';
 
 // A closed list must name every member of its type, so a new provider value
 // cannot reach the Status panel without being admitted here first.
@@ -32,9 +34,13 @@ const REFUSALS = closed<MediaRefusal>()(['policy', 'fetch-rejected', 'fetch-time
   'body-limit', 'processing', 'sdk', 'load-timeout']);
 const REQUEST_KINDS = closed<NonNullable<TwitchMediaDiagnostic['requestKind']>>()(['manifest', 'segment', 'other']);
 const METHODS = closed<NonNullable<TwitchMediaDiagnostic['method']>>()(['GET', 'HEAD', 'OTHER']);
+const PROVIDER_STARTUP_FAILURES = closed<ProviderStartupFailure>()(['transport', 'configurationUnavailable', 'choiceRequired',
+  'authentication', 'entitlement', 'drm', 'tls', 'region', 'http', 'rateLimited', 'malformed', 'unknown', 'cancelled', 'deadline',
+  'revoked', 'cleanupUnconfirmed']);
 
-// Only closed values, bounded numbers and booleans. Never URLs, tokens,
-// identities, provider response text or error messages.
+// Only closed values, bounded numbers, booleans and the user's own route
+// display names. Never URLs, tokens, identities, provider response text or
+// error messages.
 export interface PlaybackFailure {
   stage: PlaybackFailureStage;
   phase?: PlaybackFailurePhase;
@@ -43,11 +49,18 @@ export interface PlaybackFailure {
   reason?: FeedFailureReason;
   // A provider's scheduled start for a show that isn't live yet (#587).
   scheduledStartMs?: number;
+  // The core's neutral category for a player-failed feed's player error; the
+  // SDK's own numbers stay in media.
+  playerCategory?: PlayerFailureCategory;
   httpStatus?: number;
   gqlErrors?: boolean;
   accountReason?: PlaybackAccountReason;
   livePermission?: TwitchLivePermission;
   media?: TwitchMediaDiagnostic;
+  // The route engine's: the routes a route failure names, and the closed
+  // reason a provider startup selected no route.
+  routes?: FailureRoute[];
+  startup?: ProviderStartupFailure;
 }
 
 // Carries a classification beside an unchanged fail-closed error message.
@@ -86,6 +99,8 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
     if (reason) result.reason = reason;
     const start = scheduledStart(field(value, 'scheduledStartMs'));
     if (start !== undefined && reason === 'not-live-yet') result.scheduledStartMs = start;
+    const category = member(PLAYER_FAILURE_CATEGORIES, field(value, 'playerCategory'));
+    if (category && reason === 'player-failed') result.playerCategory = category;
     const status = httpStatus(field(value, 'httpStatus'));
     if (status !== undefined) result.httpStatus = status;
     const gql = field(value, 'gqlErrors');
@@ -106,20 +121,46 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
       result.media = { checkpoint, ...(refusal ? { refusal } : {}), ...(requestKind ? { requestKind } : {}),
         ...(method ? { method } : {}), ...(sdkCategory ? { sdkCategory } : {}), ...(sdkCode ? { sdkCode } : {}) };
     }
+    const routes = field(value, 'routes');
+    if (Array.isArray(routes) && routes.length <= 8) {
+      const named = routes.flatMap((route: unknown): FailureRoute[] => {
+        if (!route || typeof route !== 'object') return [];
+        const kind = field(route, 'kind'), title = field(route, 'title');
+        return kind === 'systemNetwork' ? [{ kind }] : kind === 'imported' && typeof title === 'string' && title.length <= 48 ? [{ kind, title }] : [];
+      });
+      if (named.length === routes.length && named.length) result.routes = named;
+    }
+    const startup = member(PROVIDER_STARTUP_FAILURES, field(value, 'startup'));
+    if (startup) result.startup = startup;
     return result;
   } catch { return { stage: 'unknown' }; }
 }
 
-// The feed's failure as the viewer shows it: the adapter's reason, else
+// The feed's failure as the core sees it: the adapter's reason, else
 // Android's fallback for the step that failed. A session that failed with no
 // classification (a controlled fixture's player) failed in its player.
 export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure {
-  if (!failure) return { reason: 'player-failed' };
+  if (!failure) return feedFailure('playerFailed');
   const reason = failure.reason ?? (failure.stage === 'timeout' ? 'preparation-timeout' : failure.stage === 'cleanup' ? 'cleanup-failed' :
     failure.stage === 'cancelled' ? 'stopped' : failure.stage === 'media' ? 'player-failed' : 'preparation-failed');
   // Android shows a refusal's status (300 to 599) only with the reasons that name one.
   const status = (reason === 'http-rejected' || reason === 'media-not-found') && failure.httpStatus !== undefined &&
-    failure.httpStatus >= 300 ? failure.httpStatus : undefined;
-  return { reason, ...(status === undefined ? {} : { httpStatus: status }),
-    ...(reason === 'not-live-yet' && failure.scheduledStartMs !== undefined ? { scheduledStartMs: failure.scheduledStartMs } : {}) };
+    failure.httpStatus >= 300 ? failure.httpStatus : null;
+  // Routes only as route-failed's one route or routes-exhausted's distinct
+  // list, as the core's record allows.
+  const routes = failure.routes ?? [], distinct = routes.every((route, index) =>
+    routes.findIndex(other => JSON.stringify(other) === JSON.stringify(route)) === index);
+  return feedFailure(coreFeedReason(reason), { httpStatus: status,
+    player: reason === 'player-failed' && failure.playerCategory ? { category: failure.playerCategory, code: null } : null,
+    scheduledStartEpochMs: reason === 'not-live-yet' ? failure.scheduledStartMs ?? null : null,
+    routes: reason === 'route-failed' && routes.length === 1 || reason === 'routes-exhausted' && distinct ? [...routes] : [],
+    startup: failure.startup ?? null });
+}
+
+// A session's single failure as Android's fail(value) records it: a stop is an
+// observation, a failure without a classification a fallback, and anything
+// else an explicit terminal failure.
+export function failureObservation(failure: PlaybackFailure): FeedObservation<PlaybackFailure> {
+  const reason = feedFailureOf(failure).reason;
+  return { kind: reason === 'stopped' ? 'remember' : failure.reason === undefined && failure.stage === 'unknown' ? 'fallback' : 'terminal', failure };
 }

@@ -68,6 +68,8 @@ macro_rules! functions {
         fn invoke(function: &str, input: &Map<String, Value>) -> Result<Value, String> {
             match function {
                 $(stringify!($name) => {
+                    // Functions without parameters leave `call` unused.
+                    #[allow(unused_mut)]
                     let mut call = Call::new(input);
                     let result = $name($(call.arg(stringify!($parameter))?),*);
                     call.finish()?;
@@ -85,6 +87,166 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    catalog_limits();
+    catalog_navigation_apply(state, events);
+    catalog_page_apply(state, events);
+    feed_airing_apply(state, events);
+    feed_auto_recovery_apply(state, events);
+    feed_configuration_change(change);
+    feed_ended_reason(player_ended, playing_ad, kind);
+    feed_failure_is_valid(failure);
+    feed_failure_latch_apply(state, events);
+    feed_failure_message(failure, viewer, checked_at_epoch_ms);
+    feed_failure_rate_limited(failure);
+    feed_failure_transient_while_waiting(failure);
+    feed_recovery_action(failure);
+    feed_waiting_apply(state, events);
+    feed_waiting_message(kind, start_epoch_ms, last_checked_epoch_ms, now_epoch_ms, program, not_open);
+    feed_waiting_signal(failure, channel);
+    provider_startup_failure_reason(provider, startup);
+    provider_startup_feed_failure(provider, startup, route);
+    viewer_retry_intent_apply(state, events);
+    waiting_remaining(remaining_ms);
+    chromium_transport_evidence(error);
+    route_engine_apply(capabilities, state, steps);
+    route_engine_run(capabilities, steps);
+    route_for(state, query);
+    route_pane_notice(from, trying, change);
+    route_pool(instance);
+    route_pool_resolve(pool, expected_proof);
+    route_recovery_pass_apply(state, events);
+    route_startup_status(progress);
+    route_status_line(route, switching, exhausted, trying);
+    route_switch_group(slots, failed);
+    route_switch_wanted(decision, failure, transport, configured_routes);
+    route_transport_feed_failure(failure, transport);
+    route_transport_retryable(evidence);
+    route_walk_order(configured, skip);
+    startup_rejection_retryable(rejection);
+    // Picker (#991 phase 3).
+    picker_assignments_apply(state, events);
+    picker_legacy_twitch_live(instance, stream, resource);
+    configured_legacy_id(instance_id, source);
+    picker_collection_episodes(resource);
+    picker_playback(resource);
+    picker_selection(assignments, streams, instances, capabilities);
+    picker_status(failure, setup_loaded, setup_ready, playback_available);
+    // Timing (#991 phase 3).
+    behind_live_ms(live_offset_ms, duration_ms, position_ms);
+    behind_live_point_ms(sample);
+    behind_live_position(behind_ms);
+    buffered_continuation_clock(original, held);
+    can_continue_buffered(held_clock_ms, sample);
+    compare_timeline_evidence(saved, current);
+    configured_live_start_ms(duration_ms, default_position_ms, target_offset_ms);
+    delay_build_countdown(remaining_ms);
+    delay_build_need_ms(movement_ms, peer_advance_ms, held_advance_ms);
+    delay_build_plan(a, b, delta_ms);
+    delay_build_progress(anchor, movement_ms, held, peer);
+    delay_build_reanchor_target_ms(duration_ms, reanchors);
+    delay_build_recorded_ms(position_ms, movement_ms);
+    delay_build_remaining_ms(movement_ms, peer_advance_ms, held_advance_ms);
+    delay_build_restore_shift_ms(anchor, held, peer);
+    delay_build_resumed(held, resume_clock_ms);
+    event_mark_notice(marked_a, marked_b, busy, offset_ms, alignment);
+    event_marks_apply(state, events);
+    held_ready(sample);
+    live_delay_exceeded(sample, movement_ms);
+    live_delay_ms(sample);
+    live_delay_room_ms(sample);
+    live_forward_exceeded(sample, movement_ms);
+    live_forward_room_ms(sample);
+    live_notice(plan, pair);
+    live_plan(feeds);
+    live_rewind_span_ms(provider_window_ms, behind_live_ms);
+    live_skip_range(sample);
+    mark_alignment(offset_ms, outcome);
+    marked_alignment_plan(a, b, delta_ms);
+    nudge_delay_limited(a, b, delta_ms);
+    oldest_resume_notice(plan, pair);
+    oldest_resume_plan(feeds);
+    pair_offset_clock_point(sample, now_ms);
+    pair_offset_deviation_apply(state, events);
+    pair_offset_deviation_defaults();
+    pair_offset_deviation_exhausted(state);
+    pair_offset_deviation_start(config);
+    pair_offset_drift_apply(state, events);
+    pair_offset_identity(a, b);
+    pair_offset_orient(preference, reversed);
+    pair_offset_orient_offset(offset_ms, reversed);
+    pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
+    pair_offset_restores_after_resume(resumed, feeds);
+    pair_offset_resume_baseline_ms(resumed, a, b);
+    pair_offset_retry_apply(state, events);
+    pair_offset_session_apply(state, events);
+    pair_offset_session_is_current(state, instance);
+    pair_offset_session_start(preference);
+    pair_offset_session_view(state);
+    pair_skip_plan(feeds, delta_ms);
+    playback_clock(ms, total_ms);
+    relative_nudge_plan(a, b, delta_ms);
+    remembered_replay_position_ms(sample);
+    replay_position_key(resource);
+    replay_position_keys(slots);
+    replay_position_saver_apply(state, events);
+    replay_position_saver_start(start_ms, interval_ms);
+    replay_resume_load_apply(state, events);
+    replay_resume_load_start(target_ms, started_at_ms);
+    replay_resume_notice(resumed, pair);
+    replay_resume_target_ms(retrying, retry_position_ms, saved_position_ms);
+    replay_start_plan(feeds);
+    settle_expired(elapsed_ms);
+    settle_tolerance_ms(movement_ms);
+    skip_amount(delta_ms);
+    skip_plan_drift(initial, fresh);
+    skip_refusal(plan, forward, pair, live);
+    skip_settle_tolerance_ms(targets);
+    skip_target_settled(sample, target, tolerance_ms);
+    stale_live_resume(position_ms, buffered_ms, duration_ms, play_requested, playing_ad, played_since_seek);
+    start_over_moves_only_replays(feeds);
+    start_over_notice(plan, target_ms, duration_ms, pair);
+    target_settled(sample, target_clock_ms, live_clock, tolerance_ms);
+    timing_constants();
+    timing_target_problem(sample, target_clock_ms, live_clock, tolerance_ms, allow_buffered_expired);
+    transport_position(position_ms, span_ms, live);
+    valid_pair_offset_key(candidate);
+    valid_replay_position_key(candidate);
+    viewer_hidden_key(key, skippable);
+    viewer_media_skip_ms(key);
+    viewer_scrub_step_ms(held_ms, duration_ms);
+    viewer_tap_apply(state, events);
+    // Account schedules (#991 phase 3).
+    abema_joined_renewal_outcome(completion);
+    abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_due_times(generation);
+    abema_renewal_due_wall_ms(generation);
+    abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_policy();
+    abema_renewal_reconcile(plan, generation);
+    abema_renewal_retry_apply(config, state, events);
+    abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
+    abema_renewal_settle(plan, attempt, disposition, wall_ms, retry_safe);
+    abema_renewal_timer_retries(result);
+    abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
+    abema_renewal_verdict(outcome, attempt_current, transport_retryable);
+    twitch_account_policy();
+    twitch_admission_deadline_ms(began_ms);
+    twitch_auth_failure_reconnects(failure);
+    twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
+    twitch_device_challenge(expires_in, interval);
+    twitch_device_deadline_ms(requested_at_ms, expires_ms);
+    twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
+    twitch_device_poll(status, error, message);
+    twitch_device_wait(deadline_ms, now_ms, interval_ms);
+    twitch_lifetime_shape(field);
+    twitch_maintenance_due_ms(validated_ms, deadline_ms);
+    twitch_maintenance_retry_at_ms(now_ms);
+    twitch_token_response(response);
+    twitch_validation_deadline_ms(started_ms, provider_deadline_ms);
+    twitch_validation_plan(saved_at_wall_ms, expires_at_wall_ms, now_wall_ms, unauthorized, allow_refresh);
+    twitch_validation_proof(validated_ms, deadline_ms, now_ms);
+    twitch_validation_response(response);
+    twitch_validation_status(status, allow_refresh);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -226,9 +388,17 @@ fn every_vector_matches_the_core() {
             }
             if let Some(unknown) = case
                 .keys()
-                .find(|key| !["name", "input", "expected"].contains(&key.as_str()))
+                .find(|key| !["name", "input", "expected", "text"].contains(&key.as_str()))
             {
                 failures.push(format!("{location}: unknown case field `{unknown}`"));
+            }
+            // English for a structured message, checked by the platforms'
+            // own text tables; the core has no text.
+            if case
+                .get("text")
+                .is_some_and(|text| !text.is_string() && !text.is_null())
+            {
+                failures.push(format!("{location}: `text` is a string or null"));
             }
             if let Err(error) = check_safe_integers(&Value::Object(case.clone()), &location) {
                 failures.push(error);

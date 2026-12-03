@@ -1,29 +1,35 @@
 import { expect, test, type Page } from '@playwright/test';
-import { viewerLayout } from '../src/viewer-layout';
+import { viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet, type ViewerPanelSpace } from '../src/viewer-layout';
 
-test('native logical-unit vectors include threshold minimum, fit underlay and overlay-only controls', () => {
-  const plan = (w: number, h: number, landscape = true, controls = true, fit = true) =>
-    viewerLayout(w, h, landscape, true, controls, fit, 48, 400, true);
-  expect(plan(639, 420)).toMatchObject({ sideDock: false, dock: { width: 639, height: 308, top: 112 },
-    stage: { width: 639, height: 112 }, floatingRight: 639, floatingBottom: 112, bodyCap: 252 });
-  expect(plan(640, 420)).toMatchObject({ sideDock: true, dock: { width: 304, left: 336 }, stage: { width: 336, height: 420 } });
-  expect(plan(641, 420)).toMatchObject({ dock: { width: 304, left: 337 }, stage: { width: 337 } });
-  expect(plan(850, 420)).toMatchObject({ dock: { width: 360, left: 490, top: 112 }, stage: { width: 490, height: 420 } });
-  expect(plan(850, 420, true, true, false)).toMatchObject({ stage: { width: 850, height: 420 }, floatingRight: 490, floatingBottom: 420 });
-  expect(plan(560, 320, true, true, false)).toMatchObject({ stage: { width: 560, height: 320 }, floatingBottom: 72 });
-  expect(plan(850, 420, true, false)).toMatchObject({ stage: { width: 850, height: 420 }, floatingRight: 850, floatingBottom: 420 });
-  expect(plan(400, 800, false)).toMatchObject({ stage: { width: 400, height: 344 }, dock: { width: 400, height: 456 } });
-  // Hidden controls no longer reserve 56 units in portrait (#656).
-  expect(plan(400, 800, false, false)).toMatchObject({ stage: { width: 400, height: 800 } });
-  // The basic toolbar floats over the video; the floating feed still avoids it in landscape.
-  const toolbar = (w: number, h: number, landscape = true) => viewerLayout(w, h, landscape, false, true, true, 48, 400, false);
-  expect(toolbar(850, 420)).toMatchObject({ stage: { width: 850, height: 420 }, floatingRight: 850, floatingBottom: 364 });
-  expect(toolbar(400, 800, false)).toMatchObject({ stage: { width: 400, height: 800 } });
-  // Audio and Status sheets float over the video regardless of Fit; the floating feed avoids them.
-  const sheet = (w: number, h: number, landscape = true) => viewerLayout(w, h, landscape, true, true, true, 48, 400, false);
-  expect(sheet(850, 420)).toMatchObject({ sideDock: true, stage: { width: 850, height: 420 }, floatingRight: 490 });
-  expect(sheet(560, 320)).toMatchObject({ stage: { width: 560, height: 320 }, floatingBottom: 72 });
-  expect(sheet(400, 800, false)).toMatchObject({ stage: { width: 400, height: 800 } });
+test('Android overlay vectors: side and bottom sheets, the 640 threshold, Fit reserve and the floating range', () => {
+  const plan = (w: number, h: number, landscape = true, controls = true, space: ViewerPanelSpace | null = 'reserve', fit = true) => {
+    const panel = space ?? undefined, side = viewerSideSheet(w, landscape, panel !== undefined);
+    return viewerOverlayPlan(w, h, landscape, controls, panel, fit, 64, 64, viewerSheetWidth(w, landscape, panel !== undefined, 16), 400, side);
+  };
+  expect(plan(850, 420)).toEqual({ stage: { left: 0, top: 0, width: 490, height: 420 }, topBar: { left: 0, top: 0, width: 850, height: 64 },
+    bottomBar: { left: 0, top: 356, width: 850, height: 64 }, sheet: { left: 490, top: 64, width: 360, height: 292 },
+    floatingTop: 64, floatingRight: 490, floatingBottom: 356 });
+  // The six 48 px targets take precedence over 45% at the threshold.
+  expect(plan(640, 420)).toMatchObject({ sheet: { left: 336, width: 304 }, stage: { width: 336, height: 420 } });
+  expect(plan(641, 420)).toMatchObject({ sheet: { left: 337, width: 304 }, stage: { width: 337 } });
+  // Narrower: a bottom sheet above the transport, reserving its height while Fit is on.
+  expect(plan(639, 420)).toMatchObject({ sheet: { left: 0, top: 64, width: 639, height: 292 }, stage: { width: 639, height: 64 } });
+  expect(plan(639, 420, true, true, 'reserve', false)).toMatchObject({ stage: { width: 639, height: 420 }, floatingTop: 64, floatingBottom: 64 });
+  expect(plan(850, 420, true, true, 'reserve', false)).toMatchObject({ stage: { width: 850, height: 420 }, floatingRight: 490, floatingBottom: 356 });
+  // Portrait always reserves a bottom panel.
+  expect(plan(400, 800, false, true, 'reserve', false)).toMatchObject({ sheet: { top: 336, height: 400 }, stage: { width: 400, height: 336 } });
+  // Audio and Status float over the video; the floating feed still avoids them.
+  expect(plan(850, 420, true, true, 'overlay')).toMatchObject({ stage: { width: 850, height: 420 }, floatingRight: 490 });
+  expect(plan(400, 800, false, true, 'overlay')).toMatchObject({ stage: { width: 400, height: 800 }, floatingBottom: 336 });
+  // The bars alone float over the video; hidden controls free the whole range.
+  expect(plan(850, 420, true, true, null)).toEqual({ stage: { left: 0, top: 0, width: 850, height: 420 },
+    topBar: { left: 0, top: 0, width: 850, height: 64 }, bottomBar: { left: 0, top: 356, width: 850, height: 64 },
+    floatingTop: 64, floatingRight: 850, floatingBottom: 356 });
+  expect(plan(850, 420, true, false)).toMatchObject({ stage: { width: 850, height: 420 }, floatingTop: 0, floatingRight: 850, floatingBottom: 420 });
+  expect(plan(850, 420, true, false).sheet).toBeUndefined();
+  expect([viewerSheetCap(420, 64, 64), viewerSheetCap(800, 64, 64), viewerSheetCap(100, 64, 64)]).toEqual([252, 480, 0]);
+  expect(viewerPaneInsets({ left: 0, top: 0, width: 850, height: 420 }, 64, 490, 356)).toEqual({ top: 64, right: 360, bottom: 64 });
+  expect(viewerPaneInsets({ left: 600, top: 300, width: 200, height: 100 }, 64, 850, 356)).toEqual({ top: 0, right: 0, bottom: 44 });
 });
 
 async function open(page: Page, width = 850, height = 500) {
@@ -36,15 +42,20 @@ async function open(page: Page, width = 850, height = 500) {
     return feed?.state === 'ready' && !feed.paused && (feed.positionMs ?? 0) > 100;
   }))).toBe(true);
 }
+// There is no Hide button (#656): Back closes a panel, then hides the controls.
+async function hide(page: Page) {
+  for (let i = 0; i < 3 && await page.locator('#dock').isVisible(); i++) await page.keyboard.press('Escape');
+  await expect(page.locator('#dock')).toBeHidden();
+}
 async function boxes(page: Page) {
   return page.evaluate(() => {
     const box = (id: string) => { const r = document.getElementById(id)!.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
-    return { viewer: box('viewer'), stage: box('stage'), dock: box('dock'), a: box('pane-A'), b: box('pane-B'),
-      side: document.getElementById('dock')!.dataset.position };
+    return { viewer: box('viewer'), stage: box('stage'), dock: box('panel-body'), a: box('pane-A'), b: box('pane-B'),
+      top: box('top-bar'), bottom: box('bottom-bar'), side: document.getElementById('dock')!.dataset.position };
   });
 }
-test('wide Fit toggles and panel/Hide/resize retain real players, transport, mix and quality without media commands', async ({ page }) => {
+test('wide Fit toggles and panel/hide/resize retain real players, transport, mix and quality without media commands', async ({ page }) => {
   await open(page);
   await page.evaluate(() => {
     const pair = window.pair, a = pair.slots.A.current!, b = pair.slots.B.current!;
@@ -61,7 +72,7 @@ test('wide Fit toggles and panel/Hide/resize retain real players, transport, mix
   const full = b.viewer.width;
   await page.locator('#fit-video').click(); b = await boxes(page);
   expect(b.stage.width).toBe(full); expect(b.b.right).toBeLessThanOrEqual(b.dock.x + 1);
-  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  await hide(page);
   b = await boxes(page); expect(b.stage.width).toBe(full); expect(b.b.right).toBe(b.viewer.right);
   await page.locator('#pane-A').click({ position: { x: 20, y: 100 } });
   await page.getByRole('button', { name: 'Timing', exact: true }).click();
@@ -92,19 +103,26 @@ test('wide Fit toggles and panel/Hide/resize retain real players, transport, mix
 });
 
 test('narrow landscape avoids bottom controls with fit off and drag uses the unobscured normalized range', async ({ page }) => {
-  await open(page, 560, 420);
+  // Narrow landscape (under 640 wide) with room for the floating feed to travel
+  // between the top bar and the bottom sheet (#656). At 560×420 that travel
+  // was a few pixels, or none with the CI runner's fonts, where a zero range
+  // places the feed at the top, as Android's FloatingPosition.fromPixels does.
+  // The replay's position row (#655) and Timing's Mark line (#973) make the
+  // bottom band taller.
+  await open(page, 630, 628);
   await page.getByRole('button', { name: 'Timing', exact: true }).click(); await page.locator('#fit-video').click();
   let b = await boxes(page); expect(b.side).toBe('bottom'); expect(b.stage.height).toBe(b.viewer.height); expect(b.b.bottom).toBeLessThanOrEqual(b.dock.y + 1);
+  expect(b.dock.y - b.top.bottom - b.b.height).toBeGreaterThan(16);
   const start = { x: b.b.x + b.b.width / 2, y: b.b.y + b.b.height / 2 };
   await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(b.viewer.width - 5, b.viewer.bottom - 5, { steps: 4 }); await page.mouse.up();
   b = await boxes(page); expect(b.b.right).toBeLessThanOrEqual(b.viewer.right + 1); expect(b.b.bottom).toBeLessThanOrEqual(b.dock.y + 1);
   const position = await page.evaluate(() => window.pair.observe().floating);
   expect(position.y).toBe(1);
-  await page.getByRole('button', { name: 'Hide', exact: true }).click(); b = await boxes(page);
+  await hide(page); b = await boxes(page);
   expect(b.b.bottom).toBe(b.viewer.bottom);
 });
 
-test('real 639/640/641 dock thresholds and wide underlay drag retain normalized placement', async ({ page }) => {
+test('real 639/640/641 side-sheet thresholds and wide underlay drag retain normalized placement', async ({ page }) => {
   await open(page, 639, 500);
   await page.getByRole('button', { name: 'Timing', exact: true }).click();
   let b = await boxes(page); expect(b.side).toBe('bottom'); expect(b.dock.width).toBe(639);
@@ -113,12 +131,18 @@ test('real 639/640/641 dock thresholds and wide underlay drag retain normalized 
     await expect.poll(async () => (await boxes(page)).side).toBe('side');
     await expect.poll(async () => (await boxes(page)).stage.width).toBe(width - 304);
     b = await boxes(page); expect(b.dock.width).toBe(304); expect(b.stage.right).toBe(b.dock.x);
-    for (const button of await page.locator('#dock nav button').all()) {
+    // The bars keep 48 px targets across the viewer; the sheet's steps stay inside it.
+    for (const button of await page.locator('#dock .overlay-bar button:visible').all()) {
       const target = (await button.boundingBox())!;
       expect(target.width).toBeGreaterThanOrEqual(48);
       expect(target.height).toBeGreaterThanOrEqual(48);
+      expect(target.x + target.width).toBeLessThanOrEqual(b.viewer.right);
+    }
+    for (const button of await page.locator('#timing-panel button:visible').all()) {
+      const target = (await button.boundingBox())!;
+      expect(target.width).toBeGreaterThanOrEqual(48);
       expect(target.x).toBeGreaterThanOrEqual(b.dock.x);
-      expect(target.x + target.width).toBeLessThanOrEqual(b.dock.right);
+      expect(target.x + target.width).toBeLessThanOrEqual(b.dock.right + 1);
     }
   }
   await page.setViewportSize({ width: 850, height: 500 }); await page.locator('#fit-video').click();
@@ -135,19 +159,19 @@ test('real 639/640/641 dock thresholds and wide underlay drag retain normalized 
 test('portrait and large text keep fixed 48px toolbar targets, capped scroll body and no hidden reserve', async ({ page }) => {
   await open(page, 400, 800);
   // Keep the usable height fractional: clientHeight rounds it before the 60% cap.
-  await page.addStyleTag({ content: 'html { font-size: 28.8px; } .diagnostic { min-height: 291.55px; } #dock nav button { font-size: 21.6px; }' });
+  await page.addStyleTag({ content: 'html { font-size: 28.8px; } .diagnostic { min-height: 291.55px; } #dock .overlay-bar button { font-size: 21.6px; }' });
   await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Quality', exact: true }).click();
   const read = await page.evaluate(() => {
     const body = document.getElementById('panel-body')!, viewer = document.getElementById('viewer')!, dock = document.getElementById('dock')!;
     body.scrollTop = body.scrollHeight;
     return { cap: body.getBoundingClientRect().height, height: viewer.getBoundingClientRect().height, scrolling: body.scrollTop > 0,
-      targets: [...dock.querySelectorAll('nav button')].map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })) };
+      targets: [...dock.querySelectorAll<HTMLElement>('.overlay-bar button')].filter(e => e.getClientRects().length > 0).map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })) };
   });
   expect(Number.isInteger(read.height)).toBe(false);
   expect(read.cap).toBeLessThanOrEqual(Math.floor(read.height * .6)); expect(read.scrolling).toBe(true);
   for (const target of read.targets) { expect(target.w).toBeGreaterThanOrEqual(48); expect(target.h).toBeGreaterThanOrEqual(48); }
   let b = await boxes(page); expect(b.stage.bottom).toBeCloseTo(b.dock.y, 0); expect(b.a.y).toBeLessThan(b.b.y);
-  await page.getByRole('button', { name: 'Hide', exact: true }).click(); b = await boxes(page);
+  await hide(page); b = await boxes(page);
   expect(b.viewer.height - b.stage.height).toBe(0);
 });
 

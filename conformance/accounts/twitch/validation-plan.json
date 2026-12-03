@@ -1,0 +1,51 @@
+{
+  "function": "twitch_validation_plan",
+  "description": "What to do with a saved grant before validating it (TwitchCatalogSession.validateInternal; TwitchCatalogSessionTest).",
+  "cases": [
+    {
+      "name": "a saved grant is validated",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":null,"nowWallMs":2000,"unauthorized":false,"allowRefresh":true},
+      "expected": "validate"
+    },
+    {
+      "name": "a wall clock before saving requires reconnecting",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":null,"nowWallMs":999,"unauthorized":false,"allowRefresh":true},
+      "expected": "reconnectRequired"
+    },
+    {
+      "name": "a wall clock before saving wins over a rejection",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":5000,"nowWallMs":999,"unauthorized":true,"allowRefresh":true},
+      "expected": "reconnectRequired"
+    },
+    {
+      "name": "a passed provider expiry refreshes",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":5000,"nowWallMs":5000,"unauthorized":false,"allowRefresh":true},
+      "expected": "refresh"
+    },
+    {
+      "name": "before the provider expiry it is validated",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":5000,"nowWallMs":4999,"unauthorized":false,"allowRefresh":true},
+      "expected": "validate"
+    },
+    {
+      "name": "a provider rejection refreshes",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":null,"nowWallMs":2000,"unauthorized":true,"allowRefresh":true},
+      "expected": "refresh"
+    },
+    {
+      "name": "read-only startup leaves an expired grant for authorization",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":5000,"nowWallMs":6000,"unauthorized":false,"allowRefresh":false},
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "read-only startup leaves a rejected grant for authorization",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":null,"nowWallMs":2000,"unauthorized":true,"allowRefresh":false},
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "read-only startup validates a fresh grant",
+      "input": {"savedAtWallMs":1000,"expiresAtWallMs":5000,"nowWallMs":2000,"unauthorized":false,"allowRefresh":false},
+      "expected": "validate"
+    }
+  ]
+}

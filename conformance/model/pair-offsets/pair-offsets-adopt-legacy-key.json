@@ -53,11 +53,11 @@
           "extra": []
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": false
         },
         "legacy": {
-          "key": "1111111111111111111111111111111111111111111111111111111111111111",
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
           "reversed": false
         }
       },
@@ -156,11 +156,11 @@
           "extra": []
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": true
         },
         "legacy": {
-          "key": "1111111111111111111111111111111111111111111111111111111111111111",
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
           "reversed": false
         }
       },
@@ -260,11 +260,11 @@
           "extra": []
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": false
         },
         "legacy": {
-          "key": "1111111111111111111111111111111111111111111111111111111111111111",
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
           "reversed": false
         }
       },
@@ -336,11 +336,11 @@
           "extra": []
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": false
         },
         "legacy": {
-          "key": "1111111111111111111111111111111111111111111111111111111111111111",
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
           "reversed": false
         }
       },
@@ -405,11 +405,11 @@
           "extra": []
         },
         "identity": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": false
         },
         "legacy": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": true
         }
       },

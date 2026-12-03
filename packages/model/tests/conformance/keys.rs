@@ -6,7 +6,7 @@ use tachiai_model::pair_offset::*;
 use tachiai_model::replay_position::*;
 
 crate::functions! {
-    pair_offset_identity(plain a, plain b) -> plain or error;
+    pair_offset_feeds_identity(plain a, plain b) -> plain or error;
     pair_offset_legacy_web_identity(plain a, plain b) -> plain or error;
     pair_offsets_from_json(plain json) -> plain or error;
     pair_offsets_to_json(plain offsets) -> plain or error;
@@ -14,7 +14,7 @@ crate::functions! {
     pair_offsets_put(plain offsets, plain identity, plain preference) -> plain or error;
     pair_offsets_forget(plain offsets, plain identity) -> plain;
     pair_offsets_adopt_legacy_key(plain offsets, plain identity, plain legacy) -> plain or error;
-    replay_position_key(plain provider, plain resource) -> plain or error;
+    replay_position_resource_key(plain provider, plain resource) -> plain or error;
     replay_positions_from_json(plain json) -> plain or error;
     replay_positions_read(plain json) -> plain;
     replay_positions_to_json(plain positions) -> plain or error;

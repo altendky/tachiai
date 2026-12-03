@@ -11,9 +11,10 @@ use crate::document::DocumentType;
 use crate::error::{DocumentError, ModelError, Reason, RecordError, field, index};
 use crate::export;
 use crate::json::{ExtraField, Json, ObjectReader, ObjectWriter};
-use crate::keys::{fields, is_key, sha256_hex};
+use crate::keys::is_key;
 use crate::limits::{MAX_REPLAY_POSITION_MS, MAX_REPLAY_POSITIONS};
 use crate::resource::{Resource, is_kind};
+use tachiai_core::{CatalogIdentity, replay_position_key};
 
 pub const REPLAY_POSITIONS: DocumentType = DocumentType {
     format: "tachiai-replay-positions",
@@ -23,8 +24,6 @@ pub const REPLAY_POSITIONS: DocumentType = DocumentType {
 };
 /// The next power of two above the largest valid document, unknown fields aside.
 pub const MAX_REPLAY_POSITIONS_DOCUMENT_BYTES: usize = 32 * 1024;
-
-const KEY_DOMAIN: &[u8] = b"tachiai:replay-position:v1";
 
 /// One remembered position.
 #[export]
@@ -53,7 +52,8 @@ pub struct ReplayPositions {
     pub extra: Vec<ExtraField>,
 }
 
-/// The replay-position key of a provider's resource.
+/// The replay-position key of a provider's resource, after checking both:
+/// the core's [`replay_position_key`].
 pub fn key_of(provider: &str, resource: &Resource) -> Result<String, ModelError> {
     if !is_kind(provider) {
         return Err(ModelError::new("provider", Reason::Pattern));
@@ -63,13 +63,12 @@ pub fn key_of(provider: &str, resource: &Resource) -> Result<String, ModelError>
         .intent
         .legacy_name()
         .ok_or_else(|| ModelError::new("resource.intent", Reason::Unsupported))?;
-    Ok(sha256_hex(&fields(&[
-        KEY_DOMAIN,
-        provider.as_bytes(),
-        resource.kind.as_bytes(),
-        resource.identity.as_bytes(),
-        intent.as_bytes(),
-    ])))
+    Ok(replay_position_key(CatalogIdentity {
+        provider_id: provider.to_owned(),
+        kind: resource.kind.clone(),
+        identity: resource.identity.clone(),
+        intent: intent.to_owned(),
+    }))
 }
 
 fn check_position(value: i64, path: &str) -> Result<(), ModelError> {
@@ -229,11 +228,15 @@ impl ReplayPositions {
     }
 }
 
-/// The replay-position key of `provider`'s `resource`: SHA-256 over
+/// The replay-position key of `provider`'s `resource`, after checking both:
+/// the core's `replay_position_key` (SHA-256 over
 /// `tachiai:replay-position:v1`, provider, kind, identity and the intent's
-/// uppercase legacy name, each length-prefixed.
+/// uppercase legacy name, each length-prefixed).
 #[export]
-pub fn replay_position_key(provider: String, resource: Resource) -> Result<String, RecordError> {
+pub fn replay_position_resource_key(
+    provider: String,
+    resource: Resource,
+) -> Result<String, RecordError> {
     Ok(key_of(&provider, &resource)?)
 }
 

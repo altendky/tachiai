@@ -38,22 +38,9 @@ internal fun captureProviderInstanceRoutes(selection: ConfiguredPlaybackSelectio
     return effectiveRoutePlan(selection, effective)
 }
 
-// Account handoff never authorizes a newer pool. Reconcile only exact captured
-// choices, and retain a failed capture until the user starts a new viewer run.
-internal fun revalidateProviderInstanceRoutes(selection: ConfiguredPlaybackSelection, captured: ProviderInstanceRoutePlan,
-    readInstances: () -> List<ProviderInstance>,
-    readProfiles: (Set<String>) -> Map<String, ConnectionProfile>): ProviderInstanceRoutePlan {
-    val ids = selection.feeds.map { it.instanceId }.toSet()
-    if (captured.effective.keys != ids) return effectiveRoutePlan(selection, ids.associateWith {
-        Result.failure(ProviderRoutePoolException(ProviderRoutePoolFailure.OWNER_MISMATCH))
-    })
-    return effectiveRoutePlan(selection, captured.effective.mapValues { (id, result) -> result.mapCatching { previous ->
-        check(selection.feeds.filter { it.instanceId == id }.all { it.resolve(listOf(previous.configuredInstance)) != null })
-        captureProviderRoutePool(previous.configuredInstance.id, previous.configuredInstance.service,
-            readInstances, readProfiles).resolve(previous.proof)
-    } })
-}
-
+// The viewer revalidates the plan when playback starts: the route engine's
+// PlaybackStarted (#991 R6) resolves each instance's captured candidate in a
+// fresh settings read, and a failed or stopped startup fails its feeds.
 internal fun effectiveRoutePlan(selection: ConfiguredPlaybackSelection,
     effective: Map<String, Result<ProviderEffectiveRoute>>): ProviderInstanceRoutePlan {
     val profiles = effective.mapValues { (_, owner) -> owner.map { it.profile } }

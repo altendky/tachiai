@@ -51,9 +51,9 @@ run against real providers yet.
   - A web build prepared with `--from` (see the
     [web README](../web/README.md)) is used instead when its directory is
     exactly the prepare script's verified output.
-  - If a pinned file is gone or changed upstream, ABEMA stays unavailable
-    ("ABEMA playback is not available yet."). New pins come only through the
-    reviewed `bundles.json` process.
+  - If a pinned file is gone or changed upstream, ABEMA feeds fail when they
+    are prepared. New pins come only through the reviewed `bundles.json`
+    process.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin
@@ -77,12 +77,13 @@ run against real providers yet.
   saved routes are then unavailable (the Routes screen says so) rather than
   stored weakly; the backend must be a keyring and the ciphertext its `v11`
   form. The page only ever receives route summaries (name, kind, endpoint).
-  Provider traffic is routed as on Android: whenever a provider's first
-  route is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its
-  hosts (discovery, accounts and playback) go only through that route. The
-  page reports each provider's first route, and waits for main to apply it,
-  before it makes any provider request. Until the page has reported, every
-  provider is refused; nothing is persisted.
+  Provider traffic is routed by the shared core's route engine, which main
+  runs on the core's Node build (`src/route-manager.ts`): the page reports
+  each provider instance's ordered routes, and the engine walks them as
+  Android does, at Watch and whenever a provider has no route yet. All of
+  the chosen route's provider's hosts (discovery, accounts and playback) go
+  only through it. Until the page has reported, every provider is refused;
+  nothing is persisted.
   - The app session's only proxy (`session.setProxy` fixed rules) is one
     `route-dispatcher` process, started with the app, with fresh random
     Basic credentials. Main answers its 407 from the `login` event only for
@@ -104,18 +105,21 @@ run against real providers yet.
   - A routed provider never falls back to the system network: while its
     route is unknown, starting, failed, removed or of a kind the desktop
     cannot run, its requests are refused, and main's request guard cancels
-    them too. A dead sidecar is retried when a watch next needs it. A dead
+    them too. A dead sidecar's provider walks its routes again when it is
+    next needed; playback on it moves to another configured route
+    (automatic route recovery). A dead
     dispatcher is replaced up to three times; meanwhile the session points
     at its closed port. Without a dispatcher, the session uses the system
     network and the guard cancels every provider that is not on it (a
     Chromium preconnect is not seen by that guard).
   - Route processes get no environment except `SYSTEMROOT`/`WINDIR`.
   - Route processes stop (`stop`, then stdin closes, then a kill after 7 s)
-    when the provider goes back to the system network, its route is removed,
-    or the app quits. QUIC is off and WebRTC may not send non-proxied UDP.
+    when no provider or attempt uses the route any more, or the app quits.
+    QUIC is off and WebRTC may not send non-proxied UDP.
   - One route per provider ([UX-014](../../docs/src/project/ux-variations.md)):
-    both feeds of one provider must use the same first route, and provider
-    instances whose first routes differ refuse that provider's traffic.
+    the walk is limited to routes every instance of the provider
+    configures, and provider instances whose first routes differ refuse that
+    provider's traffic.
   - The provider host lists are in `src/policy.ts`, derived from Android's
     route purposes; host matching is the route engine's
     (`apps/android/routebridge/internal/hostmatch`). ABEMA's includes its
@@ -182,13 +186,16 @@ run against real providers yet.
     route is replaced (including A → system → A), as Android's owner watch
     ends it.
   - **Renewal** (#969), ported from Android's renewal operation, timer and
-    renewal job. While the app runs, main renews each saved grant 15, 10
-    and 5 minutes before it expires (never before half its lifetime; the
-    first attempt is retried after 30 seconds and 2 minutes), then at expiry
-    and up to twice after it, 2 and 10 minutes apart. A check (opening the
-    provider or **Check connection**) that finds the grant expired renews it
-    first, showing Android's "Renewing the remembered ABEMA account…", and
-    retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
+    renewal job, with their rules from the shared core (#991). While the
+    app runs, main renews each saved grant 15, 10 and 5 minutes before it
+    expires (never before half its lifetime; the first attempt is retried
+    after 30 seconds and 2 minutes), then at expiry and, after a request
+    over the route failed before ABEMA answered, up to twice more, 2 and 10
+    minutes apart. The plan is kept encrypted between runs
+    (`abema-renewal-jobs.bin`, public scheduling metadata only). A check
+    (opening the provider or **Check connection**) that finds the grant
+    expired renews it first, showing Android's "Renewing the remembered
+    ABEMA account…", and retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
     `https://abema.tv/account` in a window that is never shown, with the
     instance's remembered sign-in profile, over ABEMA's route and under the
     sign-in window's request policy; it resets nothing, enters nothing and
@@ -220,6 +227,22 @@ run against real providers yet.
     `myList` call and the list's access in the status; never the account.
     Browsing never changes ABEMA's list or the saved account.
   - Nothing here logs a URL, header, id or token.
+- **Twitch grants** (#975). Each provider instance's Twitch grant record is
+  encrypted with `safeStorage` like saved routes, with the same keyring and
+  ciphertext checks (`twitch-accounts/<instance>.bin`, written atomically),
+  as Android keeps it in Keystore-protected storage. Main keeps the browser
+  store's record and rules (`src/twitch-account-store.ts`): the revision
+  compare-and-set, the refresh marker and its atomic replacement, and
+  Forget's empty record under a new revision, which also follows deleting
+  the instance. Only storage moved: the page still makes every Twitch
+  request, so it reads the grant through the bridge. Without OS encryption
+  Twitch accounts are unavailable, never stored weakly, and Forget deletes
+  the file, as ABEMA's does. Records an earlier build kept in the app
+  origin's IndexedDB move once at startup: main saves one only when the
+  instance has none, reads it back and compares it, and only then does the
+  page delete its copy, so a crash or an unavailable keyring loses nothing.
+  An unreadable former record is deleted without moving. Nothing here logs
+  a grant.
 - **Pair offsets** (#897). The Timing offset each pair of specific streams
   last settled on is remembered as on Android: up to 64 pairs, keyed by
   Android's SHA-256 pair identity, encrypted with `safeStorage` like saved
@@ -233,8 +256,8 @@ run against real providers yet.
   (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
-  of its arguments; the preload also carries the ABEMA account, pair
-  offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
+  of its arguments; the preload also carries the ABEMA account, Twitch
+  account, pair offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,
@@ -277,8 +300,8 @@ run against real providers yet.
   reports the kinds its build runs (`--kinds`); import refuses the others
   ([UX-016](../../docs/src/project/ux-variations.md)), and a provider assigned
   one refuses its traffic.
-- **OS secret storage** for Twitch grants, and code signing (installers are
-  unsigned; macOS builds carry only an ad hoc signature).
+- **Code signing.** Installers are unsigned; macOS builds carry only an ad
+  hoc signature.
 
 ## Running it
 
@@ -297,9 +320,9 @@ npm start --prefix apps/desktop
 
 The main process loads the shared Rust core's Node modules
 (`src/core.ts`), which `bash scripts/build-web-core.sh` writes to
-`build/core/node`; the app, the unit tests and installers need them. The data
-model's module parses and restores saved routes; nothing calls the playback
-core's yet.
+`build/core/node`; the app, its unit tests and installers need them. Main's
+route manager runs the core's route engine on the playback core's module; the
+data model's module parses and restores saved routes.
 
 On Windows the package scripts need bash. Install Git for Windows and run
 npm's scripts with its bash:
@@ -515,9 +538,16 @@ npm test --prefix apps/desktop
   text fields still copy and paste, the keep-awake blocker is held and ends
   on a reload, a gone renderer and a closed window, and the header rule works end to end
   against a loopback server (a test entry swaps in a loopback host list).
+- `tests/twitch-account.test.mjs` checks the Twitch grant store: the
+  revision compare-and-set, the refresh marker's replacement, Forget (also
+  of an unreadable record), one file per instance, validation, unavailable OS
+  encryption, the one-time move of former IndexedDB records, and the
+  bridge's sender and argument checks.
 - `tests/routes.spec.ts` checks routes end to end: the bridge exists only in
   the app's top frame, saved routes round-trip without their private
-  profile, the Routes screen works unchanged, and through the app session an
+  profile, a Twitch grant saved through the page is encrypted on disk and
+  never in IndexedDB, former IndexedDB records move to main once (and stay
+  without a keyring), the Routes screen works unchanged, and through the app session an
   HTTP CONNECT route carries only its provider's host to an owned upstream
   proxy, another host goes direct to a loopback trap, and a dead, stopped or
   removed route refuses rather than going direct. The fixture hosts are under

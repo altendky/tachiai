@@ -1,0 +1,195 @@
+{
+  "function": "chromium_transport_evidence",
+  "description": "Desktop's candidate mapping from Chromium network errors, and the route dispatcher's refusal, to transport evidence (core-route-ownership D6). The desktop adapter settles it against observed errors.",
+  "cases": [
+    {
+      "name": "ERR_NAME_NOT_RESOLVED",
+      "input": {
+        "error": "ERR_NAME_NOT_RESOLVED"
+      },
+      "expected": {"failure":"dns","phase":"dns","localCancellation":false}
+    },
+    {
+      "name": "net::ERR_NAME_NOT_RESOLVED",
+      "input": {
+        "error": "net::ERR_NAME_NOT_RESOLVED"
+      },
+      "expected": {"failure":"dns","phase":"dns","localCancellation":false}
+    },
+    {
+      "name": "ERR_NAME_RESOLUTION_FAILED",
+      "input": {
+        "error": "ERR_NAME_RESOLUTION_FAILED"
+      },
+      "expected": {"failure":"dns","phase":"dns","localCancellation":false}
+    },
+    {
+      "name": "ERR_DNS_SERVER_FAILED",
+      "input": {
+        "error": "ERR_DNS_SERVER_FAILED"
+      },
+      "expected": {"failure":"dns","phase":"dns","localCancellation":false}
+    },
+    {
+      "name": "ERR_DNS_TIMED_OUT",
+      "input": {
+        "error": "ERR_DNS_TIMED_OUT"
+      },
+      "expected": {"failure":"timeout","phase":"dns","localCancellation":false}
+    },
+    {
+      "name": "ERR_CONNECTION_REFUSED",
+      "input": {
+        "error": "ERR_CONNECTION_REFUSED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_CONNECTION_FAILED",
+      "input": {
+        "error": "ERR_CONNECTION_FAILED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_ADDRESS_UNREACHABLE",
+      "input": {
+        "error": "ERR_ADDRESS_UNREACHABLE"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_INTERNET_DISCONNECTED",
+      "input": {
+        "error": "ERR_INTERNET_DISCONNECTED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_PROXY_CONNECTION_FAILED",
+      "input": {
+        "error": "ERR_PROXY_CONNECTION_FAILED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_TUNNEL_CONNECTION_FAILED",
+      "input": {
+        "error": "ERR_TUNNEL_CONNECTION_FAILED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_SOCKS_CONNECTION_FAILED",
+      "input": {
+        "error": "ERR_SOCKS_CONNECTION_FAILED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_SOCKS_CONNECTION_HOST_UNREACHABLE",
+      "input": {
+        "error": "ERR_SOCKS_CONNECTION_HOST_UNREACHABLE"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ROUTE_REFUSED",
+      "input": {
+        "error": "ROUTE_REFUSED"
+      },
+      "expected": {"failure":"connect","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_CONNECTION_TIMED_OUT",
+      "input": {
+        "error": "ERR_CONNECTION_TIMED_OUT"
+      },
+      "expected": {"failure":"timeout","phase":"connect","localCancellation":false}
+    },
+    {
+      "name": "ERR_SSL_PROTOCOL_ERROR",
+      "input": {
+        "error": "ERR_SSL_PROTOCOL_ERROR"
+      },
+      "expected": {"failure":"tls","phase":"tls","localCancellation":false}
+    },
+    {
+      "name": "ERR_SSL_VERSION_OR_CIPHER_MISMATCH",
+      "input": {
+        "error": "ERR_SSL_VERSION_OR_CIPHER_MISMATCH"
+      },
+      "expected": {"failure":"tls","phase":"tls","localCancellation":false}
+    },
+    {
+      "name": "ERR_CERT_AUTHORITY_INVALID",
+      "input": {
+        "error": "ERR_CERT_AUTHORITY_INVALID"
+      },
+      "expected": {"failure":"tls","phase":"tls","localCancellation":false}
+    },
+    {
+      "name": "ERR_TIMED_OUT",
+      "input": {
+        "error": "ERR_TIMED_OUT"
+      },
+      "expected": {"failure":"timeout","phase":"unknown","localCancellation":false}
+    },
+    {
+      "name": "ERR_CONNECTION_RESET",
+      "input": {
+        "error": "ERR_CONNECTION_RESET"
+      },
+      "expected": {"failure":"unknown","phase":"unknown","localCancellation":false}
+    },
+    {
+      "name": "ERR_CONNECTION_CLOSED",
+      "input": {
+        "error": "ERR_CONNECTION_CLOSED"
+      },
+      "expected": {"failure":"unknown","phase":"unknown","localCancellation":false}
+    },
+    {
+      "name": "ERR_EMPTY_RESPONSE",
+      "input": {
+        "error": "ERR_EMPTY_RESPONSE"
+      },
+      "expected": {"failure":"unknown","phase":"unknown","localCancellation":false}
+    },
+    {
+      "name": "ERR_NETWORK_CHANGED",
+      "input": {
+        "error": "ERR_NETWORK_CHANGED"
+      },
+      "expected": {"failure":"unknown","phase":"unknown","localCancellation":false}
+    },
+    {
+      "name": "ERR_ABORTED",
+      "input": {
+        "error": "ERR_ABORTED"
+      },
+      "expected": {"failure":"cancelled","phase":"unknown","localCancellation":true}
+    },
+    {
+      "name": "ERR_FAILED",
+      "input": {
+        "error": "ERR_FAILED"
+      },
+      "expected": null
+    },
+    {
+      "name": "ERR_BLOCKED_BY_CLIENT",
+      "input": {
+        "error": "ERR_BLOCKED_BY_CLIENT"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty name",
+      "input": {
+        "error": ""
+      },
+      "expected": null
+    }
+  ]
+}

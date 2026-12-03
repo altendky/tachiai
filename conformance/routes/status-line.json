@@ -1,0 +1,94 @@
+{
+  "function": "route_status_line",
+  "description": "A feed's route line in Status (feedRouteLabel, FeedRouteRecoveryTest). `text` is Android's English.",
+  "cases": [
+    {
+      "name": "playing on an imported route names it",
+      "input": {
+        "route": {"kind":"imported","title":"Tokyo 1"},
+        "switching": false,
+        "exhausted": false,
+        "trying": null
+      },
+      "expected": {"kind":"route","route":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "Tokyo 1"
+    },
+    {
+      "name": "System network is named",
+      "input": {
+        "route": {"kind":"systemNetwork"},
+        "switching": false,
+        "exhausted": false,
+        "trying": null
+      },
+      "expected": {"kind":"route","route":{"kind":"systemNetwork"}},
+      "text": "System network"
+    },
+    {
+      "name": "switching before a route is named",
+      "input": {
+        "route": null,
+        "switching": true,
+        "exhausted": false,
+        "trying": null
+      },
+      "expected": {"kind":"switching"},
+      "text": "switching…"
+    },
+    {
+      "name": "the route being tried while switching",
+      "input": {
+        "route": null,
+        "switching": true,
+        "exhausted": false,
+        "trying": {"kind":"imported","title":"Tokyo 2"}
+      },
+      "expected": {"kind":"trying","route":{"kind":"imported","title":"Tokyo 2"}},
+      "text": "trying Tokyo 2…"
+    },
+    {
+      "name": "the route being tried until the moved feed is ready",
+      "input": {
+        "route": {"kind":"imported","title":"Tokyo 2"},
+        "switching": false,
+        "exhausted": false,
+        "trying": {"kind":"imported","title":"Tokyo 2"}
+      },
+      "expected": {"kind":"trying","route":{"kind":"imported","title":"Tokyo 2"}},
+      "text": "trying Tokyo 2…"
+    },
+    {
+      "name": "no configured route working",
+      "input": {
+        "route": null,
+        "switching": false,
+        "exhausted": true,
+        "trying": null
+      },
+      "expected": {"kind":"noneWorking"},
+      "text": "none working"
+    },
+    {
+      "name": "Retry after exhaustion is switching",
+      "input": {
+        "route": null,
+        "switching": true,
+        "exhausted": true,
+        "trying": null
+      },
+      "expected": {"kind":"switching"},
+      "text": "switching…"
+    },
+    {
+      "name": "a feed without a route has no line",
+      "input": {
+        "route": null,
+        "switching": false,
+        "exhausted": false,
+        "trying": null
+      },
+      "expected": null,
+      "text": null
+    }
+  ]
+}

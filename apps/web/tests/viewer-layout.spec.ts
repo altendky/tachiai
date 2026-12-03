@@ -107,8 +107,9 @@ test('narrow landscape avoids bottom controls with fit off and drag uses the uno
   // between the top bar and the bottom sheet (#656). At 560×420 that travel
   // was a few pixels, or none with the CI runner's fonts, where a zero range
   // places the feed at the top, as Android's FloatingPosition.fromPixels does.
-  // The replay's position row (#655) makes the bottom band taller.
-  await open(page, 630, 600);
+  // The replay's position row (#655) and Timing's Mark line (#973) make the
+  // bottom band taller.
+  await open(page, 630, 628);
   await page.getByRole('button', { name: 'Timing', exact: true }).click(); await page.locator('#fit-video').click();
   let b = await boxes(page); expect(b.side).toBe('bottom'); expect(b.stage.height).toBe(b.viewer.height); expect(b.b.bottom).toBeLessThanOrEqual(b.dock.y + 1);
   expect(b.dock.y - b.top.bottom - b.b.height).toBeGreaterThan(16);

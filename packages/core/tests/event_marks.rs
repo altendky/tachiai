@@ -1,4 +1,7 @@
-use tachiai_core::event_mark_offset_ms;
+use tachiai_core::{
+    EventMarksEvent, EventMarksOutcome, FeedSide, PlaybackSpeed, SeekOutcome, TimingSample,
+    event_mark_offset_ms, event_marks_apply, marked_alignment_plan,
+};
 
 #[test]
 fn equal_progress_has_zero_offset_despite_unrelated_clock_origins() {
@@ -43,4 +46,91 @@ fn difference_overflow_is_unavailable_instead_of_saturated() {
     assert_eq!(event_mark_offset_ms(i64::MAX, 0, 0, 2), None);
     assert_eq!(event_mark_offset_ms(0, i64::MAX, 0, 0), Some(i64::MAX));
     assert_eq!(event_mark_offset_ms(i64::MAX, 0, 0, 1), Some(i64::MIN));
+}
+
+#[test]
+fn marks_report_overflow_as_unavailable() {
+    let replay = |position| TimingSample {
+        position_ms: Some(position),
+        duration_ms: Some(i64::MAX),
+        buffered_ms: Some(position),
+        live_offset_ms: None,
+        target_live_offset_ms: None,
+        window_start_ms: None,
+        default_position_ms: None,
+        live: false,
+        dynamic: false,
+        seekable: true,
+        can_seek_default: true,
+        playing_ad: false,
+        ready: true,
+        play_requested: true,
+        playing: true,
+        speed: PlaybackSpeed::Normal,
+    };
+    let mark = |side, a, b| EventMarksEvent::Mark {
+        side,
+        a: Some(replay(a)),
+        b: Some(replay(b)),
+        a_timeline: None,
+        b_timeline: None,
+    };
+    let update = event_marks_apply(
+        None,
+        vec![
+            mark(FeedSide::A, 0, 0),
+            mark(FeedSide::B, i64::MAX, i64::MAX),
+            EventMarksEvent::Offset {
+                a: Some(replay(i64::MAX)),
+                b: Some(replay(0)),
+                a_timeline: None,
+                b_timeline: None,
+            },
+        ],
+    );
+    assert_eq!(
+        update.outcomes[2],
+        EventMarksOutcome::Offset { offset_ms: None }
+    );
+}
+
+#[test]
+fn marked_alignment_refuses_unrepresentable_steps() {
+    let live = TimingSample {
+        position_ms: Some(20_500),
+        duration_ms: Some(60_000),
+        buffered_ms: Some(20_500),
+        live_offset_ms: None,
+        target_live_offset_ms: None,
+        window_start_ms: Some(1_000_000),
+        default_position_ms: None,
+        live: true,
+        dynamic: true,
+        seekable: true,
+        can_seek_default: true,
+        playing_ad: false,
+        ready: true,
+        play_requested: false,
+        playing: false,
+        speed: PlaybackSpeed::Normal,
+    };
+    for delta in [i64::MIN, i64::MAX] {
+        assert_eq!(
+            marked_alignment_plan(Some(live), Some(live), delta).outcome,
+            SeekOutcome::Unavailable
+        );
+    }
+    let far = TimingSample {
+        window_start_ms: Some(i64::MAX),
+        ..live
+    };
+    let b = TimingSample {
+        position_ms: Some(50_000),
+        window_start_ms: Some(9_000_000),
+        ..live
+    };
+    assert_eq!(
+        marked_alignment_plan(Some(far), Some(b), -26_400).outcome,
+        SeekOutcome::Unavailable
+    );
 }

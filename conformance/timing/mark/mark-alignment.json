@@ -1,0 +1,110 @@
+{
+  "cases": [
+    {
+      "expected": "unavailable",
+      "input": {
+        "offsetMs": null,
+        "outcome": null
+      },
+      "name": "an unavailable estimate cannot align (1)"
+    },
+    {
+      "expected": "unavailable",
+      "input": {
+        "offsetMs": null,
+        "outcome": "requested"
+      },
+      "name": "an unavailable estimate cannot align (2)"
+    },
+    {
+      "expected": "notNeeded",
+      "input": {
+        "offsetMs": 0,
+        "outcome": null
+      },
+      "name": "a zero gap needs no adjustment (1)"
+    },
+    {
+      "expected": "notNeeded",
+      "input": {
+        "offsetMs": 0,
+        "outcome": "noChange"
+      },
+      "name": "a zero gap needs no adjustment (2)"
+    },
+    {
+      "expected": "requested",
+      "input": {
+        "offsetMs": 0,
+        "outcome": "requested"
+      },
+      "name": "a zero gap needs no adjustment (3)"
+    },
+    {
+      "expected": "adBlocked",
+      "input": {
+        "offsetMs": 5000,
+        "outcome": "adBlocked"
+      },
+      "name": "an advertisement refuses alignment"
+    },
+    {
+      "expected": "windowUnavailable",
+      "input": {
+        "offsetMs": 5000,
+        "outcome": "unavailable"
+      },
+      "name": "a refused plan is unavailable in the current window (1)"
+    },
+    {
+      "expected": "windowUnavailable",
+      "input": {
+        "offsetMs": -5000,
+        "outcome": "unsupported"
+      },
+      "name": "a refused plan is unavailable in the current window (2)"
+    },
+    {
+      "expected": "windowUnavailable",
+      "input": {
+        "offsetMs": 5000,
+        "outcome": "outsideWindow"
+      },
+      "name": "a refused plan is unavailable in the current window (3)"
+    },
+    {
+      "expected": "windowUnavailable",
+      "input": {
+        "offsetMs": 5000,
+        "outcome": "clamped"
+      },
+      "name": "a refused plan is unavailable in the current window (4)"
+    },
+    {
+      "expected": "requested",
+      "input": {
+        "offsetMs": 5000,
+        "outcome": "requested"
+      },
+      "name": "a dispatched alignment is requested (1)"
+    },
+    {
+      "expected": "requested",
+      "input": {
+        "offsetMs": -5000,
+        "outcome": null
+      },
+      "name": "a dispatched alignment is requested (2)"
+    },
+    {
+      "expected": "requested",
+      "input": {
+        "offsetMs": 5000,
+        "outcome": "noChange"
+      },
+      "name": "a dispatched alignment is requested (3)"
+    }
+  ],
+  "description": "The second mark's message from the marked estimate and its alignment request's outcome. From NativePairViewer.markEvent.",
+  "function": "mark_alignment"
+}

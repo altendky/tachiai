@@ -390,8 +390,8 @@ test('after a feed retry the saved offset is reapplied from the last playing rel
   await openViewer(page); await watch(page);
   await advance(page, 'A', 1);
   await expect(readback(page)).toContainText('Pair offset saved.');
-  // Advance holds both; Play, and both play on with the offset, so the relationship is sampled.
-  await page.evaluate(() => document.getElementById('transport')!.click());
+  // Both were playing, so they play on after the Advance (#973) with the
+  // offset, and the relationship is sampled.
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
   await page.waitForTimeout(1000);
   const before = await gap(page);
@@ -421,7 +421,7 @@ test('an explicit Pause before a retry rejoins keeps the saved offset from being
   await openViewer(page); await watch(page);
   await advance(page, 'A', 1);
   await expect(readback(page)).toContainText('Pair offset saved.');
-  await page.evaluate(() => document.getElementById('transport')!.click());
+  // Both were playing, so they play on after the Advance (#973).
   await expect(page.locator('#transport')).toHaveText('Pause');
   await page.evaluate(() => {
     const owned = (window as any).offsetsOwned;

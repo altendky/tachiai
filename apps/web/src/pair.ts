@@ -8,8 +8,8 @@ import { PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type Pa
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { replayResumeText } from './timing-text';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
-import type { FeedSample, PairSkipPlan, PlaybackItem, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, TimingSample }
-  from '../../../build/core/web/tachiai_core_web.js';
+import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairSkipPlan, PlaybackItem,
+  PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -73,6 +73,15 @@ export interface PairObservation {
 export interface TransportTarget { side: Side; positionMs: number; durationMs: number; live: boolean; anyLive: boolean }
 // A move's plan; reason: why a pair refused after holding both feeds, naming the feed.
 export interface PairMove { plan: PairSkipPlan; reason?: string }
+// Mark (#973): each side's Mark, whether both feeds can be marked now, and
+// the line under the Mark buttons.
+export interface MarkView { marked: Record<Side, boolean>; canMark: boolean; notice: EventMarkNotice }
+// A timing adjustment (Advance, or Mark's alignment): its plan's outcome,
+// whether the 6:00 delay limit or the windows' combined room refused it,
+// and whether both feeds were held.
+export interface TimingAttempt {
+  kind: 'nudge' | 'align'; deltaMs: number; planned: SeekOutcome; delayLimited: boolean; availableMs: number | null; held: boolean;
+}
 // Remembered replay positions (#655 part 2): the store and each selected
 // source's public catalog item (none: nothing is remembered for it).
 export interface ReplayPositions {
@@ -218,6 +227,15 @@ export class PairFixture {
   private resumeNoticePending = false;
   // A resume that did not finish loading in time fails its feed.
   private resumeTimedOut: Record<Side, boolean> = { A: false, B: false };
+  // Timing (#973): the last adjustment's plan. Mark: the marks of the
+  // current players, the last alignment's message and a counter of mark changes.
+  private attempt?: TimingAttempt;
+  private marks: EventMarksState | null = null;
+  private markPlayers?: { a: PlayerSession | undefined; b: PlayerSession | undefined };
+  private markMessage: MarkAlignment | null = null;
+  private markGeneration = 0;
+  // The last timing adjustment's plan, for its status text.
+  get lastTiming(): TimingAttempt | undefined { return this.attempt && { ...this.attempt }; }
   get revision(): number { return this.generation; }
   get cleanupConfirmed(): boolean { return this.mode === 'sources' && !this.stopping && !this.cleanupFailed; }
 
@@ -493,6 +511,7 @@ export class PairFixture {
     this.mix = { overall: 50, balance: 50, muteA: false, muteB: false };
     this.primary = 'A'; this.floating = { x: 1, y: 0 }; this.fitVideo = true;
     this.adjustment = 0; this.adjustmentValid = true;
+    this.attempt = undefined; this.clearMarks(); this.markPlayers = undefined;
     this.offsetRun?.close(); this.offsetToken = undefined; this.offsetDeferredPlay = false;
     // Only a pair has a remembered offset; a single feed has none, as on Android.
     const { A, B } = this.selected;
@@ -696,6 +715,8 @@ export class PairFixture {
   async advance(side: Side, stepMs: number): Promise<CommandResult> {
     if (this.qualitySave) return 'unavailable';
     if (this.mode !== 'viewer' || this.timing || this.move || !TIMING_STEPS.some((value) => value === stepMs)) return 'unavailable';
+    // An Advance replaces the last Mark's alignment message.
+    this.markMessage = null; ++this.markGeneration;
     // A settled Advance updates the pair's remembered offset (#897).
     const delta = side === 'A' ? stepMs : -stepMs;
     if (this.offsetRun?.busy) return 'unavailable';
@@ -703,7 +724,7 @@ export class PairFixture {
     const token = this.offsetBound(), session = this.offsetRun?.session;
     const command = token && session?.planManual(token, delta);
     if (token && session && !command) { this.publish(); return 'unavailable'; }
-    return this.shift(delta, command || undefined);
+    return this.adjust('nudge', delta, command || undefined);
   }
 
   // Turns the remembered pair offset on or off, as Android's Offset control.
@@ -715,7 +736,7 @@ export class PairFixture {
     const command = session.planToggle(token, enabled);
     if (!command) { this.publish(); return 'unavailable'; }
     run.toggleRequested(enabled);
-    return this.shift(command.deltaMs, command);
+    return this.adjust('align', command.deltaMs, command);
   }
 
   // The current pair's offset token, bound once both feeds are ready. A
@@ -759,7 +780,7 @@ export class PairFixture {
           const playing = [a, b].every((value) => value?.state === 'ready' && !value.paused);
           const command = run.restartWanted && playing ? session.planRestart(token, run.estimate.correctionMs(a, b, now)) :
             session.planStartup(token);
-          if (command) { void this.shift(command.deltaMs, command, true); return; }
+          if (command) { void this.adjust('align', command.deltaMs, command, true); return; }
         }
       }
     }
@@ -767,74 +788,227 @@ export class PairFixture {
     if (this.offsetDeferredPlay && settled && ready) void this.play(true);
   }
 
-  // Moves A relative to B by deltaMs (positive advances A): one feed moves a
-  // full step forward, or else the other back; never a partial clamp.
-  private async shift(deltaMs: number, command?: PairOffsetCommand, restore = false): Promise<CommandResult> {
+  // Moves A relative to B by deltaMs (positive advances A) with one held
+  // transaction, as NativeMixedPair: Advance moves one feed by the whole
+  // step, choosing the feed with more live-window headroom (the core's
+  // relative_nudge_plan); Mark, the Offset control and a remembered offset's
+  // restore make the exact correction with the core's marked alignment, which
+  // can split it across both windows. A refusal holds nothing. Otherwise
+  // both feeds hold until every target settles; the pair then plays again if
+  // both were playing, and stays paused after a failure.
+  private async adjust(kind: 'nudge' | 'align', deltaMs: number, command?: PairOffsetCommand, restore = false): Promise<CommandResult> {
     const run = this.offsetRun;
     const settle = (outcome: CommandResult, accepted: boolean) => {
       if (!command || !run?.session) return;
       run.session.settle(command, outcome === 'completed' ? 'completed' : accepted ? 'uncertain' : 'refused');
       run.saveIfNeeded();
     };
+    const attempt: TimingAttempt = this.attempt = { kind, deltaMs, planned: 'unavailable', delayLimited: false, availableMs: null, held: false };
     const a = this.slots.A.current, b = this.slots.B.current;
     if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') {
       settle('unavailable', false); this.publish(); return 'unavailable';
     }
-    const owned = {}, generation = this.generation;
+    const adjustment = this.adjustment + deltaMs;
+    if (!Number.isSafeInteger(deltaMs) || !Number.isSafeInteger(adjustment)) {
+      this.status = 'invalid'; settle('invalid', false); this.publish(); return 'invalid';
+    }
+    if (deltaMs === 0) {
+      run?.estimate.clear(); attempt.planned = 'noChange';
+      settle('completed', false); this.publish();
+      if (restore && this.desiredPlaying) void this.play(true);
+      return 'completed';
+    }
+    const before = { A: this.sample('A'), B: this.sample('B') };
+    let targets: Array<{ side: Side; movementMs: number }>;
+    try { targets = this.plan(attempt, before); }
+    catch { targets = []; attempt.planned = 'unavailable'; }
+    if (!targets.length) {
+      const refused: CommandResult = attempt.planned === 'adBlocked' ? 'ad-blocked' : attempt.planned === 'noChange' ? 'unchanged' :
+        attempt.planned === 'outsideWindow' ? 'outside-window' : 'unavailable';
+      this.status = refused; settle(refused, false); this.publish();
+      // A refused restore lets the held joining feed play, unless the offset
+      // is now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
+      if (restore && run?.session?.state.appliedOffsetMs !== null) { if (this.desiredPlaying) void this.play(true); }
+      else if (restore) this.hold();
+      return refused;
+    }
+    const owned = {}, generation = this.generation, wasValid = this.adjustmentValid;
+    // A restore keeps the requested play state; explicit timing resumes only
+    // when both feeds were playing (NativeMixedPair's resume).
+    const resume = restore || this.desiredPlaying && SIDES.every(side => before[side]?.playRequested === true);
     this.timing = owned;
     const current = () => this.generation === generation && this.timing === owned &&
       this.slots.A.current === a && this.slots.B.current === b;
-    let accepted = false, outcome: CommandResult = 'failed';
+    let accepted = 0, outcome: CommandResult = 'failed';
     try {
-      // Explicit timing always holds both and never restores old Play. A
-      // saved-offset restore holds both feeds while the requested play state
-      // stays on, as Android's alignRelative, and the pair then plays.
-      if (!(restore ? this.holdFeeds() : this.hold())) { this.status = 'failed'; settle('failed', false); return 'failed'; }
-      if (deltaMs === 0) { run?.estimate.clear(); outcome = 'completed'; settle(outcome, false); return outcome; }
-      const side: Side = deltaMs > 0 ? 'A' : 'B', stepMs = Math.abs(deltaMs);
-      const named = side === 'A' ? a : b, other = side === 'A' ? b : a;
-      const step = BigInt(stepMs);
-      const adjustment = this.adjustment + deltaMs;
-      if (!Number.isSafeInteger(adjustment)) { this.status = 'invalid'; settle('invalid', false); return 'invalid'; }
-      const forward = named.relativePlan(step);
-      const backward = forward.outcome === 'requested' ? undefined : other.relativePlan(-step);
-      const chosen = forward.outcome === 'requested' ? { player: named, movement: step } :
-        backward?.outcome === 'requested' ? { player: other, movement: -step } : undefined;
-      outcome = 'outside-window';
-      if (!chosen) {
-        const refused = ['failed', 'cancelled', 'invalid', 'ad-blocked', 'unsupported', 'unavailable'] as const;
-        outcome = refused.find(value => forward.outcome === value || backward?.outcome === value) ?? 'outside-window';
+      if (!(resume ? this.holdFeeds() : this.hold())) { this.status = 'failed'; settle('failed', false); return 'failed'; }
+      attempt.held = true;
+      if (kind === 'align') {
+        // Planned again on the held feeds, which must still be ready and
+        // keep their clock kinds (live or replay).
+        const held = { A: this.sample('A'), B: this.sample('B') };
+        const fresh = SIDES.every(side => this.core.heldReady(held[side]) &&
+          (held[side]!.live || held[side]!.dynamic) === (before[side]!.live || before[side]!.dynamic)) ?
+          this.plan({ ...attempt }, held) : [];
+        if (!fresh.length) { this.status = outcome = 'unavailable'; settle(outcome, false); return outcome; }
+        targets = fresh;
       }
-      if (chosen) {
-        // An attempted movement supersedes the retry estimate's relationship.
-        run?.estimate.clear();
-        // Exactly one attempt, including uncertain dispatch/settlement failure.
-        outcome = await chosen.player.seekRelative(chosen.movement, true, () => {
-          if (!accepted && current()) { accepted = true; this.adjustment = adjustment; this.publish(); }
-        });
-      }
-      if (!current()) { settle('cancelled', accepted); return 'cancelled'; }
+      // An attempted movement supersedes the retry estimate's relationship.
+      run?.estimate.clear();
+      const accept = () => {
+        if (!current()) return;
+        // The ledger takes the movement once every target was accepted;
+        // until then one feed may have moved alone.
+        if (++accepted === targets.length) { this.adjustment = adjustment; this.adjustmentValid = wasValid; }
+        else this.adjustmentValid = false;
+        this.publish();
+      };
+      // Exactly one attempt per target, including uncertain dispatch/settlement failure.
+      const outcomes = await Promise.all(targets.map(target => {
+        try { return this.slots[target.side].current!.seekRelative(BigInt(target.movementMs), true, accept); }
+        catch { return Promise.resolve<CommandResult>('failed'); }
+      }));
+      outcome = outcomes.find(value => value !== 'completed') ?? 'completed';
+      if (!current()) { settle('cancelled', accepted > 0); return 'cancelled'; }
       this.status = outcome;
-      settle(outcome, accepted);
+      settle(outcome, accepted > 0);
       return outcome;
     } catch {
-      if (!current()) { settle('cancelled', accepted); return 'cancelled'; }
+      if (!current()) { settle('cancelled', accepted > 0); return 'cancelled'; }
       this.status = 'failed';
-      outcome = 'failed'; settle(outcome, accepted);
+      outcome = 'failed'; settle(outcome, accepted > 0);
       return 'failed';
     } finally {
       const owner = current();
       if (this.timing === owned) this.timing = undefined;
       this.applyQuality();
-      // After a restore the pair plays, as on Android, unless the offset is
-      // now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
-      if (restore && owner) {
-        if (outcome === 'completed' || !accepted && run?.session?.state.appliedOffsetMs !== null) {
+      if (owner) {
+        if (restore) {
+          // After a restore the pair plays, as on Android, unless the offset
+          // is now unconfirmed: then playback waits for Play (OFFSET_UNCONFIRMED).
+          if (outcome === 'completed' || !accepted && run?.session?.state.appliedOffsetMs !== null) {
+            if (this.desiredPlaying) void this.play(true);
+          } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
+        } else if (outcome === 'completed' && resume) {
           if (this.desiredPlaying) void this.play(true);
         } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
       }
       this.publish();
     }
+  }
+
+  // The targets of a timing adjustment, from the core's plan; none when
+  // refused, with the refusal recorded in the attempt.
+  private plan(attempt: TimingAttempt, samples: Record<Side, TimingSample | null>): Array<{ side: Side; movementMs: number }> {
+    const deltaMs = attempt.deltaMs;
+    if (attempt.kind === 'nudge') {
+      const plan = this.core.relativeNudgePlan(samples.A, samples.B, deltaMs);
+      switch (plan.outcome) {
+        case 'selected':
+          attempt.planned = 'requested';
+          return plan.side === null || plan.movementMs === null ? [] : [{ side: webSide(plan.side), movementMs: plan.movementMs }];
+        case 'noChange': attempt.planned = 'noChange'; return [];
+        case 'adBlocked': attempt.planned = 'adBlocked'; return [];
+        case 'noFullStep':
+          attempt.planned = 'outsideWindow';
+          attempt.delayLimited = this.core.nudgeDelayLimited(samples.A, samples.B, deltaMs);
+          return [];
+        default: attempt.planned = 'unavailable'; return [];
+      }
+    }
+    const plan = this.core.markedAlignmentPlan(samples.A, samples.B, deltaMs);
+    attempt.planned = plan.outcome;
+    attempt.delayLimited = plan.delayLimited;
+    attempt.availableMs = plan.availableMagnitudeMs;
+    return plan.outcome === 'requested' ? plan.targets.map(target => ({ side: webSide(target.side), movementMs: target.movementMs })) : [];
+  }
+
+  // ---- Mark (#973): the same event marked in both feeds ----
+
+  // The marks belong to the current pair of players; a replaced feed clears them.
+  private syncMarks(): void {
+    const a = this.slots.A.current, b = this.slots.B.current;
+    const known = this.markPlayers;
+    if (known && known.a === a && known.b === b) return;
+    this.markPlayers = { a, b };
+    this.clearMarks();
+  }
+  private clearMarks(): void {
+    this.marks = null; this.markMessage = null; ++this.markGeneration;
+  }
+  private applyMarks(events: EventMarksEvent[]): EventMarksOutcome[] {
+    const update = this.core.eventMarksApply(this.marks, events);
+    this.marks = update.state;
+    return update.outcomes;
+  }
+  private markSamples(): { a: TimingSample | null; b: TimingSample | null; aTimeline: null; bTimeline: null } {
+    // The browser reports no timeline evidence.
+    return { a: this.sample('A'), b: this.sample('B'), aTimeline: null, bTimeline: null };
+  }
+
+  // The Timing panel's marks: each side's Mark, whether a feed can be marked
+  // now, and the line under them (NativePairViewer.refreshControls).
+  markView(): MarkView {
+    const view: MarkView = { marked: { A: false, B: false }, canMark: false,
+      notice: { kind: 'prompt', alignment: null } };
+    if (this.mode !== 'viewer' || !this.paired) return view;
+    this.syncMarks();
+    const samples = this.markSamples();
+    const [offset, can] = this.applyMarks([{ kind: 'offset', ...samples }, { kind: 'canMark', ...samples }]);
+    const markedA = this.marks?.a != null, markedB = this.marks?.b != null;
+    const offsetMs = offset.kind === 'offset' ? offset.offsetMs : null;
+    return { marked: { A: markedA, B: markedB }, canMark: can.kind === 'answer' && can.value,
+      notice: this.core.eventMarkNotice(markedA, markedB, this.timingBusy(), offsetMs, this.markMessage) };
+  }
+  private timingBusy(): boolean { return this.timing !== undefined || this.move !== undefined; }
+
+  // Mark (NativePairViewer.markEvent): marks this feed's current clock, or
+  // clears both marks if it is already marked. The second mark requests the
+  // full measured adjustment; once it settles the marks clear.
+  async mark(side: Side): Promise<CommandResult> {
+    if (this.mode !== 'viewer' || !this.paired || this.timingBusy() || this.qualitySave || this.offsetRun?.busy) return 'unavailable';
+    this.syncMarks();
+    const samples = this.markSamples();
+    const [marked] = this.applyMarks([{ kind: 'mark', side: coreSide(side), ...samples }]);
+    if (marked.kind !== 'answer' || !marked.value) { this.publish(); return 'unavailable'; }
+    const generation = ++this.markGeneration;
+    this.markMessage = null; this.attempt = undefined;
+    if (this.marks?.a == null || this.marks.b == null) { this.publish(); return 'completed'; }
+    const [measured] = this.applyMarks([{ kind: 'offset', ...samples }]);
+    const offset = measured.kind === 'offset' ? measured.offsetMs : null;
+    const adjustment = offset === null ? null : offset === 0 ? 0 : -offset;
+    let result: Promise<CommandResult> | undefined;
+    let outcome: SeekOutcome | null = null;
+    if (adjustment !== null && adjustment !== 0) {
+      result = this.requestAlignment(adjustment);
+      outcome = this.lastTiming?.planned ?? 'unavailable';
+    }
+    this.markMessage = this.core.markAlignment(offset, outcome);
+    if (adjustment === 0) {
+      // A zero gap needs no seek; the marks clear at once.
+      this.clearMarks(); this.markMessage = 'notNeededCleared';
+    }
+    this.publish();
+    if (!result) return adjustment === 0 ? 'completed' : 'unavailable';
+    const settled = await result;
+    // Successful alignment clears both marks once its settlement is observed.
+    if (settled === 'completed' && outcome === 'requested' && generation === this.markGeneration &&
+        this.marks?.a != null && this.marks.b != null) {
+      this.clearMarks(); this.markMessage = 'applied';
+      this.publish();
+    }
+    return settled;
+  }
+
+  // A marked alignment, saved as a manual adjustment of the pair's offset.
+  private requestAlignment(deltaMs: number): Promise<CommandResult> {
+    this.attempt = undefined;
+    if (this.qualitySave || this.offsetRun?.busy) return Promise.resolve('unavailable');
+    this.offsetRun?.skipStartup();
+    const token = this.offsetBound(), session = this.offsetRun?.session;
+    const command = token && session?.planManual(token, deltaMs);
+    if (token && session && !command) return Promise.resolve('unavailable');
+    return this.adjust('align', deltaMs, command || undefined);
   }
 
   // ---- Replay and live navigation (#655, #660), with the core's rules ----

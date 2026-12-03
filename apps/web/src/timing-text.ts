@@ -1,6 +1,6 @@
 import type { TimingCore } from './player';
-import type { FeedSide, LiveNotice, OutsideFeeds, PlaybackClock, ReplayResumeNotice, SkipAmount, SkipRefusal, StartOverNotice,
-  TransportPosition } from '../../../build/core/web/tachiai_core_web.js';
+import type { EventMarkNotice, FeedSide, LiveNotice, MarkAlignment, OutsideFeeds, PlaybackClock, ReplayResumeNotice, SkipAmount,
+  SkipRefusal, StartOverNotice, TransportPosition } from '../../../build/core/web/tachiai_core_web.js';
 
 // The web's English for the shared core's timing messages (#655, #660), as
 // Android's ViewerTransport.kt and ReplayPositions.kt render them. The core
@@ -88,3 +88,44 @@ export const startOverText = (core: Clock, notice: StartOverNotice): string => n
 
 // A resuming feed's pane: "Resuming at 2:14:05…".
 export const resumingText = (core: Clock, targetMs: number): string => `Resuming at ${playbackTime(core, targetMs)}…`;
+
+// Mark (#973): the second mark's alignment message.
+function markAlignmentText(alignment: MarkAlignment): string {
+  switch (alignment) {
+    case 'unavailable': return 'The marked estimate is unavailable or too large to align.';
+    case 'notNeeded': return 'No adjustment needed for these marks.';
+    case 'adBlocked': return 'Alignment refused during an advertisement. Mark again after it finishes.';
+    case 'windowUnavailable': return 'Full alignment is unavailable in the current playback window.';
+    case 'requested': return 'Alignment requested from the marked event.';
+    case 'applied': return 'Alignment applied. Marks cleared; mark another matching event.';
+    case 'notNeededCleared': return 'No adjustment needed for these marks. Marks cleared; mark another matching event.';
+  }
+}
+
+// Seconds to one decimal place, as Android's "%.1f" of whole milliseconds
+// (half up): 1250 ms is "1.3".
+function tenths(ms: number): string {
+  const value = Math.floor((Math.abs(ms) + 50) / 100);
+  return `${Math.floor(value / 10)}.${value % 10}`;
+}
+
+// The Timing panel's line under the Mark buttons: how to mark, the marked
+// estimate of which feed is ahead and the Advance row that closes the gap.
+export function eventMarkText(notice: EventMarkNotice): string {
+  switch (notice.kind) {
+    case 'updating': return 'Updating marked estimate after adjustment…';
+    case 'estimate': {
+      const seconds = tenths(notice.offsetMs);
+      const result = notice.offsetMs > 0 ? `A is about ${seconds} s ahead of B. Advance B to close the gap.` :
+        notice.offsetMs < 0 ? `B is about ${seconds} s ahead of A. Advance A to close the gap.` : `About ${seconds} s apart.`;
+      const message = notice.alignment === null ? '' : `${markAlignmentText(notice.alignment)} `;
+      return `${message}Marked estimate: ${result} Press a Marked button to clear both marks.`;
+    }
+    case 'waiting': return notice.alignment === null ? 'Waiting for both playback positions to update the marked estimate.' :
+      markAlignmentText(notice.alignment);
+    case 'marked': return notice.side === 'a' ? 'A marked. Mark B at the same event to align automatically.' :
+      'B marked. Mark A at the same event to align automatically.';
+    case 'prompt': return notice.alignment === null ?
+      'Press Mark in each row when you see or hear the same event. The second mark aligns the feeds.' : markAlignmentText(notice.alignment);
+  }
+}

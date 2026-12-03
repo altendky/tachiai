@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { withSavedStreams } from './app-saved-streams';
 
 // The picker's collection Episodes page (#550), as on Android: a saved ABEMA
 // series offers Episodes ›, its page lists the collection's episodes newest
@@ -31,6 +32,7 @@ async function boot(page: Page, options: { series?: boolean } = {}) {
     const playback = { available(source) { fake.available.push(source.resource); return true; },
       async watch(selection, sources) { fake.watched.push(JSON.parse(JSON.stringify(selection))); } };
     const store = new AppConfigStore();
+    if (!(await store.read()).providers[1].streams.length) await store.change(config => { ${withSavedStreams('config')} return config; });
     if (${options.series !== false} && !(await store.read()).providers[0].streams.some(stream => stream.id === '${SERIES}'))
       await store.change(config => {
         config.providers[0].streams.push({ id: '${SERIES}', title: 'ABEMA大相撲2026', resource: { kind: 'series', identity: '189-85', intent: 'COLLECTION' }, availability: 'UNKNOWN' });
@@ -116,7 +118,7 @@ test('a saved series offers Episodes; choosing episodes for A and B persists and
   // and another item for the slot drops the episode.
   await page.getByRole('checkbox', { name: 'Assign ABEMA大相撲2026 to feed A', exact: true }).uncheck();
   await expect(row(page, 'ABEMA大相撲2026').locator('small')).toHaveText(['B: Day 10']);
-  await page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed B', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Assign News · Live to feed B', exact: true }).check();
   await expect(row(page, 'ABEMA大相撲2026').locator('small')).toHaveText(['Collection · choose an episode']);
   await page.getByRole('checkbox', { name: 'Assign ABEMA大相撲2026 to feed B', exact: true }).check();
   await expect(page.locator('#app-selection-status')).toHaveText('Choose an episode for the selected collection with Episodes ›.');
@@ -175,7 +177,8 @@ test('setup saved before episode choice still loads, and invalid episode choices
   await expect(page.locator('#app-source-list input')).toHaveCount(12);
   const result = await page.evaluate(async () => {
     const { validateAppConfig, defaultAppConfig, choiceEpisode } = await import('/harness/src/app-config.ts');
-    const old = defaultAppConfig(), refused = (value: unknown) => { try { validateAppConfig(value); return false; } catch { return true; } };
+    const old = defaultAppConfig(); old.assignments.A = { itemId: '75bd57ba-c5fc-3463-bd77-095104506aa6', instanceId: old.providers[0].id };
+    const refused = (value: unknown) => { try { validateAppConfig(value); return false; } catch { return true; } };
     const collection = { kind: 'series', identity: '189-85', intent: 'COLLECTION' }, episode = { kind: 'episode', identity: '189-85_s1_p1', intent: 'VIDEO' };
     const withEpisode = (value: unknown) => { const next = structuredClone(old) as any; next.assignments.A = { ...next.assignments.A, episode: value }; return next; };
     const series = structuredClone(old) as any;

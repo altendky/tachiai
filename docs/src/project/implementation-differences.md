@@ -434,6 +434,21 @@ forgets the deleted instance's Twitch account
 unavailable, local clearing does not send revocation over an unconfigured
 direct connection.
 
+The picker follows Android's selection, Watch and startup states
+([#967](https://github.com/altendky/tachiai/issues/967)); the mechanisms
+differ. A/B choices are part of the public setup record rather than a
+separate selection store, so a removed choice is emptied in the same write
+that removes its item, and an older record's stale choice when it is read.
+While Watch starts, the page reports its own steps with Android's startup
+texts: it tries only each provider's first route (the desktop carries one
+route per provider), so the status counts the configured routes but never
+tries a later one. ABEMA plays as a guest here, so the account renewal message
+of Android's startup does not occur. Recovery's Restart relaunches the desktop
+app through its main process (`app.relaunch`, then the normal quit, which
+stops routes first) and reloads the page in a browser; Android restarts its
+own process. In development web builds Developer tools opens the playback
+harness page, where Android's debug builds open their native access probe.
+
 Normal ABEMA replay uses verified generated static assets and an isolated
 network-denied computation worker for unchanged public source factories. Its
 owned child executes the original opaque license caller beside the browser CDM;

@@ -107,7 +107,7 @@ test.describe('desktop routes', () => {
   test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-routes-')); });
   test.afterEach(async () => { await rm(userData, { recursive: true, force: true, maxRetries: 5 }); });
 
-  test('the routes, pair offsets, Twitch account and updates bridges exist only in the app top frame', async () => {
+  test('the routes, pair offsets, Twitch account, updates and recovery bridges exist only in the app top frame', async () => {
     const app = await launch(userData);
     try {
       const page = await ready(app);
@@ -118,6 +118,15 @@ test.describe('desktop routes', () => {
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
       expect(await page.evaluate(() => (window as any).tachiaiDesktop.updates.supported())).toBe(false);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.pairOffsets).sort())).toEqual(['read', 'save']);
+      expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.recovery))).toEqual(['restart']);
+      // Restart relaunches the app and quits it, through the normal quit.
+      await app.evaluate(({ app }) => {
+        const owned = globalThis as any; owned.restartCalls = []; owned.restartOriginal = { relaunch: app.relaunch, quit: app.quit };
+        app.relaunch = () => { owned.restartCalls.push('relaunch'); }; app.quit = () => { owned.restartCalls.push('quit'); };
+      });
+      expect(await page.evaluate(() => (window as any).tachiaiDesktop.recovery.restart())).toEqual({ ok: true });
+      expect(await app.evaluate(({ app }) => { const owned = globalThis as any; Object.assign(app, owned.restartOriginal); return owned.restartCalls; }))
+        .toEqual(['relaunch', 'quit']);
       await page.locator('#app-more').click();
       await expect(page.locator('#app-menu [role="menuitem"]')).toHaveText(['Open-source licenses']);
       await page.locator('#app-more').click();
@@ -130,9 +139,9 @@ test.describe('desktop routes', () => {
       const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
       expect(await child.evaluate(() => ({ own: typeof (window as any).tachiaiDesktop,
         reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes, () => (top as any).tachiaiDesktop.updates,
-          () => (top as any).tachiaiDesktop.pairOffsets, () => (top as any).tachiaiDesktop.twitchAccount].map(read => {
+          () => (top as any).tachiaiDesktop.pairOffsets, () => (top as any).tachiaiDesktop.twitchAccount, () => (top as any).tachiaiDesktop.recovery].map(read => {
           try { return typeof read(); } catch { return 'blocked'; }
-        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked', 'blocked'] });
+        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked'] });
       const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
         webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
         proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));
@@ -471,7 +480,7 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       // The page reports its own (system) routes before it shows its setup.
-      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       expect(await bridge(page, 'assign', { abema: id, twitch: 'system' })).toEqual({ ok: true });
@@ -533,7 +542,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
@@ -568,7 +577,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id, session = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
       expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });

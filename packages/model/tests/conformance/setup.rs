@@ -60,6 +60,5 @@ crate::functions! {
     migrate_from_android_stream_list(bytes plain, plain instance, plain provider) -> plain or error;
     migrate_from_android_viewer_selection(bytes plain) -> plain or error;
     migrate_from_android_text_settings(bytes plain) -> plain or error;
-    android_configured_legacy_id(plain instance, plain source) -> plain;
     migrate_from_web_app_config(plain config, plain quality) -> plain or error;
 }

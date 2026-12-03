@@ -738,7 +738,8 @@ login, and saves that once; the picker's `SetupRead` then empties a feed that
 chose one. Each platform's store does the dropping. The rule is
 `picker_legacy_twitch_live`, with `configured_legacy_id` (Java's
 `UUID.nameUUIDFromBytes` through the RustCrypto `md-5` crate) giving each
-entry's id under its own instance. The web's `AppConfigStore` uses them;
+entry's id under its own instance. The web's `AppConfigStore` and the
+model's Android setup migration use them;
 Android's `ConfiguredSourceStore` keeps its Kotlin `legacyTwitchLiveSource`
 and `configuredLegacyId`, which the vectors pin (JVM-computed ids).
 

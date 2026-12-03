@@ -9,6 +9,7 @@
 use crate::error::MigrationError;
 use crate::export;
 use crate::json::{self, Json};
+use crate::legacy::android_setup::legacy_twitch_live;
 use crate::provider::{ProviderInstance, ProviderRegistry, RouteRef};
 use crate::quality::{AudioCodec, AudioRequest, QualityPreference, VideoCodec, VideoRequest};
 use crate::resource::{Intent, Resource, Service};
@@ -204,8 +205,9 @@ fn route(value: Json) -> Result<RouteRef, MigrationError> {
 /// Migrates the web's public setup and stream quality records into one
 /// bundle. Intents, availability and codecs are lowercased, a stream's
 /// scheduled start and length are kept (#970), route IDs become references
-/// without a name snapshot and A/B choices whose stream is gone are emptied
-/// (Android's rule). There are no text settings.
+/// without a name snapshot, built-in Twitch live entries are dropped and A/B
+/// choices whose stream is gone are emptied (Android's rules). There are no
+/// text settings.
 pub fn web_app_config(config: &str, quality: Option<&str>) -> Result<SetupBundle, MigrationError> {
     let mut root = exact(
         json::parse(config.as_bytes()).ok_or(MigrationError::Malformed)?,
@@ -355,6 +357,12 @@ pub fn web_app_config(config: &str, quality: Option<&str>) -> Result<SetupBundle
         extra: Vec::new(),
     };
     selection.check("selection")?;
+    // The web drops unplayable built-in Twitch live entries when it reads
+    // the setup, as Android does (the core's rule); a choice of one empties.
+    for list in &mut lists {
+        list.streams
+            .retain(|stream| !legacy_twitch_live(&list.instance, &list.provider, stream));
+    }
     let selection = selection.resolved_in(&registry, &lists);
     let bundle = SetupBundle {
         registry,

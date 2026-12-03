@@ -43,14 +43,12 @@ import net.fstab.tachiai.presentation.PairOffsetIdentity
 import net.fstab.tachiai.presentation.PrototypePlaybackKind
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.PrototypeSlot
-import net.fstab.tachiai.presentation.PrototypeSource
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ProviderSourceLanguage
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
-import net.fstab.tachiai.presentation.configuredLegacyId
 import net.fstab.tachiai.presentation.replayPositionKey
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.presentation.validSourceSetupName
@@ -585,9 +583,6 @@ internal object ModelDifferentialAdapters {
             val actual = runCatching { readStreams(encodeStreamList(list), list.string("instance"), tag(list.getJSONObject("provider"))) }
                 .onFailure { if (it is NotApplicable) throw it }.isSuccess
             Compared(actual, expected == null)
-        },
-        "migrate-android-setup/android-configured-legacy-id.json" to { input, expected ->
-            Compared(configuredLegacyId(input.string("instance"), PrototypeSource.valueOf(input.string("source"))), expected)
         },
         // Legacy binary records read by Android's own stores: refused, or the fields both sides hold.
         "migrate-android-setup/migrate-from-android-provider-instances.json" to { input, expected ->

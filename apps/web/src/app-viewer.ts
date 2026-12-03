@@ -12,6 +12,8 @@ export interface AppViewerOptions {
   qualityStore: QualityStore;
   lifecycle: PairLifecycle;
   pairOffsets?: PairOffsets;
+  // A selected feed's current route name for Status (#732).
+  routeName?(sourceId: string): string | undefined;
   onEnter?(): void;
   onExit?(result: AppViewerExit): void;
 }
@@ -87,6 +89,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           relativePlan: delta => owner.relativePlan(delta), seekRelative: (delta, full, dispatched) => owner.seekRelative(delta, full, dispatched),
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
           failure: () => owner.failure?.(),
+          ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),
           dispose: () => closing ??= Promise.resolve().then(() => owner.dispose()).then(() => { lease.owners.delete(owner); }),
         };
       };

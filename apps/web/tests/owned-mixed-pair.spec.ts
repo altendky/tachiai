@@ -268,7 +268,9 @@ test('initial child navigation adds no Back layer and common browser history clo
   await page.goBack(); await layer(page, 'panel', 'audio'); await retained(page);
   await page.goBack(); await layer(page, 'controls'); await retained(page);
   await page.goBack(); await layer(page, 'hidden'); await retained(page);
-  await page.goBack(); await layer(page, 'sources');
+  // The next Back asks "Stop playback?" (#617), and its Stop retires the pair.
+  await page.goBack(); await layer(page, 'confirm'); await retained(page);
+  await page.locator('#confirm-stop').click(); await layer(page, 'sources');
   await expect(page.locator('iframe, video')).toHaveCount(0);
   await expect(page.locator('#watch')).toBeEnabled();
   await page.goBack(); await expect(page).toHaveURL(/mixed-prior=second$/);

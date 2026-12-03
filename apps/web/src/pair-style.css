@@ -36,14 +36,29 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem; }
 #quality-fields p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .fixture-note { font-size: .85rem; color: #c1c3c7; }
 
-/* The provider pair diagnostic shares the base styles, not the fixture dock. */
+/* The shared viewer (#656): the video fills the viewer and the controls float
+   over it, a top bar (Stop, Audio, Timing, More) and a bottom transport on
+   dark translucent bands, with an open panel as a side or bottom sheet. */
 .pair-fixture #viewer { position: relative; min-height: 0; display: block; overflow: hidden; }
 .pair-fixture #stage { position: absolute; left: 0; top: 0; }
-.pair-fixture #dock { position: absolute; right: 0; bottom: 0; z-index: 2; padding: 4px 8px; max-height: none; overflow: visible; }
-.pair-fixture #panel-body { overflow: auto; display: flow-root; }
+.pair-fixture #dock { position: absolute; inset: 0; z-index: 2; padding: 0; max-height: none; overflow: visible; background: none; pointer-events: none; }
+.pair-fixture #dock > * { pointer-events: auto; }
+.pair-fixture #dock .overlay-bar { position: absolute; left: 0; right: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; padding: 8px; background: rgb(0 0 0 / 60%); color: #e8ecee; }
+.pair-fixture #top-bar { top: 0; }
+.pair-fixture #bottom-bar { bottom: 0; justify-content: center; }
+.pair-fixture .bar-gap { flex: 1; }
+.pair-fixture #dock .overlay-bar button { font-size: 12px; padding: 0 4px; color: #e8ecee; }
+.pair-fixture #transport { min-width: 96px; }
+.pair-fixture #panel-body { position: absolute; overflow: auto; display: flow-root; padding: 4px 8px; background: #25282c; }
 .pair-fixture #panel-header { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 .pair-fixture #panel-header button { min-width: 0; }
 .pair-fixture #panel-header #panel-back { min-width: 48px; }
-.pair-fixture #dock nav { display: grid; gap: 0; grid-template-columns: repeat(6, minmax(48px, 1fr)); }
-.pair-fixture #dock nav button { font-size: 12px; padding: 4px; overflow-wrap: anywhere; }
-.pair-fixture #more-menu { position: absolute; right: 8px; bottom: calc(var(--toolbar-height, 48px) + 4px); padding: .4rem; background: #25282c; max-width: calc(100vw - 16px); width: max-content; max-height: 60dvh; overflow: auto; margin-bottom: 0; }
+.pair-fixture #mix-row input { flex: 1; }
+.pair-fixture #more-menu { position: absolute; right: 8px; top: calc(var(--top-bar-height, 64px) + 4px); flex-direction: column; align-items: stretch; gap: 0; padding: .4rem 0; background: #25282c; max-width: calc(100% - 16px); width: max-content; max-height: calc(100% - var(--top-bar-height, 64px) - 8px); overflow: auto; margin: 0; }
+.pair-fixture #more-menu button { text-align: start; border: 0; padding: 0 16px; }
+/* A brief notice centred over the video below the top bar (#656). It stays in
+   the accessibility tree, empty, so its text is announced as it appears. */
+.pair-fixture #viewer-notice { position: absolute; z-index: 3; margin: 0; transform: translateX(-50%); width: max-content; padding: 8px 12px; background: #25282c; color: #eee; text-align: center; white-space: pre-line; pointer-events: none; opacity: 0; transition: opacity 300ms; }
+.pair-fixture #viewer-notice[data-state="shown"] { opacity: 1; transition: none; }
+.pair-fixture #viewer-notice:empty { padding: 0; }
+.pair-fixture #stop-dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }

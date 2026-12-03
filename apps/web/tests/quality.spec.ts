@@ -470,6 +470,7 @@ test('Quality panel renders only observed numeric formats and leaves unknown pro
   expect(readbacks.video).toBe('Feed override (this session) · requested: 320×180 AVC 180 kb/s\nObserved Video (buffered at playhead): 320×? AVC ? kb/s');
   expect(readbacks.audio).toBe('Feed override (this session) · requested: AAC 32 kb/s 1 ch 48000 Hz\nObserved Audio (buffered at playhead): AAC ? kb/s 2 ch ? Hz');
   expect(readbacks.video + readbacks.audio).not.toMatch(/SDK|observedAtPositionMs|declaredBitrateBps|[{}]/);
-  expect(readbacks.status).toContain('last-sdk-buffered-playhead');
-  expect(readbacks.status).toContain('observedAtPositionMs');
+  // Status shows the same observed formats as Android's plain quality lines.
+  expect(readbacks.status).toContain('A quality:\nVideo: 320×? AVC ? kb/s; audio: AAC ? kb/s 2 ch ? Hz\n');
+  expect(readbacks.status).not.toMatch(/SDK|observedAtPositionMs|declaredBitrateBps|[{}]/);
 });

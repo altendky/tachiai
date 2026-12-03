@@ -178,7 +178,11 @@ export class BrowserAppAccounts implements AppAccounts {
   refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
     return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
   }
-  canDiscover(provider: AppProvider) { return provider.service === 'abema' ? this.abema.has(provider.id) && this.abemaRoute(provider) : this.get(provider.id)?.current() === true; }
+  // A pair past Twitch's stated expiry stays discoverable: its next request refreshes it.
+  canDiscover(provider: AppProvider) {
+    const account = this.get(provider.id);
+    return provider.service === 'abema' ? this.abema.has(provider.id) && this.abemaRoute(provider) : account?.current() === true || account?.canRefresh() === true;
+  }
   // The desktop app's ABEMA account adds Android's My List; a browser has no account to read it with.
   private myListAccess(provider: AppProvider): AppCatalogAccess {
     const view = this.dependencies.abema?.observe(provider.id);

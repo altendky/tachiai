@@ -5,13 +5,13 @@
 //! Each exported function must also have a conformance vector suite.
 //!
 //! Each crate is one UniFFI namespace (`--module NAME=SOURCE`), with its own
-//! generated Kotlin and Swift file; the JavaScript module holds every crate.
+//! generated Kotlin and Swift file and its own JavaScript module.
 //!
 //! ```text
 //! tachiai-core-exports --module tachiai_core=packages/core/src \
 //!     --module tachiai_model=packages/model/src --conformance conformance \
 //!     --output build/core/exports.json [--kotlin NAME=FILE]... [--swift NAME=FILE]... \
-//!     [--typescript FILE]...
+//!     [--typescript NAME=FILE]...
 //! ```
 //!
 //! `exports.json` lists, for each function, its module, binding name,
@@ -35,7 +35,7 @@ struct Arguments {
     output: Option<PathBuf>,
     kotlin: Vec<(String, PathBuf)>,
     swift: Vec<(String, PathBuf)>,
-    typescript: Vec<PathBuf>,
+    typescript: Vec<(String, PathBuf)>,
 }
 
 fn named(value: &str) -> Result<(String, PathBuf), String> {
@@ -58,7 +58,7 @@ fn parse_arguments() -> Result<Arguments, String> {
             "--output" => parsed.output = Some(PathBuf::from(value)),
             "--kotlin" => parsed.kotlin.push(named(&value)?),
             "--swift" => parsed.swift.push(named(&value)?),
-            "--typescript" => parsed.typescript.push(PathBuf::from(value)),
+            "--typescript" => parsed.typescript.push(named(&value)?),
             _ => return Err(format!("unknown argument {flag}")),
         }
     }
@@ -264,23 +264,22 @@ fn declares(tokens: &[&str], pattern: &[&str]) -> bool {
         .any(|window| window == pattern)
 }
 
-/// Checks one generated file for the exports of `module` (every module when `None`).
+/// Checks one generated file for the exports of `module`.
 ///
 /// `type_patterns` gives, for a type kind and its name, the token sequences
 /// that declare it.
 fn check_binding(
     path: &Path,
     exports: &Exports,
-    module: Option<&str>,
+    module: &str,
     function_pattern: impl Fn(&str) -> Vec<String>,
     type_patterns: impl Fn(&str, &str) -> Vec<Vec<String>>,
     errors: &mut Vec<String>,
 ) -> Result<String, String> {
     let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let found = tokens(&text);
-    let included = |item_module: &str| module.is_none_or(|module| module == item_module);
     for (function, export) in &exports.functions {
-        if !included(&export.module) {
+        if export.module != module {
             continue;
         }
         let pattern = function_pattern(&camel_case(function));
@@ -293,7 +292,7 @@ fn check_binding(
         }
     }
     for (name, export) in &exports.types {
-        if !included(&export.module) {
+        if export.module != module {
             continue;
         }
         let present = type_patterns(export.kind, name).iter().any(|pattern| {
@@ -402,7 +401,7 @@ fn run() -> Result<Vec<String>, String> {
         check_binding(
             path,
             &exports,
-            Some(module),
+            module,
             |name| vec!["fun".to_owned(), format!("`{name}`")],
             |kind, name| vec![vec!["class".to_owned(), kotlin_type_name(kind, name)]],
             &mut errors,
@@ -412,7 +411,7 @@ fn run() -> Result<Vec<String>, String> {
         check_binding(
             path,
             &exports,
-            Some(module),
+            module,
             |name| vec!["public".to_owned(), "func".to_owned(), name.to_owned()],
             |kind, name| {
                 let prefixes: &[&[&str]] = match kind {
@@ -431,11 +430,11 @@ fn run() -> Result<Vec<String>, String> {
             &mut errors,
         )?;
     }
-    for path in &arguments.typescript {
+    for (module, path) in &arguments.typescript {
         let text = check_binding(
             path,
             &exports,
-            None,
+            module,
             |name| vec!["export".to_owned(), "function".to_owned(), name.to_owned()],
             |kind, name| {
                 let prefixes: &[&[&str]] = match kind {
@@ -453,11 +452,13 @@ fn run() -> Result<Vec<String>, String> {
             },
             &mut errors,
         )?;
-        // Anything else exported is a leftover hand-written binding.
+        // Anything else exported is a leftover hand-written binding or
+        // another module's function.
         let expected: BTreeSet<_> = exports
             .functions
-            .keys()
-            .map(|name| camel_case(name))
+            .iter()
+            .filter(|(_, function)| function.module == *module)
+            .map(|(name, _)| camel_case(name))
             .collect();
         let found = tokens(&text);
         for window in found.windows(3) {

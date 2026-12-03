@@ -701,7 +701,6 @@ name = "tachiai-core-web"
 version = "0.1.0"
 dependencies = [
  "tachiai-core",
- "tachiai-model",
 ]
 
 [[package]]
@@ -718,6 +717,13 @@ dependencies = [
  "uniffi",
  "wasm-bindgen",
  "zeroize",
+]
+
+[[package]]
+name = "tachiai-model-web"
+version = "0.1.0"
+dependencies = [
+ "tachiai-model",
 ]
 
 [[package]]

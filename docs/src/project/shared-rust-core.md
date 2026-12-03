@@ -58,7 +58,8 @@ into the core. The principles for everything that moves in:
 | `packages/model` / `tachiai-model` | Typed setup and account records with one canonical JSON form, validation, public-link parsing, route profiles, grants and legacy migrations ([design](core-data-model.md)); its own UniFFI namespace | The binding libraries and `tachiai-sync` |
 | `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
 | `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
-| `packages/core-web` | Links `tachiai-core` and `tachiai-model` with their `wasm` features into one WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
+| `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
+| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model | Web and desktop setup code, as it moves to the model |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
@@ -153,9 +154,10 @@ types, plus three kinds of top-level value that phase 2 needed:
 - Each crate that uses `#[export]` provides `crate::wasm` (the marshalling
   helpers) and its own `uniffi::setup_scaffolding!()`, so it is its own UniFFI
   namespace: `tachiai-model` is generated as the Kotlin package
-  `net.fstab.tachiai.model` and the Swift module `TachiaiModel`. Exported
-  function and type names must be unique across crates, as the JavaScript
-  module holds all of them.
+  `net.fstab.tachiai.model` and the Swift module `TachiaiModel`. Each crate is
+  also its own JavaScript module (`tachiai_core_web`, `tachiai_model_web`).
+  Exported function and type names must be unique across crates, as
+  `exports.json` lists them by name.
 
 Generics, `self`, `HashMap`, references other than opaque parameters, and
 opaque values inside records, options or lists are refused at compile time
@@ -201,10 +203,10 @@ in all three bindings and the runners.
 `tools/core-exports` lists the `#[export]` items by parsing each binding
 crate's Rust source (`--module tachiai_core=packages/core/src --module
 tachiai_model=packages/model/src`), writes `build/core/exports.json` and fails
-the build when an item is missing from its crate's generated Kotlin or Swift
-file or from the TypeScript declarations, when the TypeScript module exports
-something without `#[export]`, or when an exported function has no vector
-suite. The listing records each function's module, parameter kinds (`plain`,
+the build when an item is missing from its crate's generated Kotlin, Swift or
+TypeScript declarations, when a JavaScript module exports a function that is
+not one of its crate's `#[export]` functions, or when an exported function has
+no vector suite. The listing records each function's module, parameter kinds (`plain`,
 `bytes`, `opaque`), result kind and thrown error type, and each type's kind
 (`record`, `enum`, `error`, `opaque`); the Kotlin and JavaScript runners use it
 to convert vector values. The list does not come from UniFFI or
@@ -263,7 +265,7 @@ Runners: `packages/core/tests/conformance.rs` and
 functions in its own `functions!` table), `ConformanceVectors` in
 `apps/android/core/src/test` (Kotlin, through the JNA host library and
 generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
-(the browser and Node modules under Node).
+(the browser and Node modules of both crates under Node).
 
 ## Behavior and platform boundary
 
@@ -343,11 +345,36 @@ outputs are under ignored `build/core/`: native host/Android libraries,
 Kotlin/Swift sources, the browser (`web/`) and Node (`node/`) modules and
 `exports.json`. The compiler and generators are pinned; Cargo.lock is committed.
 
-The Node module is CommonJS and loads its wasm from a plain path beside it, so
-it also works inside Electron's app archive. `apps/desktop` packages it there
+The Node modules are CommonJS and load their wasm from a plain path beside
+them, so they also work inside Electron's app archive. `apps/desktop` packages
+them there
 (`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls it from
 main-process code; run `bash scripts/build-web-core.sh` before building the
-desktop app. CI builds it once in the web job and hands it to the desktop jobs.
+desktop app. CI builds them once in the web job and hands them to the desktop
+jobs.
+
+### Size
+
+The model is most of the shipped code, so the release build keeps it small
+without changing behavior:
+
+- `tachiai-model` is built with `opt-level = "z"` in one codegen unit
+  (`Cargo.toml`). None of it is hot. The playback core keeps the default
+  level, at which its own module is smaller.
+- The model is its own WebAssembly module, so the viewer, which loads only
+  `tachiai_core_web`, does not download it.
+- wasm-bindgen removes the name section (`--remove-name-section`), a quarter
+  of each module. Wasm stack traces then show function indexes rather than
+  Rust names; rebuild without the flag to debug one.
+- The Android libraries are linked with `-C strip=symbols`, keeping only the
+  dynamic symbols that JNA needs; the Android Gradle plugin would otherwise
+  package the static symbol table. The host library keeps its symbols, as
+  UniFFI's generator reads the bindings' metadata from them.
+
+Link-time optimization and `wasm-opt` were measured and left out: LTO saved
+nothing over one codegen unit, and `wasm-opt -Oz` made the gzip-compressed
+module larger. Panics still unwind on native targets, as UniFFI turns them
+into exceptions.
 
 Before building Android, provision its targets in the selected toolchain
 (before mounting that toolchain read-only in a build container):

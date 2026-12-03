@@ -1,9 +1,10 @@
-// Runs the shared conformance vectors (conformance/) through a JavaScript
-// binding of tachiai-core and tachiai-model: the browser ES module or the
-// Node module. Inputs are named arguments; build/core/exports.json gives each
-// function's parameter order and how values cross the binding. Results are
-// compared as plain JSON values, so `null` stands for an absent value exactly
-// as in the Rust and Kotlin runners.
+// Runs the shared conformance vectors (conformance/) through the JavaScript
+// bindings of tachiai-core and tachiai-model: the browser ES modules or the
+// Node modules, keyed by their exports.json module names. Inputs are named
+// arguments; build/core/exports.json gives each function's module, parameter
+// order and how values cross the binding. Results are compared as plain JSON
+// values, so `null` stands for an absent value exactly as in the Rust and
+// Kotlin runners.
 //
 // Beyond plain values (see packages/model/tests/conformance/main.rs):
 // bytes are {"utf8": …} or {"hex": …}; an opaque argument is the call that
@@ -56,8 +57,8 @@ export function bytesToJson(bytes) {
 }
 
 class Runner {
-  constructor(core, exports) {
-    this.core = core;
+  constructor(modules, exports) {
+    this.modules = modules;
     this.functions = new Map(exports.functions.map(entry => [entry.rust, entry]));
     this.handles = [];
   }
@@ -65,7 +66,7 @@ class Runner {
   entry(name) {
     const entry = this.functions.get(name);
     if (!entry) throw new Error(`\`${name}\` is not exported`);
-    if (typeof this.core[entry.binding] !== 'function') throw new Error(`${entry.binding} is not reachable from JavaScript`);
+    if (typeof this.modules[entry.module]?.[entry.binding] !== 'function') throw new Error(`${entry.binding} is not reachable from JavaScript`);
     return entry;
   }
 
@@ -90,7 +91,7 @@ class Runner {
         : this.argument(input[parameter], entry.parameterKinds[index])));
     let value;
     try {
-      value = this.core[entry.binding](...args);
+      value = this.modules[entry.module][entry.binding](...args);
     } catch (error) {
       if (entry.throws && error instanceof Error && error.name === entry.throws && error.detail !== undefined) {
         return { error: error.detail, text: `${error} ${error.message}` };
@@ -114,10 +115,10 @@ class Runner {
 }
 
 // Returns one message per failing case; an empty list means every case passed.
-export function runSuites(core, suites, exports) {
+export function runSuites(modules, suites, exports) {
   const failures = [];
   for (const suite of suites) {
-    const runner = new Runner(core, exports);
+    const runner = new Runner(modules, exports);
     let entry;
     try {
       entry = runner.entry(suite.function);

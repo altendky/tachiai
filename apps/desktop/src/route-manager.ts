@@ -408,6 +408,15 @@ export class RouteManager {
     return !this.dispatcher || route.state !== 'ready';
   }
 
+  // Whether a URL's provider has a route change waiting for playback to
+  // release its held route: traffic chosen for the new route must wait.
+  moving(url: string): boolean {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return false; }
+    const provider = routeProviderOf(parsed.hostname, this.hosts);
+    return provider !== undefined && this.postponed(provider);
+  }
+
   // Whether a URL's host is one of this provider's, which its route carries.
   carries(provider: RouteProvider, url: string): boolean {
     let parsed: URL;

@@ -111,8 +111,10 @@ test('the routes bridge answers only the app window top frame, with exact argume
   assert.equal(await handlers.get(ROUTE_CHANNELS.remove)(app, id), 'removed');
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.assign)(app, { twitch: 'conflict', abema: id }), { ok: true });
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'abema', id), { ok: true });
+  // System network can be awaited too, as it waits while playback holds another route.
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'twitch', 'system'), { ok: true });
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.kinds)(app), ['socks5', 'wireguard']);
-  assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['assign', { abema: id, twitch: 'conflict' }], ['ready', 'abema', id]]);
+  assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['assign', { abema: id, twitch: 'conflict' }], ['ready', 'abema', id], ['ready', 'twitch', 'system']]);
   calls.length = 0;
   // Playback holds a provider's route under a session id, owned by its window.
   const playback = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
@@ -146,7 +148,7 @@ test('the routes bridge answers only the app window top frame, with exact argume
     [ROUTE_CHANNELS.add, app, 'Name'], [ROUTE_CHANNELS.add, app, 'Name', 'x', 'extra'], [ROUTE_CHANNELS.add, app, ' Name', 'x'],
     [ROUTE_CHANNELS.add, app, 'Name', 'x'.repeat(8193)], [ROUTE_CHANNELS.add, app, 'Name', { toString: () => 'x' }],
     [ROUTE_CHANNELS.remove, app, 'id'], [ROUTE_CHANNELS.remove, app],
-    [ROUTE_CHANNELS.ready, app, 'other', id], [ROUTE_CHANNELS.ready, app, 'abema', 'system'], [ROUTE_CHANNELS.ready, app, 'abema'],
+    [ROUTE_CHANNELS.ready, app, 'other', id], [ROUTE_CHANNELS.ready, app, 'abema', 'conflict'], [ROUTE_CHANNELS.ready, app, 'abema'],
     [ROUTE_CHANNELS.assign, app, { abema: 'system' }], [ROUTE_CHANNELS.assign, app, { abema: 'system', twitch: 'direct' }],
     [ROUTE_CHANNELS.assign, app, { abema: 'system', twitch: 'system' }, 'extra'],
     [ROUTE_CHANNELS.hold, app, 'session', 'twitch', id], [ROUTE_CHANNELS.hold, app, id, 'other', id], [ROUTE_CHANNELS.hold, app, id, 'twitch', 'conflict'],

@@ -427,9 +427,15 @@ test.describe('desktop routes', () => {
       expect(await routedFetch(app, twitch)).toBe('failed');
       expect(proxy.seen).toHaveLength(2);
       expect(childPids(app, 'route-sidecar')).toHaveLength(1);
+      // Requests chosen for System network wait rather than use the held route.
+      await page.evaluate(() => { const w = window as any; w.systemReady = 'waiting';
+        w.tachiaiDesktop.routes.ready('twitch', 'system').then((result: unknown) => { w.systemReady = result; }); });
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => (window as any).systemReady)).toBe('waiting');
       // Reloading the page releases its holds; the change then applies.
       await page.reload(); await ready(app);
       await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      expect(await bridge(page, 'ready', 'twitch', 'system')).toEqual({ ok: true });
       expect(await routedFetch(app, twitch)).toBe('failed');
       expect(proxy.seen).toHaveLength(2);
     } finally {

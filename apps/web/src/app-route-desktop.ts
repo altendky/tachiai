@@ -83,7 +83,9 @@ export class DesktopAppRoutes {
     this.assigned = { key, sent };
     return sent;
   }
-  // Waits until main carries this provider's traffic through this route.
+  // Waits until main carries this provider's traffic through this route, a
+  // saved route or 'system'; during playback, until another held route is
+  // released.
   async ready(service: AppService, routeId: string): Promise<boolean> {
     try { const result = await this.bridge.ready(service, routeId); return record(result, ['ok']) && result.ok === true; }
     catch { return false; }

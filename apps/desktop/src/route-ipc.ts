@@ -44,7 +44,6 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     }
     return prefix + session;
   };
-  const target = (value: unknown) => value === 'system' || validRouteId(value);
   const handle = (channel: string, valid: (args: unknown[]) => boolean, run: (sender: WebContents, args: any[]) => Promise<unknown>) =>
     ipc.handle(channel, (event, ...args: unknown[]) => {
       if (!fromAppFrame(event, appWindows) || !valid(args)) throw Error('Refused');
@@ -57,7 +56,8 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
   handle(ROUTE_CHANNELS.remove, args => args.length === 1 && validRouteId(args[0]), (_sender, [id]) => store.remove(id));
   handle(ROUTE_CHANNELS.assign, args => args.length === 1 && validRouteAssignments(args[0]),
     async (_sender, [assignments]) => { await routes.assign({ abema: assignments.abema, twitch: assignments.twitch }); return { ok: true }; });
-  handle(ROUTE_CHANNELS.ready, args => args.length === 2 && validRouteProvider(args[0]) && validRouteId(args[1]),
+  const target = (value: unknown) => value === 'system' || validRouteId(value);
+  handle(ROUTE_CHANNELS.ready, args => args.length === 2 && validRouteProvider(args[0]) && target(args[1]),
     async (_sender, [provider, routeId]) => ({ ok: await routes.ready(provider, routeId) }));
   handle(ROUTE_CHANNELS.hold, args => args.length === 3 && validRouteId(args[0]) && validRouteProvider(args[1]) && target(args[2]),
     async (sender, [session, provider, route]) => ({ ok: await routes.hold(owner(sender, session), provider, route) }));

@@ -479,9 +479,10 @@ to System network, and the change applies once the hold is released. A held
 route stays ready for its playback, while requests that wait for the newly
 chosen saved route, such as its account and Find streams, wait until the
 release, because one provider cannot use two routes at once on desktop.
-The page does not wait like this for System network, so while a saved route is
-held, its provider's requests that the page sends for System network go over
-that held route rather than direct; main's own ABEMA account requests wait.
+This includes System network: on desktop the page's Twitch account, Find
+streams and link lookup and ABEMA's discovery wait for main to report their
+route, System network too, and main's ABEMA account and runtime downloads
+wait as well, so no request goes over a held route it was not chosen for.
 Android binds each connection to its own route session instead, so there an
 account transaction on the new route can run during playback. A route-sidecar
 that exits still fails its provider closed; automatic recovery is

@@ -93,7 +93,9 @@ export class BrowserAppAccounts implements AppAccounts {
     for (const provider of this.providers.values()) {
       if (provider.service !== 'twitch') continue;
       if (this.entries.has(provider.id)) continue;
-      const route = this.twitchRoute(provider), routed = route !== undefined && route !== 'system' ? this.routed(route) : undefined;
+      // In the desktop app every route, System network too, is awaited:
+      // while playback holds another route, Twitch's newly chosen one waits.
+      const route = this.twitchRoute(provider), routed = route !== undefined && this.dependencies.routes ? this.routed(route) : undefined;
       const account = this.dependencies.createAccount?.(provider.id, this.store, routed) ??
         new TwitchAppAccount(provider.id, { store: this.store, ...(routed ? { fetch: routed(createClosedBrowserFetch(admittedTwitchAppApi)) } : {}) });
       this.entries.set(provider.id, { account, off: account.subscribe(this.changed), routes: JSON.stringify(provider.routes) });
@@ -101,9 +103,9 @@ export class BrowserAppAccounts implements AppAccounts {
       void (prior.get(provider.id) ?? Promise.resolve()).then(async () => {
         if (!owned()) return;
         if (route === undefined) return account.readLocal();
-        // A saved route starts before the account's first check, as ABEMA's
+        // A route starts before the account's first check, as ABEMA's
         // discovery waits for it; a route that never becomes ready refuses it.
-        if (route !== 'system') await this.dependencies.routes!.ready('twitch', route);
+        if (this.dependencies.routes) await this.dependencies.routes.ready('twitch', route);
         if (owned()) return account.restore();
       });
     }
@@ -117,9 +119,10 @@ export class BrowserAppAccounts implements AppAccounts {
     const route = provider.routes[0];
     return route === 'system' || route !== undefined && this.dependencies.routes ? route : undefined;
   }
-  // A routed instance's account transport: each request waits until main
-  // carries Twitch through this saved route, and is refused, never sent over
-  // System network, while that route is not ready or no longer Twitch's.
+  // A desktop instance's account transport: each request waits until main
+  // carries Twitch through this route, a saved route or System network, and
+  // is refused, never sent over another route, while it is not ready or no
+  // longer Twitch's. During playback another held route makes it wait.
   private routed(route: string): (transport: typeof fetch) => typeof fetch {
     const routes = this.dependencies.routes!;
     return transport => async (input, init) => {
@@ -205,7 +208,9 @@ export class BrowserAppAccounts implements AppAccounts {
   private async publicAbema<T>(provider: AppProvider, run: (catalog: AbemaAppCatalog) => Promise<T>): Promise<T> {
     const entry = this.abema.get(provider.id), route = provider.routes[0];
     if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw Error('Provider connection unavailable.');
-    if (route !== 'system' && !await this.dependencies.routes?.ready('abema', route)) throw Error('Provider connection unavailable.');
+    // In the desktop app System network is awaited too, so discovery waits
+    // while playback holds ABEMA's previous route.
+    if (this.dependencies.routes && !await this.dependencies.routes.ready('abema', route)) throw Error('Provider connection unavailable.');
     if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
     try {
       const result = await run(entry.catalog);

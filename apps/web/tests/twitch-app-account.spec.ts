@@ -614,6 +614,43 @@ test('the desktop app asks for a route for an instance without one', async ({ pa
     counts: { device: 0, token: 0, validate: 0, revoke: 0, api: 0 } });
 });
 
+test('the desktop app sends a System network instance\'s requests only once main reports System network in use', async ({ page }) => {
+  await fixture(page); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'),
+      { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'), { defaultAppConfig } = await import('/harness/src/app-config.ts');
+    await f.account.dispose();
+    const transport = f.options.fetch;
+    f.sent = []; f.readies = []; f.waiting = []; f.held = false;
+    f.options.fetch = async (input: string, init: RequestInit) => { f.sent.push(new URL(input).pathname); return transport(input, init); };
+    // While playback holds another route, main answers System network only on release.
+    const routes = { usable: () => true, ready: (service: string, id: string) => { f.readies.push(service + ' ' + id);
+      return f.held ? new Promise(resolve => f.waiting.push(resolve)) : Promise.resolve(true); } };
+    f.manager = new BrowserAppAccounts({ routes, createAccount: (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) => {
+      if (!wrap) throw Error('Unexpected transport');
+      const account = new TwitchAppAccount(id, { ...f.options, store, fetch: wrap(f.options.fetch) }); f.peers.push(account); return account;
+    } });
+    f.provider = { ...defaultAppConfig().providers[1], id: f.id, routes: ['system'] };
+    f.manager.sync([f.provider]);
+  });
+  await expect.poll(() => page.evaluate(() => { const f = (window as any).accountTest; return f.manager.observe(f.provider).connected; })).toBe(true);
+  expect(new Set(await page.evaluate(() => (window as any).accountTest.readies))).toEqual(new Set(['twitch system']));
+  // Held: a lookup waits and sends nothing, over the held route or any other.
+  const held = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.held = true; f.sent.length = 0;
+    f.lookup = f.manager.lookup(f.provider, 'https://www.twitch.tv/owned_account', new AbortController().signal).then(() => 'done', () => 'failed');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return { sent: [...f.sent], waiting: f.waiting.length };
+  });
+  expect(held).toEqual({ sent: [], waiting: 1 });
+  // Released: it goes out over System network.
+  const released = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.held = false; for (const resolve of f.waiting.splice(0)) resolve(true);
+    await f.lookup; return [...f.sent];
+  });
+  expect(released.length).toBeGreaterThan(0);
+});
+
 test('deleting a provider forgets its saved account, revoking over its system route', async ({ page }) => {
   await fixture(page); await connect(page);
   await page.evaluate(async () => {

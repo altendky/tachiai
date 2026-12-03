@@ -99,9 +99,8 @@ test('a Twitch feed without a connected account opens the viewer and fails there
   await expect(page.locator('#message-B')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#message-B span')).toHaveText('No saved Twitch login is available. Connect in Providers → Twitch.');
   await expect(page.locator('#retry-B')).toBeHidden();
-  if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#more').click(); await page.locator('#status').click();
-  expect(JSON.parse((await page.locator('#observations').textContent())!).failures.B).toEqual({ stage: 'account', phase: 'setup', reason: 'login-missing' });
+  const state: any = await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation());
+  expect(state.failures.B).toEqual({ stage: 'account', phase: 'setup', reason: 'login-missing' });
 });
 
 test('while Watch starts the picker shows its status, and Back asks before stopping it', async ({ page }) => {

@@ -331,12 +331,15 @@ dp; the implemented Fit/reservation rules keep the same panel threshold,
 minimum targets, capped scroll body and normalized floating position. Since
 [#656 step 1](prototype-ux.md#playback-overlay--656-step-1), only an open Timing
 or Quality panel reserves space on both; basic controls and Audio/Status float
-over the video. Android splits the controls into a top bar and a bottom
-transport around its panel and keeps the floating feed below the top bar; the
-fixture keeps one dock that holds its toolbar and panel, and its existing Hide
-action and external status output. The browser's owned diagnostic header stays
-outside its measured usable viewer. This adds no fullscreen/orientation-lock mechanism,
-provider behavior or platform-specific UX exception.
+over the video. Both split the controls into a top bar and a bottom transport
+around the panel and keep the floating feed below the top bar
+([#972](https://github.com/altendky/tachiai/issues/972)). Android rotates the
+phone for its layout choice; the browser has no orientation to set, so its ⋯
+layout choice picks the landscape or portrait calculation for that Watch and
+otherwise follows the window's shape. The browser's owned diagnostic header
+stays outside its measured usable viewer. This adds no
+fullscreen/orientation-lock mechanism, provider behavior or platform-specific
+UX exception.
 
 ### Single-feed viewer
 
@@ -353,28 +356,44 @@ whole stage and overall gain directly. This adds no UX exception.
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
 shows Android's feed failure reasons with their exact pane text and recovery
 actions, and waits for live shows with Android's checks, timings and text
-([#587](prototype-ux.md#waiting-for-live-shows--november-20-2026)). Each
-provider adapter sets the reason on its closed failure classification; a
-failure without one falls back to Android's reason for its step. The
-mechanisms differ:
+([#587](prototype-ux.md#waiting-for-live-shows--november-20-2026)). Since
+[#991](https://github.com/altendky/tachiai/issues/991) these decisions come
+from the [shared core](shared-rust-core.md#feed-failures), as on Android: the
+failure latch (which observed cause a feed reports), recovery actions,
+structured messages and the waiting state. The web keeps its English table and
+local time formatting, checked against the core's text vectors. Each provider
+adapter sets the reason on its closed failure classification; a failure
+without one falls back to Android's reason for its step. The mechanisms
+differ:
 
 - A browser cannot tell a TLS failure from another failed request, so both
-  are a network failure. Shaka's error codes are not Android's player codes,
-  so the web reports no player code; a Shaka DRM error is the license failure.
+  are a network failure. Shaka's error codes are not Android's player codes:
+  a Shaka error passes only a neutral category to the core (network errors as
+  I/O categories, a live playhead behind the seek range as behind the live
+  window, which offers Go live), the pane shows no player number, and a Shaka
+  DRM error is the license failure.
+- As on Android, a Twitch feed records each refused media request before its
+  player's own failure, and the core's latch decides which one the pane and
+  Status panel report. A feed stops recording when it fails; other sessions
+  report their one failure.
 - A Twitch channel is offline when its exact user lookup succeeds and its
   stream list is empty; a missing user is the missing stream. Android uses a
   separate status request on the first check. The web makes no schedule
   request, so a waiting Twitch channel shows no scheduled start.
-- Waiting checks run on a one-second ticker in the pair controller. The
-  viewer requests a screen wake lock while open, as Android's keep-screen-on
-  flag does, where the browser grants one. The desktop app's permission
-  handler lists no wake-lock permission, so the desktop app may not hold one;
-  this is unverified.
+- Waiting checks run on a one-second ticker in the pair controller, with the
+  core's state as a plain record. The viewer requests a screen wake lock while
+  open, as Android's keep-screen-on flag does, where the browser grants one.
+  The desktop app's permission handler lists no wake-lock permission, so the
+  desktop app may not hold one; this is unverified.
+- The web refuses a provider whose route is not ready before the viewer opens,
+  so no feed carries a provider startup failure.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
 check, route-named failures, automatic feed and route recovery, the ended
-state and the live-window check. These are open parity work, not exceptions.
+state, the live-window check and detection of a removed provider or stream
+during playback. These are
+open parity work, not exceptions.
 
 ### Controlled browser session history
 
@@ -504,8 +523,9 @@ mechanisms are each platform's own.
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
   the switch's pane with Retry disabled, its retry plays them again, "Now
-  using …" appears above the feeds for four seconds, and Status lists
-  `A route: …` above the observations. Each feed's automatic retry burst
+  using …" is the viewer's brief notice (an owner announcement, as Android's
+  `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
+  route line. Each feed's automatic retry burst
   runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
   route engine, in desktop main or on the page; the viewer's own record of
   the feed playing in the last five seconds stands in for Android's player

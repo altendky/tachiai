@@ -1,5 +1,5 @@
 import type { AppProvider, AppService } from './app-config';
-import type { FeedFailure as PageFeedFailure, FeedFailureReason } from './feed-failure';
+import { webFeedReason } from './feed-failure';
 import type { PlaybackFailure } from './playback-failure';
 import type { RunEffect, RunEvent, RunFeedView } from './route-engine-host';
 import type { FailureRoute, FeedFailure, RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
@@ -74,24 +74,18 @@ export class AppRouteRun {
   stop(): void { if (this.stopped) return; this.stopped = true; this.listeners.clear(); this.viewListeners.clear(); this.end(); }
 }
 
-// The core's reasons are this page's in camelCase.
-const kebab = (value: string) => value.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
-const camel = (value: string) => value.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
-
 // An engine failure as this page's playback failure: its reason, the routes
-// it names and whether the startup selected no route.
+// it names and the closed reason its startup selected no route.
 export function engineFailure(failure: FeedFailure): PlaybackFailure {
-  return { stage: 'unknown', phase: 'setup', reason: kebab(failure.reason) as FeedFailureReason,
+  return { stage: 'unknown', phase: 'setup', reason: webFeedReason(failure.reason),
     ...(failure.httpStatus === null ? {} : { httpStatus: failure.httpStatus }),
-    ...(failure.routes.length ? { routes: failure.routes.map(route => route.kind === 'systemNetwork' ? { kind: 'systemNetwork' as const }
-      : { kind: 'imported' as const, title: route.title }) } : {}),
-    ...(failure.startup === null ? {} : { startup: true }) };
+    ...(failure.routes.length ? { routes: failure.routes.map(route => ({ ...route })) } : {}),
+    ...(failure.startup === null ? {} : { startup: failure.startup }) };
 }
 
 // A feed's own failure as the engine's input: a closed reason and bounded
-// numbers only.
-export function coreFailure(failure: PageFeedFailure): FeedFailure {
-  return { reason: camel(failure.reason) as FeedFailure['reason'], httpStatus: failure.httpStatus ?? null, player: null,
-    transientPreparation: false, scheduledStartEpochMs: failure.reason === 'not-live-yet' ? failure.scheduledStartMs ?? null : null,
-    routes: [], startup: null };
+// numbers only. Route names and startup refusals are the engine's.
+export function coreFailure(failure: FeedFailure): FeedFailure {
+  return { reason: failure.reason, httpStatus: failure.httpStatus, player: null, transientPreparation: false,
+    scheduledStartEpochMs: failure.reason === 'notLiveYet' ? failure.scheduledStartEpochMs : null, routes: [], startup: null };
 }

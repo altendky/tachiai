@@ -1,0 +1,150 @@
+{
+  "function": "behind_live_point_ms",
+  "description": "How far a live feed plays behind its live point. From the Android tests: NativeDelayBuildTest, NativePairSkipTest.",
+  "cases": [
+    {
+      "name": "live cancels and moves both forward keeping the previous offset",
+      "input": {
+        "sample": {
+          "positionMs": 98000,
+          "durationMs": 106000,
+          "bufferedMs": 103000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999922000,
+          "defaultPositionMs": 98000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "behind live point",
+      "input": {
+        "sample": {
+          "positionMs": 233970,
+          "durationMs": 238000,
+          "bufferedMs": 238970,
+          "liveOffsetMs": 6030,
+          "targetLiveOffsetMs": 6000,
+          "windowStartMs": 1699999760057,
+          "defaultPositionMs": 230500,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 30
+    },
+    {
+      "name": "the live point uses the target live offset when known (1)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 25000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 108000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 15000
+    },
+    {
+      "name": "the live point uses the target live offset when known (2)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 25000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 112000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 15000
+    },
+    {
+      "name": "the live point uses the target live offset when known (3)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 25000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 108000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 8000
+    },
+    {
+      "name": "the live point uses the target live offset when known (4)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 25000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

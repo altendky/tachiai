@@ -148,7 +148,9 @@ class ReplayPositionStoreTest {
     @Test fun concurrentProcessesNeverLoseEachOthersSaves() {
         val dir = temporary.newFolder("replay-positions")
         val java = File(System.getProperty("java.home"), "bin/java").path
-        val child = ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+        // The child validates keys with the shared core's native library (#991).
+        val child = ProcessBuilder(java, "-Djna.library.path=${System.getProperty("jna.library.path")}",
+            "-cp", System.getProperty("java.class.path"),
             ReplayPositionStoreProcess::class.java.name, dir.path, "1").redirectErrorStream(true).start()
         ReplayPositionStoreProcess.run(dir, 0)
         assertTrue(child.waitFor(60, TimeUnit.SECONDS))

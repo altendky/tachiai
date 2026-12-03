@@ -1,0 +1,1869 @@
+{
+  "function": "replay_resume_load_apply",
+  "description": "A resume that makes no loading progress for [`REPLAY_RESUME_STALL_MS`] stops, and [`REPLAY_RESUME_LIMIT_MS`] bounds one that never arrives. From the Android tests: ReplayResumeLoadTest.",
+  "cases": [
+    {
+      "name": "the first sample is only a baseline and a missing player is no progress (1)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 7000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5385000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5385000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "the first sample is only a baseline and a missing player is no progress (2)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5385000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 8000,
+            "sample": null
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5385000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "stalled"
+        ]
+      }
+    },
+    {
+      "name": "the first sample is only a baseline and a missing player is no progress (3)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": null,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "the first sample is only a baseline and a missing player is no progress (4)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 2000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": -1,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "the first sample is only a baseline and a missing player is no progress (5)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 8000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": null,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "stalled"
+        ]
+      }
+    },
+    {
+      "name": "a clock that ran backwards fails closed",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 10000,
+          "bufferedMs": null,
+          "progressAtMs": 10000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 9999,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 10000,
+          "bufferedMs": 5335000,
+          "progressAtMs": 10000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "timedOut"
+        ]
+      }
+    },
+    {
+      "name": "buffering at the position or ready elsewhere is still loading (1)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 0,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "buffering at the position or ready elsewhere is still loading (2)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 200,
+            "sample": {
+              "positionMs": 5336001,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "buffering at the position or ready elsewhere is still loading (3)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 400,
+            "sample": {
+              "positionMs": null,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "buffering at the position or ready elsewhere is still loading (4)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 600,
+            "sample": {
+              "positionMs": 5333999,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "buffering at the position or ready elsewhere is still loading (5)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 800,
+            "sample": {
+              "positionMs": 5334000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "atTarget"
+        ]
+      }
+    },
+    {
+      "name": "ready at the position wins even at the bound",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 30001,
+            "sample": {
+              "positionMs": 5336000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "atTarget"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (1)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": null,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (2)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1200,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (3)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1400,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (4)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1600,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (5)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1800,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (6)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 2000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (7)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 2200,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a stalled resume ends with an accurate bounded failure for every start (8)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 2400,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 1000,
+          "bufferedMs": 5337000,
+          "progressAtMs": 1000,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (1)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 0,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335050,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335050,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (2)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335050,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 200,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335100,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335100,
+          "progressAtMs": 200,
+          "progressCount": 1
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (3)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335100,
+          "progressAtMs": 200,
+          "progressCount": 1
+        },
+        "events": [
+          {
+            "nowMs": 400,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335150,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335150,
+          "progressAtMs": 400,
+          "progressCount": 2
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (4)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335150,
+          "progressAtMs": 400,
+          "progressCount": 2
+        },
+        "events": [
+          {
+            "nowMs": 600,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335200,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335200,
+          "progressAtMs": 600,
+          "progressCount": 3
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (5)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335200,
+          "progressAtMs": 600,
+          "progressCount": 3
+        },
+        "events": [
+          {
+            "nowMs": 800,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335250,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335250,
+          "progressAtMs": 800,
+          "progressCount": 4
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (6)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335250,
+          "progressAtMs": 800,
+          "progressCount": 4
+        },
+        "events": [
+          {
+            "nowMs": 1000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335300,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335300,
+          "progressAtMs": 1000,
+          "progressCount": 5
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "run (7)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335300,
+          "progressAtMs": 1000,
+          "progressCount": 5
+        },
+        "events": [
+          {
+            "nowMs": 1200,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335350,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335350,
+          "progressAtMs": 1200,
+          "progressCount": 6
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a buffer reset by the seek counts once it grows again (1)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 0,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5365000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5365000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a buffer reset by the seek counts once it grows again (2)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5365000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a buffer reset by the seek counts once it grows again (3)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 7000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335010,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335010,
+          "progressAtMs": 7000,
+          "progressCount": 1
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a buffer reset by the seek counts once it grows again (4)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335010,
+          "progressAtMs": 7000,
+          "progressCount": 1
+        },
+        "events": [
+          {
+            "nowMs": 14000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335010,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335010,
+          "progressAtMs": 7000,
+          "progressCount": 1
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a buffer reset by the seek counts once it grows again (5)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335010,
+          "progressAtMs": 7000,
+          "progressCount": 1
+        },
+        "events": [
+          {
+            "nowMs": 15000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335010,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335010,
+          "progressAtMs": 7000,
+          "progressCount": 1
+        },
+        "outcomes": [
+          "stalled"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (1)",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5337300,
+          "progressAtMs": 9000,
+          "progressCount": 45
+        },
+        "events": [
+          {
+            "nowMs": 9200,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5337350,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5337350,
+          "progressAtMs": 9200,
+          "progressCount": 46
+        },
+        "outcomes": [
+          "atTarget"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (2)",
+      "input": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": null,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 0,
+            "sample": {
+              "positionMs": 5395000,
+              "durationMs": 12240000,
+              "bufferedMs": 5395050,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395050,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (3)",
+      "input": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395050,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 200,
+            "sample": {
+              "positionMs": 5395000,
+              "durationMs": 12240000,
+              "bufferedMs": 5395100,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395100,
+          "progressAtMs": 200,
+          "progressCount": 1
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (4)",
+      "input": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395100,
+          "progressAtMs": 200,
+          "progressCount": 1
+        },
+        "events": [
+          {
+            "nowMs": 400,
+            "sample": {
+              "positionMs": 5395000,
+              "durationMs": 12240000,
+              "bufferedMs": 5395150,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395150,
+          "progressAtMs": 400,
+          "progressCount": 2
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (5)",
+      "input": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395150,
+          "progressAtMs": 400,
+          "progressCount": 2
+        },
+        "events": [
+          {
+            "nowMs": 600,
+            "sample": {
+              "positionMs": 5395000,
+              "durationMs": 12240000,
+              "bufferedMs": 5395200,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395200,
+          "progressAtMs": 600,
+          "progressCount": 3
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (6)",
+      "input": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395200,
+          "progressAtMs": 600,
+          "progressCount": 3
+        },
+        "events": [
+          {
+            "nowMs": 800,
+            "sample": {
+              "positionMs": 5395000,
+              "durationMs": 12240000,
+              "bufferedMs": 5395250,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395250,
+          "progressAtMs": 800,
+          "progressCount": 4
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "a slow resume that keeps loading reaches its position for every start (7)",
+      "input": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395250,
+          "progressAtMs": 800,
+          "progressCount": 4
+        },
+        "events": [
+          {
+            "nowMs": 1000,
+            "sample": {
+              "positionMs": 5395000,
+              "durationMs": 12240000,
+              "bufferedMs": 5395300,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5395000,
+          "startedAtMs": 0,
+          "bufferedMs": 5395300,
+          "progressAtMs": 1000,
+          "progressCount": 5
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    },
+    {
+      "name": "the summary has only closed fields",
+      "input": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335000,
+          "progressAtMs": 0,
+          "progressCount": 0
+        },
+        "events": [
+          {
+            "nowMs": 1000,
+            "sample": {
+              "positionMs": 5335000,
+              "durationMs": 12240000,
+              "bufferedMs": 5335500,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "targetMs": 5335000,
+          "startedAtMs": 0,
+          "bufferedMs": 5335500,
+          "progressAtMs": 1000,
+          "progressCount": 1
+        },
+        "outcomes": [
+          "loading"
+        ]
+      }
+    }
+  ]
+}

@@ -10,12 +10,11 @@ import { abemaAppRuntimeAvailable } from './abema-app-runtime';
 import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
-import { PlaybackFailureError, type PlaybackFailure } from './playback-failure';
-import { feedWaitingSignal } from './feed-waiting';
+import { failureObservation, PlaybackFailureError, type PlaybackFailure } from './playback-failure';
 import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './app-route-run';
 import { PageAppRoutes } from './app-route-page';
 import { routeNoticeText, routeStatusLineText } from './app-route-text';
-import type { PlayerSession } from './player';
+import type { PlayerSession, TimingCore } from './player';
 import type { Side } from './pair';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 import type { QualityDefaults, QualityStore } from './quality-store';
@@ -50,6 +49,15 @@ class RoutedSession implements PlayerSession {
   async load() { await this.ready(); return this.imposed ? 'failed' : this.inner.load(); }
   observe() { const value = this.inner.observe(); return this.imposed ? { ...value, state: 'failed' as const } : value; }
   failure() { return this.imposed ?? this.inner.failure?.(); }
+  // The engine's failure is the feed's one observation; otherwise the
+  // player's own, in order, for the core's failure latch.
+  failureObservations() {
+    if (this.imposed) return [failureObservation(this.imposed)];
+    const observed = this.inner.failureObservations?.();
+    if (observed) return observed;
+    const failure = this.inner.failure?.();
+    return failure ? [failureObservation(failure)] : [];
+  }
   // A later engine failure replaces an earlier one (a switch's retirement,
   // then its exhaustion).
   impose(failure: PlaybackFailure) { const first = !this.imposed; this.imposed = failure; if (first) this.abort(); this.changed(); }
@@ -72,7 +80,6 @@ interface FeedRoute {
   session?: RoutedSession; controller: AbortController; playingSince?: number; lastPlaying?: number; sustained: boolean;
 }
 const SUSTAINED_MS = 60000;
-const NOTICE_MS = 4000;
 
 export class BrowserAppPlayback implements AppPlayback {
   private viewer?: AppViewer;
@@ -205,14 +212,18 @@ export class BrowserAppPlayback implements AppPlayback {
       }
     };
     const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); run.stop(); };
-    // "Now using Tokyo 2" once a moved feed plays again.
-    let notice: { text: string; until: number } | undefined, noticeTimer: ReturnType<typeof setTimeout> | undefined;
     let entered = false;
+    // The viewer's timing core, for the core's waiting rules.
+    let timing: TimingCore | undefined;
+    const engineView = (id: string | undefined) => { const entry = id === undefined ? undefined : routed.get(id); return entry && run.view(entry.feed); };
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
         label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
       qualityStore: store,
+      // Status names each feed's route (#732): the route engine's line, which
+      // follows the feed through its startup walk and any switch.
+      routeName: id => { const status = engineView(id)?.status; return status ? routeStatusLineText(status) : undefined; },
       ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {
         const feed = (id: string): PairOffsetFeed => {
           const source = catalogue.get(id);
@@ -224,16 +235,10 @@ export class BrowserAppPlayback implements AppPlayback {
       } } } : {}),
       // An account that is missing or no longer current fails its own feed.
       lifecycle: { canWatch: () => current(), retire },
-      // Each feed's route line in Status, its pane during a route switch, and
-      // the brief notice once a moved feed plays again.
-      routes: {
-        view: id => {
-          const entry = id === undefined ? undefined : routed.get(id), view = entry && run.view(entry.feed);
-          return { ...(view?.status ? { status: routeStatusLineText(view.status) } : {}), ...(view?.pane ? { pane: routeNoticeText(view.pane) } : {}) };
-        },
-        notice: () => notice && notice.until > Date.now() ? notice.text : undefined,
-      },
+      // Each feed's pane during a route switch.
+      routes: { pane: id => { const pane = engineView(id)?.pane; return pane ? routeNoticeText(pane) : undefined; } },
       factory: (publicSource, core, changed) => {
+        timing = core;
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId), entry = routed.get(publicSource.id);
         if (publicSource.kind !== 'provider' || !source || !entry || !current()) throw Error('Selected stream unavailable.');
         entry.attempt++; entry.playingSince = undefined; entry.sustained = false; entry.session = undefined;
@@ -298,17 +303,13 @@ export class BrowserAppPlayback implements AppPlayback {
           run.event({ kind: 'feedsRetired', switch: effect.switch, confirmed: true });
           break;
         case 'retryFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) viewer.retry(entry.side); } break;
-        case 'notice':
-          if (effect.notice.kind === 'nowUsing') {
-            notice = { text: routeNoticeText(effect.notice), until: Date.now() + NOTICE_MS };
-            clearTimeout(noticeTimer); noticeTimer = setTimeout(() => viewer.refresh(), NOTICE_MS + 50);
-          }
-          break;
+        // "Now using Tokyo 2" once a moved feed plays again, as Android's announce.
+        case 'notice': if (effect.notice.kind === 'nowUsing') viewer.announce(routeNoticeText(effect.notice)); break;
         case 'stopViewer': void viewer.stop().catch(() => {}); break;
       }
       viewer.refresh();
     }));
-    subscriptions.push(run.onViews(() => viewer.refresh()), () => clearTimeout(noticeTimer));
+    subscriptions.push(run.onViews(() => viewer.refresh()));
     // What each feed does, for the engine: ready, failed (with the retry
     // burst's "recently played" evidence), a minute of sustained playback,
     // and the viewer's pause.
@@ -331,7 +332,8 @@ export class BrowserAppPlayback implements AppPlayback {
         } else if ((feed?.state === 'failed' || !feed && failure) && failure && entry.imposed !== entry.attempt &&
             !(entry.reported?.attempt === entry.attempt && entry.reported.state === 'failed')) {
           entry.reported = { attempt: entry.attempt, state: 'failed' };
-          run.event({ kind: 'feedFailed', feed: entry.feed, failure: coreFailure(failure), waiting: feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') !== undefined,
+          run.event({ kind: 'feedFailed', feed: entry.feed, failure: coreFailure(failure),
+            waiting: timing?.feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') != null,
             retryable: current(), live: entry.source.resource.intent !== 'VIDEO', playedAgoMs: entry.lastPlaying === undefined ? null : Math.round(now - entry.lastPlaying) });
           entry.lastPlaying = undefined; entry.playingSince = undefined;
         }

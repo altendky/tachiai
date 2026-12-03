@@ -240,14 +240,14 @@ test('centre-unity mixing, mute restoration and fine arrows preserve the other c
   let state = await page.evaluate(() => window.pair.observe());
   expect(state.feeds.A?.volume).toBeCloseTo(0.8);
   expect(state.feeds.B?.volume).toBeCloseTo(0.4);
-  await page.getByRole('button', { name: 'Mute A', exact: true }).click();
+  await page.getByRole('button', { name: 'Mute A · Fixture A · DASH', exact: true }).click();
   state = await page.evaluate(() => window.pair.observe());
   expect(state.feeds.A?.volume).toBe(0);
   expect(state.feeds.A?.muted).toBe(true);
   expect(state.feeds.B?.volume).toBeCloseTo(0.4);
   expect(state.mix.balance).toBe(25);
-  await page.getByRole('button', { name: 'Unmute A', exact: true }).click();
-  await page.getByRole('button', { name: 'Mix toward B', exact: true }).click();
+  await page.getByRole('button', { name: 'Unmute A · Fixture A · DASH', exact: true }).click();
+  await page.getByRole('button', { name: 'Mix one percent toward B · Fixture B · HLS; hold to repeat', exact: true }).click();
   expect((await page.evaluate(() => window.pair.observe())).mix.balance).toBe(26);
   await page.getByRole('button', { name: 'Centre mix', exact: true }).click();
   state = await page.evaluate(() => window.pair.observe());
@@ -446,11 +446,11 @@ test('swap, floating drag and viewport resize retain both media elements and ses
   await page.locator('#pane-B').click({ position: { x: secondary.width / 2, y: secondary.height / 2 } });
   expect((await page.evaluate(() => window.pair.observe())).primary).toBe('B');
   secondary = (await page.locator('#pane-A').boundingBox())!;
-  // The visible toolbar overlays the video; the floating range stops above it.
-  const dock = await page.locator('#dock').boundingBox();
-  const rangeBottom = dock ? Math.min(dock.y, stage.y + stage.height) : stage.y + stage.height;
+  // The visible bars overlay the video; the floating range lies between them (#656).
+  const top = (await page.locator('#top-bar').boundingBox())!, bottom = (await page.locator('#bottom-bar').boundingBox())!;
+  const rangeTop = top.y + top.height, rangeBottom = Math.min(bottom.y, stage.y + stage.height);
   const dx = stage.x + (stage.width - secondary.width) * 0.2 - secondary.x;
-  const dy = stage.y + (rangeBottom - stage.y - secondary.height) * 0.7 - secondary.y;
+  const dy = rangeTop + (rangeBottom - rangeTop - secondary.height) * 0.7 - secondary.y;
   await page.mouse.move(secondary.x + secondary.width / 2, secondary.y + secondary.height / 2);
   await page.mouse.down();
   await page.mouse.move(secondary.x + secondary.width / 2 + dx, secondary.y + secondary.height / 2 + dy, { steps: 8 });
@@ -480,7 +480,7 @@ test('all common timing steps use actual Wasm/media settlement and leave both pa
   let total = 0;
   for (const step of [100, 250, 500, 1000, 5000]) {
     const before = await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!);
-    await page.getByRole('button', { name: `Advance A by ${step / 1000} seconds relative to B`, exact: true }).click();
+    await page.getByRole('button', { name: `Advance A · Fixture A · DASH by ${step / 1000} s relative to B · Fixture B · HLS`, exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
     const state = await page.evaluate(() => window.pair.observe());
     expect(state.status).toBe('completed');
@@ -638,7 +638,9 @@ test('common Back order and idle visibility do not change playback', async ({ pa
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('#dock')).toBeHidden();
   expect((await page.evaluate(() => window.pair.observe())).desiredPlaying).toBe(true);
+  // The next Back asks "Stop playback?" (#617).
   await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Stop playback?' }).getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.locator('#picker')).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
   await watch(page);
@@ -661,8 +663,10 @@ test('Status Copy puts exactly the panel text shown at the click on the clipboar
   }, { capture: true }));
   await page.getByRole('button', { name: 'Copy playback status' }).click();
   const shown = await page.evaluate(() => document.body.dataset.shownAtCopy);
-  expect(shown).toContain('"feeds"');
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+  expect(shown).toMatch(/^Play requested; no synchronization lock\.\nRequested A relative to B: /);
+  // Android's Copy adds the panel's note after its details.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(`${shown}\nRequested offsets are not measured synchronization. Live movement is limited to the available window.`);
   await expect(page.locator('#status-panel')).toBeVisible();
 });
 

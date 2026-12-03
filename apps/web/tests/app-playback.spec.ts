@@ -39,13 +39,13 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await page.goto('app.html');
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  await expect(page.locator('#chip-A')).toHaveText('A · Twitch · Virtual Japan · Live');
+  await expect(page.locator('#mute-A')).toHaveAttribute('aria-label', 'Mute A · Twitch · Virtual Japan · Live');
   await expect(page.locator('.app-header')).toBeHidden();
   if (!await page.locator('#audio').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#audio').click();
   await page.locator('#mute-B').click();
   expect(await page.locator('video').evaluateAll(videos => videos.map(video => (video as HTMLVideoElement).muted))).toEqual([false, true]);
-  await page.locator('#sources').click();
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
   expect(await page.evaluate(() => { const value = (window as any).ownedNormalPlayback; return { retained: value.retained, released: value.released, invalidations: value.invalidations.size, requests: value.requests.sort() }; }))
     .toEqual({ retained: 1, released: 1, invalidations: 0, requests: Array(2).fill(['/helix/users', '/helix/streams', '/gql', '/helix/users']).flat().sort() });
@@ -61,7 +61,7 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await expect(page.getByRole('checkbox', { name: 'Assign Virtual Japan · Live using Twitch 2 to feed B', exact: true })).toBeChecked();
   await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  await expect(page.locator('#chip-B')).toHaveText('B · Twitch 2 · Virtual Japan · Live');
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Twitch 2 · Virtual Japan · Live');
   await page.evaluate(id => (window as any).ownedNormalPlayback.invalidate(id), accountA);
   // An account retired without a recorded reason is Android's expired login, which offers no action.
   await expect(page.locator('#message-A span')).toHaveText('The saved Twitch login expired. Reconnect in Providers → Twitch.');
@@ -69,8 +69,8 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   await expect(page.locator('#pane-B video')).toHaveCount(1);
   const position = await page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime);
   await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
 });
 
 test('normal app prepares only the one selected Twitch feed and plays it alone', async ({ page, baseURL }) => {
@@ -104,9 +104,9 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 1 && videos[0].currentTime > .2 && !videos[0].paused; }), { timeout: 15000 }).toBe(true);
   await expect(page.locator('#pane-B video')).toHaveCount(1); await expect(page.locator('#pane-A')).toBeHidden();
-  await expect(page.locator('#chip-B')).toHaveText('B · Twitch · Virtual Japan · Live');
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click();
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Twitch · Virtual Japan · Live');
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
   expect(await page.evaluate(() => { const value = (window as any).ownedSinglePlayback; return { retained: value.retained, released: value.released, requests: value.requests.sort() }; }))
     .toEqual({ retained: 1, released: 1, requests: ['/helix/users', '/helix/streams', '/gql', '/helix/users'].sort() });
@@ -233,10 +233,14 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   // Each attempt waits for main to carry its provider's route before media.
   expect(started.indexOf('ready twitch')).toBeLessThan(started.indexOf('media'));
   await expect.poll(async () => (await events()).filter(event => /^event 5 feedReady/.test(event)).sort()).toEqual(['event 5 feedReady 0', 'event 5 feedReady 1']);
-  // Status names each feed's route.
-  if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#more').click(); await page.locator('#status').click();
-  await expect(page.locator('#route-status')).toHaveText('A route: Japan\nB route: Japan');
+  // Status names each feed's route (#732), as the route engine reports it.
+  const routeLines = async () => (await page.locator('#observations').textContent() ?? '').split('\n').filter(line => / route: /.test(line));
+  const openStatus = async () => {
+    if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+    await page.locator('#more').click(); await page.locator('#status').click();
+  };
+  await openStatus();
+  await expect.poll(routeLines).toEqual(['A route: Japan', 'B route: Japan']);
 
   // A route switch retires both feeds; their panes follow the switch with
   // Retry disabled, and Status the route being tried.
@@ -246,16 +250,20 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
     await expect(page.locator(`#message-${side} span`)).toHaveText('Japan isn\'t responding. Trying Tokyo 2…');
     await expect(page.locator(`#retry-${side}`)).toBeDisabled();
   }
-  await expect(page.locator('#route-status')).toHaveText('A route: trying Tokyo 2…\nB route: trying Tokyo 2…');
+  await expect.poll(routeLines).toEqual(['A route: trying Tokyo 2…', 'B route: trying Tokyo 2…']);
   await expect.poll(async () => (await events()).includes('event 5 feedsRetired 7')).toBe(true);
   // The switch's retry plays both feeds again, then the notice names the route.
   const ready = (await events()).filter(event => /^event 5 feedReady/.test(event)).length;
   await emit('run', { run: 5, effects: [{ kind: 'retryFeeds', feeds: [0, 1], retry: 'routeSwitched' }] });
   await expect.poll(async () => (await events()).filter(event => /^event 5 feedReady/.test(event)).length, { timeout: 15000 }).toBe(ready + 2);
+  // The notice is the viewer's brief notice, which Status (open, and already
+  // naming the route) does not show.
+  await page.locator('#panel-back').click(); await expect(page.locator('#status-panel')).toBeHidden();
   await emit('run', { run: 5, effects: [{ kind: 'notice', notice: { kind: 'nowUsing', route: tokyo } }],
     feeds: [0, 1].map(feed => ({ feed, status: { kind: 'route', route: tokyo }, pane: null })) });
-  await expect(page.locator('#route-notice')).toHaveText('Now using Tokyo 2');
-  await expect(page.locator('#route-status')).toHaveText('A route: Tokyo 2\nB route: Tokyo 2');
+  await expect(page.locator('#viewer-notice')).toContainText('Now using Tokyo 2');
+  await openStatus();
+  await expect.poll(routeLines).toEqual(['A route: Tokyo 2', 'B route: Tokyo 2']);
 
   // A removed provider stops its feed with no action; the other plays on.
   await emit('run', { run: 5, effects: [{ kind: 'failFeeds', feeds: [1], failure: { reason: 'providerRemoved', httpStatus: null, player: null,
@@ -281,8 +289,8 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   await page.waitForTimeout(500);
   expect((await events()).filter(event => event.startsWith('event 5 userRetry'))).toEqual(['event 5 userRetry 0']);
   // Closing the viewer ends the run.
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   await expect.poll(async () => (await events()).at(-1)).toBe('stop 5');
 });
 
@@ -360,9 +368,15 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
   if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#more').click(); await page.locator('#status').click();
   await expect(page.locator('#status-panel')).toBeVisible();
+  // Status is Android's plain text; the closed failure record is read from
+  // the viewer's test hook, which no control shows.
   const text = (await page.locator('#observations').textContent())!;
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  const state = JSON.parse(text);
+  // One route line per feed (#732), before any quality lines.
+  expect(text.split('\n').slice(0, 4)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).',
+    'A route: System network', 'B route: System network']);
+  const state = (await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))!;
+  for (const secret of SECRETS) expect(JSON.stringify(state.failures)).not.toContain(secret);
   expect(state.failures.B).toEqual(state.failures.A);
   expect(state.feeds.A.state).toBe('failed');
   return state.failures.A;

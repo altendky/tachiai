@@ -49,7 +49,3 @@ export function routeNoticeText(notice: RouteNotice): string {
     case 'nowUsing': return `Now using ${routeName(notice.route)}`;
   }
 }
-
-// Status's per-feed route lines, in feed order ("A route: Tokyo 2").
-export const routeStatusLines = (lines: readonly [string, string | undefined][]) =>
-  lines.flatMap(([feed, line]) => line === undefined ? [] : [`${feed} route: ${line}`]).join('\n');

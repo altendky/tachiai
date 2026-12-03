@@ -1,0 +1,15 @@
+{
+  "function": "delay_build_need_ms",
+  "description": "How much further back the held feed still has to go. From the Android tests: NativeDelayBuildTest.",
+  "cases": [
+    {
+      "name": "the countdown is the request less what the other feed has played since",
+      "input": {
+        "movementMs": -5000,
+        "peerAdvanceMs": 30000,
+        "heldAdvanceMs": 0
+      },
+      "expected": -25000
+    }
+  ]
+}

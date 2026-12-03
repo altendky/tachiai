@@ -1,0 +1,21 @@
+{
+  "function": "pair_offset_deviation_defaults",
+  "description": "The deviation guard's default tuning, as PairOffsetDeviationGuard's defaults.",
+  "cases": [
+    {
+      "name": "the defaults",
+      "input": {},
+      "expected": {
+        "thresholdMs": 3000,
+        "coarseThresholdMs": 10000,
+        "sustainMs": 2000,
+        "steadyToleranceMs": 400,
+        "steadyStepMs": 1000,
+        "maxSampleGapMs": 3000,
+        "cooldownMs": 15000,
+        "maxAttempts": 3,
+        "attemptWindowMs": 600000
+      }
+    }
+  ]
+}

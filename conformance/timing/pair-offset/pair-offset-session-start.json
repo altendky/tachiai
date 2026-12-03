@@ -1,0 +1,1836 @@
+{
+  "function": "pair_offset_session_start",
+  "description": "A new session with the stored preference, if any. From the Android tests: NativeDelayBuildTest, PairOffsetCorrespondenceSessionTest, PairOffsetPlaybackTest, PairOffsetRetryEstimateTest, PairOffsetSessionTest, ReplayPositionsTest, ViewerRetryIntentPolicyTest.",
+  "cases": [
+    {
+      "name": "a saved offset restore builds too and counts as applied only on resume",
+      "input": {
+        "preference": {
+          "offsetMs": 90000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 90000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 90000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "the session follows adjustments and saves the net change",
+      "input": {
+        "preference": {
+          "offsetMs": 20000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 20000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 20000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "the session keeps its applied offset when acanceled build restored",
+      "input": {
+        "preference": null
+      },
+      "expected": {
+        "preference": null,
+        "persistedPreference": null,
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "overlapping witnesses follow the running feed without moving the event or claiming another save",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 0
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 0
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "hls",
+            "samples": [
+              {
+                "sequence": 0,
+                "startTimeMs": 1700000000000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              },
+              {
+                "sequence": 1,
+                "startTimeMs": 1700000002000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              }
+            ]
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 5000
+          },
+          "residualMs": 0
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "refused canceled and wrong settlement cannot replace older correspondence",
+      "input": {
+        "preference": {
+          "offsetMs": -5000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 1000
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -5000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 1000
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -5000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 1000
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 5000
+          },
+          "residualMs": 1000
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "timestamp startup uses effective movement for off and on without replacing fallback",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 500
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 500
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 500
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 5000
+          },
+          "residualMs": 500
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "manual fine tuning after fresh unknown baseline marks still updates only their residual",
+      "input": {
+        "preference": {
+          "offsetMs": -13000,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -13000,
+          "enabled": false,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -13000,
+          "enabled": false,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "canceled replacement restore cannot retry or publish alate settlement",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 0
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 0
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 5000
+          },
+          "residualMs": 0
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "fresh marks with unknown baseline save their correspondence and retain old fallback",
+      "input": {
+        "preference": {
+          "offsetMs": -13000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 1000
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -13000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 1000
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -13000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 1000
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 5000
+          },
+          "residualMs": 1000
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "unknown or conflicting witness cannot upgrade an older mapping or astale pair",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "hls",
+            "samples": [
+              {
+                "sequence": 0,
+                "startTimeMs": 1700000000000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              },
+              {
+                "sequence": 1,
+                "startTimeMs": 1700000002000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              }
+            ]
+          },
+          "bTimeline": null,
+          "residualMs": 0
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "enabling disabled correspondence can use verified timeline movement instead of old scalar",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 500
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 500
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 5000
+            },
+            "residualMs": 500
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 5000
+          },
+          "residualMs": 500
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "surviving witness keeps following overlaps while the other feed is absent",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 0,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 1,
+                  "startTimeMs": 1700000002000,
+                  "durationMs": 2000,
+                  "discontinuity": 0
+                }
+              ]
+            },
+            "residualMs": 0
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "hls",
+            "samples": [
+              {
+                "sequence": 0,
+                "startTimeMs": 1700000000000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              },
+              {
+                "sequence": 1,
+                "startTimeMs": 1700000002000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              }
+            ]
+          },
+          "bTimeline": {
+            "kind": "hls",
+            "samples": [
+              {
+                "sequence": 0,
+                "startTimeMs": 1700000000000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              },
+              {
+                "sequence": 1,
+                "startTimeMs": 1700000002000,
+                "durationMs": 2000,
+                "discontinuity": 0
+              }
+            ]
+          },
+          "residualMs": 0
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "<init> (1)",
+      "input": {
+        "preference": {
+          "offsetMs": 25000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 25000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 25000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "<init> (2)",
+      "input": {
+        "preference": {
+          "offsetMs": 240000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 240000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 240000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "restarted (1)",
+      "input": {
+        "preference": {
+          "offsetMs": -20000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -20000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -20000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "restarted (2)",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "restarted (3)",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 0
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 0
+            },
+            "residualMs": 0
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 0
+            },
+            "residualMs": 0
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "restarted (4)",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 0
+            },
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 0
+            },
+            "residualMs": 0
+          }
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000000,
+            "bMs": 1800000000000,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 0
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1799000000000,
+              "periodStartMs": 0
+            },
+            "residualMs": 0
+          }
+        },
+        "observedCorrespondence": {
+          "aMs": 1700000000000,
+          "bMs": 1800000000000,
+          "aLive": true,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 0
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1799000000000,
+            "periodStartMs": 0
+          },
+          "residualMs": 0
+        },
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "recovery restores an applied offset without changing or saving the preference",
+      "input": {
+        "preference": {
+          "offsetMs": -47173,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -47173,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -47173,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "manual input supersedes unstarted startup and stale dispatch cannot apply it",
+      "input": {
+        "preference": {
+          "offsetMs": -26400,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -26400,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -26400,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "zero toggle and manual need no settlement or sdk movement but may save user intent",
+      "input": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "bounds and busy input cannot commit or retry an unknown adjustment",
+      "input": {
+        "preference": {
+          "offsetMs": 86400000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 86400000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 86400000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "replacement and back to live invalidate only the session anchor",
+      "input": {
+        "preference": {
+          "offsetMs": 5000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 5000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 5000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "resumed pair with azero offset realigns and adisabled offset stays",
+      "input": {
+        "preference": {
+          "offsetMs": -26400,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -26400,
+          "enabled": false,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -26400,
+          "enabled": false,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "missing disabled zero and explicit transport never automatically apply",
+      "input": {
+        "preference": {
+          "offsetMs": 5000,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 5000,
+          "enabled": false,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 5000,
+          "enabled": false,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "resumed replay and live pair keeps the replay and retains the saved offset",
+      "input": {
+        "preference": {
+          "offsetMs": 45000,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": 45000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": 45000,
+          "enabled": true,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    },
+    {
+      "name": "refused unsettled and canceled on commands cannot clear offset off intent",
+      "input": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "preference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": null
+        },
+        "persistedPreference": {
+          "offsetMs": -25000,
+          "enabled": false,
+          "correspondence": null
+        },
+        "observedCorrespondence": null,
+        "pair": null,
+        "boundOnce": false,
+        "startupAttempted": false,
+        "restartAttempted": false,
+        "appliedMs": null,
+        "enabledTargetMs": null,
+        "correspondenceEstablished": false,
+        "enabledApplied": false,
+        "command": null,
+        "accepted": false,
+        "lastSeenRevision": null,
+        "nextId": 0,
+        "nextInstance": 0,
+        "message": null,
+        "pendingSave": null
+      }
+    }
+  ]
+}

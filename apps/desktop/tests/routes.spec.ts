@@ -663,8 +663,8 @@ test.describe('desktop routes', () => {
       expect(new Set(dead.seen.map(entry => entry.target))).toEqual(new Set(['CONNECT owned-twitch.localhost:443 HTTP/1.1']));
       expect(live.seen.at(-1)!.target).toBe('CONNECT owned-twitch.localhost:443 HTTP/1.1');
       expect(await bridge(page, 'current')).toMatchObject({ twitch: { route: second, name: { kind: 'imported', title: 'Tokyo 2' } } });
-      if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-      await page.locator('#sources').click();
+      if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+      await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
       await expect(page.locator('#picker')).toBeVisible();
 
       // Neither route works now: the viewer opens with the route that failed

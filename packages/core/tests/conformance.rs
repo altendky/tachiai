@@ -87,6 +87,9 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    catalog_limits();
+    catalog_navigation_apply(state, events);
+    catalog_page_apply(state, events);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);

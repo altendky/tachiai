@@ -1,0 +1,12 @@
+{
+  "function": "catalog_limits",
+  "description": "The catalog listing limits (MAX_DISCOVERY_RESULTS, MAX_DISCOVERY_PARENTS, MAX_DISCOVERY_TABS).",
+  "cases": [
+    {
+      "name": "500 results, 8 child lists and 17 kept tabs",
+      "input": {
+      },
+      "expected": {"maxResults":500,"maxChildLists":8,"maxRetainedTabs":17}
+    }
+  ]
+}

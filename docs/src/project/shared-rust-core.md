@@ -71,7 +71,7 @@ into the core. The principles for everything that moves in:
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
-| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | Not called by product code yet |
+| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | ABEMA account renewal (`abema-account.ts`) |
 
 The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
 wasm-bindgen and tsify are optional and only enabled by the binding libraries.
@@ -676,11 +676,32 @@ turned into vectors under `conformance/accounts`:
   and match. Token format checks, the provider login's zero-scope experiment
   and the activation URL rules stay native.
 
-Web and desktop still use their own ports (#991 "Known drift": the web caps
-the device interval at 60 seconds, requires an interval and uses a 10-second
-timeout; desktop's ABEMA retry classes differ and its plan is not
-persisted). They switch to these exports separately; the JavaScript runner
-already executes the vectors.
+Web and desktop use the same exports:
+
+- **Twitch (web and desktop).** `twitch-app-account.ts`, which both run in
+  the page, loads the browser module and takes the device challenge's
+  timing, poll pacing and answers, the acceptance budget, token and
+  validation answers, the validation plan and status, which failures need
+  reconnecting and the authorization endpoints' request limits from it. It
+  passes the same metadata as Android: lifetimes, status and error codes,
+  scope names and whether identifiers, logins and tokens are well formed and
+  match. A fetch cannot tell connecting from waiting, so Twitch's answer may
+  take the connect and read timeouts together (25 seconds), each later read
+  the read timeout, and the whole request the 30-second budget; Helix and
+  GraphQL requests keep their own 10-second limit. The web validates on each
+  restoration, check and request rather than on the hourly maintenance
+  schedule, so `twitch_maintenance_*`, `twitch_validation_proof` and
+  `twitch_validation_deadline_ms` stay Android's.
+- **ABEMA renewal (desktop).** `apps/desktop/src/abema-account.ts` runs in
+  Electron's main process with the Node module: the timer
+  (`abema_renewal_due_wall_ms`, `abema_renewal_timer_*`), the readiness
+  retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
+  job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
+  `abema_renewal_verdict`, `abema_joined_renewal_outcome`). The ledger is
+  kept in an encrypted `safeStorage` file (`abema-renewal-ledger.ts`) with
+  Android's checks. See
+  [Implementation differences](implementation-differences.md) for what
+  desktop counts as transport evidence and how its job joins a renewal.
 
 ## Behavior and platform boundary
 

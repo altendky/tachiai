@@ -182,13 +182,16 @@ run against real providers yet.
     route is replaced (including A → system → A), as Android's owner watch
     ends it.
   - **Renewal** (#969), ported from Android's renewal operation, timer and
-    renewal job. While the app runs, main renews each saved grant 15, 10
-    and 5 minutes before it expires (never before half its lifetime; the
-    first attempt is retried after 30 seconds and 2 minutes), then at expiry
-    and up to twice after it, 2 and 10 minutes apart. A check (opening the
-    provider or **Check connection**) that finds the grant expired renews it
-    first, showing Android's "Renewing the remembered ABEMA account…", and
-    retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
+    renewal job, with their rules from the shared core (#991). While the
+    app runs, main renews each saved grant 15, 10 and 5 minutes before it
+    expires (never before half its lifetime; the first attempt is retried
+    after 30 seconds and 2 minutes), then at expiry and, after a request
+    over the route failed before ABEMA answered, up to twice more, 2 and 10
+    minutes apart. The plan is kept encrypted between runs
+    (`abema-renewal-jobs.bin`, public scheduling metadata only). A check
+    (opening the provider or **Check connection**) that finds the grant
+    expired renews it first, showing Android's "Renewing the remembered
+    ABEMA account…", and retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
     `https://abema.tv/account` in a window that is never shown, with the
     instance's remembered sign-in profile, over ABEMA's route and under the
     sign-in window's request policy; it resets nothing, enters nothing and

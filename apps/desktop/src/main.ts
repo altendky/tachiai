@@ -6,9 +6,11 @@ import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
+import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import { coreDirectory, loadCore } from './core.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
@@ -206,9 +208,11 @@ if (!app.requestSingleInstanceLock()) {
     installRouteIpc(ipcMain, appWindows, store, routes);
     approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
     const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);
+    // ABEMA renewal's rules come from the shared core; its plans are kept with the same encryption.
+    const core = loadCore(coreDirectory(app.isPackaged));
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
-    });
+    }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core.abemaRenewalPolicy()) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
     installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).

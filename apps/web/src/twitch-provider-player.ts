@@ -12,6 +12,7 @@ import { installTwitchMediaRouter, TwitchMediaRoute } from './twitch-media-route
 import { httpStatus, playbackFailureOf, type PlaybackFailure, type PlaybackFailurePhase } from './playback-failure';
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { TwitchSourcePhase } from './twitch-app-source';
+import { twitchAccountFeedReason, twitchMediaReason } from './twitch-feed-failure';
 
 // Why an owner retired this feed without the feed itself failing first.
 export type TwitchFeedRetirement = { kind: 'account'; reason?: TwitchAppAccountReason } | { kind: 'cancelled' };
@@ -108,7 +109,7 @@ export class TwitchProviderPlayer implements PlayerSession {
         this.prepareTimer = setTimeout(() => {
           // One deadline covers source preparation and media load; name which.
           this.evidence.loadTimeout();
-          this.fail({ stage: 'timeout', phase: this.phase, ...(this.phase === 'media' ? { media: this.evidence.snapshot() } : {}) });
+          this.fail({ stage: 'timeout', phase: this.phase, reason: 'preparation-timeout', ...(this.phase === 'media' ? { media: this.evidence.snapshot() } : {}) });
         }, remaining);
         const uri = await this.wait(this.options.freshSource(this.lifetime.signal, phase => { if (this.state === 'loading') this.phase = phase; }));
         this.phase = 'media';
@@ -228,13 +229,16 @@ export class TwitchProviderPlayer implements PlayerSession {
 
   failure(): PlaybackFailure | undefined { return this.state === 'failed' ? this.failed : undefined; }
   private mediaFailure(): PlaybackFailure {
-    return { stage: 'media', phase: 'media', ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media: this.evidence.snapshot() };
+    const media = this.evidence.snapshot();
+    return { stage: 'media', phase: 'media', reason: twitchMediaReason(this.mediaHttp, media),
+      ...(this.mediaHttp === undefined ? {} : { httpStatus: this.mediaHttp }), media };
   }
   private retired(): PlaybackFailure {
     let retirement: TwitchFeedRetirement | undefined;
     try { retirement = this.options.retirement?.(); } catch {}
-    return retirement?.kind === 'account' ? { stage: 'account', phase: this.phase, accountReason: retirement.reason ?? 'invalidated' } :
-      { stage: 'cancelled', phase: this.phase };
+    if (retirement?.kind !== 'account') return { stage: 'cancelled', phase: this.phase, reason: 'stopped' };
+    const accountReason = retirement.reason ?? 'invalidated';
+    return { stage: 'account', phase: this.phase, reason: twitchAccountFeedReason(accountReason), accountReason };
   }
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;

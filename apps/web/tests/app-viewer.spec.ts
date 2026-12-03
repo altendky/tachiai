@@ -162,7 +162,7 @@ test('app unknown cleanup stays blocked and retained after Stop and repeated cal
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.created)).toBe(2);
 });
 
-test('a feed refused with a provider notice shows Android\'s message for it; others keep the generic failure', async ({ page }) => {
+test('a feed refused with a provider reason shows Android\'s pane for it; an unclassified one shows its preparation failure', async ({ page }) => {
   const origin = new URL(test.info().project.use.baseURL as string).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
@@ -178,7 +178,7 @@ test('a feed refused with a provider notice shows Android\'s message for it; oth
           qualities: [], quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' } });
         return { surface: document.createElement('div'), observe,
           load: async () => { state = 'failed'; changed(); return 'failed'; },
-          failure: () => state === 'failed' ? { stage: 'stream', phase: 'channel', ...(notices[source.id] ? { notice: notices[source.id] } : {}) } : undefined,
+          failure: () => state === 'failed' ? { stage: 'stream', phase: 'channel', ...(notices[source.id] ? { reason: notices[source.id] } : {}) } : undefined,
           play: async () => 'unavailable', pause() {}, relativePlan: () => ({ outcome: 'unavailable' }), seekRelative: async () => 'unavailable',
           setGain() {}, setQuality: () => 'unavailable', setQualityPreferences: () => 'unavailable', dispose: async () => {} };
       },
@@ -190,8 +190,11 @@ test('a feed refused with a provider notice shows Android\'s message for it; oth
   await page.goto('app.html');
   await expect.poll(() => page.evaluate(() => !!(window as any).appViewerNotice)).toBe(true);
   await page.locator('#watch').click();
-  await expect(page.locator('#message-A span')).toHaveText('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.', { useInnerText: true });
-  await expect(page.locator('#message-B span')).toHaveText('Playback failed.');
+  // A channel the provider isn't opening waits for it (#632).
+  await expect(page.locator('#message-A span')).toContainText('This channel isn\'t open for viewing right now. Waiting for it to open.\nLast checked ', { useInnerText: true });
+  await expect(page.getByRole('button', { name: 'A · Owned owned:a · Check now', exact: true })).toBeEnabled();
+  await expect(page.locator('#message-B span')).toHaveText('The provider could not prepare this feed.');
+  await expect(page.locator('#retry-B')).toBeHidden();
   await page.evaluate(() => (window as any).appViewerNotice.viewer.stop().catch(() => {}));
 });
 

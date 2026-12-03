@@ -348,6 +348,34 @@ pair-only controls, never opens a player for that slot, and narrows its
 toolbar grid to the five remaining buttons. Both give the selected feed the
 whole stage and overall gain directly. This adds no UX exception.
 
+### Feed failure reasons and waiting in the browser viewer
+
+The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
+shows Android's feed failure reasons with their exact pane text and recovery
+actions, and waits for live shows with Android's checks, timings and text
+([#587](prototype-ux.md#waiting-for-live-shows--november-20-2026)). Each
+provider adapter sets the reason on its closed failure classification; a
+failure without one falls back to Android's reason for its step. The
+mechanisms differ:
+
+- A browser cannot tell a TLS failure from another failed request, so both
+  are a network failure. Shaka's error codes are not Android's player codes,
+  so the web reports no player code; a Shaka DRM error is the license failure.
+- A Twitch channel is offline when its exact user lookup succeeds and its
+  stream list is empty; a missing user is the missing stream. Android uses a
+  separate status request on the first check. The web makes no schedule
+  request, so a waiting Twitch channel shows no scheduled start.
+- Waiting checks run on a one-second ticker in the pair controller. The
+  viewer requests a screen wake lock while open, as Android's keep-screen-on
+  flag does, where the browser grants one. The desktop app's permission
+  handler lists no wake-lock permission, so the desktop app may not hold one;
+  this is unverified.
+
+Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
+needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
+check, route-named failures, automatic feed and route recovery, the ended
+state and the live-window check. These are open parity work, not exceptions.
+
 ### Controlled browser session history
 
 The fixture projects the common Back layers into owned browser history entries;

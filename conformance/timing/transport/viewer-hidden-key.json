@@ -1,0 +1,62 @@
+{
+  "function": "viewer_hidden_key",
+  "description": "While skipping is available, Left/Right skip 10 s and leave the overlay hidden. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "hidden overlay left right skip while skipping is available (1)",
+      "input": {
+        "key": "left",
+        "skippable": true
+      },
+      "expected": "skipBack"
+    },
+    {
+      "name": "hidden overlay left right skip while skipping is available (2)",
+      "input": {
+        "key": "right",
+        "skippable": true
+      },
+      "expected": "skipForward"
+    },
+    {
+      "name": "hidden overlay left right skip while skipping is available (3)",
+      "input": {
+        "key": "left",
+        "skippable": false
+      },
+      "expected": "reveal"
+    },
+    {
+      "name": "hidden overlay left right skip while skipping is available (4)",
+      "input": {
+        "key": "right",
+        "skippable": false
+      },
+      "expected": "reveal"
+    },
+    {
+      "name": "hidden overlay left right skip while skipping is available (5)",
+      "input": {
+        "key": "other",
+        "skippable": true
+      },
+      "expected": "reveal"
+    },
+    {
+      "name": "hidden overlay left right skip while skipping is available (6)",
+      "input": {
+        "key": "select",
+        "skippable": true
+      },
+      "expected": "revealOnPlay"
+    },
+    {
+      "name": "hidden overlay left right skip while skipping is available (7)",
+      "input": {
+        "key": "select",
+        "skippable": false
+      },
+      "expected": "revealOnPlay"
+    }
+  ]
+}

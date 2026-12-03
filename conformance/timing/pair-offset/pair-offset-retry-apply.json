@@ -1,0 +1,2661 @@
+{
+  "function": "pair_offset_retry_apply",
+  "description": "Remember a settled, enabled relationship while both feeds play, and later give the movement restoring it. From the Android tests: PairOffsetRetryEstimateTest.",
+  "cases": [
+    {
+      "name": "live window slides and unrelated absolute provider origins do not change the estimate (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 9000000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "live window slides and unrelated absolute provider origins do not change the estimate (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 120000,
+              "durationMs": 150000,
+              "bufferedMs": 120000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 55000,
+              "durationMs": 60000,
+              "bufferedMs": 55000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 5,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1030000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": false,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1005000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (3)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          -25000
+        ]
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (4)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 999999
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (5)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": -1
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid refresh preserves last valid witness but clock kind or clock rollback refuses (6)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 10
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "newer settled timing edit cannot reuse an older playing relationship before its next sample (1)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "clear"
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "newer settled timing edit cannot reuse an older playing relationship before its next sample (2)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "resetting either delayed feed restores its lost delay with the correct sign (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "resetting either delayed feed restores its lost delay with the correct sign (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          25000
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": null,
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (3)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": null,
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (4)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": null,
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (5)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": null,
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (6)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": null,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (7)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": null,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (8)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": null,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (9)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": null,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (10)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": -1,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (11)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": -1,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (12)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": -1,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (13)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": -1,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (14)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": null,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (15)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": null,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (16)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": null,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "invalid current or remembered snapshots never become ausable witness (17)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": null,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": null,
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "live clock kind must match between witness and retry sample (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": 33000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "live clock kind must match between witness and retry sample (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "live clock kind must match between witness and retry sample (3)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": 33000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": 8000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "split alignment restores only the contribution lost by the replaced feed (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 97000,
+              "durationMs": 120000,
+              "bufferedMs": 97000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 977000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "split alignment restores only the contribution lost by the replaced feed (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 977000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 977000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          -18000
+        ]
+      }
+    },
+    {
+      "name": "split alignment restores only the contribution lost by the replaced feed (3)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 977000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 97000,
+              "durationMs": 120000,
+              "bufferedMs": 97000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 108000,
+              "durationMs": 120000,
+              "bufferedMs": 108000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 977000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          -7000
+        ]
+      }
+    },
+    {
+      "name": "surviving delayed sibling already contains its correction and must not receive it twice (1)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "surviving delayed sibling already contains its correction and must not receive it twice (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 995000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "b": {
+            "clockMs": 970000,
+            "sliding": true,
+            "liveOffset": false
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "continuous live offset ignores window duration that only steps on refresh (1)",
+      "input": {
+        "state": null,
+        "events": [
+          {
+            "kind": "remember",
+            "a": {
+              "positionMs": 90000,
+              "durationMs": 120000,
+              "bufferedMs": 90000,
+              "liveOffsetMs": 33000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 115000,
+              "durationMs": 120000,
+              "bufferedMs": 115000,
+              "liveOffsetMs": 8000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 992000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "continuous live offset ignores window duration that only steps on refresh (2)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 992000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 100000,
+              "durationMs": 120000,
+              "bufferedMs": 100000,
+              "liveOffsetMs": 33000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 112000,
+              "durationMs": 125000,
+              "bufferedMs": 112000,
+              "liveOffsetMs": 8000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 992000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "continuous live offset ignores window duration that only steps on refresh (3)",
+      "input": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 992000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "sampledMs": 1000000
+        },
+        "events": [
+          {
+            "kind": "correction",
+            "a": {
+              "positionMs": 112000,
+              "durationMs": 120000,
+              "bufferedMs": 112000,
+              "liveOffsetMs": 8000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 112000,
+              "durationMs": 125000,
+              "bufferedMs": 112000,
+              "liveOffsetMs": 8000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1700000000000,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1010000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "a": {
+            "clockMs": 967000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "b": {
+            "clockMs": 992000,
+            "sliding": true,
+            "liveOffset": true
+          },
+          "sampledMs": 1000000
+        },
+        "outcomes": [
+          -25000
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,206 @@
+{
+  "function": "start_over_notice",
+  "description": "Start over's notice. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (1)",
+      "input": {
+        "plan": {
+          "outcome": "clamped",
+          "movementMs": -70000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 130000,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            },
+            {
+              "side": "b",
+              "fromMs": 70000,
+              "targetMs": 0,
+              "liveClock": false,
+              "targetClockMs": 0
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "targetMs": 60000,
+        "durationMs": 600000,
+        "pair": true
+      },
+      "expected": {
+        "kind": "startedOver",
+        "positionMs": 60000,
+        "durationMs": 600000
+      },
+      "text": "Started over · 1:00 / 10:00"
+    },
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (2)",
+      "input": {
+        "plan": {
+          "outcome": "clamped",
+          "movementMs": -245000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 245000,
+              "targetMs": 0,
+              "liveClock": false,
+              "targetClockMs": 0
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "targetMs": 0,
+        "durationMs": 600000,
+        "pair": false
+      },
+      "expected": {
+        "kind": "startedOver",
+        "positionMs": 0,
+        "durationMs": 600000
+      },
+      "text": "Started over · 0:00 / 10:00"
+    },
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (3)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "targetMs": null,
+        "durationMs": 600000,
+        "pair": false
+      },
+      "expected": {
+        "kind": "refused",
+        "refusal": {
+          "kind": "atStart",
+          "feed": null
+        }
+      },
+      "text": "At the start."
+    },
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (4)",
+      "input": {
+        "plan": {
+          "outcome": "adBlocked",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "targetMs": null,
+        "durationMs": 600000,
+        "pair": true
+      },
+      "expected": {
+        "kind": "refused",
+        "refusal": {
+          "kind": "advertisement",
+          "feed": "b"
+        }
+      },
+      "text": "Skipping waits for B's advertisement; neither feed moved."
+    },
+    {
+      "name": "start over moves back to the earliest start keeping the pair offset (5)",
+      "input": {
+        "plan": {
+          "outcome": "unavailable",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "targetMs": null,
+        "durationMs": 600000,
+        "pair": false
+      },
+      "expected": {
+        "kind": "refused",
+        "refusal": {
+          "kind": "unavailable",
+          "feed": null
+        }
+      },
+      "text": "Skipping is unavailable right now."
+    },
+    {
+      "name": "start over with alive feed moves only the replay (1)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": -245000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 245000,
+              "targetMs": 0,
+              "liveClock": false,
+              "targetClockMs": 0
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        },
+        "targetMs": 0,
+        "durationMs": 600000,
+        "pair": true
+      },
+      "expected": {
+        "kind": "startedOver",
+        "positionMs": 0,
+        "durationMs": 600000
+      },
+      "text": "Started over · 0:00 / 10:00"
+    },
+    {
+      "name": "start over with alive feed moves only the replay (2)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "targetMs": null,
+        "durationMs": 600000,
+        "pair": true
+      },
+      "expected": {
+        "kind": "refused",
+        "refusal": {
+          "kind": "atStart",
+          "feed": "b"
+        }
+      },
+      "text": "B is at its start; neither feed moved."
+    }
+  ]
+}

@@ -143,8 +143,21 @@ test.describe('product shell', () => {
       // A renderer that is gone ends it.
       expect(await set(true)).toBe('ok');
       expect(await held()).toBe(1);
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
-      await expect.poll(held).toBe(0);
+      // The renderer is killed and reloaded from main, each step bounded, so
+      // the app always closes with a live page (a crashed one could hang
+      // Playwright's close on a slow runner).
+      expect(await app.evaluate(({ BrowserWindow, powerSaveBlocker }) => new Promise<string | number>(resolve => {
+        const contents = BrowserWindow.getAllWindows()[0].webContents, timer = setTimeout(() => resolve('renderer not gone'), 15000);
+        contents.once('render-process-gone', () => setImmediate(() => { clearTimeout(timer);
+          resolve(Array.from({ length: 64 }, (_, id) => id).filter(id => powerSaveBlocker.isStarted(id)).length); }));
+        process.kill(contents.getOSProcessId(), 'SIGKILL');
+      }))).toBe(0);
+      expect(await app.evaluate(({ BrowserWindow }) => new Promise<string>(resolve => {
+        const contents = BrowserWindow.getAllWindows()[0].webContents, timer = setTimeout(() => resolve('not reloaded'), 15000);
+        contents.once('did-finish-load', () => { clearTimeout(timer); resolve('reloaded'); });
+        contents.reload();
+      }))).toBe('reloaded');
+      expect(await held()).toBe(0);
     } finally { await app.close(); }
   });
 

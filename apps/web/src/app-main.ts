@@ -412,6 +412,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
         saving = true; submit.disabled = true; input.disabled = true; feedback.textContent = 'Resolving stream…';
         void (async () => {
           try {
+            // A lookup is a catalog call, as on Android: shown listings' continuations may be discarded.
+            if (metadata) discovery?.catalogCall();
             resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw Error('Invalid link');

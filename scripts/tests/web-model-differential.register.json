@@ -1,0 +1,383 @@
+{
+ "description": "Known disagreements between the model's conformance vectors and the existing web/desktop TypeScript (scripts/tests/web-model-differential.test.mjs). Each reason cites the design's drift item or decision (docs core-data-model.md); the adopted rule is the design's.",
+ "disagreements": [
+  {
+   "case": "links-abema/parse-abema-link.json :: trailing tab (Q2)",
+   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
+  },
+  {
+   "case": "links-abema/parse-abema-link.json :: trailing line feed (Q2)",
+   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
+  },
+  {
+   "case": "links-abema/parse-abema-link.json :: trailing CRLF (Q2)",
+   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
+  },
+  {
+   "case": "links-abema/parse-abema-link.json :: empty userinfo",
+   "reason": "Drift 16: WHATWG URL drops an empty userinfo, so the web accepts https://@host/...; the shared rule (Android) refuses it."
+  },
+  {
+   "case": "links-twitch/parse-twitch-input.json :: trailing tab (Q2)",
+   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab or LF is refused; the shared rule trims Unicode white space first."
+  },
+  {
+   "case": "links-twitch/parse-twitch-input.json :: trailing line feed (Q2)",
+   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab or LF is refused; the shared rule trims Unicode white space first."
+  },
+  {
+   "case": "links-twitch/parse-twitch-input.json :: uppercase scheme (Q2)",
+   "reason": "Q2 (drift 15): the web's connected Twitch parser requires lowercase https://; the shared rule accepts any scheme case."
+  },
+  {
+   "case": "links-twitch/parse-twitch-input.json :: empty userinfo",
+   "reason": "Drift 16: WHATWG URL drops an empty userinfo, so the web accepts https://@host/...; the shared rule (Android) refuses it."
+  },
+  {
+   "case": "links-twitch/parse-twitch-input.json :: unparsable URL",
+   "reason": "Drift 17: the web's connected parser throws an uncaught TypeError from new URL(); the shared parser returns InvalidInput."
+  },
+  {
+   "case": "migrate-desktop-grants/migrate-from-desktop-abema-grant.json :: duplicate key (JSON.parse kept the last)",
+   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key; the model refuses duplicates. Not a numbered drift item."
+  },
+  {
+   "case": "migrate-desktop-grants/migrate-from-desktop-abema-grant.json :: Twitch reserved instance (desktop accepted it)",
+   "reason": "Drift 12: desktop ABEMA store accepts the Twitch reserved ID; the shared rule refuses the other service's reserved ID."
+  },
+  {
+   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: no grant with an invalid new generation",
+   "reason": "Model-only input: the migration's cleared_generation parameter has no web equivalent."
+  },
+  {
+   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: duplicate key",
+   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key; the model refuses duplicates. Not a numbered drift item."
+  },
+  {
+   "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: lifetime beyond 2^31-1 seconds (the web did not check)",
+   "reason": "Twitch grant rule: providerExpiresAtMs - savedAtMs is at most 2^31-1 s in the shared record; the web store did not bound it (drift 30 area)."
+  },
+  {
+   "case": "migrate-web-routes/migrate-from-web-route-inventory.json [desktop store] :: non-canonical stored configuration restores",
+   "reason": "Drift 25: desktop requires the stored text to equal the parser's canonical output; the shared rule restores by parse rules only (Android)."
+  },
+  {
+   "case": "migrate-web-routes/migrate-from-web-route-inventory.json [desktop store] :: duplicate JSON key",
+   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key, so desktop reads an inventory the model refuses. Not a numbered drift item."
+  },
+  {
+   "case": "migrate-web-setup/migrate-from-web-app-config.json :: supplementary Cf name accepted (Q1)",
+   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
+  },
+  {
+   "case": "migrate-web-setup/migrate-from-web-app-config.json :: stream ID repeated across providers (Q7)",
+   "reason": "Q7 (drift 11): the web checks stream-ID uniqueness per provider; the shared rule requires it across the setup."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
+   "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: Twitch broadcaster with an ABEMA broadcast slot (JVM)",
+   "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: ABEMA channel with its broadcast slot (JVM)",
+   "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: a collection has no playback kind",
+   "reason": "Drift 18 area: the web keys any non-VIDEO feed as LIVE, collections included; the shared rule gives a collection no playback kind and refuses to key it."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: an unsupported intent cannot be keyed",
+   "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: an uppercase instance ID",
+   "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: an uppercase provider",
+   "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-identity.json :: a non-ASCII identity (the web keyed it; Android's resources refuse it)",
+   "reason": "Input validation: PairOffsetIdentity.forPair keyed a non-ASCII identity; the shared resource rule (Android) refuses it."
+  },
+  {
+   "case": "pair-offset-key/pair-offset-legacy-web-identity.json :: an unsupported intent cannot be keyed",
+   "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
+  },
+  {
+   "case": "provider-registry/provider-registry-problem.json :: unsupported service kept",
+   "reason": "M6: the web's service type is closed (abema, twitch); the model keeps an unsupported service."
+  },
+  {
+   "case": "provider-registry/provider-registry-problem.json :: thirty-three previous routes",
+   "reason": "Drift 6/7: the web has no previous-routes list; the projection drops it, so its limit is model-only."
+  },
+  {
+   "case": "provider-registry/provider-registry-problem.json :: route snapshot too long",
+   "reason": "Drift 6: web route references have no name snapshot; the projection drops it, so its rule is model-only."
+  },
+  {
+   "case": "provider-registry/provider-registry-problem.json :: extra at an unknown path",
+   "reason": "M6: unknown-field preservation (ExtraField paths) is model-only; the web refuses unknown fields outright."
+  },
+  {
+   "case": "provider-registry/route-pool-problem.json :: snapshot with control",
+   "reason": "Drift 6: web route references have no name snapshot; the projection drops it, so its rule is model-only."
+  },
+  {
+   "case": "quality/quality-preference-problem.json :: unsupported codec kept",
+   "reason": "M6: the web's codec set is closed; the model keeps a well-formed unknown codec as unsupported."
+  },
+  {
+   "case": "resource/resource-problem.json :: unsupported intent token kept",
+   "reason": "M6: the web's intent set is closed; the model keeps a well-formed unknown intent as unsupported."
+  },
+  {
+   "case": "route-http-connect/admit-route-import.json :: rightmost label starting with a digit (java.net.URI)",
+   "reason": "Not in the design's register: the web's hand-written host check accepts proxy.1example; Android (java.net.URI) and the shared rule refuse a rightmost label starting with a digit."
+  },
+  {
+   "case": "route-http-connect/admit-route-import.json :: not offered",
+   "reason": "Drift 27 / UX-016: the offered-kind check (Kind) belongs to the importing store (desktop RouteStore), not parseAppRoute; the shared admit applies it."
+  },
+  {
+   "case": "route-openconnect/admit-route-import.json :: CR-only lines: recognized, then refused (Android)",
+   "reason": "Drift 24: the web refuses a CR-only OpenConnect file as Format; Android recognizes it and refuses it as Value."
+  },
+  {
+   "case": "route-openconnect/restore-route.json :: SOCKS5 older non-canonical spelling restores",
+   "reason": "Drift 25: web/desktop require canonical byte equality for stored routes; the shared rule restores by parse rules only (Android)."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: CR-only lines (Android splits CR, LF and CRLF)",
+   "reason": "Drift 23: the web splits WireGuard lines on LF only; Android and the shared rule split CR, LF and CRLF."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: no DNS",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: IPv4 DNS outside AllowedIPs",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 DNS outside AllowedIPs",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 DNS without an IPv6 address",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: IPv4 DNS without an IPv4 address",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: unspecified IPv4 DNS",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: unspecified IPv6 DNS",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: unspecified interface address",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: unspecified IPv6 interface address",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 interface with MTU 1200",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 interface with MTU 1279",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: one of two DNS servers unrouted",
+   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: kind not offered",
+   "reason": "Drift 27 / UX-016: the offered-kind check (Kind) belongs to the importing store (desktop RouteStore), not parseAppRoute; the shared admit applies it."
+  },
+  {
+   "case": "route-wireguard/admit-route-import.json :: admit: nothing offered",
+   "reason": "Drift 27 / UX-016: the offered-kind check (Kind) belongs to the importing store (desktop RouteStore), not parseAppRoute; the shared admit applies it."
+  },
+  {
+   "case": "route-wireguard/restore-route.json :: an older profile without DNS stays usable",
+   "reason": "Drift 25: web/desktop require canonical byte equality (and the web parser's rules) for stored routes; the shared restore applies parse rules only, without admit."
+  },
+  {
+   "case": "route-wireguard/restore-route.json :: an older profile with unrouted DNS stays usable",
+   "reason": "Drift 25: web/desktop require canonical byte equality (and the web parser's rules) for stored routes; the shared restore applies parse rules only, without admit."
+  },
+  {
+   "case": "route-wireguard/restore-route.json :: an older profile with MTU 1200 stays usable",
+   "reason": "Drift 25: web/desktop require canonical byte equality (and the web parser's rules) for stored routes; the shared restore applies parse rules only, without admit."
+  },
+  {
+   "case": "stream-list/stream-list-problem.json :: replay length on a video",
+   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+  },
+  {
+   "case": "stream-list/stream-list-problem.json :: replay length above a week",
+   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+  },
+  {
+   "case": "stream-list/stream-list-problem.json :: zero duration",
+   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+  },
+  {
+   "case": "stream-list/stream-list-problem.json :: scheduled start beyond the bound",
+   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+  },
+  {
+   "case": "stream-list/stream-list-problem.json :: negative scheduled start",
+   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+  },
+  {
+   "case": "stream-list/stream-list-problem.json :: bad quality",
+   "reason": "Drift 7: web streams have no availability, start, length or quality fields; the projection drops them, so their rules are model-only."
+  },
+  {
+   "case": "text/text-problem.json :: flag emoji with supplementary tag characters passes (Q1)",
+   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
+  },
+  {
+   "case": "text/text-problem.json :: supplementary language tag passes (Q1)",
+   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
+  },
+  {
+   "case": "text/text-problem.json :: supplementary Kaithi number sign passes (Q1)",
+   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
+  },
+  {
+   "case": "twitch-token-response/parse-twitch-token-response.json :: fractional 3600.0 refused (web accepted it)",
+   "reason": "Drift 34: JSON.parse turns 3600.0 into the safe integer 3600, which the web accepts; Android and the shared rule refuse fractional lifetimes."
+  },
+  {
+   "case": "twitch-token-response/parse-twitch-token-response.json :: exponent lifetime refused",
+   "reason": "Drift 34: JSON.parse turns an exponent into a safe integer, which the web accepts; Android and the shared rule refuse it."
+  },
+  {
+   "case": "twitch-token-response/parse-twitch-token-response.json :: duplicate key",
+   "reason": "Strict JSON: JSON.parse keeps the last duplicate key; the model refuses duplicates in provider responses. Not a numbered drift item (see the report: confirm against Android's parser)."
+  },
+  {
+   "case": "twitch-token-response/parse-twitch-token-response.json :: body above 16 KiB",
+   "reason": "Drift 36 area: the web reads Twitch OAuth responses up to 64 KiB; Android and the shared rule refuse bodies above 16 KiB."
+  },
+  {
+   "case": "twitch-validate-response/parse-twitch-validate-response.json :: null login accepted (web refused it)",
+   "reason": "Drift 33: the web refuses login: null in a validate response; Android and the shared rule accept it."
+  },
+  {
+   "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",
+   "reason": "Drift 34: JSON.parse turns a fractional-looking integer lifetime into a safe integer, which the web accepts; the shared rule refuses it."
+  },
+  {
+   "case": "viewer-selection/viewer-selection-problem.json :: bad provider",
+   "reason": "Model-only field: web episode choices have no provider; the projection drops it."
+  }
+ ],
+ "skipped": [
+  {
+   "suites": "documents/",
+   "reason": "Canonical documents (envelope, unknown fields, versions) have no TypeScript equivalent; the web stores its own schema-1 shapes."
+  },
+  {
+   "suites": "grant-abema/abema-grant-",
+   "reason": "The canonical ABEMA grant record has no TypeScript equivalent; desktop's store is run through migrate-desktop-grants, its bearer rule through decode-abema-bearer."
+  },
+  {
+   "suites": "grant-abema/reveal-",
+   "reason": "Reveal functions of the opaque record; no TypeScript equivalent."
+  },
+  {
+   "suites": "grant-twitch/",
+   "reason": "The canonical Twitch grant record and its transitions; the web's stored record is run through migrate-web-grants and its responses through the token and validate suites."
+  },
+  {
+   "suites": "ids/",
+   "reason": "UUID checks are covered through validateAppConfig in the registry and selection suites; no exported web function."
+  },
+  {
+   "suites": "limits/",
+   "reason": "Model constants."
+  },
+  {
+   "suites": "links-abema/abema-link-title.json",
+   "reason": "The web builds titles only inside localPublicLink (covered by parse-abema-link)."
+  },
+  {
+   "suites": "migrate-android-",
+   "reason": "Android binary formats; no TypeScript reader."
+  },
+  {
+   "suites": "migrate-desktop-grants/migrated-",
+   "reason": "Canonical output of the migration; no TypeScript equivalent."
+  },
+  {
+   "suites": "migrate-web-grants/migrated-",
+   "reason": "Canonical output of the migration; no TypeScript equivalent."
+  },
+  {
+   "suites": "pair-offsets/",
+   "reason": "The canonical pair-offset document; the web's own schema-1 records are run through migrate-web-pair-offsets."
+  },
+  {
+   "suites": "provider-registry/provider-registry-",
+   "reason": "Registry edits (add, create with a caller ID, rename, remove, reorder, set routes) are inline UI code on the web; naming is run through next-default-name and validation through registry-problem."
+  },
+  {
+   "suites": "replay-position",
+   "reason": "Replay positions exist only on Android."
+  },
+  {
+   "suites": "resource/playback-kind.json",
+   "reason": "The web's playback kind is inline in app-playback.ts; its effect is run through the pair-offset key suites (drift 18)."
+  },
+  {
+   "suites": "resource/service-from-token.json",
+   "reason": "The web's service type is closed; no parser."
+  },
+  {
+   "suites": "route-inventory/",
+   "reason": "The canonical route inventory; the web's IndexedDB store needs WebCrypto origin keys, and desktop's store is run through migrate-web-routes. parsed-route-info is run through admit."
+  },
+  {
+   "suites": "stream-list/stream-",
+   "reason": "Stream-list edits are inline UI code on the web; validation is run through stream-list-problem."
+  },
+  {
+   "suites": "text/utf16-length.json",
+   "reason": "JavaScript string length is the definition; nothing to compare."
+  },
+  {
+   "suites": "text-settings/",
+   "reason": "Provider text settings exist only on Android."
+  },
+  {
+   "suites": "twitch-token-response/reveal-",
+   "reason": "Reveal function of the opaque token grant; no TypeScript equivalent."
+  },
+  {
+   "suites": "twitch-token-response/twitch-token-info.json",
+   "reason": "View of the opaque token grant; the lifetime is compared in parse-twitch-token-response."
+  },
+  {
+   "suites": "viewer-selection/decode-android-episode-choice.json",
+   "reason": "Android saved-state strings; no TypeScript equivalent."
+  }
+ ]
+}

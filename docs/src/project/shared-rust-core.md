@@ -10,11 +10,12 @@ Android uses for its feed failures, waiting, automatic feed recovery and ended
 feeds, and the web viewer for its feed failures and waiting. The third is the
 [timing engine](#timing): Advance, building delay, skip/Live/Start over, the
 pair offset session and remembered replay positions. The fourth is
-[catalog paging](#catalog-paging), which Android's Find streams uses. The fifth
-is the [route ownership engine](#route-ownership), which no platform calls yet.
-The [picker](#picker) holds A/B selection and episode resolution for the
-Android and web source pickers. The core does not own players, accounts, route transports,
-networking, secrets, persistence or a user interface.
+[catalog paging](#catalog-paging), which Android's and the web's Find streams
+use. The fifth is the [route ownership engine](#route-ownership), which
+Android, web and desktop use. The [picker](#picker) holds A/B selection and
+episode resolution for the Android and web source pickers. The core does not
+own players, accounts, route transports, networking, secrets, persistence or a
+user interface.
 
 The [account schedules](#account-schedules) engine decides when Android renews
 ABEMA grants and validates or refreshes Twitch grants, and how Twitch device
@@ -518,9 +519,16 @@ Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a
 `listed` outcome names each entry by its source (`previous` or `page` with an
 index), and navigation outcomes name the tab listings to keep and forget. Tab
-ids are the host's own (`@all` is Android's All tab). The web's Find streams
-(`app-discovery.ts`) still has its own copy of these rules; its switch follows
-[#1017](https://github.com/altendky/tachiai/pull/1017).
+ids are the host's own (`@all` is Android's All tab).
+
+The web and desktop Find streams (`app-discovery.ts`) call the same exports
+through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
+with each entry's provider service as the key's provider. Like Android, it
+treats every listing shown or kept as possibly discarding its continuation
+whenever another catalog call runs (a browse, a refresh or an Add link
+lookup); a listed page renews its own. More, and Retry catalog after a failed
+More, then rebuild that listing. The core loads with the page's WebAssembly
+module; Find streams shows its progress bar until it is ready.
 
 ## Timing
 

@@ -489,6 +489,29 @@ grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md). They stay in the app origin's
 IndexedDB and refresh through the browser code described above.
 
+Route changes during playback follow Android (user decision, 2026-12-02): only
+automatic route recovery moves a playing feed, and settings changes apply at
+the next Watch. On Android the playback run owns its route session until every
+dependent feed stops. Desktop has one route per provider for the whole app, so
+Watch instead holds each of its providers' current route, System network or a
+saved route, in main until all of that provider's feeds stop or the viewer
+closes. Main releases a window's holds when its page reloads or navigates,
+its renderer is gone, or it is destroyed. While a provider is held, a change
+to its first route and the deletion of its saved route wait: its dispatcher
+entry and route-sidecar stay, so the playing feeds neither move nor fall back
+to System network, and the change applies once the hold is released. A held
+route stays ready for its playback, while requests that wait for the newly
+chosen saved route, such as its account and Find streams, wait until the
+release, because one provider cannot use two routes at once on desktop.
+This includes System network: on desktop the page's Twitch account, Find
+streams and link lookup and ABEMA's discovery wait for main to report their
+route, System network too, and main's ABEMA account and runtime downloads
+wait as well, so no request goes over a held route it was not chosen for.
+Android binds each connection to its own route session instead, so there an
+account transaction on the new route can run during playback. A route-sidecar
+that exits still fails its provider closed; automatic recovery is
+[#971](https://github.com/altendky/tachiai/issues/971).
+
 A saved WireGuard route's public key, shown beside it as on Android, is
 derived in the main process with Node's WebCrypto X25519 and sent with the
 summary; its private key stays in main. The page derives the key for an
@@ -636,6 +659,23 @@ continuation tokens over the account bridge. Desktop browses Channels and My
 List through an imported ABEMA route as well as System network; the browser
 build still browses ABEMA only on System network and has no My List.
 
+A Twitch instance whose first route is an imported route uses it on desktop
+([#968](https://github.com/altendky/tachiai/issues/968)) as Android does
+(`AndroidTwitchProviderCatalog`): its account's activation, polling,
+validation and revocation, its Following, Live channels, search and link
+lookup, and its playback all go over that route, with no System network
+fallback. The page's requests reach Twitch's hosts through the app session's
+route dispatcher like ABEMA's; the account also waits for the route before its
+first check and before each request, and a request is refused, not sent,
+while the route is starting, failed or no longer Twitch's. Android binds each
+connection to the instance's route instead. A playing feed keeps its route
+when its routed instance is deleted, as on Android, through the playback hold
+described above. The Connection section shows **Connected ·** and the route's
+name, as it shows **Connected · System network**. The browser build has
+no route transport, so there a routed Twitch instance still reads "The
+selected route is unavailable in this browser."; on desktop an instance with
+no route asks "Choose a route to use this provider.", as Android does.
+
 Deleting a Twitch instance on either platform clears its saved authorization
 through Forget ([#924](https://github.com/altendky/tachiai/issues/924)).
 Android invalidates the instance's catalog grant store at once, so a device
@@ -648,8 +688,11 @@ diagnostics and its pending-clear marker keeps the record unreadable, as after
 a failed Forget. As Forget does, Android sends no request and leaves the
 record's Keystore key in place. On desktop the app page runs the instance's
 Forget when it is deleted: it ends a pending activation, clears the record in
-the private database and, when the instance's first route is System network,
-revokes the grant at Twitch. A viewer already running with the deleted
+the private database and revokes the grant at Twitch over the instance's first
+route: System network, or a saved route that still carries Twitch. Deleting the
+only instance on a saved route moves Twitch off that route first, so its
+revocation is refused rather than sent direct and the record is cleared
+locally. A viewer already running with the deleted
 instance's account keeps it until that viewer is released, and the account is
 forgotten then.
 

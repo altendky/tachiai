@@ -37,6 +37,10 @@ export interface AppPlaybackRoutes {
   usable(routeId: string): boolean;
   ready(service: AppService, routeId: string): Promise<boolean>;
   subscribe(changed: () => void): () => void;
+  // Playback holds each provider's route from Watch until its feeds stop, so
+  // route changes wait for the next Watch (DesktopAppRoutes.hold).
+  hold?(session: string, service: AppService, route: string): Promise<boolean>;
+  release?(session: string, service?: AppService): void;
 }
 
 const stoppable = (ready: Promise<boolean>, signal?: AbortSignal) => !signal ? ready : new Promise<boolean>(resolve => {
@@ -209,13 +213,31 @@ export class BrowserAppPlayback implements AppPlayback {
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
       for (const { id, source } of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(id); feedOwners.get(id)!.abort(); }
     }));
+    // In the desktop app playback holds each provider's route, as an Android
+    // playback run owns its route session: a route change or deletion waits
+    // until the provider's feeds have all stopped, and none falls back to
+    // System network meanwhile.
+    const session = crypto.randomUUID(), routes = this.routes, held = new Set<AppService>();
+    const releaseRoute = (service: AppService) => { if (held.delete(service)) routes?.release?.(session, service); };
+    for (const service of plan.keys()) {
+      const owners = feeds.filter(feed => feed.source.service === service).map(feed => feedOwners.get(feed.id)!);
+      for (const owner of owners) owner.signal.addEventListener('abort', () => { if (owners.every(other => other.signal.aborted)) releaseRoute(service); }, { once: true });
+    }
     try {
-      // Each provider's imported route carries its traffic before any feed.
-      // Only its first route is tried; Stop during startup ends the wait.
+      // Each provider's imported route carries its traffic before any feed,
+      // held for this playback. Only its first route is tried; Stop during
+      // startup ends the wait.
       for (const [service, route] of plan) {
         const step = { service, route, count: feeds.find(feed => feed.source.service === service)!.source.routes.length };
         startup?.progress({ ...step, phase: 'trying' });
-        const ready = route === 'system' || this.routes?.usable(route) === true && await stoppable(this.routes.ready(service, route), startup?.signal);
+        if (routes?.hold) {
+          if (!await stoppable(routes.hold(session, service, route), startup?.signal)) {
+            if (startup?.signal.aborted) throw Error('Playback stopped.');
+            startup?.progress({ ...step, phase: 'failed' }); throw Error('Selected stream unavailable.');
+          }
+          held.add(service);
+        }
+        const ready = route === 'system' || routes?.usable(route) === true && await stoppable(routes.ready(service, route), startup?.signal);
         if (startup?.signal.aborted) throw Error('Playback stopped.');
         if (!ready) { startup?.progress({ ...step, phase: 'failed' }); throw Error('Selected stream unavailable.'); }
         startup?.progress({ ...step, phase: 'selected' });
@@ -225,6 +247,8 @@ export class BrowserAppPlayback implements AppPlayback {
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
+      // The whole session, including a hold whose answer was lost.
+      if (routes?.hold) { held.clear(); routes.release?.(session); }
       if (entered) header.hidden = false;
       await store.close().catch(() => {}); this.active = false; this.changed();
     }

@@ -183,3 +183,6 @@ rules: playback timing and seek planning. Its independent Rust, native-binding
 and browser-binding packages retain platform playback, authentication, routing
 and UI behind host adapters. This does not establish iOS or desktop provider
 support; those integration reviews and device tests remain separate.
+The [core route ownership engine](core-route-ownership.md) designs the next
+extraction: route selection, holds and automatic route recovery as one Rust
+state machine that Android, desktop and the web drive.

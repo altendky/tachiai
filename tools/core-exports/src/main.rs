@@ -1,13 +1,24 @@
-//! Lists `tachiai-core`'s `#[export]` items and checks every binding has them.
+//! Lists the binding crates' `#[export]` items and checks every binding has them.
 //!
 //! The list comes from the Rust source, not from UniFFI or wasm-bindgen
 //! metadata, so a binding that silently loses its exports (#800) fails here.
 //! Each exported function must also have a conformance vector suite.
 //!
+//! Each crate is one UniFFI namespace (`--module NAME=SOURCE`), with its own
+//! generated Kotlin and Swift file; the JavaScript module holds every crate.
+//!
 //! ```text
-//! tachiai-core-exports --source packages/core/src --conformance conformance \
-//!     --output build/core/exports.json [--kotlin FILE] [--swift FILE] [--typescript FILE]...
+//! tachiai-core-exports --module tachiai_core=packages/core/src \
+//!     --module tachiai_model=packages/model/src --conformance conformance \
+//!     --output build/core/exports.json [--kotlin NAME=FILE]... [--swift NAME=FILE]... \
+//!     [--typescript FILE]...
 //! ```
+//!
+//! `exports.json` lists, for each function, its module, binding name,
+//! parameters with their kinds (`plain`, `bytes` or `opaque`), result kind
+//! (`plain`, `bytes`, `opaque` or `void`) and thrown error type; and for each
+//! type its module and kind (`record`, `enum`, `error` or `opaque`). The
+//! Kotlin and JavaScript runners use it to convert vector values.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -15,34 +26,40 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
-use syn::{Attribute, FnArg, Item, Pat};
+use syn::{Attribute, FnArg, Item, Pat, ReturnType, Type};
 
 #[derive(Default)]
 struct Arguments {
-    source: Option<PathBuf>,
+    modules: Vec<(String, PathBuf)>,
     conformance: Option<PathBuf>,
     output: Option<PathBuf>,
-    kotlin: Vec<PathBuf>,
-    swift: Vec<PathBuf>,
+    kotlin: Vec<(String, PathBuf)>,
+    swift: Vec<(String, PathBuf)>,
     typescript: Vec<PathBuf>,
+}
+
+fn named(value: &str) -> Result<(String, PathBuf), String> {
+    let (name, path) = value
+        .split_once('=')
+        .ok_or_else(|| format!("{value}: expected NAME=PATH"))?;
+    Ok((name.to_owned(), PathBuf::from(path)))
 }
 
 fn parse_arguments() -> Result<Arguments, String> {
     let mut parsed = Arguments::default();
-    let mut arguments = std::env::args_os().skip(1);
+    let mut arguments = std::env::args().skip(1);
     while let Some(flag) = arguments.next() {
         let value = arguments
             .next()
-            .map(PathBuf::from)
-            .ok_or_else(|| format!("{} needs a value", flag.to_string_lossy()))?;
-        match flag.to_str() {
-            Some("--source") => parsed.source = Some(value),
-            Some("--conformance") => parsed.conformance = Some(value),
-            Some("--output") => parsed.output = Some(value),
-            Some("--kotlin") => parsed.kotlin.push(value),
-            Some("--swift") => parsed.swift.push(value),
-            Some("--typescript") => parsed.typescript.push(value),
-            _ => return Err(format!("unknown argument {}", flag.to_string_lossy())),
+            .ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag.as_str() {
+            "--module" => parsed.modules.push(named(&value)?),
+            "--conformance" => parsed.conformance = Some(PathBuf::from(value)),
+            "--output" => parsed.output = Some(PathBuf::from(value)),
+            "--kotlin" => parsed.kotlin.push(named(&value)?),
+            "--swift" => parsed.swift.push(named(&value)?),
+            "--typescript" => parsed.typescript.push(PathBuf::from(value)),
+            _ => return Err(format!("unknown argument {flag}")),
         }
     }
     Ok(parsed)
@@ -66,43 +83,131 @@ fn files(directory: &Path, extension: &str, found: &mut Vec<PathBuf>) -> Result<
     Ok(())
 }
 
-fn is_export(attributes: &[Attribute]) -> bool {
+/// The `#[export]` attribute's argument (`""`, `"error"` or `"opaque"`), if any.
+fn export_variant(attributes: &[Attribute]) -> Option<String> {
     attributes
         .iter()
-        .any(|attribute| attribute.path().is_ident("export"))
+        .find(|attribute| attribute.path().is_ident("export"))
+        .map(|attribute| match &attribute.meta {
+            syn::Meta::List(list) => list.tokens.to_string(),
+            _ => String::new(),
+        })
+}
+
+struct Function {
+    module: String,
+    /// Binding (camelCase) parameter names and their kinds.
+    parameters: Vec<(String, &'static str)>,
+    returns: &'static str,
+    throws: Option<String>,
+}
+
+struct TypeExport {
+    module: String,
+    kind: &'static str,
 }
 
 #[derive(Default)]
 struct Exports {
-    /// Function name to its parameter names, in order.
-    functions: BTreeMap<String, Vec<String>>,
-    types: BTreeSet<String>,
+    functions: BTreeMap<String, Function>,
+    types: BTreeMap<String, TypeExport>,
 }
 
-fn collect(items: &[Item], exports: &mut Exports, errors: &mut Vec<String>) {
+fn generic_argument<'a>(ty: &'a Type, wrapper: &str, position: usize) -> Option<&'a Type> {
+    let Type::Path(path) = ty else { return None };
+    let segment = path.path.segments.last()?;
+    if segment.ident != wrapper {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    match arguments.args.iter().nth(position) {
+        Some(syn::GenericArgument::Type(inner)) => Some(inner),
+        _ => None,
+    }
+}
+
+/// How a top-level value crosses the bindings, as `#[export]` decides it.
+fn value_kind(ty: &Type) -> &'static str {
+    if matches!(ty, Type::Reference(_)) || generic_argument(ty, "Arc", 0).is_some() {
+        "opaque"
+    } else if generic_argument(ty, "Vec", 0)
+        .is_some_and(|inner| matches!(inner, Type::Path(path) if path.path.is_ident("u8")))
+    {
+        "bytes"
+    } else {
+        "plain"
+    }
+}
+
+fn type_name(ty: &Type) -> Option<String> {
+    match ty {
+        Type::Path(path) => path
+            .path
+            .segments
+            .last()
+            .map(|segment| segment.ident.to_string()),
+        _ => None,
+    }
+}
+
+fn collect(items: &[Item], module: &str, exports: &mut Exports, errors: &mut Vec<String>) {
     for item in items {
-        let (attributes, name, parameters) = match item {
-            Item::Fn(item) => (
-                &item.attrs,
-                item.sig.ident.to_string(),
-                Some(parameters(&item.sig.inputs)),
-            ),
-            Item::Struct(item) => (&item.attrs, item.ident.to_string(), None),
-            Item::Enum(item) => (&item.attrs, item.ident.to_string(), None),
+        let name = match item {
+            Item::Fn(item) => item.sig.ident.to_string(),
+            Item::Struct(item) => item.ident.to_string(),
+            Item::Enum(item) => item.ident.to_string(),
             Item::Mod(item) => {
                 if let Some((_, items)) = &item.content {
-                    collect(items, exports, errors);
+                    collect(items, module, exports, errors);
                 }
                 continue;
             }
             _ => continue,
         };
-        if !is_export(attributes) {
+        let attributes = match item {
+            Item::Fn(item) => &item.attrs,
+            Item::Struct(item) => &item.attrs,
+            Item::Enum(item) => &item.attrs,
+            _ => continue,
+        };
+        let Some(variant) = export_variant(attributes) else {
             continue;
-        }
-        let duplicate = match parameters {
-            Some(parameters) => exports.functions.insert(name.clone(), parameters).is_some(),
-            None => !exports.types.insert(name.clone()),
+        };
+        let duplicate = match item {
+            Item::Fn(item) => {
+                let (returns, throws) = match &item.sig.output {
+                    ReturnType::Default => ("void", None),
+                    ReturnType::Type(_, output) => match (
+                        generic_argument(output, "Result", 0),
+                        generic_argument(output, "Result", 1),
+                    ) {
+                        (Some(success), Some(error)) => (value_kind(success), type_name(error)),
+                        _ => (value_kind(output), None),
+                    },
+                };
+                let function = Function {
+                    module: module.to_owned(),
+                    parameters: parameters(&item.sig.inputs),
+                    returns,
+                    throws,
+                };
+                exports.functions.insert(name.clone(), function).is_some()
+            }
+            _ => {
+                let kind = match (item, variant.as_str()) {
+                    (_, "opaque") => "opaque",
+                    (_, "error") => "error",
+                    (Item::Enum(_), _) => "enum",
+                    _ => "record",
+                };
+                let export = TypeExport {
+                    module: module.to_owned(),
+                    kind,
+                };
+                exports.types.insert(name.clone(), export).is_some()
+            }
         };
         if duplicate {
             errors.push(format!("`{name}` is exported twice"));
@@ -110,14 +215,17 @@ fn collect(items: &[Item], exports: &mut Exports, errors: &mut Vec<String>) {
     }
 }
 
-/// Binding (camelCase) parameter names; `#[export]` rejects other patterns.
-fn parameters(inputs: &syn::punctuated::Punctuated<FnArg, syn::token::Comma>) -> Vec<String> {
+/// Binding (camelCase) parameter names and kinds; `#[export]` rejects other patterns.
+fn parameters(
+    inputs: &syn::punctuated::Punctuated<FnArg, syn::token::Comma>,
+) -> Vec<(String, &'static str)> {
     inputs
         .iter()
         .filter_map(|input| match input {
             FnArg::Typed(typed) => match typed.pat.as_ref() {
-                Pat::Ident(pattern) => Some(camel_case(
-                    pattern.ident.to_string().trim_start_matches("r#"),
+                Pat::Ident(pattern) => Some((
+                    camel_case(pattern.ident.to_string().trim_start_matches("r#")),
+                    value_kind(&typed.ty),
                 )),
                 _ => None,
             },
@@ -156,16 +264,25 @@ fn declares(tokens: &[&str], pattern: &[&str]) -> bool {
         .any(|window| window == pattern)
 }
 
+/// Checks one generated file for the exports of `module` (every module when `None`).
+///
+/// `type_patterns` gives, for a type kind and its name, the token sequences
+/// that declare it.
 fn check_binding(
     path: &Path,
     exports: &Exports,
+    module: Option<&str>,
     function_pattern: impl Fn(&str) -> Vec<String>,
-    type_patterns: &[&[&str]],
+    type_patterns: impl Fn(&str, &str) -> Vec<Vec<String>>,
     errors: &mut Vec<String>,
 ) -> Result<String, String> {
     let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let found = tokens(&text);
-    for function in exports.functions.keys() {
+    let included = |item_module: &str| module.is_none_or(|module| module == item_module);
+    for (function, export) in &exports.functions {
+        if !included(&export.module) {
+            continue;
+        }
         let pattern = function_pattern(&camel_case(function));
         let pattern: Vec<&str> = pattern.iter().map(String::as_str).collect();
         if !declares(&found, &pattern) {
@@ -175,10 +292,12 @@ fn check_binding(
             ));
         }
     }
-    for name in &exports.types {
-        let present = type_patterns.iter().any(|prefix| {
-            let mut pattern = prefix.to_vec();
-            pattern.push(name);
+    for (name, export) in &exports.types {
+        if !included(&export.module) {
+            continue;
+        }
+        let present = type_patterns(export.kind, name).iter().any(|pattern| {
+            let pattern: Vec<&str> = pattern.iter().map(String::as_str).collect();
             declares(&found, &pattern)
         });
         if !present {
@@ -191,23 +310,40 @@ fn check_binding(
     Ok(text)
 }
 
+fn words(text: &[&str]) -> Vec<String> {
+    text.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// UniFFI's Kotlin name for an error type: `…Error` becomes `…Exception`.
+fn kotlin_type_name(kind: &str, name: &str) -> String {
+    match (kind, name.strip_suffix("Error")) {
+        ("error", Some(stem)) => format!("{stem}Exception"),
+        _ => name.to_owned(),
+    }
+}
+
 fn run() -> Result<Vec<String>, String> {
     let arguments = parse_arguments()?;
-    let source = arguments.source.ok_or("--source is required")?;
+    if arguments.modules.is_empty() {
+        return Err("at least one --module is required".to_owned());
+    }
     let conformance = arguments.conformance.ok_or("--conformance is required")?;
     let mut errors = Vec::new();
 
-    let mut sources = Vec::new();
-    files(&source, "rs", &mut sources)?;
     let mut exports = Exports::default();
-    for path in &sources {
-        let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-        let file =
-            syn::parse_file(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-        collect(&file.items, &mut exports, &mut errors);
-    }
-    if exports.functions.is_empty() {
-        errors.push(format!("no #[export] functions under {}", source.display()));
+    for (module, source) in &arguments.modules {
+        let mut sources = Vec::new();
+        files(source, "rs", &mut sources)?;
+        let before = exports.functions.len();
+        for path in &sources {
+            let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+            let file =
+                syn::parse_file(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+            collect(&file.items, module, &mut exports, &mut errors);
+        }
+        if exports.functions.len() == before {
+            errors.push(format!("no #[export] functions under {}", source.display()));
+        }
     }
 
     let mut suites = Vec::new();
@@ -241,12 +377,20 @@ fn run() -> Result<Vec<String>, String> {
 
     if let Some(output) = &arguments.output {
         let listing = json!({
-            "functions": exports.functions.iter().map(|(rust, parameters)| json!({
+            "functions": exports.functions.iter().map(|(rust, function)| json!({
                 "rust": rust,
                 "binding": camel_case(rust),
-                "parameters": parameters,
+                "module": function.module,
+                "parameters": function.parameters.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                "parameterKinds": function.parameters.iter().map(|(_, kind)| kind).collect::<Vec<_>>(),
+                "returns": function.returns,
+                "throws": function.throws,
             })).collect::<Vec<_>>(),
-            "types": exports.types,
+            "types": exports.types.iter().map(|(name, export)| json!({
+                "name": name,
+                "module": export.module,
+                "kind": export.kind,
+            })).collect::<Vec<_>>(),
         });
         if let Some(parent) = output.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -254,21 +398,36 @@ fn run() -> Result<Vec<String>, String> {
         fs::write(output, format!("{listing:#}\n")).map_err(|error| error.to_string())?;
     }
 
-    for path in &arguments.kotlin {
+    for (module, path) in &arguments.kotlin {
         check_binding(
             path,
             &exports,
+            Some(module),
             |name| vec!["fun".to_owned(), format!("`{name}`")],
-            &[&["class"]],
+            |kind, name| vec![vec!["class".to_owned(), kotlin_type_name(kind, name)]],
             &mut errors,
         )?;
     }
-    for path in &arguments.swift {
+    for (module, path) in &arguments.swift {
         check_binding(
             path,
             &exports,
+            Some(module),
             |name| vec!["public".to_owned(), "func".to_owned(), name.to_owned()],
-            &[&["public", "struct"], &["public", "enum"]],
+            |kind, name| {
+                let prefixes: &[&[&str]] = match kind {
+                    "opaque" => &[&["open", "class"]],
+                    _ => &[&["public", "struct"], &["public", "enum"]],
+                };
+                prefixes
+                    .iter()
+                    .map(|prefix| {
+                        let mut pattern = words(prefix);
+                        pattern.push(name.to_owned());
+                        pattern
+                    })
+                    .collect()
+            },
             &mut errors,
         )?;
     }
@@ -276,8 +435,22 @@ fn run() -> Result<Vec<String>, String> {
         let text = check_binding(
             path,
             &exports,
+            None,
             |name| vec!["export".to_owned(), "function".to_owned(), name.to_owned()],
-            &[&["export", "interface"], &["export", "type"]],
+            |kind, name| {
+                let prefixes: &[&[&str]] = match kind {
+                    "opaque" => &[&["export", "class"]],
+                    _ => &[&["export", "interface"], &["export", "type"]],
+                };
+                prefixes
+                    .iter()
+                    .map(|prefix| {
+                        let mut pattern = words(prefix);
+                        pattern.push(name.to_owned());
+                        pattern
+                    })
+                    .collect()
+            },
             &mut errors,
         )?;
         // Anything else exported is a leftover hand-written binding.

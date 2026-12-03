@@ -1,6 +1,7 @@
 package net.fstab.tachiai.core
 
 import java.io.File
+import java.lang.reflect.InvocationTargetException
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KType
@@ -15,36 +16,63 @@ import org.json.JSONObject
  * Kotlin bindings. Vector JSON is converted to and from the generated types by
  * reflection, following the canonical serde form: records are objects with
  * camelCase fields, fieldless enums are camelCase strings and data-carrying
- * enums are objects tagged by `kind`. No per-function code is needed here.
+ * enums (and thrown errors) are objects tagged by `kind`. No per-function code
+ * is needed here.
+ *
+ * Beyond plain values (see `packages/model/tests/conformance/main.rs`): bytes
+ * are `{"utf8": …}` or `{"hex": …}`; an opaque argument is the call producing
+ * it, `{"$call": …, "input": {…}}`; an opaque result is compared through the
+ * suite's `view`; a function that throws has the result `{"ok": value}` or
+ * `{"error": value}`. No output, `toString` or exception message may contain a
+ * canary secret, except `reveal_*` results and bytes.
  */
 object ConformanceVectors {
-    // UniFFI puts the top-level functions of `tachiai_core.kt` in this class.
-    private const val FUNCTIONS = "net.fstab.tachiai.core.Tachiai_coreKt"
-    private const val PACKAGE = "net.fstab.tachiai.core"
+    private const val CANARY = "CANARY"
 
-    class Export(val rust: String, val binding: String, val parameters: List<String>)
-    class Exports(val functions: List<Export>, val types: List<String>)
+    class Export(
+        val rust: String, val binding: String, val module: String, val parameters: List<String>,
+        val parameterKinds: List<String>, val returns: String, val throws: String?,
+    )
+    class TypeExport(val name: String, val module: String, val kind: String)
+    class Exports(val functions: List<Export>, val types: List<TypeExport>)
 
     private fun property(name: String): File = File(
         System.getProperty(name) ?: error("System property $name is set by :core's test task"))
+
+    private fun JSONArray.strings() = (0 until length()).map { getString(it) }
 
     fun exports(): Exports {
         val json = JSONObject(property("tachiai.core.exports").readText())
         val functions = json.getJSONArray("functions").let { array ->
             (0 until array.length()).map { index ->
                 val entry = array.getJSONObject(index)
-                val parameters = entry.getJSONArray("parameters")
-                Export(entry.getString("rust"), entry.getString("binding"),
-                    (0 until parameters.length()).map { parameters.getString(it) })
+                Export(entry.getString("rust"), entry.getString("binding"), entry.getString("module"),
+                    entry.getJSONArray("parameters").strings(), entry.getJSONArray("parameterKinds").strings(),
+                    entry.getString("returns"), entry.optString("throws").takeIf { !entry.isNull("throws") })
             }
         }
-        val types = json.getJSONArray("types").let { array -> (0 until array.length()).map { array.getString(it) } }
+        val types = json.getJSONArray("types").let { array ->
+            (0 until array.length()).map { index ->
+                val entry = array.getJSONObject(index)
+                TypeExport(entry.getString("name"), entry.getString("module"), entry.getString("kind"))
+            }
+        }
         return Exports(functions, types)
     }
 
+    // Each crate is its own UniFFI namespace: `tachiai_model` is generated as
+    // `net.fstab.tachiai.model`, with its top-level functions in `Tachiai_modelKt`.
+    private fun kotlinPackage(module: String) = "net.fstab.tachiai." + module.removePrefix("tachiai_")
+    private fun functionsClass(module: String) = kotlinPackage(module) + "." + module.replaceFirstChar { it.uppercaseChar() } + "Kt"
+    // UniFFI names an error type `…Error` as the exception `…Exception`.
+    private fun kotlinTypeName(type: TypeExport) =
+        if (type.kind == "error" && type.name.endsWith("Error")) type.name.removeSuffix("Error") + "Exception" else type.name
+
     /** The generated Kotlin function for an export, or a description of why it is unreachable. */
     fun function(export: Export): KFunction<*> {
-        val matches = Class.forName(FUNCTIONS).methods.filter { it.name == export.binding }
+        // A function taking an unsigned (inline class) value has a mangled JVM name.
+        val matches = Class.forName(functionsClass(export.module)).methods
+            .filter { it.name == export.binding || it.name.startsWith(export.binding + "-") }
         check(matches.size == 1) { "${export.binding}: expected one generated function, found ${matches.size}" }
         val function = checkNotNull(matches.single().kotlinFunction) { "${export.binding}: no Kotlin metadata" }
         val names = function.parameters.map { it.name }
@@ -52,43 +80,122 @@ object ConformanceVectors {
         return function
     }
 
-    fun type(name: String): KClass<*> = Class.forName("$PACKAGE.$name").kotlin
+    fun type(type: TypeExport): KClass<*> = Class.forName(kotlinPackage(type.module) + "." + kotlinTypeName(type)).kotlin
+
+    private class Outcome(val value: Any?, val error: Throwable?)
+
+    private class Runner(exports: Exports) {
+        val functions = exports.functions.associateBy { it.rust }
+        val errors = exports.types.filter { it.kind == "error" }.associate { it.name to type(it) }
+        val handles = mutableListOf<AutoCloseable>()
+
+        fun export(name: String) = functions[name] ?: error("$name is not exported")
+
+        fun call(name: String, input: JSONObject, viewed: Any? = null): Outcome {
+            val export = export(name)
+            val unknown = input.fieldNames() - export.parameters.toSet()
+            check(unknown.isEmpty()) { "unknown arguments $unknown" }
+            val function = function(export)
+            val arguments = function.parameters.mapIndexed { index, parameter ->
+                when (export.parameterKinds[index]) {
+                    "bytes" -> bytesFromJson(input.get(parameter.name!!))
+                    "opaque" -> viewed ?: opaque(input.get(parameter.name!!))
+                    else -> fromJson(input.opt(parameter.name!!), parameter.type)
+                }
+            }
+            val value = try { function.call(*arguments.toTypedArray()) } catch (error: InvocationTargetException) {
+                val cause = error.cause ?: error
+                val thrown = export.throws?.let { errors[it] }
+                if (thrown != null && thrown.isInstance(cause)) return Outcome(null, cause)
+                throw cause
+            }
+            if (value is AutoCloseable) handles += value
+            return Outcome(value, null)
+        }
+
+        fun opaque(value: Any?): Any {
+            check(value is JSONObject && value.fieldNames() == setOf("\$call", "input")) {
+                "an opaque argument is written {\"\$call\": …, \"input\": {…}}"
+            }
+            val outcome = call(value.getString("\$call"), value.getJSONObject("input"))
+            check(outcome.error == null) { "its call failed with ${outcome.error}" }
+            return checkNotNull(outcome.value)
+        }
+
+        fun render(value: Any?, export: Export, view: String?): Any? = when (export.returns) {
+            "bytes" -> bytesToJson(value as ByteArray)
+            "opaque" -> toJson(call(checkNotNull(view) { "an opaque result needs the suite's `view`" }, JSONObject(), value).value)
+            else -> toJson(value)
+        }
+
+        fun close() { handles.forEach { it.close() }; handles.clear() }
+    }
 
     /** Every failing case, as a message; empty when all pass. */
     fun run(): List<String> {
-        val functions = exports().functions.associateBy { it.rust }
+        val exports = exports()
         val failures = mutableListOf<String>()
         val files = property("tachiai.conformance").walkTopDown().filter { it.isFile && it.extension == "json" }.sorted().toList()
         check(files.isNotEmpty()) { "No conformance vectors found" }
         for (file in files) {
             val suite = JSONObject(file.readText())
-            val export = functions[suite.getString("function")]
+            val runner = Runner(exports)
+            val export = runner.functions[suite.getString("function")]
             if (export == null) {
                 failures += "${file.path}: ${suite.getString("function")} is not exported"
                 continue
             }
-            val function = try { function(export) } catch (error: Exception) {
+            try { function(export) } catch (error: Exception) {
                 failures += "${file.path}: ${error.message}"
                 continue
             }
+            val view = suite.optString("view").takeIf { suite.has("view") }
+            val reveals = export.rust.startsWith("reveal_")
             val cases = suite.getJSONArray("cases")
             for (index in 0 until cases.length()) {
                 val case = cases.getJSONObject(index)
                 val where = "${file.path}: ${case.getString("name")}"
                 try {
-                    val input = case.getJSONObject("input")
-                    val unknown = input.fieldNames() - export.parameters.toSet()
-                    check(unknown.isEmpty()) { "unknown arguments $unknown" }
-                    val arguments = function.parameters.map { fromJson(input.opt(it.name!!), it.type) }
-                    val actual = normalize(toJson(function.call(*arguments.toTypedArray())))
+                    val outcome = runner.call(export.rust, case.getJSONObject("input"))
+                    val actual = normalize(when {
+                        outcome.error != null -> mapOf("error" to toJson(outcome.error))
+                        export.throws != null -> mapOf("ok" to runner.render(outcome.value, export, view))
+                        else -> runner.render(outcome.value, export, view)
+                    })
                     val expected = normalize(case.opt("expected"))
                     if (actual != expected) failures += "$where: expected $expected, got $actual"
+                    val text = "$actual ${outcome.error} ${outcome.error?.message} ${outcome.value}"
+                    if (!reveals && export.returns != "bytes" && CANARY in text) failures += "$where: a canary secret reached the output"
                 } catch (error: Exception) {
-                    failures += "$where: ${error.cause ?: error}"
+                    failures += "$where: $error"
+                } finally {
+                    runner.close()
                 }
             }
         }
         return failures
+    }
+
+    private fun bytesFromJson(value: Any?): ByteArray {
+        check(value is JSONObject && value.length() == 1) { "bytes are written {\"utf8\": …} or {\"hex\": …}" }
+        return when {
+            value.has("utf8") -> value.getString("utf8").toByteArray(Charsets.UTF_8)
+            value.has("hex") -> value.getString("hex").let { hex ->
+                check(hex.length % 2 == 0) { "odd hex length" }
+                ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+            }
+            else -> error("bytes are written {\"utf8\": …} or {\"hex\": …}")
+        }
+    }
+
+    private fun bytesToJson(bytes: ByteArray): Map<String, Any?> = try {
+        val text = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        mapOf("utf8" to text)
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        mapOf("hex" to bytes.joinToString("") { "%02x".format(it) })
     }
 
     private fun fromJson(value: Any?, type: KType): Any? {
@@ -103,7 +210,9 @@ object ConformanceVectors {
             Short::class -> integer(value).toInt().toShort()
             Byte::class -> integer(value).toInt().toByte()
             ULong::class -> integer(value).also { check(it >= 0) }.toULong()
-            UInt::class -> integer(value).also { check(it >= 0) }.toUInt()
+            UInt::class -> integer(value).also { check(it in 0..0xFFFF_FFFFL) }.toUInt()
+            UShort::class -> integer(value).also { check(it in 0..0xFFFF) }.toUShort()
+            UByte::class -> integer(value).also { check(it in 0..0xFF) }.toUByte()
             Double::class -> (value as Number).toDouble()
             Float::class -> (value as Number).toFloat()
             Boolean::class -> value as Boolean
@@ -152,6 +261,8 @@ object ConformanceVectors {
         is Number, is Boolean, is String -> value
         is ULong -> value.toLong()
         is UInt -> value.toLong()
+        is UShort -> value.toLong()
+        is UByte -> value.toLong()
         is List<*> -> value.map(::toJson)
         is Enum<*> -> lowerCamel(value.name)
         else -> {

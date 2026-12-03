@@ -17,6 +17,7 @@ wasm-bindgen "$task_wasm" --target web --out-dir build/core/web --out-name tachi
 wasm-bindgen "$task_wasm" --target nodejs --out-dir build/core/node --out-name tachiai_core_web
 printf '{ "type": "commonjs" }\n' > build/core/node/package.json
 "$CARGO_TARGET_DIR/release/tachiai-core-exports" \
-  --source packages/core/src --conformance conformance --output build/core/exports.json \
+  --module tachiai_core=packages/core/src \
+  --conformance conformance --output build/core/exports.json \
   --typescript build/core/web/tachiai_core_web.d.ts --typescript build/core/node/tachiai_core_web.d.ts
 uv run packages/core-ffi/collect-licenses.py

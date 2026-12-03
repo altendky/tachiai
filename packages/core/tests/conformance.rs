@@ -117,6 +117,10 @@ fn vector_files(directory: &Path, found: &mut Vec<PathBuf>) {
         .collect();
     entries.sort();
     for path in entries {
+        // `tachiai-model` runs its own vectors (`packages/model/tests`).
+        if path == vector_root().join("model") {
+            continue;
+        }
         if path.is_dir() {
             vector_files(&path, found);
         } else if path

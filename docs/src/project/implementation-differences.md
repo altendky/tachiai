@@ -565,6 +565,34 @@ mechanisms are each platform's own.
 - **Startup failures.** A walk that finds no route opens the viewer, where
   the feed names its route or its startup refusal with no recovery action,
   as on Android (#955).
+- **Connection status.** A provider's Connection line is the core's startup
+  status (`route_startup_status`) in Android's words. Android's provider
+  details walk reads the provider on each route (Twitch validates the saved
+  grant read-only, ABEMA reads its first Channels page): a read that works
+  shows `Using X`; a Twitch grant that is missing, past its stated expiry or
+  refused holds the route, `Using X · sign-in`; a rejection with DNS,
+  connect or pre-TLS timeout evidence (`startup_rejection_retryable`) tries
+  the next route and, after the last, reads `All configured routes failed`;
+  any other rejection reads `Connection stopped` at whatever route it
+  happened. Later account or catalog failures leave the line alone. Here the
+  engine's walk does not read the provider, so the instance's account check
+  or first ABEMA read over the route the engine chose stands in for the
+  attempt, with the same outcomes. On desktop, main hears every app-session
+  request's network error (`webRequest.onErrorOccurred`, the session's one
+  error listener, shared with the CORS rule) and keeps each provider's
+  recent errors as `chromium_transport_evidence`. A failed read asks main
+  for its provider's error since the read began and gets only that
+  evidence, never a URL. When the core says the route was unavailable, main
+  walks on from the instance's next route, skipping that route and those
+  before it; the line follows main's walk, and once the walk moves the
+  provider the instance reads again over the new route. While no route
+  carries a desktop provider, the line is main's latest walk for that
+  provider: its progress for the instance it walked, and its end without a
+  route for every instance. A browser instance without a configured System
+  network has nothing it could run, so its walk is exhausted (D4). A
+  browser's `fetch` exposes no reason for a network failure, so there a
+  failed read always reads `Connection stopped`
+  ([UX-020](ux-variations.md)).
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show

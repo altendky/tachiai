@@ -16,6 +16,8 @@ export const ROUTE_CHANNELS = {
   settings: 'tachiai:routes:settings',
   ready: 'tachiai:routes:ready',
   current: 'tachiai:routes:current',
+  evidence: 'tachiai:routes:evidence',
+  advance: 'tachiai:routes:advance',
   bind: 'tachiai:routes:bind',
   check: 'tachiai:routes:check',
   unbind: 'tachiai:routes:unbind',
@@ -81,7 +83,14 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     async (_sender, [instances]) => { await routes.settings(instances); return { ok: true }; });
   handle(ROUTE_CHANNELS.ready, args => args.length === 1 && validRouteProvider(args[0]),
     async (_sender, [provider]) => ({ ok: await routes.ready(provider) }));
-  handle(ROUTE_CHANNELS.current, args => args.length === 0, async () => routes.current());
+  handle(ROUTE_CHANNELS.current, args => args.length === 0, async () => ({ ...routes.current(), walks: routes.walkStatuses() }));
+  // A failed provider read's transport evidence: the provider's network
+  // error since the read began (a wall-clock time), never its URL.
+  handle(ROUTE_CHANNELS.evidence, args => args.length === 2 && validRouteProvider(args[0]) && validRouteNumber(args[1]),
+    async (_sender, [provider, since]) => ({ ok: true, evidence: await routes.readEvidence(provider, since) }));
+  // That read showed its route unavailable: main walks on from the instance's next route.
+  handle(ROUTE_CHANNELS.advance, args => args.length === 3 && validRouteId(args[0]) && validRouteProvider(args[1]) && validRouteNumber(args[2]),
+    async (_sender, [instanceId, provider, ordinal]) => ({ ok: routes.advance(instanceId, provider, ordinal) }));
   handle(ROUTE_CHANNELS.bind, args => args.length === 2 && validRouteId(args[0]) && validRouteProvider(args[1]), async (sender, [instanceId, provider]) => {
     const binding = await routes.bind(owner(sender), instanceId, provider);
     return binding === undefined ? { ok: false } : { ok: true, binding };

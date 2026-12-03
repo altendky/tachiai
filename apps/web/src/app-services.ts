@@ -19,6 +19,18 @@ export interface AppCatalogCapabilities {
   children?: { kind: string; label: string; heading: string };
 }
 
+// One page of a saved collection's episodes (Android's CatalogPage for a
+// parent): children newest first in the provider's order, the provider's
+// episode groups (#622) in its order and the group listed. A known length is
+// whole seconds, display only (#608).
+export interface AppEpisodeEntry { resource: AppResource; title: string; durationSeconds?: number }
+export interface AppEpisodePage { entries: AppEpisodeEntry[]; cursor?: string; groups: { id: string; title: string }[]; group?: string }
+// Android's CatalogFailure, as the picker's Episodes page explains it.
+export type AppEpisodesFailure = 'NOT_FOUND' | 'RATE_LIMITED' | 'UNSUPPORTED' | 'NOT_VERIFIED' | 'ACCESS_REQUIRED' | 'TEMPORARY' | 'INVALID_INPUT';
+export class AppEpisodesError extends Error {
+  constructor(readonly failure: AppEpisodesFailure) { super('Episodes unavailable.'); this.name = 'AppEpisodesError'; }
+}
+
 export interface AppAccountView {
   status: string;
   busy: boolean;
@@ -46,4 +58,9 @@ export interface AppAccounts {
   // Whether this query's entries are added as listed, without a metadata
   // refresh first, as Android adds every browsed entry.
   addsListed?(provider: AppProvider, query: AppCatalogQuery): boolean;
+  // Whether a saved collection offers episode choice on the picker (#550).
+  collectionEpisodes?(provider: AppProvider, resource: AppResource): boolean;
+  // A collection's episodes, newest first: its first page (of a group, or the
+  // first group), or the page a cursor continues.
+  episodes?(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppEpisodePage>;
 }

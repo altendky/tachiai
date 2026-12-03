@@ -495,6 +495,19 @@ the device clock; desktop removes a live manifest's top-level standard
 clock, and admits live manifest refreshes at up to 60 a minute instead of the
 replay's three fetches. A channel has no provider viewing window on either.
 
+The picker's collection Episodes page
+([#550](https://github.com/altendky/tachiai/issues/550)) reads a saved ABEMA
+series or season through the same three content-list requests as Android's
+series operation (#622), newest first, one page per fresh anonymous guest
+(guest login and profile, without a media token). The app page makes them
+with the guest bearer, as it does its other ABEMA metadata, and desktop main
+grants CORS only to those three exact request shapes. Android runs each page in
+its metadata runtime, account-bound when an account is saved, and first runs
+the account readiness check (#581); the web lists as a guest, as its ABEMA
+playback prepares, so it has no account check. A chosen episode is saved in
+the public setup's A/B choice as an optional `episode` (collection and child
+identities and the title); a choice without one keeps its two-field form.
+
 ABEMA account connection by email sign-in
 ([#882](https://github.com/altendky/tachiai/issues/882)) ports Android's
 approval browser to the Electron main process. Android's WebView runs in a

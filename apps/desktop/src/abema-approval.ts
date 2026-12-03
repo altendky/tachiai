@@ -1,10 +1,11 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BaseWindow, ipcMain, net, session, WebContentsView, type Session, type WebContents } from 'electron';
+import { BaseWindow, ipcMain, net, screen, session, WebContentsView, type Session, type WebContents } from 'electron';
 import {
   ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, ABEMA_PAGE_ORIGIN, ABEMA_REGION_HOSTS, ACCOUNT_RESPONSE_LIMIT, AbemaAccountError,
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
-  abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, APPROVAL_TEXT, parseAbemaEmailCandidate, strictAccountUtf8,
+  abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, APPROVAL_TEXT, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
+  parseAbemaEmailCandidate, strictAccountUtf8,
 } from './abema-account-policy.js';
 import type { AbemaApprovalAttempt, AbemaApprovalHost, AbemaApprovalReply, AbemaApprovalResponseRule, AbemaApprovalWindow } from './abema-account.js';
 import type { RouteManager } from './route-manager.js';
@@ -13,16 +14,21 @@ const here = dirname(fileURLToPath(import.meta.url));
 const REGION_FILTERS = ABEMA_REGION_HOSTS.map(host => `https://${host}/region`);
 // The region resource may carry only ABEMA's account pages as its Origin.
 const REGION_ORIGINS = [ABEMA_PAGE_ORIGIN, 'https://auth.abema.tv'];
-// The bar's two channels (abema-approval-bar.cts uses the same names).
-export const APPROVAL_BAR_CHANNELS = { status: 'tachiai:abema-approval:status', return: 'tachiai:abema-approval:return' } as const;
+// The bar's channels (abema-approval-bar.cts uses the same names).
+export const APPROVAL_BAR_CHANNELS = {
+  status: 'tachiai:abema-approval:status', return: 'tachiai:abema-approval:return', height: 'tachiai:abema-approval:height',
+} as const;
 // The bar's own in-memory profile; it loads nothing from the network.
 const BAR_PARTITION = 'abema-approval-bar';
-const BAR_HEIGHT = 112;
+// Until the bar reports its content's height.
+const BAR_INITIAL_HEIGHT = 112;
 
 
 // Android's heading: a back control labelled Return to Tachiai, the title, and
-// the status line below. Static: no script runs in the page itself (the CSP
-// allows none); the bar's preload sets the status and wires the button.
+// the status line below, shown whole as Android's is (the bar's view is sized
+// to it). Static: no script runs in the page itself (the CSP allows none); the
+// bar's preload sets the status, reports the content's height and wires the
+// button.
 const BAR_PAGE = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${APPROVAL_TEXT.title}</title><style>
@@ -33,7 +39,7 @@ header { display: flex; align-items: center; height: 48px; }
 button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
 button:focus-visible { outline: 2px solid currentColor; }
 h1 { margin: 0; font-size: 20px; font-weight: 500; }
-p { margin: 0; padding: 8px 16px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+p { margin: 0; padding: 8px 16px; color: var(--muted); line-height: 1.35; }
 </style></head><body><header><button id="return" type="button" aria-label="${APPROVAL_TEXT.return}">←</button><h1>${APPROVAL_TEXT.title}</h1></header>
 <p id="status" role="status">${APPROVAL_TEXT.preparing}</p></body></html>`)}`;
 
@@ -42,6 +48,10 @@ interface View {
   bar: WebContents;
   page: WebContents;
   status: string;
+  // The bar's content height as its page last reported it (CSS pixels), and
+  // the window's layout.
+  barContent?: number;
+  layout: () => void;
 }
 interface Owned {
   session: Session;
@@ -79,6 +89,17 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       if (args.length !== 0 || !event.senderFrame || event.senderFrame.parent !== null) return;
       for (const owned of this.owned.values())
         if (owned.view?.bar === event.sender) { owned.view.window.close(); return; }
+    });
+    // The bar's content height, only from a current bar's top frame: the bar
+    // is as tall as its heading and whole status line, and ABEMA's page below it.
+    ipcMain.on(APPROVAL_BAR_CHANNELS.height, (event, ...args: unknown[]) => {
+      if (args.length !== 1 || typeof args[0] !== 'number' || !Number.isFinite(args[0]) || !event.senderFrame || event.senderFrame.parent !== null) return;
+      for (const owned of this.owned.values()) {
+        const view = owned.view;
+        if (view?.bar !== event.sender) continue;
+        if (view.barContent !== args[0]) { view.barContent = args[0]; view.layout(); }
+        return;
+      }
     });
   }
 
@@ -265,8 +286,14 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, spellcheck: false, disableDialogs: true,
       navigateOnDragDrop: false, devTools: this.development,
     };
-    const window = new BaseWindow({ width: 520, height: 820, minWidth: 360, minHeight: 480, title: APPROVAL_TEXT.title, backgroundColor: '#171a1c',
-      ...(this.icon ? { icon: this.icon } : {}), show: false });
+    // Wide enough for ABEMA's desktop site, on the display of the app's window
+    // (the focused one, else any that is not a sign-in window).
+    const signIn = (candidate: BaseWindow) => [...this.owned.values()].some(other => other.view?.window === candidate);
+    const anchor = [BaseWindow.getFocusedWindow(), ...BaseWindow.getAllWindows()]
+      .find(candidate => candidate !== null && !candidate.isDestroyed() && !signIn(candidate));
+    const display = anchor ? screen.getDisplayMatching(anchor.getBounds()) : screen.getPrimaryDisplay();
+    const window = new BaseWindow({ ...approvalWindowBounds(display.workArea), minWidth: APPROVAL_WINDOW.minWidth, minHeight: APPROVAL_WINDOW.minHeight,
+      title: APPROVAL_TEXT.title, backgroundColor: '#171a1c', ...(this.icon ? { icon: this.icon } : {}), show: false });
     // Like Android's approval screen, no menu bar (Linux and Windows show
     // Electron's default one otherwise).
     if (process.platform !== 'darwin') window.removeMenu();
@@ -276,13 +303,15 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     const page = new WebContentsView({ webPreferences: { ...preferences, session: owned.session } });
     window.contentView.addChildView(bar); window.contentView.addChildView(page);
     const layout = () => {
-      if (window.isDestroyed()) return;
+      if (window.isDestroyed() || bar.webContents.isDestroyed()) return;
       const { width, height } = window.getContentBounds();
-      bar.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
-      page.setBounds({ x: 0, y: BAR_HEIGHT, width, height: Math.max(0, height - BAR_HEIGHT) });
+      const top = view.barContent === undefined ? Math.min(BAR_INITIAL_HEIGHT, height) :
+        approvalBarHeight(view.barContent, bar.webContents.getZoomFactor(), height);
+      bar.setBounds({ x: 0, y: 0, width, height: top });
+      page.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
     };
+    const view: View = { window, bar: bar.webContents, page: page.webContents, status: APPROVAL_TEXT.preparing, layout };
     layout(); window.on('resize', layout);
-    const view: View = { window, bar: bar.webContents, page: page.webContents, status: APPROVAL_TEXT.preparing };
     owned.view = view; owned.attempt = attempt;
     let closing = false;
     bar.webContents.on('did-finish-load', () => { if (!view.bar.isDestroyed()) view.bar.send(APPROVAL_BAR_CHANNELS.status, view.status); });

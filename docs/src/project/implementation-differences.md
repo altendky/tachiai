@@ -472,6 +472,28 @@ license files from disk on each request and serves only listed files, as
 plain text, at the app origin. Android enumerates its license asset
 directories instead.
 
+Like Android, the desktop app shows no menu bar
+([#975](https://github.com/altendky/tachiai/issues/975)): on Linux and Windows
+it removes Electron's default menus, and text fields still cut, copy and paste
+through Chromium's own editing keys. macOS always shows an app menu at the top
+of the screen, outside the window, and its text fields copy and paste only
+through Edit menu items, so the macOS build keeps the standard app menu
+(About, Hide, Quit), Edit menu and Window menu (Command-W, Command-M) and
+nothing else. The viewer keeps the
+display awake while it is open, also while every feed waits, as Android sets
+`FLAG_KEEP_SCREEN_ON`: the page asks the main process through one more
+preload bridge, and main holds an Electron `powerSaveBlocker`
+(`prevent-display-sleep`) for that window until the viewer closes or the
+window's page, renderer or window ends. Electron refuses the page's Screen
+Wake Lock. Media keys and the system's media controls play and pause the pair
+through its transport by `navigator.mediaSession` handlers in the app page, as
+Android TV's foreground media session routes them to the pair; Stop does
+nothing on either, and seeking does nothing until the web viewer can skip
+([#956](https://github.com/altendky/tachiai/issues/956)). Chromium routes a key to the topmost frame that has both
+playing media and handlers, so by that rule, while only ABEMA's frames play,
+Chromium pauses or resumes their videos itself; this has not been tried with
+hardware keys.
+
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.

@@ -1,0 +1,1259 @@
+{
+  "function": "admit_route_import",
+  "description": "SOCKS5 proxy URLs (Android Socks5RouteProtocol): canonical credentials, lowercase host, normalized port.",
+  "view": "parsed_route_info",
+  "cases": [
+    {
+      "name": "canonical credentials, host and port",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://%75ser:p%40ss%2bword@PROXY.example.test:01080/"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null,
+          "configurationKey": "5e6d36e721f355e13ae3dc1fa9843c72a93ece1d9502c1a31a21bad2e6d34305",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "already canonical",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:p%40ss%2Bword@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null,
+          "configurationKey": "5e6d36e721f355e13ae3dc1fa9843c72a93ece1d9502c1a31a21bad2e6d34305",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "anonymous IPv4",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://127.0.0.1:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "127.0.0.1:1080",
+          "publicKey": null,
+          "configurationKey": "313eb2aa044b4a4b1a39c1e5bd77f986889e3253eb56059f4f299cc641d4b898",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "IPv6 lowercased",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://[2001:DB8::A]:1080/"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "[2001:db8::a]:1080",
+          "publicKey": null,
+          "configurationKey": "bb681a9d25fbeabb55e0a25bad3ddf5c5faada4415920ddf7c722456e2e3baaa",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "UTF-8 credentials",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://calf%C3%A9:%F0%9F%94%92@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null,
+          "configurationKey": "8394b40c237e50d732efc2b34c7a280f16675dc5f1207b26d4611d669ebb4a4d",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "lowercase escapes re-encoded uppercase",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://calf%c3%a9:CANARY@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null,
+          "configurationKey": "8b6b1851d6ac705a32ce9ceeb53c382443322ea68f9e4dbbf449e79dc4ec85fa",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "255-byte credentials",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu:ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null,
+          "configurationKey": "68c33622d9070f6b97afc1f1baf57dcd74de6810548f9fd83ec5e22b49cb0a58",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "canary password",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://fixture:CANARY-password@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null,
+          "configurationKey": "9f93c83b1f6f00506ea8ba3373e745cb4fcb3f8b1b6986c2a489da79471d00f2",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "port with two leading zeros",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:00080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:80",
+          "publicKey": null,
+          "configurationKey": "ffc1a792257769b9329b30d8da87c4b92a47eed8c5453b5b4818cf0787072e40",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "no port",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "port 0",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:0"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "port 65536",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:65536"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "port of six digits",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:000080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "path",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:1080/path"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "escaped path",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:1080/%2F"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty query",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:1080?"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty fragment",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://proxy.example.test:1080#"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "user without password",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://CANARY@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty password",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty user",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://:CANARY-password@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "two colons",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:CANARY:password@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "plus sign in a credential",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:CANARY+word@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unescaped at sign",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:p@ss@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "escaped NUL",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%00@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "escaped CR LF",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%0D%0A@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "overlong UTF-8",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%C0%AF@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "invalid UTF-8",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%FF@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "BMP format character",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%E2%80%AE@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "supplementary format character (per code point here)",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%F3%A0%80%81@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "invalid escape",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%zz@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "truncated escape",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:%@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "non-ASCII credential",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://user:pässword@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "octet above 255",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://999.1.1.1:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv6 zone",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://[fe80::1%25eth0]:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "256-byte user",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu:p@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "256-byte decoded password",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://u:%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9@proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "socks5h is not recognized",
+      "input": {
+        "bytes": {
+          "utf8": "socks5h://proxy.example.test:1080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "oversized",
+      "input": {
+        "bytes": {
+          "utf8": "socks5://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "size",
+          "detail": "general"
+        }
+      }
+    }
+  ]
+}

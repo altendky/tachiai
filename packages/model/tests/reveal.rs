@@ -18,6 +18,13 @@ const REVIEWED: &[(&str, usize)] = &[
     // Rule checks on decoded legacy tokens.
     ("legacy/android_grants.rs", 2),
     ("legacy/web_grants.rs", 3),
+    // Version 1 profiles: recognizing the stored text's kind.
+    ("legacy/android_routes.rs", 1),
+    // Restoring a stored configuration; serializing to storage bytes.
+    ("route/inventory.rs", 2),
+    // Configuration and conflict keys, the WireGuard public key, WireGuard
+    // admit rules, and reveal_route_configuration for the route process.
+    ("route/mod.rs", 5),
 ];
 
 fn count(directory: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {

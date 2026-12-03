@@ -285,6 +285,7 @@ mod grant_twitch;
 mod keys;
 mod links;
 mod resource;
+mod routes;
 
 /// Every area's function table.
 const AREAS: &[(Dispatch, &[&str])] = &[
@@ -295,6 +296,7 @@ const AREAS: &[(Dispatch, &[&str])] = &[
     (keys::invoke, keys::FUNCTIONS),
     (links::invoke, links::FUNCTIONS),
     (resource::invoke, resource::FUNCTIONS),
+    (routes::invoke, routes::FUNCTIONS),
 ];
 
 type Dispatch =

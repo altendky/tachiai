@@ -1,0 +1,37 @@
+{
+  "function": "reveal_route_configuration",
+  "description": "SOCKS5 canonical text.",
+  "cases": [
+    {
+      "name": "normalized",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "socks5://%75ser:CANARY%2bword@PROXY.example.test:01080/"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "socks5://user:CANARY%2Bword@proxy.example.test:1080"
+    }
+  ]
+}

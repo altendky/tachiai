@@ -32,6 +32,7 @@ pub mod link;
 pub mod pair_offset;
 pub mod replay_position;
 pub mod resource;
+pub mod route;
 pub mod secret;
 pub mod text;
 

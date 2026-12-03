@@ -1,0 +1,12 @@
+{
+  "function": "route_inventory_empty",
+  "description": "A new inventory has no profiles.",
+  "view": "route_inventory_summaries",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {},
+      "expected": []
+    }
+  ]
+}

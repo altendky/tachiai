@@ -9,6 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadExports, loadSuites, runSuites } from './conformance.mjs';
+import { TEXT_FUNCTIONS, textCases } from './text-vectors.mjs';
 
 const root = path.resolve(fileURLToPath(import.meta.url), '../../../..');
 const output = path.join(root, 'build/core');
@@ -19,6 +20,14 @@ const web = await import(pathToFileURL(path.join(output, 'web/tachiai_core_web.j
 web.initSync({ module: await readFile(path.join(output, 'web/tachiai_core_web_bg.wasm')) });
 const node = createRequire(import.meta.url)(path.join(output, 'node/tachiai_core_web.js'));
 const MAX = Number.MAX_SAFE_INTEGER;
+
+test('every structured message vector pins its English', () => {
+  const cases = textCases(suites);
+  assert.deepEqual([...new Set(cases.map(item => item.function))].sort(), [...TEXT_FUNCTIONS].sort());
+  for (const item of cases) {
+    assert.ok(typeof item.text === 'string' || item.text === null, `${item.file}: ${item.name}`);
+  }
+});
 
 for (const [name, core] of [['browser module', web], ['Node module', node]]) {
   test(`${name}: every export is reachable`, () => {

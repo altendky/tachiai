@@ -1,0 +1,446 @@
+{
+  "function": "feed_airing_apply",
+  "description": "A waiting channel's schedule lookups: one at a time, at most once a minute, reused until stale or past their boundary, failures backing off (FeedAiringLookupTest, #560).",
+  "cases": [
+    {
+      "name": "the first refresh looks up and the answer appears when it arrives",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"program","nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"begin","nowElapsedMs":120000,"nowEpochMs":1800000120000,"lookup":2},
+          {"kind":"program","nowEpochMs":1800000000000},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":null,"next":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}}},"nowElapsedMs":30000,"nowEpochMs":1800000030000},
+          {"kind":"program","nowEpochMs":1800000030000},
+          {"kind":"start","nowEpochMs":1800000030000},
+          {"kind":"program","nowEpochMs":1800001740000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":null,"next":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}},
+          "startedElapsedMs": 0,
+          "dueElapsedMs": 1830000,
+          "boundaryEpochMs": 1800001740000,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"program","pick":null},
+          {"kind":"begun","lookup":1},
+          {"kind":"begun","lookup":null},
+          {"kind":"program","pick":null},
+          {"kind":"accepted","value":true},
+          {"kind":"program","pick":{"slot":"next","program":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}}},
+          {"kind":"start","epochMs":1800001740000},
+          {"kind":"program","pick":null}
+        ]
+      }
+    },
+    {
+      "name": "a superseded or duplicate result is dropped",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":2,"result":{"kind":"found","airing":{"current":null,"next":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}}},"nowElapsedMs":1000,"nowEpochMs":1800000001000},
+          {"kind":"program","nowEpochMs":1800000001000},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":null,"next":null}},"nowElapsedMs":1000,"nowEpochMs":1800000001000},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":null,"next":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}}},"nowElapsedMs":2000,"nowEpochMs":1800000002000},
+          {"kind":"program","nowEpochMs":1800000002000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":null,"next":null},
+          "startedElapsedMs": 0,
+          "dueElapsedMs": 1801000,
+          "boundaryEpochMs": null,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":false},
+          {"kind":"program","pick":null},
+          {"kind":"accepted","value":true},
+          {"kind":"accepted","value":false},
+          {"kind":"program","pick":null}
+        ]
+      }
+    },
+    {
+      "name": "an answer is reused until its boundary passes",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":null,"next":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}}},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":15000,"nowEpochMs":1800000015000,"lookup":2},
+          {"kind":"begin","nowElapsedMs":60000,"nowEpochMs":1800000060000,"lookup":3},
+          {"kind":"begin","nowElapsedMs":600000,"nowEpochMs":1800000600000,"lookup":4},
+          {"kind":"begin","nowElapsedMs":1680000,"nowEpochMs":1800001680000,"lookup":5},
+          {"kind":"begin","nowElapsedMs":1740000,"nowEpochMs":1800001740000,"lookup":6},
+          {"kind":"complete","lookup":6,"result":{"kind":"found","airing":{"current":{"startEpochMs":1800001740000,"endEpochMs":1800005340000},"next":null}},"nowElapsedMs":1740000,"nowEpochMs":1800001740000},
+          {"kind":"program","nowEpochMs":1800001740000},
+          {"kind":"start","nowEpochMs":1800001740000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":{"startEpochMs":1800001740000,"endEpochMs":1800005340000},"next":null},
+          "startedElapsedMs": 1740000,
+          "dueElapsedMs": 3540000,
+          "boundaryEpochMs": 1800005340000,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":6},
+          {"kind":"accepted","value":true},
+          {"kind":"program","pick":{"slot":"current","program":{"startEpochMs":1800001740000,"endEpochMs":1800005340000}}},
+          {"kind":"start","epochMs":1800001740000}
+        ]
+      }
+    },
+    {
+      "name": "with nothing upcoming only staleness asks again",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":null,"next":null}},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":1799999,"nowEpochMs":1800001799999,"lookup":2},
+          {"kind":"begin","nowElapsedMs":1800000,"nowEpochMs":1800001800000,"lookup":3}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": 3,
+          "answer": {"current":null,"next":null},
+          "startedElapsedMs": 1800000,
+          "dueElapsedMs": 1800000,
+          "boundaryEpochMs": null,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":3}
+        ]
+      }
+    },
+    {
+      "name": "lookups never run more than once a minute",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":null,"next":{"startEpochMs":1800000005000,"endEpochMs":1800000060000}}},"nowElapsedMs":1000,"nowEpochMs":1800000001000},
+          {"kind":"begin","nowElapsedMs":15000,"nowEpochMs":1800000015000,"lookup":2},
+          {"kind":"begin","nowElapsedMs":59999,"nowEpochMs":1800000059999,"lookup":3},
+          {"kind":"begin","nowElapsedMs":60000,"nowEpochMs":1800000060000,"lookup":4}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": 4,
+          "answer": {"current":null,"next":{"startEpochMs":1800000005000,"endEpochMs":1800000060000}},
+          "startedElapsedMs": 60000,
+          "dueElapsedMs": 1801000,
+          "boundaryEpochMs": 1800000005000,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":4}
+        ]
+      }
+    },
+    {
+      "name": "failures keep the plain pane and back off",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":45000,"nowEpochMs":1800000045000},
+          {"kind":"program","nowEpochMs":1800000045000},
+          {"kind":"begin","nowElapsedMs":344999,"nowEpochMs":1800000344999,"lookup":2},
+          {"kind":"begin","nowElapsedMs":345000,"nowEpochMs":1800000345000,"lookup":3},
+          {"kind":"complete","lookup":3,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":345000,"nowEpochMs":1800000345000},
+          {"kind":"begin","nowElapsedMs":944999,"nowEpochMs":1800000944999,"lookup":4},
+          {"kind":"begin","nowElapsedMs":945000,"nowEpochMs":1800000945000,"lookup":5}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": 5,
+          "answer": null,
+          "startedElapsedMs": 945000,
+          "dueElapsedMs": 945000,
+          "boundaryEpochMs": null,
+          "failures": 2,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"program","pick":null},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":3},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":5}
+        ]
+      }
+    },
+    {
+      "name": "a rate limit waits at least until its retry time",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"failed","retryAtEpochMs":1800001200000},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":1199999,"nowEpochMs":1800001199999,"lookup":2},
+          {"kind":"begin","nowElapsedMs":1200000,"nowEpochMs":1800001200000,"lookup":3}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": 3,
+          "answer": null,
+          "startedElapsedMs": 1200000,
+          "dueElapsedMs": 1200000,
+          "boundaryEpochMs": null,
+          "failures": 1,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":null},
+          {"kind":"begun","lookup":3}
+        ]
+      }
+    },
+    {
+      "name": "a retry time beyond an hour is capped",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"failed","retryAtEpochMs":1800018000000},"nowElapsedMs":0,"nowEpochMs":1800000000000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": null,
+          "startedElapsedMs": 0,
+          "dueElapsedMs": 3600000,
+          "boundaryEpochMs": null,
+          "failures": 1,
+          "unsupported": false
+        },
+        "outcomes": [{"kind":"begun","lookup":1},{"kind":"accepted","value":true}]
+      }
+    },
+    {
+      "name": "the backoff stops growing after four failures",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":300000,"nowEpochMs":1800000300000,"lookup":2},
+          {"kind":"complete","lookup":2,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":300000,"nowEpochMs":1800000300000},
+          {"kind":"begin","nowElapsedMs":900000,"nowEpochMs":1800000900000,"lookup":3},
+          {"kind":"complete","lookup":3,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":900000,"nowEpochMs":1800000900000},
+          {"kind":"begin","nowElapsedMs":2100000,"nowEpochMs":1800002100000,"lookup":4},
+          {"kind":"complete","lookup":4,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":2100000,"nowEpochMs":1800002100000},
+          {"kind":"begin","nowElapsedMs":4500000,"nowEpochMs":1800004500000,"lookup":5},
+          {"kind":"complete","lookup":5,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":4500000,"nowEpochMs":1800004500000},
+          {"kind":"begin","nowElapsedMs":8100000,"nowEpochMs":1800008100000,"lookup":6},
+          {"kind":"complete","lookup":6,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":8100000,"nowEpochMs":1800008100000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": null,
+          "startedElapsedMs": 8100000,
+          "dueElapsedMs": 11700000,
+          "boundaryEpochMs": null,
+          "failures": 6,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":2},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":3},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":4},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":5},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":6},
+          {"kind":"accepted","value":true}
+        ]
+      }
+    },
+    {
+      "name": "a provider without schedules is never asked again",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"unsupported"},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":18000000,"nowEpochMs":1800018000000,"lookup":2}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": null,
+          "startedElapsedMs": 0,
+          "dueElapsedMs": null,
+          "boundaryEpochMs": null,
+          "failures": 0,
+          "unsupported": true
+        },
+        "outcomes": [{"kind":"begun","lookup":1},{"kind":"accepted","value":true},{"kind":"begun","lookup":null}]
+      }
+    },
+    {
+      "name": "a failed refresh keeps a valid answer only while it applies",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":{"startEpochMs":1799999940000,"endEpochMs":1800002400000},"next":null}},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":1800000,"nowEpochMs":1800001800000,"lookup":2},
+          {"kind":"complete","lookup":2,"result":{"kind":"failed","retryAtEpochMs":null},"nowElapsedMs":1800000,"nowEpochMs":1800001800000},
+          {"kind":"program","nowEpochMs":1800001800000},
+          {"kind":"program","nowEpochMs":1800002400000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":{"startEpochMs":1799999940000,"endEpochMs":1800002400000},"next":null},
+          "startedElapsedMs": 1800000,
+          "dueElapsedMs": 2100000,
+          "boundaryEpochMs": null,
+          "failures": 1,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"begun","lookup":2},
+          {"kind":"accepted","value":true},
+          {"kind":"program","pick":{"slot":"current","program":{"startEpochMs":1799999940000,"endEpochMs":1800002400000}}},
+          {"kind":"program","pick":null}
+        ]
+      }
+    },
+    {
+      "name": "the start closest to now times the checks",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"start","nowEpochMs":1800000000000},
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":{"startEpochMs":1799999940000,"endEpochMs":1800001800000},"next":{"startEpochMs":1800001800000,"endEpochMs":1800005400000}}},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"start","nowEpochMs":1800000000000},
+          {"kind":"start","nowEpochMs":1800001200000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":{"startEpochMs":1799999940000,"endEpochMs":1800001800000},"next":{"startEpochMs":1800001800000,"endEpochMs":1800005400000}},
+          "startedElapsedMs": 0,
+          "dueElapsedMs": 1800000,
+          "boundaryEpochMs": 1800001800000,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"start","epochMs":null},
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"start","epochMs":1799999940000},
+          {"kind":"start","epochMs":1800001800000}
+        ]
+      }
+    },
+    {
+      "name": "of equally close starts the current one wins",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":{"startEpochMs":1799999940000,"endEpochMs":1800000060000},"next":{"startEpochMs":1800000060000,"endEpochMs":1800000120000}}},"nowElapsedMs":0,"nowEpochMs":1800000000000},
+          {"kind":"start","nowEpochMs":1800000000000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":{"startEpochMs":1799999940000,"endEpochMs":1800000060000},"next":{"startEpochMs":1800000060000,"endEpochMs":1800000120000}},
+          "startedElapsedMs": 0,
+          "dueElapsedMs": 1800000,
+          "boundaryEpochMs": 1800000060000,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [
+          {"kind":"begun","lookup":1},
+          {"kind":"accepted","value":true},
+          {"kind":"start","epochMs":1799999940000}
+        ]
+      }
+    },
+    {
+      "name": "the boundary is the first program edge after now",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"begin","nowElapsedMs":0,"nowEpochMs":1800000000000,"lookup":1},
+          {"kind":"complete","lookup":1,"result":{"kind":"found","airing":{"current":{"startEpochMs":1799999940000,"endEpochMs":1800002400000},"next":{"startEpochMs":1800002400000,"endEpochMs":1800005400000}}},"nowElapsedMs":0,"nowEpochMs":1800000000000}
+        ]
+      },
+      "expected": {
+        "state": {
+          "pending": null,
+          "answer": {"current":{"startEpochMs":1799999940000,"endEpochMs":1800002400000},"next":{"startEpochMs":1800002400000,"endEpochMs":1800005400000}},
+          "startedElapsedMs": 0,
+          "dueElapsedMs": 1800000,
+          "boundaryEpochMs": 1800002400000,
+          "failures": 0,
+          "unsupported": false
+        },
+        "outcomes": [{"kind":"begun","lookup":1},{"kind":"accepted","value":true}]
+      }
+    }
+  ]
+}

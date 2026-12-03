@@ -1,0 +1,312 @@
+{
+  "function": "viewer_retry_intent_apply",
+  "description": "A viewer's retry choices for the pair offset and playback (ViewerRetryIntentPolicyTest).",
+  "cases": [
+    {
+      "name": "back to live opts out of the offset without stopping playback",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"backToLiveDispatched"},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":true},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "an automatic false receipt cannot override the opt-out",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"backToLiveDispatched"},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":false,"incidentRestoreWanted":true,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":true},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "an automatic true receipt cannot override the opt-out",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"backToLiveDispatched"},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":true,"incidentRestoreWanted":true,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":true},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "explicit offset off stays off until enabling it settles",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"offsetToggleRequested","enabled":false},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false},
+          {"kind":"offsetToggleRequested","enabled":true},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false},
+          {"kind":"settledOffsetPreference","enabled":true},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}},
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}},
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "requested on after back to live does not clear the opt-out",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"backToLiveDispatched"},
+          {"kind":"offsetToggleRequested","enabled":true},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false},
+          {"kind":"settledOffsetPreference","enabled":true},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}},
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "a settled preference off suppresses",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"settledOffsetPreference","enabled":false},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":true,"incidentRestoreWanted":true,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":true},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "a kept replay resume suppresses the offset",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"replayResumeKept"},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":true},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "starting a replay over suppresses the offset",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"replayStartedOver"},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":true},
+        "outcomes": [
+          {"kind":"done"},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "a manual retry keeps the saved offset and playback intent",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false},
+          {"kind":"plan","savedOffsetEnabled":false,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":false},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false},
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":true,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}},
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":false,"resumePlayback":true}},
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":false}},
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "an explicit hold blocks resume (automatic null)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":null,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":true}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":false}}
+        ]
+      }
+    },
+    {
+      "name": "an explicit hold blocks resume (automatic false)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":false,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":true}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":false}}
+        ]
+      }
+    },
+    {
+      "name": "an explicit hold blocks resume (automatic true)",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":true,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":true,"explicitPlaybackHeld":true}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":false}}
+        ]
+      }
+    },
+    {
+      "name": "automatic false with incident null",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":false,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "automatic false with incident false",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":false,"incidentRestoreWanted":false,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":false,"skipOffsetStartup":true,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "automatic false with incident true",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":false,"incidentRestoreWanted":true,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "automatic true with incident null",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":true,"incidentRestoreWanted":null,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "automatic true with incident false",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":true,"incidentRestoreWanted":false,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    },
+    {
+      "name": "automatic true with incident true",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"plan","savedOffsetEnabled":true,"automaticRestoreOffset":true,"incidentRestoreWanted":true,"desiredPlaying":false,"siblingRequested":false,"explicitPlaybackHeld":false}
+        ]
+      },
+      "expected": {
+        "state": {"offsetRestoreSuppressed":false},
+        "outcomes": [
+          {"kind":"planned","decision":{"restoreOffset":true,"skipOffsetStartup":false,"resumePlayback":true}}
+        ]
+      }
+    }
+  ]
+}

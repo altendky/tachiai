@@ -303,6 +303,49 @@ test.describe('desktop routes', () => {
     } finally { await app.close(); }
   });
 
+  test('an expired saved ABEMA account is renewed in a window that is never shown; a failed renewal keeps it', async () => {
+    // As above, the fixture routes no ABEMA host, so the renewal page's
+    // requests are refused and nothing reaches ABEMA.
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+      const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', now = Date.now();
+      // A synthetic unsigned token that expired an hour ago, saved as main saves one.
+      const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      const bearer = `${segment({ alg: 'none' })}.${segment({ sub: 'user_1-A', exp: Math.floor(now / 1000) - 3600 })}.c2lnbmF0dXJl`;
+      const record = JSON.stringify({ schema: 1, instanceId: instance, userId: 'user_1-A', bearer, expiresAtMs: (Math.floor(now / 1000) - 3600) * 1000,
+        acceptedAtMs: now - 7_200_000, generation: 1 });
+      const directory = join(userData, 'abema-accounts'), file = join(directory, `${instance}.bin`);
+      await app.evaluate(async ({ safeStorage }, { directory, file, record }) => {
+        const fs = (process as any).getBuiltinModule('node:fs');
+        fs.mkdirSync(directory, { recursive: true });
+        fs.writeFileSync(file, await safeStorage.encryptStringAsync(record));
+      }, { directory, file, record });
+      const saved = await readFile(file);
+      const account = (method: string) => page.evaluate(({ method, instance }) => (window as any).tachiaiDesktop.abemaAccount[method](instance), { method, instance });
+      await expect.poll(async () => ((await account('status')) as any).expired).toBe(true);
+      // Each renewal's browser lives briefly here: main records every one it sees.
+      await app.evaluate(({ BaseWindow }) => {
+        const seen = (globalThis as any).renewalWindows = new Map<number, boolean>();
+        setInterval(() => { for (const window of BaseWindow.getAllWindows()) if (window.getTitle() === 'ABEMA sign-in') seen.set(window.id, seen.get(window.id) || window.isVisible()); }, 1);
+      });
+      expect(await account('load')).toEqual({ ok: true });
+      await expect.poll(async () => ((await account('status')) as any).progress).toBe('RENEWING');
+      // Its page fails, and the check's retries (2, 5 and 15 s) fail too: the
+      // grant is kept and needs reconnection.
+      await expect.poll(async () => { const state = await account('status') as any; return [state.progress, state.status, state.saved]; },
+        { timeout: 45_000 }).toEqual(['IDLE', 'RECONNECT_REQUIRED', true]);
+      // A browser per attempt (sampled, so a short-lived one may be missed), none ever shown, none left.
+      const visible = await app.evaluate(() => [...(globalThis as any).renewalWindows.values()]);
+      expect(visible.length).toBeGreaterThan(0);
+      expect(visible.every(shown => shown === false)).toBe(true);
+      expect(await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().filter(window => window.getTitle() === 'ABEMA sign-in').length)).toBe(0);
+      expect(app.windows().filter(candidate => candidate.url().startsWith('data:text/html'))).toHaveLength(0);
+      expect((await readFile(file)).equals(saved)).toBe(true);
+    } finally { await app.close(); }
+  });
+
   test('a routed provider goes only through its route, everything else goes direct, and a dead route refuses', async () => {
     test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
     const proxy = upstream(), direct = trap();

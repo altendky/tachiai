@@ -12,8 +12,9 @@ feeds, and the web viewer for its feed failures and waiting. The third is the
 pair offset session and remembered replay positions. The fourth is
 [catalog paging](#catalog-paging), which Android's Find streams uses. The fifth
 is the [route ownership engine](#route-ownership), which no platform calls yet.
-The core does not own players, accounts, route transports, networking, secrets,
-persistence or a user interface.
+The [picker](#picker) holds A/B selection and episode resolution for Android's
+source picker. The core does not own players, accounts, route transports,
+networking, secrets, persistence or a user interface.
 
 ## Direction
 
@@ -564,6 +565,57 @@ the same exports, and its existing tests of both pass unchanged. The Mark
 line carries the marked estimate as signed milliseconds (`offset_ms`,
 positive when A is ahead); each platform shows it to one decimal place of a
 second, rounding half up (Android with `String.format("%.1f")`).
+
+## Picker
+
+`packages/core/src/picker` holds the source picker's rules (#991 phase 3),
+ported from Android's selection with its tests turned into vectors under
+`conformance/picker`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) |
+| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` |
+| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) |
+
+- **Transitions.** The A and B feeds are independent and may name the same
+  stream. Checking another stream replaces a feed's stream and clears its
+  episode; checking the same stream keeps it. Unchecking the feed's stream,
+  or its chosen episode (by identity, not title), empties the feed. There is
+  no default pair.
+- **Removed streams.** When the setup is read, a feed whose stream is gone,
+  or listed more than once under its instance, becomes empty and is never
+  substituted, so Watch is not blocked by a stale choice. An episode stays
+  only while its stream still holds the same collection.
+- **Selection.** Only set feeds are checked, A before B, and the first
+  failing rule fails the whole selection: the stream exists once under its
+  instance, the instance exists once, the stream belongs to the instance's
+  provider, a collection offers episode choice, the stream is not known to be
+  unavailable (an offline Twitch broadcaster may still go live), the instance
+  has a route, and the identity selects a provider path the host has. Both
+  feeds empty is `MissingChoice`.
+- **Episode resolution.** A configured ABEMA series or exact season never
+  plays itself: it plays the ABEMA episode or broadcast chosen under that
+  very collection (#550, #622), with its collection and title, or fails with
+  `EpisodeRequired`.
+- **Capabilities.** Episode choice (Android: API 28 and an episode lister)
+  and the ABEMA episode, channel and broadcast paths are host flags; a
+  missing path refuses its streams as `Unsupported`.
+- **Watch** is enabled when the selection is ready, the setup was read and
+  nothing else holds playback. The selection's reason shows once the setup
+  was first read, followed by "Provider setup must be read successfully
+  before playback." when it could not be read.
+
+Hosts keep their streams, instances, saved selection and storage, and pass
+identities as `CatalogResourceKey` (intents by Android's names, for example
+`COLLECTION`). A ready feed names its stream by index in the streams passed
+in. The vectors' `text` pins Android's English for each reason
+(`PickerTextConformanceTest` in `:app`). The identity grammars catalog
+adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
+Kotlin until the phase 2 resource identity moves in. Swapping the primary
+feed is the viewer's layout, not a picker rule, and stays native. The web
+picker still has its own rules; its switch follows separately.
 
 ## Behavior and platform boundary
 

@@ -5,11 +5,16 @@ export type AppSide = 'A' | 'B';
 // Validated public profile identities, never a profile's transport or secrets.
 export type AppRouteRef = string;
 export interface AppResource { kind: string; identity: string; intent: 'CHANNEL' | 'BROADCAST' | 'VIDEO' | 'COLLECTION' }
-// Android's CatalogAvailability. Saved streams are UNKNOWN until catalog
-// availability is recorded for them (#970).
+// Android's CatalogAvailability, as the catalog last reported it when the
+// stream was added or refreshed (#970).
 export type AppAvailability = 'UNKNOWN' | 'UPCOMING' | 'LIVE' | 'OFFLINE' | 'AVAILABLE' | 'EXPIRED' | 'UNAVAILABLE';
 export const APP_AVAILABILITIES: readonly AppAvailability[] = ['UNKNOWN', 'UPCOMING', 'LIVE', 'OFFLINE', 'AVAILABLE', 'EXPIRED', 'UNAVAILABLE'];
-export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability }
+// Android's catalog entry bounds (the shared model's limits): a known
+// scheduled start in epoch milliseconds and a listed length in whole seconds.
+export const MAX_SCHEDULED_START_MS = 99_999_999_999_000, MAX_CATALOG_DURATION_SECONDS = 604_800;
+// A stream's known scheduled start and length are optional, display only, and
+// named as in the shared model's configured stream (#970).
+export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability; scheduledStartMs?: number; durationSeconds?: number }
 export interface AppProvider { id: string; service: AppService; defaultName: string; customName: string | null; routes: AppRouteRef[]; streams: AppStream[] }
 // An exact episode chosen from a saved collection for one feed (Android's
 // ConfiguredEpisodeChoice, #550). It is bound to that collection's public
@@ -91,7 +96,12 @@ export function validateAppConfig(raw: unknown): AppConfig {
     ids.add(provider.id);
     const streamIds = new Set<string>(), resources = new Set<string>();
     for (const stream of provider.streams) {
-      if (!exact(stream, ['id', 'title', 'resource', 'availability']) || !uuid(stream.id) || streamIds.has(stream.id) ||
+      const optional = !!stream && typeof stream === 'object' ? ['scheduledStartMs', 'durationSeconds'].filter(key => Object.hasOwn(stream, key)) : [];
+      if (!exact(stream, ['id', 'title', 'resource', 'availability', ...optional]) || !uuid(stream.id) || streamIds.has(stream.id) ||
+        stream.scheduledStartMs !== undefined && !(Number.isSafeInteger(stream.scheduledStartMs) && (stream.scheduledStartMs as number) >= 0 &&
+          (stream.scheduledStartMs as number) <= MAX_SCHEDULED_START_MS) ||
+        stream.durationSeconds !== undefined && !(Number.isSafeInteger(stream.durationSeconds) && (stream.durationSeconds as number) >= 1 &&
+          (stream.durationSeconds as number) <= MAX_CATALOG_DURATION_SECONDS) ||
         typeof stream.title !== 'string' || !validName(stream.title, 160) || !APP_AVAILABILITIES.includes(stream.availability as AppAvailability) ||
         !exact(stream.resource, ['kind', 'identity', 'intent']) || typeof stream.resource.kind !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(stream.resource.kind) ||
         typeof stream.resource.identity !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/.test(stream.resource.identity) ||

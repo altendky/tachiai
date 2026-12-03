@@ -156,7 +156,8 @@ test('explicit empty route pools persist without System fallback and can be expl
   await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
   await page.getByRole('menuitem', { name: 'System network', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers[0].routes).toEqual(['system']);
-  await expect(page.getByText('Not verified', { exact: true })).toBeVisible();
+  // Android's route startup status: this browser's ABEMA read fails here.
+  await expect(page.locator('.section-status')).toHaveText('All configured routes failed');
   await expect(page.getByRole('button', { name: 'Connect by email', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add link', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add ABEMA route', exact: true }).click();
@@ -207,11 +208,11 @@ test('confirmed provider deletion can leave an explicitly empty registry and add
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   for (const name of ['ABEMA', 'Twitch']) {
     await page.getByRole('button', { name: 'Options for ' + name, exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Delete provider', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
     if (name === 'ABEMA') {
       await page.getByRole('button', { name: 'Cancel', exact: true }).click(); expect((await setup(page)).providers).toHaveLength(2);
       await page.getByRole('button', { name: 'Options for ' + name, exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Delete provider', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
     }
     await page.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByRole('dialog')).toBeHidden();
   }
@@ -232,9 +233,13 @@ test('stream removal requires confirmation and an explicit empty catalogue stays
   await openProvider(page);
   for (const name of ['ABEMA · News · Live', 'ABEMA · Sumo · Replay']) {
     await page.getByRole('button', { name: 'Remove ' + name, exact: true }).click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Remove stream?', exact: true })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: /^Confirm remove /, exact: false }).click(); await expect(page.getByRole('dialog')).toBeHidden();
   }
-  await page.reload(); await expect(page.getByText('No configured streams.', { exact: true })).toBeVisible();
+  // Removal closes its dialog at once and saves afterwards, as Android's does;
+  // reload only once the second removal is saved.
+  await expect.poll(async () => (await setup(page)).providers[0].streams).toEqual([]);
+  await page.reload(); await expect(page.getByText('No configured streams. Add an item below to show it on your selection page.', { exact: true })).toBeVisible();
   expect((await setup(page)).providers[0].streams).toEqual([]);
 });
 

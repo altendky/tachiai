@@ -68,7 +68,8 @@ test('app viewer reuses common controls with arbitrary identities and holds Watc
   expect(await page.evaluate(() => (window as any).appViewerOwned.viewer.blocked)).toBe(false);
   await page.locator('#watch').click(); await playing(page);
   await expect(page.locator('#quality-fields fieldset')).toHaveCount(4);
-  await expect(page.locator('#advance-A button')).toHaveCount(5);
+  await expect(page.locator('#advance-A button[data-step]')).toHaveCount(5);
+  await expect(page.locator('#advance-A button').last()).toHaveText('Mark');
   await page.evaluate(() => (window as any).appViewerOwned.viewer.stop());
   expect(await page.evaluate(() => (window as any).appViewerOwned.record)).toMatchObject({ created: 4, closed: 4, completions: 2, subscriptions: 0 });
 });
@@ -228,7 +229,7 @@ test('the desktop keep-awake bridge is held while the app viewer is open', async
 
 // Media keys go through the pair's transport, as on Android, rather than
 // Chromium pausing each media element itself (#975).
-test('media session Play and Pause act on the pair through its transport; Stop and seeking do nothing', async ({ page }) => {
+test('media session Play and Pause act on the pair through its transport, seeking forward and back skips 10 s; Stop and seeking to a position do nothing', async ({ page }) => {
   await page.addInitScript(() => {
     const handlers: Record<string, unknown> = {};
     (window as any).mediaHandlers = handlers;
@@ -250,12 +251,17 @@ test('media session Play and Pause act on the pair through its transport; Stop a
   const times = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.currentTime));
   const before = await times();
   await press('stop');
-  await page.evaluate(() => { const handlers = (window as any).mediaHandlers;
-    handlers.seekforward({ action: 'seekforward', seekOffset: 10 }); handlers.seekbackward({ action: 'seekbackward', seekOffset: 10 });
-    handlers.seekto({ action: 'seekto', seekTime: 0 }); });
+  // Seek forward and backward skip both feeds 10 s with the viewer's skip (#956).
+  await press('seekforward');
+  await expect.poll(async () => (await times()).map((time, index) => Math.abs(Math.round(time - before[index])))).toEqual([10, 10]);
+  await page.waitForTimeout(300);
+  await press('seekbackward');
+  await expect.poll(async () => (await times()).map((time, index) => Math.abs(Math.round(time - before[index])))).toEqual([0, 0]);
+  const skipped = await times();
+  await page.evaluate(() => { (window as any).mediaHandlers.seekto({ action: 'seekto', seekTime: 30 }); });
   await page.waitForTimeout(300);
   expect(await paused()).toEqual([true, true]);
-  expect(await times()).toEqual(before);
+  expect(await times()).toEqual(skipped);
   await expect(page.locator('#transport')).toHaveText('Play');
   await press('play'); await playing(page);
   await expect(page.locator('#transport')).toHaveText('Pause');

@@ -28,6 +28,8 @@ video { object-fit: contain; pointer-events: none; }
 #dock nav, #dock section > div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 #dock section > p { margin: .4rem; }
 #dock section > div { margin: .3rem; }
+/* A Timing row's "Advance <feed>" label sits on its own line above its steps and Mark, as Android's. */
+#advance-A > strong, #advance-B > strong { flex-basis: 100%; }
 #more-menu { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .4rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem; }
 #quality-fields { align-items: stretch !important; }
@@ -49,6 +51,20 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem; }
 .pair-fixture .bar-gap { flex: 1; }
 .pair-fixture #dock .overlay-bar button { font-size: 12px; padding: 0 4px; color: #e8ecee; }
 .pair-fixture #transport { min-width: 96px; }
+/* The bottom band (#655, #660): the position row above the transport row,
+   whose controls share up to 560 px equally. */
+.pair-fixture #bottom-bar { flex-direction: column; align-items: stretch; }
+.pair-fixture #position-row[hidden] { display: none; }
+.pair-fixture #position-row > div { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
+.pair-fixture #position-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pair-fixture #scrub { width: 100%; height: 48px; margin: 0; }
+.pair-fixture #transport-row { display: flex; gap: 4px; justify-content: center; align-self: center; max-width: 560px; }
+.pair-fixture #transport-row.navigable { width: 100%; }
+.pair-fixture #transport-row.navigable > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.pair-fixture #transport-row > button[hidden] { display: none; }
+.pair-fixture #live.at-live { opacity: .5; }
+/* ⋯ More opens over the bottom band, as Android's popup menu does. */
+.pair-fixture #more-menu { z-index: 1; }
 .pair-fixture #panel-body { position: absolute; overflow: auto; display: flow-root; padding: 4px 8px; background: #25282c; }
 .pair-fixture #panel-header { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 .pair-fixture #panel-header button { min-width: 0; }

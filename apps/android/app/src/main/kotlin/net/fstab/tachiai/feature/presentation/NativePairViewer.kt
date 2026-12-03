@@ -1,5 +1,8 @@
 package net.fstab.tachiai.feature.presentation
 
+import net.fstab.tachiai.core.MarkAlignment
+import net.fstab.tachiai.core.eventMarkNotice
+import net.fstab.tachiai.core.markAlignment
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -35,6 +38,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import net.fstab.tachiai.platform.media.NativeMixedPair
 import net.fstab.tachiai.platform.media.NativeEventMarks
+import net.fstab.tachiai.platform.media.core
+import net.fstab.tachiai.platform.media.eventMarkText
 import net.fstab.tachiai.platform.media.NativePairMember
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.SKIP_END_MARGIN_MS
@@ -274,7 +279,7 @@ internal class NativePairViewer(
     private val details = text("")
     private val adjustmentLabel = text("").apply { textSize = 12f }
     private val eventMarks = NativeEventMarks()
-    private var markAlignmentMessage: String? = null
+    private var markAlignmentMessage: MarkAlignment? = null
     private var markGeneration = 0L
     private class MarkAlignmentReceipt(val owner: NativeMixedPair, val generation: Long,
         val revision: Long, val deltaMs: Long) {
@@ -954,20 +959,10 @@ internal class NativePairViewer(
             if (markGeneration != generation || pair() !== current || observedPair !== current) {
                 refresh(); return
             }
-            markAlignmentMessage = when {
-                offset == null || adjustment == null -> "The marked estimate is unavailable or too large to align."
-                adjustment == 0L && (result == null || result.outcome == NativeSeekOutcome.NO_CHANGE) -> "No adjustment needed for these marks."
-                else -> when (result?.outcome) {
-                    NativeSeekOutcome.AD_BLOCKED -> "Alignment refused during an advertisement. Mark again after it finishes."
-                    NativeSeekOutcome.UNAVAILABLE, NativeSeekOutcome.UNSUPPORTED,
-                    NativeSeekOutcome.OUTSIDE_WINDOW, NativeSeekOutcome.CLAMPED ->
-                        "Full alignment is unavailable in the current playback window."
-                    else -> "Alignment requested from the marked event."
-                }
-            }
+            markAlignmentMessage = markAlignment(offset, result?.outcome?.core())
             if (receipt != null && pendingMarkAlignment === receipt) {
                 if (adjustment == 0L && (result == null || result.outcome == NativeSeekOutcome.NO_CHANGE)) {
-                    completeMarkAlignment(receipt, "No adjustment needed for these marks.")
+                    completeMarkAlignment(receipt, MarkAlignment.NOT_NEEDED_CLEARED)
                 } else if (result?.outcome == NativeSeekOutcome.REQUESTED ||
                     result == null && current.lastTimingAttempt !== beforeAttempt) {
                     receipt.attempt = current.lastTimingAttempt
@@ -978,13 +973,13 @@ internal class NativePairViewer(
         }
         showControls(); refresh()
     }
-    private fun completeMarkAlignment(receipt: MarkAlignmentReceipt, message: String) {
+    private fun completeMarkAlignment(receipt: MarkAlignmentReceipt, message: MarkAlignment) {
         if (pendingMarkAlignment !== receipt || markGeneration != receipt.generation ||
             pair() !== receipt.owner || observedPair !== receipt.owner || !eventMarks.complete) return
         eventMarks.clear()
         markGeneration++
         pendingMarkAlignment = null
-        markAlignmentMessage = "$message Marks cleared; mark another matching event."
+        markAlignmentMessage = message
     }
     private fun reconcileMarkAlignment(current: NativeMixedPair?) {
         val receipt = pendingMarkAlignment ?: return
@@ -996,7 +991,7 @@ internal class NativePairViewer(
         }
         val settlement = current.lastTimingSettlement
         if (!current.busy && settlement?.revision == receipt.revision && settlement.deltaMs == receipt.deltaMs) {
-            completeMarkAlignment(receipt, "Alignment applied.")
+            completeMarkAlignment(receipt, MarkAlignment.APPLIED)
         } else if (!current.busy || settlement != null && settlement.revision >= receipt.revision) {
             // A cancelled/refused transaction must not acquire a later receipt
             // from an unrelated timing action, even one with the same delta.
@@ -1502,22 +1497,8 @@ internal class NativePairViewer(
             control.isSelected = marked
             ViewCompat.setStateDescription(control, if (marked) "Event marked; activate to clear both marks" else "Event not marked")
         }
-        markResult.text = when {
-            eventMarks.complete && playbackBusy() -> "Updating marked estimate after adjustment…"
-            markedOffset != null -> {
-                val seconds = String.format(java.util.Locale.getDefault(), "%.1f", kotlin.math.abs(markedOffset / 1_000.0))
-                val result = when {
-                    markedOffset > 0 -> "A is about $seconds s ahead of B. Advance B to close the gap."
-                    markedOffset < 0 -> "B is about $seconds s ahead of A. Advance A to close the gap."
-                    else -> "About $seconds s apart."
-                }
-                "${markAlignmentMessage?.let { "$it " }.orEmpty()}Marked estimate: $result Press a Marked button to clear both marks."
-            }
-            eventMarks.complete -> markAlignmentMessage ?: "Waiting for both playback positions to update the marked estimate."
-            eventMarks.markedA -> "A marked. Mark B at the same event to align automatically."
-            eventMarks.markedB -> "B marked. Mark A at the same event to align automatically."
-            else -> markAlignmentMessage ?: "Press Mark in each row when you see or hear the same event. The second mark aligns the feeds."
-        }
+        markResult.text = eventMarkText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
+            markedOffset, markAlignmentMessage))
         markResult.contentDescription = "Event marks for $labelA and $labelB: ${markResult.text}"
         val adjustment = when {
             current == null -> "Relative timing requires two playable feeds."

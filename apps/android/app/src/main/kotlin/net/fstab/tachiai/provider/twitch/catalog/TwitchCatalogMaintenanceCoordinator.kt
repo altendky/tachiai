@@ -3,11 +3,17 @@ package net.fstab.tachiai.provider.twitch.catalog
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.TwitchValidationProof
+import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
+import net.fstab.tachiai.core.twitchMaintenanceDueMs
+import net.fstab.tachiai.core.twitchMaintenanceRetryAtMs
+import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 
 // Hourly validation starts this long before the freshness deadline, bounded by
 // half the span. Temporary failures retry at this spacing while still before it.
-internal const val TWITCH_CATALOG_MAINTENANCE_LEAD_MS = 5 * 60_000L
-internal const val TWITCH_CATALOG_MAINTENANCE_RETRY_MS = 60_000L
+// The schedule is the shared core's (#991).
+internal val TWITCH_CATALOG_MAINTENANCE_LEAD_MS = TWITCH_ACCOUNT_POLICY.maintenanceLeadMs
+internal val TWITCH_CATALOG_MAINTENANCE_RETRY_MS = TWITCH_ACCOUNT_POLICY.maintenanceRetryMs
 
 // Identity excludes mutable expiry: official validation can tighten the same
 // pair without rotating it. Neither identity nor receipts enter UI or storage.
@@ -33,11 +39,12 @@ internal class TwitchCatalogMaintenanceOutcome(
     val admissionDeadlineMs: Long? = null,
 ) {
     fun forAdmission(began: Long): TwitchCatalogMaintenanceOutcome =
-        if (began < 0 || began > Long.MAX_VALUE - 30_000) TwitchCatalogMaintenanceOutcome(
+        twitchAdmissionDeadlineMs(began)?.let { deadline ->
+            TwitchCatalogMaintenanceOutcome(summary, origin, grant, validationStartedMs, validationDeadlineMs,
+                ownedMarker, began, deadline)
+        } ?: TwitchCatalogMaintenanceOutcome(
             TwitchCatalogSessionSummary(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK),
             admissionStartedMs = began, admissionDeadlineMs = began)
-        else TwitchCatalogMaintenanceOutcome(summary, origin, grant, validationStartedMs, validationDeadlineMs,
-            ownedMarker, began, began + 30_000)
     override fun toString() = "TwitchCatalogMaintenanceOutcome(redacted)"
 }
 
@@ -63,7 +70,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
         val origin = TwitchCatalogMaintenanceOrigin(grant)
         // Lead the deadline far enough that a temporary failure still has
         // spaced retries before an attached viewer's freshness expires.
-        val due = deadline - minOf(TWITCH_CATALOG_MAINTENANCE_LEAD_MS, maxOf(1L, (deadline - validated) / 2))
+        val due = twitchMaintenanceDueMs(validated, deadline)
         var attempted = false
         var retryAt = due
     }
@@ -186,9 +193,9 @@ internal class TwitchCatalogMaintenanceCoordinator(
         notAfterMs: Long = Long.MAX_VALUE): TwitchCatalogMaintenanceOutcome {
         val required = unauthorized ?: expected
         if (unauthorized != null && expected != null && !unauthorized.sameAs(expected)) return stopped()
-        if (began < 0 || began > Long.MAX_VALUE - 30_000) return temporary().forAdmission(began)
+        val admission = twitchAdmissionDeadlineMs(began) ?: return temporary().forAdmission(began)
         if (!attached.live()) return stopped()
-        val deadline = minOf(began + 30_000, notAfterMs)
+        val deadline = minOf(admission, notAfterMs)
         if (deadline <= began) return stopped()
         val notBefore = began.takeIf { force }
         fun timeout() = temporary().forAdmission(began)
@@ -257,8 +264,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
     internal fun awaitSuccessor(attached: Attachment, expected: TwitchCatalogStoredGrant,
         began: Long, canWait: () -> Boolean): TwitchCatalogMaintenanceOutcome? {
         fun failed() = temporary().forAdmission(began)
-        if (began < 0 || began > Long.MAX_VALUE - 30_000) return failed()
-        val deadline = began + 30_000
+        val deadline = twitchAdmissionDeadlineMs(began) ?: return failed()
         fun admitted(): Boolean = attached.admitted() && canPublishLocally &&
             runCatching(canWait).getOrDefault(false) && timeCurrent(began, deadline)
         if (!admitted()) return failed()
@@ -380,8 +386,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
     }
 
     private fun positiveLocked(grant: TwitchCatalogStoredGrant, validated: Long, deadline: Long, now: Long = monotonicMs()) {
-        if (poisoned || validated < 0 || validated > now || validated > Long.MAX_VALUE - TWITCH_CATALOG_VALIDATION_INTERVAL_MS ||
-            deadline <= now || deadline <= validated || deadline > validated + TWITCH_CATALOG_VALIDATION_INTERVAL_MS) return
+        if (poisoned || twitchCatalogValidationProof(validated, deadline, now) != TwitchValidationProof.CURRENT) return
         val previous = timerProof
         if (previous != null && validated < previous.validated) return
         val next = TimerProof(grant, validated, deadline)
@@ -448,10 +453,11 @@ internal class TwitchCatalogMaintenanceCoordinator(
     }
     private fun runTimer(ticket: TimerTicket, began: Long) {
         var result = stopped()
-        fun admitted(): Boolean = timeCurrent(began, minOf(began + 30_000, ticket.proof.deadline)) &&
+        val admission = twitchAdmissionDeadlineMs(began)
+        fun admitted(): Boolean = admission != null && timeCurrent(began, minOf(admission, ticket.proof.deadline)) &&
             monotonicMs() >= ticket.proof.validated
         try {
-            if (began < 0 || began > Long.MAX_VALUE - 30_000 || !admitted()) return
+            if (admission == null || !admitted()) return
             val eligible = synchronized(lock) {
                 if (queuedTimer !== ticket || timerProof !== ticket.proof || poisoned) emptyList() else attachments.toList()
             }
@@ -475,8 +481,7 @@ internal class TwitchCatalogMaintenanceCoordinator(
                 if (result.summary.state == TwitchCatalogSessionState.TEMPORARY_FAILURE && !poisoned) {
                     val now = monotonicMs()
                     ticket.proof.attempted = false
-                    ticket.proof.retryAt = if (now <= Long.MAX_VALUE - TWITCH_CATALOG_MAINTENANCE_RETRY_MS)
-                        now + TWITCH_CATALOG_MAINTENANCE_RETRY_MS else Long.MAX_VALUE
+                    ticket.proof.retryAt = twitchMaintenanceRetryAtMs(now)
                 } else ticket.proof.attempted = true
             }
         }

@@ -1,0 +1,432 @@
+//! Twitch account maintenance: when a saved grant is validated again, what a
+//! validation or token answer means, and which failures retire the grant.
+//!
+//! Times are the host's monotonic milliseconds unless named `wall`. Hosts
+//! pass response metadata only: status codes, lifetimes, scope names and
+//! whether identifiers and tokens are well formed and match. Token values
+//! never enter these functions.
+
+use crate::export;
+
+/// A validated grant is validated again within this long.
+const VALIDATION_INTERVAL_MS: i64 = 60 * 60 * 1000;
+/// Hourly validation starts this long before the freshness deadline, bounded
+/// by half the span.
+const MAINTENANCE_LEAD_MS: i64 = 5 * 60_000;
+/// Temporary maintenance failures retry at this spacing while still before the
+/// deadline.
+const MAINTENANCE_RETRY_MS: i64 = 60_000;
+/// An authorization's or refresh's acceptance budget, and a maintenance
+/// result's admission window.
+pub(super) const ACCEPTANCE_MS: i64 = 30_000;
+/// The scope a catalog grant must hold, exactly.
+const CATALOG_SCOPE: &str = "user:read:follows";
+
+/// Twitch's account schedule and request limits.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchAccountPolicy {
+    /// A validated grant is validated again within this long.
+    pub validation_interval_ms: i64,
+    /// Scheduled validation leads the freshness deadline by this, at most half
+    /// the validated span.
+    pub maintenance_lead_ms: i64,
+    /// A temporary failure of scheduled validation retries after this.
+    pub maintenance_retry_ms: i64,
+    /// Authorization and refresh must be accepted within this of their token
+    /// request; a maintenance result is admitted within this of its request.
+    pub acceptance_ms: i64,
+    /// The scope a catalog grant must hold, exactly.
+    pub catalog_scope: String,
+    /// HTTP connection timeout for Twitch's authorization endpoints.
+    pub connect_timeout_ms: i64,
+    /// HTTP read timeout for those endpoints.
+    pub read_timeout_ms: i64,
+    /// One request, from opening to its last byte, is abandoned after this.
+    pub response_budget_ms: i64,
+    /// A device authorization polls this often when Twitch states no interval.
+    pub device_default_interval_ms: i64,
+    /// The longest device poll interval Twitch may state.
+    pub device_maximum_interval_ms: i64,
+    /// The longest device code lifetime Twitch may state.
+    pub device_maximum_expires_ms: i64,
+    /// `slow_down` lengthens the device poll interval by this.
+    pub device_slow_down_ms: i64,
+}
+
+/// Twitch's account schedule and request limits.
+#[export]
+pub fn twitch_account_policy() -> TwitchAccountPolicy {
+    TwitchAccountPolicy {
+        validation_interval_ms: VALIDATION_INTERVAL_MS,
+        maintenance_lead_ms: MAINTENANCE_LEAD_MS,
+        maintenance_retry_ms: MAINTENANCE_RETRY_MS,
+        acceptance_ms: ACCEPTANCE_MS,
+        catalog_scope: CATALOG_SCOPE.to_owned(),
+        connect_timeout_ms: 10_000,
+        read_timeout_ms: 15_000,
+        response_budget_ms: 30_000,
+        device_default_interval_ms: super::twitch_device::DEFAULT_INTERVAL_MS,
+        device_maximum_interval_ms: super::twitch_device::MAXIMUM_INTERVAL_S * 1000,
+        device_maximum_expires_ms: super::twitch_device::MAXIMUM_EXPIRES_S * 1000,
+        device_slow_down_ms: super::twitch_device::SLOW_DOWN_MS,
+    }
+}
+
+/// When scheduled validation is due for a grant validated at `validated_ms`
+/// and fresh until `deadline_ms`: the lead before the deadline, but no more
+/// than half the span (and at least 1 ms).
+#[export]
+pub fn twitch_maintenance_due_ms(validated_ms: i64, deadline_ms: i64) -> i64 {
+    let half = (deadline_ms.wrapping_sub(validated_ms) / 2).max(1);
+    deadline_ms.wrapping_sub(MAINTENANCE_LEAD_MS.min(half))
+}
+
+/// When scheduled validation retries after a temporary failure at `now_ms`
+/// (the end of the range when that is past it).
+#[export]
+pub fn twitch_maintenance_retry_at_ms(now_ms: i64) -> i64 {
+    now_ms.saturating_add(MAINTENANCE_RETRY_MS)
+}
+
+/// Whether a validation proof (validated at `validated_ms`, fresh until
+/// `deadline_ms`) can be used at `now_ms`.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchValidationProof {
+    /// Validated in the future or before zero, or a deadline not after the
+    /// validation or more than the validation interval after it.
+    Invalid,
+    /// Well formed, but the deadline has passed.
+    Expired,
+    Current,
+}
+
+/// Judge a validation proof at `now_ms`.
+#[export]
+pub fn twitch_validation_proof(
+    validated_ms: i64,
+    deadline_ms: i64,
+    now_ms: i64,
+) -> TwitchValidationProof {
+    if validated_ms < 0
+        || validated_ms > now_ms
+        || validated_ms > i64::MAX - VALIDATION_INTERVAL_MS
+        || deadline_ms <= validated_ms
+        || deadline_ms > validated_ms + VALIDATION_INTERVAL_MS
+    {
+        TwitchValidationProof::Invalid
+    } else if deadline_ms <= now_ms {
+        TwitchValidationProof::Expired
+    } else {
+        TwitchValidationProof::Current
+    }
+}
+
+/// How long a validation started at `started_ms` keeps the grant fresh: the
+/// validation interval, or the provider's own deadline if sooner. `None` when
+/// the interval runs past the range.
+#[export]
+pub fn twitch_validation_deadline_ms(
+    started_ms: i64,
+    provider_deadline_ms: Option<i64>,
+) -> Option<i64> {
+    let interval = started_ms.checked_add(VALIDATION_INTERVAL_MS)?;
+    Some(provider_deadline_ms.unwrap_or(i64::MAX).min(interval))
+}
+
+/// The end of the acceptance budget that starts at `began_ms`: a maintenance
+/// result is admitted, and a refresh accepted, only before it. `None` for a
+/// negative time or one whose budget runs past the range.
+#[export]
+pub fn twitch_admission_deadline_ms(began_ms: i64) -> Option<i64> {
+    if began_ms < 0 {
+        return None;
+    }
+    began_ms.checked_add(ACCEPTANCE_MS)
+}
+
+/// What to do with a saved, ready grant before validating it.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchValidationPlan {
+    /// The wall clock is before the grant was saved: reconnect (expired).
+    ReconnectRequired,
+    /// It needs refreshing, but this path may not refresh: report it
+    /// unverified (expired) and requiring authorization, leaving it saved.
+    AuthorizationRequired,
+    Refresh,
+    Validate,
+}
+
+/// Plan a saved grant's validation at `now_wall_ms`. A passed provider-stated
+/// expiry, or a provider rejection (`unauthorized`), refreshes when
+/// `allow_refresh`.
+#[export]
+pub fn twitch_validation_plan(
+    saved_at_wall_ms: i64,
+    expires_at_wall_ms: Option<i64>,
+    now_wall_ms: i64,
+    unauthorized: bool,
+    allow_refresh: bool,
+) -> TwitchValidationPlan {
+    if now_wall_ms < saved_at_wall_ms {
+        TwitchValidationPlan::ReconnectRequired
+    } else if unauthorized || expires_at_wall_ms.is_some_and(|expires| now_wall_ms >= expires) {
+        if allow_refresh {
+            TwitchValidationPlan::Refresh
+        } else {
+            TwitchValidationPlan::AuthorizationRequired
+        }
+    } else {
+        TwitchValidationPlan::Validate
+    }
+}
+
+/// What a validation request's HTTP status means for the saved grant.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchValidationStatus {
+    /// 401: refresh the grant.
+    Refresh,
+    /// 401 where this path may not refresh: report it unverified (rejected)
+    /// and requiring authorization, leaving it saved.
+    AuthorizationRequired,
+    /// Rate limits, edge refusals, redirects and server errors never retire a
+    /// saved grant: a temporary network failure.
+    TemporaryFailure,
+    /// 200 or 400: the answer describes the grant (`twitch_validation_response`).
+    Answered,
+}
+
+/// Classify a validation request's HTTP status.
+#[export]
+pub fn twitch_validation_status(status: i32, allow_refresh: bool) -> TwitchValidationStatus {
+    match status {
+        401 if allow_refresh => TwitchValidationStatus::Refresh,
+        401 => TwitchValidationStatus::AuthorizationRequired,
+        200 | 400 => TwitchValidationStatus::Answered,
+        _ => TwitchValidationStatus::TemporaryFailure,
+    }
+}
+
+/// Why a Twitch authorization, validation or refresh failed.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchAuthFailure {
+    InvalidResponse,
+    Rejected,
+    ClientMismatch,
+    UserMismatch,
+    ScopeMismatch,
+    Expired,
+    Network,
+}
+
+/// Whether a validation failure retires the saved grant (reconnect required)
+/// rather than being temporary: the provider rejected it, it expired, or it
+/// belongs to another client, user or scope. Malformed answers and network
+/// failures are temporary.
+#[export]
+pub fn twitch_auth_failure_reconnects(failure: TwitchAuthFailure) -> bool {
+    use TwitchAuthFailure as F;
+    matches!(
+        failure,
+        F::ClientMismatch | F::UserMismatch | F::ScopeMismatch | F::Rejected | F::Expired
+    )
+}
+
+/// A numeric response field as the host read it: absent, `null`, an integer
+/// (any JSON integer that fits 64 bits), or anything else.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchNumberField {
+    Omitted,
+    Null,
+    Integer { value: i64 },
+    Other,
+}
+
+/// The shape of an `expires_in` field, for diagnostics.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchLifetimeShape {
+    Omitted,
+    Null,
+    Zero,
+    Positive,
+    Negative,
+    /// More seconds than a 32-bit signed integer holds.
+    OutOfRange,
+    Other,
+}
+
+/// The shape of an `expires_in` field. Zero is not labelled as permanent
+/// validity.
+#[export]
+pub fn twitch_lifetime_shape(field: TwitchNumberField) -> TwitchLifetimeShape {
+    match field {
+        TwitchNumberField::Omitted => TwitchLifetimeShape::Omitted,
+        TwitchNumberField::Null => TwitchLifetimeShape::Null,
+        TwitchNumberField::Other => TwitchLifetimeShape::Other,
+        TwitchNumberField::Integer { value: 0 } => TwitchLifetimeShape::Zero,
+        TwitchNumberField::Integer { value } if value < 0 => TwitchLifetimeShape::Negative,
+        TwitchNumberField::Integer { value } if value > i64::from(i32::MAX) => {
+            TwitchLifetimeShape::OutOfRange
+        }
+        TwitchNumberField::Integer { .. } => TwitchLifetimeShape::Positive,
+    }
+}
+
+/// A token endpoint answer (a device grant or a refresh) as metadata.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchTokenResponse {
+    pub status: i32,
+    /// An `error` or `message` field is present and not `null`.
+    pub error_fields: bool,
+    /// The `token_type` field, if it is a string.
+    pub token_type: Option<String>,
+    /// The `scope` field, if it is a list of strings.
+    pub scope: Option<Vec<String>>,
+    /// The access and refresh tokens are both present and well formed.
+    pub credentials_valid: bool,
+    pub expires_in: TwitchNumberField,
+}
+
+/// A validation endpoint answer as metadata.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TwitchValidationResponse {
+    pub status: i32,
+    /// An `error` or `message` field is present and not `null`.
+    pub error_fields: bool,
+    /// `client_id` against the client this app registered.
+    pub client: TwitchFieldMatch,
+    /// `user_id` against the grant's user, when one is expected.
+    pub user: TwitchFieldMatch,
+    /// The `scopes` field, if it is a list of strings.
+    pub scopes: Option<Vec<String>>,
+    /// The `login` field is absent, `null` or a well-formed login.
+    pub login_valid: bool,
+    pub expires_in: TwitchNumberField,
+}
+
+/// An identifier field compared with the expected value.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchFieldMatch {
+    /// Absent, not a string, or not a well-formed identifier.
+    Invalid,
+    Mismatch,
+    Match,
+}
+
+/// What a token or validation answer means.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TwitchResponseOutcome {
+    /// Accepted. `lifetime_ms`: the provider-stated lifetime; `None` when
+    /// Twitch states none (literal zero, or no field on a token answer).
+    Accepted {
+        lifetime_ms: Option<i64>,
+    },
+    Failed {
+        failure: TwitchAuthFailure,
+    },
+}
+
+fn failed(failure: TwitchAuthFailure) -> TwitchResponseOutcome {
+    TwitchResponseOutcome::Failed { failure }
+}
+
+/// Literal zero is no stated expiry; a positive 32-bit count of seconds is a
+/// lifetime; anything else is malformed (`Err`).
+fn lifetime(field: TwitchNumberField) -> Result<Option<i64>, ()> {
+    match field {
+        TwitchNumberField::Integer { value: 0 } => Ok(None),
+        TwitchNumberField::Integer { value } if (1..=i64::from(i32::MAX)).contains(&value) => {
+            Ok(Some(value * 1000))
+        }
+        _ => Err(()),
+    }
+}
+
+/// Exactly the catalog scope, else a mismatch; not a list is malformed.
+fn scopes(value: Option<&Vec<String>>) -> Result<(), TwitchAuthFailure> {
+    let value = value.ok_or(TwitchAuthFailure::InvalidResponse)?;
+    if value.len() == 1 && value[0] == CATALOG_SCOPE {
+        Ok(())
+    } else {
+        Err(TwitchAuthFailure::ScopeMismatch)
+    }
+}
+
+/// Classify a catalog token answer. A status other than 200 is rejected; an
+/// error field, a token type other than bearer, malformed scopes, tokens or
+/// lifetime are malformed; any scope set other than the catalog scope alone is
+/// a scope mismatch. A missing lifetime states none.
+#[export]
+pub fn twitch_token_response(response: TwitchTokenResponse) -> TwitchResponseOutcome {
+    use TwitchAuthFailure as F;
+    if response.status != 200 {
+        return failed(F::Rejected);
+    }
+    if response.error_fields
+        || !response
+            .token_type
+            .as_deref()
+            .is_some_and(|value| value.eq_ignore_ascii_case("bearer"))
+    {
+        return failed(F::InvalidResponse);
+    }
+    if let Err(failure) = scopes(response.scope.as_ref()) {
+        return failed(failure);
+    }
+    if !response.credentials_valid {
+        return failed(F::InvalidResponse);
+    }
+    if response.expires_in == TwitchNumberField::Omitted {
+        return TwitchResponseOutcome::Accepted { lifetime_ms: None };
+    }
+    match lifetime(response.expires_in) {
+        Ok(lifetime_ms) => TwitchResponseOutcome::Accepted { lifetime_ms },
+        Err(()) => failed(F::InvalidResponse),
+    }
+}
+
+/// Classify a catalog validation answer. A status other than 200 is
+/// rejected; then, in order: an error field or malformed client is malformed,
+/// another client is a client mismatch, a malformed user is malformed, another
+/// user is a user mismatch, then the scopes as for a token, a malformed login
+/// and a missing or malformed lifetime are malformed.
+#[export]
+pub fn twitch_validation_response(response: TwitchValidationResponse) -> TwitchResponseOutcome {
+    use TwitchAuthFailure as F;
+    if response.status != 200 {
+        return failed(F::Rejected);
+    }
+    if response.error_fields {
+        return failed(F::InvalidResponse);
+    }
+    for (field, mismatch) in [
+        (response.client, F::ClientMismatch),
+        (response.user, F::UserMismatch),
+    ] {
+        match field {
+            TwitchFieldMatch::Invalid => return failed(F::InvalidResponse),
+            TwitchFieldMatch::Mismatch => return failed(mismatch),
+            TwitchFieldMatch::Match => {}
+        }
+    }
+    if let Err(failure) = scopes(response.scopes.as_ref()) {
+        return failed(failure);
+    }
+    if !response.login_valid {
+        return failed(F::InvalidResponse);
+    }
+    match lifetime(response.expires_in) {
+        Ok(lifetime_ms) => TwitchResponseOutcome::Accepted { lifetime_ms },
+        Err(()) => failed(F::InvalidResponse),
+    }
+}

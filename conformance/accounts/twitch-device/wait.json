@@ -1,0 +1,36 @@
+{
+  "function": "twitch_device_wait",
+  "description": "The wait before each device poll (TwitchCatalogDeviceFlowTest, TwitchDeviceAuthorizationTest).",
+  "cases": [
+    {
+      "name": "the interval when time remains",
+      "input": {"deadlineMs":60000,"nowMs":0,"intervalMs":5000},
+      "expected": {"kind":"wait","ms":5000}
+    },
+    {
+      "name": "never past the deadline",
+      "input": {"deadlineMs":60000,"nowMs":58000,"intervalMs":5000},
+      "expected": {"kind":"wait","ms":2000}
+    },
+    {
+      "name": "at the deadline it has expired",
+      "input": {"deadlineMs":60000,"nowMs":60000,"intervalMs":5000},
+      "expected": {"kind":"expired"}
+    },
+    {
+      "name": "after the deadline it has expired",
+      "input": {"deadlineMs":60000,"nowMs":60001,"intervalMs":5000},
+      "expected": {"kind":"expired"}
+    },
+    {
+      "name": "a slowed interval",
+      "input": {"deadlineMs":60000,"nowMs":10000,"intervalMs":10000},
+      "expected": {"kind":"wait","ms":10000}
+    },
+    {
+      "name": "a five-second challenge waits its whole lifetime",
+      "input": {"deadlineMs":5000,"nowMs":0,"intervalMs":5000},
+      "expected": {"kind":"wait","ms":5000}
+    }
+  ]
+}

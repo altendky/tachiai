@@ -1,12 +1,21 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchFieldMatch
+import net.fstab.tachiai.core.TwitchResponseOutcome
+import net.fstab.tachiai.core.TwitchTokenResponse
+import net.fstab.tachiai.core.TwitchValidationResponse
+import net.fstab.tachiai.core.twitchTokenResponse
+import net.fstab.tachiai.core.twitchValidationResponse
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
+import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
+import net.fstab.tachiai.provider.twitch.numberField
 
-internal const val TWITCH_CATALOG_SCOPE = "user:read:follows"
+internal val TWITCH_CATALOG_SCOPE = TWITCH_ACCOUNT_POLICY.catalogScope
 internal const val TWITCH_CATALOG_TOKEN_LIMIT = 2048
 internal const val TWITCH_CATALOG_LIFETIME_LIMIT_MS = Int.MAX_VALUE * 1000L
-internal const val TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS = 30_000L
+internal val TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS = TWITCH_ACCOUNT_POLICY.acceptanceMs
 
 internal enum class TwitchCatalogAuthFailure {
     INVALID_RESPONSE, REJECTED, CLIENT_MISMATCH, USER_MISMATCH, SCOPE_MISMATCH, EXPIRED, NETWORK,
@@ -58,58 +67,53 @@ internal class TwitchCatalogValidation(val userId: String, scopes: Set<String>, 
     override fun toString() = "TwitchCatalogValidation(redacted)"
 }
 
-private fun fail(failure: TwitchCatalogAuthFailure = TwitchCatalogAuthFailure.INVALID_RESPONSE): Nothing =
-    throw TwitchCatalogAuthException(failure)
+// Only metadata enters the shared core's classification (#991): status,
+// whether error fields, identifiers and tokens are present, well formed and
+// matching, the scope names and the lifetime. Token values stay here.
+private fun Map<String, Any?>.string(key: String, max: Int): String? =
+    (this[key] as? String)?.takeIf { it.length in 1..max }
 
-private fun accepted(response: DeviceAuthResponse): Map<String, Any?> {
-    if (response.status != 200) fail(TwitchCatalogAuthFailure.REJECTED)
-    if (response.fields["error"] != null || response.fields["message"] != null) fail()
-    return response.fields
-}
+private fun Map<String, Any?>.errorFields() = this["error"] != null || this["message"] != null
 
-private fun Map<String, Any?>.string(key: String, max: Int): String =
-    (this[key] as? String)?.takeIf { it.length in 1..max } ?: fail()
+private fun Map<String, Any?>.scopeNames(key: String): List<String>? =
+    (this[key] as? List<*>)?.takeIf { list -> list.all { it is String } }?.map { it as String }
 
-// Literal integer zero means Twitch states no expiry for this token. Only a
-// positive provider lifetime bounds access; Tachiai adds no cap of its own.
-private fun Map<String, Any?>.lifetime(): Long? {
-    val seconds = when (val value = this["expires_in"]) {
-        is Int -> value.toLong()
-        is Long -> value
-        else -> fail()
-    }
-    if (seconds == 0L) return null
-    if (seconds !in 1..Int.MAX_VALUE.toLong()) fail()
-    return seconds * 1000
-}
+private fun TwitchAuthFailure.android() = TwitchCatalogAuthFailure.valueOf(name)
 
-private fun Map<String, Any?>.scopes(key: String): Set<String> {
-    val value = this[key] as? List<*> ?: fail()
-    if (value.any { it !is String }) fail()
-    if (value.size != 1 || value.single() != TWITCH_CATALOG_SCOPE) fail(TwitchCatalogAuthFailure.SCOPE_MISMATCH)
-    return setOf(TWITCH_CATALOG_SCOPE)
+// The accepted lifetime in milliseconds (null: Twitch states none), or the failure thrown.
+private fun TwitchResponseOutcome.lifetimeMs(): Long? = when (this) {
+    is TwitchResponseOutcome.Accepted -> lifetimeMs
+    is TwitchResponseOutcome.Failed -> throw TwitchCatalogAuthException(failure.android())
 }
 
 internal fun parseTwitchCatalogToken(response: DeviceAuthResponse): TwitchCatalogTokenGrant {
-    val fields = accepted(response)
-    if (!(fields["token_type"] as? String).equals("bearer", ignoreCase = true)) fail()
-    fields.scopes("scope")
+    val fields = response.fields
     val access = fields.string("access_token", TWITCH_CATALOG_TOKEN_LIMIT)
     val refresh = fields.string("refresh_token", TWITCH_CATALOG_TOKEN_LIMIT)
-    if (!validCatalogAccessToken(access) || !validCatalogRefreshToken(refresh)) fail()
-    val lifetime = if (fields.containsKey("expires_in")) fields.lifetime() else null
-    return TwitchCatalogTokenGrant(access, refresh, lifetime)
+    val lifetime = twitchTokenResponse(TwitchTokenResponse(response.status, fields.errorFields(),
+        fields["token_type"] as? String, fields.scopeNames("scope"),
+        access != null && refresh != null && validCatalogAccessToken(access) && validCatalogRefreshToken(refresh),
+        fields.numberField("expires_in"))).lifetimeMs()
+    return TwitchCatalogTokenGrant(checkNotNull(access), checkNotNull(refresh), lifetime)
 }
 
 internal fun parseTwitchCatalogValidation(response: DeviceAuthResponse, expectedUserId: String? = null): TwitchCatalogValidation {
-    val fields = accepted(response)
-    if (fields.string("client_id", 64) != SMART_TV_TWITCH_CLIENT_ID) fail(TwitchCatalogAuthFailure.CLIENT_MISMATCH)
-    val user = fields.string("user_id", 128)
-    if (!validCatalogUserId(user)) fail()
-    if (expectedUserId != null && user != expectedUserId) fail(TwitchCatalogAuthFailure.USER_MISMATCH)
-    val scopes = fields.scopes("scopes")
-    val login = fields["login"]?.let { value ->
-        (value as? String)?.takeIf(::validCatalogLogin) ?: fail()
-    }
-    return TwitchCatalogValidation(user, scopes, fields.lifetime(), login)
+    val fields = response.fields
+    val client = fields.string("client_id", 64)
+    val user = fields.string("user_id", 128)?.takeIf(::validCatalogUserId)
+    val login = fields["login"]
+    val lifetime = twitchValidationResponse(TwitchValidationResponse(response.status, fields.errorFields(),
+        when (client) {
+            null -> TwitchFieldMatch.INVALID
+            SMART_TV_TWITCH_CLIENT_ID -> TwitchFieldMatch.MATCH
+            else -> TwitchFieldMatch.MISMATCH
+        },
+        when {
+            user == null -> TwitchFieldMatch.INVALID
+            expectedUserId != null && user != expectedUserId -> TwitchFieldMatch.MISMATCH
+            else -> TwitchFieldMatch.MATCH
+        },
+        fields.scopeNames("scopes"), login == null || (login as? String)?.let(::validCatalogLogin) == true,
+        fields.numberField("expires_in"))).lifetimeMs()
+    return TwitchCatalogValidation(checkNotNull(user), setOf(TWITCH_CATALOG_SCOPE), lifetime, login as String?)
 }

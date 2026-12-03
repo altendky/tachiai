@@ -3,6 +3,8 @@ package net.fstab.tachiai.provider.abema.account
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.core.abemaJoinedRenewalOutcome as coreJoinedOutcome
+import net.fstab.tachiai.core.abemaRenewalVerdict
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 
 internal class AbemaRenewalJobPreflight(val target: AbemaReadinessTarget, val generation: AbemaRenewalGeneration) {
@@ -163,20 +165,12 @@ internal class AbemaRenewalJobRun<N : Any>(
             val token = attempt
             try {
                 if (token != null) {
-                    val disposition = when {
-                        !outcome.cleanupConfirmed -> AbemaRenewalJobDisposition.DEFERRED_CLEANUP
-                        outcome.result == AbemaAutomaticRenewalResult.SUCCESS -> AbemaRenewalJobDisposition.COMPLETED
-                        outcome.result == AbemaAutomaticRenewalResult.INTERACTION_REQUIRED -> AbemaRenewalJobDisposition.DEFERRED_INTERACTION
-                        outcome.result == AbemaAutomaticRenewalResult.STORAGE_FAILURE -> AbemaRenewalJobDisposition.DEFERRED_STORAGE
-                        outcome.result == AbemaAutomaticRenewalResult.CANCELLED -> AbemaRenewalJobDisposition.DEFERRED_STOP
-                        else -> AbemaRenewalJobDisposition.DEFERRED_FAILURE
-                    }
                     val evidence = outcome.diagnostic
-                    val retrySafe = !stopRequested.get() && runCatching(current).getOrDefault(false) &&
-                        outcome.cleanupConfirmed && outcome.result == AbemaAutomaticRenewalResult.TEMPORARY_FAILURE &&
+                    val verdict = abemaRenewalVerdict(outcome.core(),
+                        !stopRequested.get() && runCatching(current).getOrDefault(false),
                         evidence.transport?.let { failure -> ProviderTransportEvidence(failure,
-                            checkNotNull(evidence.transportPhase), evidence.transportCancelled).retryableAvailability } == true
-                    val settled = ledger.settle(token, disposition, wall(), retrySafe)
+                            checkNotNull(evidence.transportPhase), evidence.transportCancelled).retryableAvailability } == true)
+                    val settled = ledger.settle(token, verdict.disposition.android(), wall(), verdict.retrySafe)
                     followup = settled?.takeIf { it.pending }?.key
                     log("JOB_SETTLED outcome=${outcome.result.name} early=${token.early} " +
                         "disposition=${settled?.disposition?.name ?: "NONE"}")
@@ -212,23 +206,11 @@ private val ABEMA_JOIN_LEFT = AbemaRenewalOperationOutcome(AbemaAutomaticRenewal
 
 // Adopts a joined renewal's published result as the job's own outcome; null
 // while it is still in flight. Only the job's ledger policy decides any retry.
+// A final failure carries no retry evidence of the job's own; a renewal
+// retired without a result (for example its owner cancelled it) or unreadable
+// evidence is left like the job's own cancelled attempt.
 internal fun abemaJoinedRenewalOutcome(evidence: AbemaRenewalReadinessCoordinator.Evidence?): AbemaRenewalOperationOutcome? {
-    val diagnostic = evidence?.diagnostic ?: AbemaRenewalDiagnostic()
-    return when (evidence?.completion) {
-        AbemaRenewalReadinessCoordinator.Completion.PENDING -> null
-        AbemaRenewalReadinessCoordinator.Completion.READY -> AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.SUCCESS, true)
-        AbemaRenewalReadinessCoordinator.Completion.TEMPORARY_FAILURE ->
-            AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, true, diagnostic)
-        AbemaRenewalReadinessCoordinator.Completion.INTERACTION_REQUIRED ->
-            AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.INTERACTION_REQUIRED, true, diagnostic)
-        AbemaRenewalReadinessCoordinator.Completion.STORAGE_FAILURE ->
-            AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.STORAGE_FAILURE, true, diagnostic)
-        AbemaRenewalReadinessCoordinator.Completion.CLEANUP_UNCONFIRMED ->
-            AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, false, diagnostic)
-        // A final failure carries no retry evidence of the job's own.
-        AbemaRenewalReadinessCoordinator.Completion.FAILURE ->
-            AbemaRenewalOperationOutcome(AbemaAutomaticRenewalResult.TEMPORARY_FAILURE, true)
-        // Retired without a result (for example its owner cancelled it) or unreadable.
-        AbemaRenewalReadinessCoordinator.Completion.ABSENT, null -> ABEMA_JOIN_LEFT
-    }
+    val joined = coreJoinedOutcome(evidence?.completion?.core()) ?: return null
+    return AbemaRenewalOperationOutcome(joined.outcome.result.android(), joined.outcome.cleanupConfirmed,
+        if (joined.diagnostic) evidence?.diagnostic ?: AbemaRenewalDiagnostic() else AbemaRenewalDiagnostic())
 }

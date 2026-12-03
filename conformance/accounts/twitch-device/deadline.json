@@ -1,0 +1,21 @@
+{
+  "function": "twitch_device_deadline_ms",
+  "description": "When a device challenge expires (requestTwitchCatalogAuthorization, authorizeTwitchDevice).",
+  "cases": [
+    {
+      "name": "a minute after the request",
+      "input": {"requestedAtMs":1000,"expiresMs":60000},
+      "expected": 61000
+    },
+    {
+      "name": "at zero",
+      "input": {"requestedAtMs":0,"expiresMs":5000},
+      "expected": 5000
+    },
+    {
+      "name": "near the end of the safe range",
+      "input": {"requestedAtMs":9007199251140991,"expiresMs":3600000},
+      "expected": 9007199254740991
+    }
+  ]
+}

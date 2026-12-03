@@ -1,0 +1,101 @@
+{
+  "function": "twitch_device_poll",
+  "description": "What a device poll answer means (requestTwitchCatalogAuthorization, authorizeTwitchDevice; TwitchCatalogDeviceFlowTest, TwitchDeviceAuthorizationTest).",
+  "cases": [
+    {
+      "name": "200 is a grant",
+      "input": {"status":200,"error":{"kind":"omitted"},"message":{"kind":"omitted"}},
+      "expected": "granted"
+    },
+    {
+      "name": "pending keeps polling",
+      "input": {"status":400,"error":{"kind":"text","value":"authorization_pending"},"message":{"kind":"omitted"}},
+      "expected": "pending"
+    },
+    {
+      "name": "slow_down slows polling",
+      "input": {"status":400,"error":{"kind":"text","value":"slow_down"},"message":{"kind":"omitted"}},
+      "expected": "slowDown"
+    },
+    {
+      "name": "access_denied is declined",
+      "input": {"status":400,"error":{"kind":"text","value":"access_denied"},"message":{"kind":"omitted"}},
+      "expected": "denied"
+    },
+    {
+      "name": "expired_token has expired",
+      "input": {"status":400,"error":{"kind":"text","value":"expired_token"},"message":{"kind":"omitted"}},
+      "expected": "expired"
+    },
+    {
+      "name": "invalid_device_code",
+      "input": {"status":400,"error":{"kind":"text","value":"invalid_device_code"},"message":{"kind":"omitted"}},
+      "expected": "invalidCode"
+    },
+    {
+      "name": "Twitch's invalid device code message",
+      "input": {"status":400,"error":{"kind":"omitted"},"message":{"kind":"text","value":"invalid device code"}},
+      "expected": "invalidCode"
+    },
+    {
+      "name": "Twitch's message alone is recognized",
+      "input": {"status":400,"error":{"kind":"omitted"},"message":{"kind":"text","value":"authorization_pending"}},
+      "expected": "pending"
+    },
+    {
+      "name": "matching error and message",
+      "input": {"status":400,"error":{"kind":"text","value":"slow_down"},"message":{"kind":"text","value":"slow_down"}},
+      "expected": "slowDown"
+    },
+    {
+      "name": "conflicting error and message are malformed",
+      "input": {"status":400,"error":{"kind":"text","value":"authorization_pending"},"message":{"kind":"text","value":"slow_down"}},
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "an unknown RFC error cannot masquerade as pending",
+      "input": {"status":400,"error":{"kind":"text","value":"unknown_error"},"message":{"kind":"text","value":"authorization_pending"}},
+      "expected": "rejected"
+    },
+    {
+      "name": "a null error is rejected",
+      "input": {"status":400,"error":{"kind":"other"},"message":{"kind":"text","value":"authorization_pending"}},
+      "expected": "rejected"
+    },
+    {
+      "name": "a non-string error is rejected",
+      "input": {"status":400,"error":{"kind":"other"},"message":{"kind":"omitted"}},
+      "expected": "rejected"
+    },
+    {
+      "name": "an unrecognized message is rejected",
+      "input": {"status":400,"error":{"kind":"omitted"},"message":{"kind":"text","value":"something else"}},
+      "expected": "rejected"
+    },
+    {
+      "name": "a recognized error with an unrecognized message",
+      "input": {"status":400,"error":{"kind":"text","value":"access_denied"},"message":{"kind":"text","value":"something else"}},
+      "expected": "denied"
+    },
+    {
+      "name": "no error or message is rejected",
+      "input": {"status":400,"error":{"kind":"omitted"},"message":{"kind":"omitted"}},
+      "expected": "rejected"
+    },
+    {
+      "name": "a non-string message is ignored",
+      "input": {"status":400,"error":{"kind":"text","value":"expired_token"},"message":{"kind":"other"}},
+      "expected": "expired"
+    },
+    {
+      "name": "another status is rejected",
+      "input": {"status":401,"error":{"kind":"text","value":"authorization_pending"},"message":{"kind":"omitted"}},
+      "expected": "rejected"
+    },
+    {
+      "name": "a server error is rejected",
+      "input": {"status":500,"error":{"kind":"omitted"},"message":{"kind":"omitted"}},
+      "expected": "rejected"
+    }
+  ]
+}

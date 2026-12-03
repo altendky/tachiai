@@ -1,0 +1,51 @@
+{
+  "function": "abema_joined_renewal_outcome",
+  "description": "A joined renewal's result as the job's own outcome (abemaJoinedRenewalOutcome; AbemaRenewalJobRunTest).",
+  "cases": [
+    {
+      "name": "a renewal still in flight has no outcome yet",
+      "input": {"completion":"pending"},
+      "expected": null
+    },
+    {
+      "name": "ready is a success",
+      "input": {"completion":"ready"},
+      "expected": {"outcome":{"result":"success","cleanupConfirmed":true},"diagnostic":false}
+    },
+    {
+      "name": "a temporary failure keeps its evidence",
+      "input": {"completion":"temporaryFailure"},
+      "expected": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"diagnostic":true}
+    },
+    {
+      "name": "interaction required keeps its evidence",
+      "input": {"completion":"interactionRequired"},
+      "expected": {"outcome":{"result":"interactionRequired","cleanupConfirmed":true},"diagnostic":true}
+    },
+    {
+      "name": "a storage failure keeps its evidence",
+      "input": {"completion":"storageFailure"},
+      "expected": {"outcome":{"result":"storageFailure","cleanupConfirmed":true},"diagnostic":true}
+    },
+    {
+      "name": "an unconfirmed cleanup is a temporary failure without confirmed cleanup",
+      "input": {"completion":"cleanupUnconfirmed"},
+      "expected": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":false},"diagnostic":true}
+    },
+    {
+      "name": "a final failure carries no retry evidence",
+      "input": {"completion":"failure"},
+      "expected": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"diagnostic":false}
+    },
+    {
+      "name": "a renewal retired without a result is left as cancelled",
+      "input": {"completion":"absent"},
+      "expected": {"outcome":{"result":"cancelled","cleanupConfirmed":true},"diagnostic":false}
+    },
+    {
+      "name": "unreadable evidence is left as cancelled",
+      "input": {"completion":null},
+      "expected": {"outcome":{"result":"cancelled","cleanupConfirmed":true},"diagnostic":false}
+    }
+  ]
+}

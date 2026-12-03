@@ -1,0 +1,610 @@
+{
+  "function": "parse_twitch_input",
+  "description": "Twitch public input (Android TwitchCatalogPublicInput, decision Q2): broadcaster IDs, logins, channel and video links; reserved routes refused only in links.",
+  "cases": [
+    {
+      "name": "broadcaster ID",
+      "input": {
+        "input": "123456789"
+      },
+      "expected": {
+        "ok": {
+          "kind": "broadcasterId",
+          "id": "123456789"
+        }
+      }
+    },
+    {
+      "name": "broadcaster ID of 32 digits",
+      "input": {
+        "input": "99999999999999999999999999999999"
+      },
+      "expected": {
+        "ok": {
+          "kind": "broadcasterId",
+          "id": "99999999999999999999999999999999"
+        }
+      }
+    },
+    {
+      "name": "33 digits",
+      "input": {
+        "input": "999999999999999999999999999999999"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "leading zero digits",
+      "input": {
+        "input": "0123"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "zero",
+      "input": {
+        "input": "0"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "login",
+      "input": {
+        "input": "midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "login is lowercased",
+      "input": {
+        "input": "MidnightSumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "login with digits and underscore",
+      "input": {
+        "input": "a_1"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "a_1"
+        }
+      }
+    },
+    {
+      "name": "login of 64",
+      "input": {
+        "input": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+        }
+      }
+    },
+    {
+      "name": "login of 65",
+      "input": {
+        "input": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "reserved route as a bare login is allowed",
+      "input": {
+        "input": "videos"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "videos"
+        }
+      }
+    },
+    {
+      "name": "Kelvin sign lowercases to k",
+      "input": {
+        "input": "Kabc"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "kabc"
+        }
+      }
+    },
+    {
+      "name": "login with a hyphen",
+      "input": {
+        "input": "midnight-sumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "surrounding spaces",
+      "input": {
+        "input": "  midnightsumo  "
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "trailing tab (Q2)",
+      "input": {
+        "input": "midnightsumo\t"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "trailing line feed (Q2)",
+      "input": {
+        "input": "midnightsumo\n"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "channel link",
+      "input": {
+        "input": "https://www.twitch.tv/midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "channel link without www",
+      "input": {
+        "input": "https://twitch.tv/MidnightSumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "channel link with a trailing slash",
+      "input": {
+        "input": "https://twitch.tv/midnightsumo/"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "channel link with two trailing slashes",
+      "input": {
+        "input": "https://twitch.tv/midnightsumo//"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "uppercase scheme (Q2)",
+      "input": {
+        "input": "HTTPS://www.twitch.tv/midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "uppercase host",
+      "input": {
+        "input": "https://WWW.TWITCH.TV/midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "port 443",
+      "input": {
+        "input": "https://twitch.tv:443/midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "port 0443",
+      "input": {
+        "input": "https://twitch.tv:0443/midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "bare port colon",
+      "input": {
+        "input": "https://twitch.tv:/midnightsumo"
+      },
+      "expected": {
+        "ok": {
+          "kind": "login",
+          "login": "midnightsumo"
+        }
+      }
+    },
+    {
+      "name": "port 8443",
+      "input": {
+        "input": "https://twitch.tv:8443/midnightsumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "video link",
+      "input": {
+        "input": "https://www.twitch.tv/videos/2345678901"
+      },
+      "expected": {
+        "ok": {
+          "kind": "videoId",
+          "id": "2345678901"
+        }
+      }
+    },
+    {
+      "name": "video link with a trailing slash",
+      "input": {
+        "input": "https://twitch.tv/videos/2345678901/"
+      },
+      "expected": {
+        "ok": {
+          "kind": "videoId",
+          "id": "2345678901"
+        }
+      }
+    },
+    {
+      "name": "video ID with a leading zero",
+      "input": {
+        "input": "https://twitch.tv/videos/0123"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "video ID of 33 digits",
+      "input": {
+        "input": "https://twitch.tv/videos/999999999999999999999999999999999"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "bare videos route is reserved",
+      "input": {
+        "input": "https://twitch.tv/videos"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "reserved route",
+      "input": {
+        "input": "https://twitch.tv/directory"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "reserved route in uppercase",
+      "input": {
+        "input": "https://twitch.tv/Settings"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "every reserved route: p",
+      "input": {
+        "input": "https://twitch.tv/p/"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "every reserved route: creatorcamp",
+      "input": {
+        "input": "https://twitch.tv/creatorcamp"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "deeper path",
+      "input": {
+        "input": "https://twitch.tv/midnightsumo/videos"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "mobile host",
+      "input": {
+        "input": "https://m.twitch.tv/midnightsumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "other host",
+      "input": {
+        "input": "https://twitch.com/midnightsumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "http scheme",
+      "input": {
+        "input": "http://twitch.tv/midnightsumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "userinfo",
+      "input": {
+        "input": "https://user@twitch.tv/midnightsumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "empty userinfo",
+      "input": {
+        "input": "https://@twitch.tv/midnightsumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "query",
+      "input": {
+        "input": "https://twitch.tv/midnightsumo?x=1"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "bare question mark",
+      "input": {
+        "input": "https://twitch.tv/midnightsumo?"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "fragment",
+      "input": {
+        "input": "https://twitch.tv/midnightsumo#x"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "percent-encoded path",
+      "input": {
+        "input": "https://twitch.tv/midnight%73umo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "unparsable URL",
+      "input": {
+        "input": "https://twitch.tv:x/"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "non-URL text",
+      "input": {
+        "input": "not a login!"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "zero-width space after trimming",
+      "input": {
+        "input": "midnightsumo​"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "control inside",
+      "input": {
+        "input": "midnight\u0007sumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "input": {
+        "input": ""
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "only white space",
+      "input": {
+        "input": " \t\n"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "2049 units",
+      "input": {
+        "input": "a                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                "
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "Arabic-Indic digits",
+      "input": {
+        "input": "١٢٣"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    }
+  ]
+}

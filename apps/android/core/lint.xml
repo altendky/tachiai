@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- The generated UniFFI bindings use java.lang.ref.Cleaner (API 33) only
+         after checking at runtime that the class exists, and otherwise fall
+         back to JNA's cleaner, so they run on minSdk 26. Lint cannot see the
+         Class.forName guard. Only the generated bindings are excluded. -->
+    <issue id="NewApi">
+        <ignore path="**/build/core/bindings/kotlin/**" />
+    </issue>
+</lint>

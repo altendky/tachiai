@@ -696,6 +696,7 @@ name = "tachiai-core-ffi"
 version = "0.1.0"
 dependencies = [
  "tachiai-core",
+ "tachiai-model",
 ]
 
 [[package]]
@@ -715,11 +716,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "tachiai-model"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_json",
+ "sha2",
+ "tachiai-core",
+ "tachiai-core-macros",
+ "tsify",
+ "uniffi",
+ "wasm-bindgen",
+ "zeroize",
+]
+
+[[package]]
+name = "tachiai-model-web"
+version = "0.1.0"
+dependencies = [
+ "tachiai-model",
+]
+
+[[package]]
 name = "tachiai-sync"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tachiai-model",
 ]
 
 [[package]]
@@ -1088,6 +1114,12 @@ checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
 
 [[package]]
 name = "zmij"

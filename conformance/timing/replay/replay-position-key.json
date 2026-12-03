@@ -1,6 +1,6 @@
 {
   "function": "replay_position_key",
-  "description": "The stored key of an item's remembered position. From the Android tests: ReplayPositionsTest.",
+  "description": "The stored key of an item's remembered position: SHA-256 over length-prefixed tachiai:replay-position:v1, provider, kind, identity and Android's uppercase intent name; no instance. From the Android tests (ReplayPositionsTest) and the shared model's key vectors, whose keys were computed with the JDK's DataOutputStream/MessageDigest exactly as Android's replayPositionKey does. The model's checked form is replay_position_resource_key.",
   "cases": [
     {
       "name": "replay feeds remember positions and live feeds never (1)",
@@ -49,6 +49,54 @@
         }
       },
       "expected": "883878f4fcf85c546e77834ed6124f58298e195b8417efe436a308507b952522"
+    },
+    {
+      "name": "ABEMA broadcast slot",
+      "input": {
+        "resource": {
+          "providerId": "abema",
+          "kind": "slot",
+          "identity": "abema-sumo/CQ2AnExAX8s7LU",
+          "intent": "BROADCAST"
+        }
+      },
+      "expected": "c7727e41ded963b5e59db16b05c0c9b1fad6c1de18b714a71f51fa6dd933edc7"
+    },
+    {
+      "name": "ABEMA episode",
+      "input": {
+        "resource": {
+          "providerId": "abema",
+          "kind": "episode",
+          "identity": "394-72_s10_p8529",
+          "intent": "VIDEO"
+        }
+      },
+      "expected": "2a7ebd108a4ece6b143acd33921e92d5d9d9d8e59fe6557e943beef39ffbb378"
+    },
+    {
+      "name": "a channel can be keyed too",
+      "input": {
+        "resource": {
+          "providerId": "abema",
+          "kind": "channel",
+          "identity": "abema-sumo",
+          "intent": "CHANNEL"
+        }
+      },
+      "expected": "584c41546f182652d8ace2a89cbeea85df4fe91ec808fc22d19109dbeb36bec0"
+    },
+    {
+      "name": "a collection can be keyed too",
+      "input": {
+        "resource": {
+          "providerId": "abema",
+          "kind": "series",
+          "identity": "394-72",
+          "intent": "COLLECTION"
+        }
+      },
+      "expected": "a70ad98903d9d6ea1cb4240a30677b2e0c707778da7f3328eb78e8cdd8ef8edc"
     }
   ]
 }

@@ -1,0 +1,141 @@
+{
+  "function": "twitch_grant_begin_refresh",
+  "description": "The refresh marker: same generation, no credentials (Android).",
+  "view": "twitch_grant_info",
+  "cases": [
+    {
+      "name": "from ready",
+      "input": {
+        "grant": {
+          "$call": "twitch_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"ready\",\"ready\":{\"userId\":\"12345\",\"login\":\"sumo_fan\",\"savedAtMs\":1800000000000,\"providerExpiresAtMs\":1800014400000,\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\"},\"retiringAccessToken\":null}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "refreshing"
+          },
+          "userId": null,
+          "login": null,
+          "savedAtMs": null,
+          "providerExpiresAtMs": null,
+          "retiringAccessToken": false
+        }
+      }
+    },
+    {
+      "name": "keeps a retiring token",
+      "input": {
+        "grant": {
+          "$call": "twitch_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"ready\",\"ready\":{\"userId\":\"12345\",\"login\":\"sumo_fan\",\"savedAtMs\":1800000000000,\"providerExpiresAtMs\":1800014400000,\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\"},\"retiringAccessToken\":\"CANARY-access-2\"}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "refreshing"
+          },
+          "userId": null,
+          "login": null,
+          "savedAtMs": null,
+          "providerExpiresAtMs": null,
+          "retiringAccessToken": true
+        }
+      }
+    },
+    {
+      "name": "from a reconnect marker",
+      "input": {
+        "grant": {
+          "$call": "twitch_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"reconnect\",\"ready\":null,\"retiringAccessToken\":null}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "state"
+        }
+      }
+    },
+    {
+      "name": "from a refresh marker",
+      "input": {
+        "grant": {
+          "$call": "twitch_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"refreshing\",\"ready\":null,\"retiringAccessToken\":null}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "state"
+        }
+      }
+    },
+    {
+      "name": "from an unsupported state",
+      "input": {
+        "grant": {
+          "$call": "twitch_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"paused\",\"ready\":{\"userId\":\"12345\",\"login\":\"sumo_fan\",\"savedAtMs\":1800000000000,\"providerExpiresAtMs\":1800014400000,\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\"},\"retiringAccessToken\":null}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "state"
+        }
+      }
+    },
+    {
+      "name": "from another client's record",
+      "input": {
+        "grant": {
+          "$call": "twitch_grant_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"abcdefghij0123456789\"}"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "clientMismatch"
+        }
+      }
+    }
+  ]
+}

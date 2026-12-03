@@ -1,0 +1,197 @@
+{
+  "function": "viewer_selection_from_json",
+  "description": "Reading viewer selection documents.",
+  "cases": [
+    {
+      "name": "canonical",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-viewer-selection\",\"schema\":{\"major\":1,\"minor\":0},\"a\":{\"stream\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"provider\":\"abema\",\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"collection\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"video\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"b\":{\"stream\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":null}}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8541",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+            }
+          },
+          "b": {
+            "stream": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": null
+          },
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-viewer-selection\",\"schema\":{\"major\":1,\"minor\":0},\"a\":null,\"b\":null}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": null,
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "absent slots are empty",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-viewer-selection\",\"schema\":{\"major\":1,\"minor\":0}}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": null,
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "unknown fields at every level",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-viewer-selection\",\"schema\":{\"major\":1,\"minor\":5},\"a\":{\"stream\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"provider\":\"abema\",\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"collection\",\"c\":1},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"video\",\"e\":2},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\",\"p\":3},\"s\":4},\"b\":{\"stream\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":null},\"z\":5}"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8541",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+            }
+          },
+          "b": {
+            "stream": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": null
+          },
+          "schemaMinor": 5,
+          "extra": [
+            {
+              "path": "a.episode.collection",
+              "name": "c",
+              "json": "1"
+            },
+            {
+              "path": "a.episode.episode",
+              "name": "e",
+              "json": "2"
+            },
+            {
+              "path": "a.episode",
+              "name": "p",
+              "json": "3"
+            },
+            {
+              "path": "a",
+              "name": "s",
+              "json": "4"
+            },
+            {
+              "path": "",
+              "name": "z",
+              "json": "5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bad episode intent",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-viewer-selection\",\"schema\":{\"major\":1,\"minor\":0},\"a\":{\"stream\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"provider\":\"abema\",\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"video\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"video\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"b\":{\"stream\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":null}}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.episode.collection.intent",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "bad stream",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-viewer-selection\",\"schema\":{\"major\":1,\"minor\":0},\"a\":{\"stream\":\"x\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"provider\":\"abema\",\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"collection\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"video\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"b\":{\"stream\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":null}}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.stream",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "wrong format",
+      "input": {
+        "json": {
+          "utf8": "{\"format\":\"tachiai-text-settings\",\"schema\":{\"major\":1,\"minor\":0},\"a\":{\"stream\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"provider\":\"abema\",\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"collection\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"video\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"b\":{\"stream\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"instance\":\"00000000-0000-0000-0000-000000000001\",\"episode\":null}}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "wrongFormat"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,461 @@
+{
+  "function": "pair_offsets_adopt_legacy_key",
+  "description": "The web key fallback (drift 18): a record found only under the web's legacy key moves to the Android key, re-oriented.",
+  "cases": [
+    {
+      "name": "moves a record found only under the web key",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "1111111111111111111111111111111111111111111111111111111111111111",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": [
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "1"
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": false
+        },
+        "legacy": {
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "reversed": false
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": [
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "1"
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "re-orients when the orientations differ",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "1111111111111111111111111111111111111111111111111111111111111111",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": true
+        },
+        "legacy": {
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "reversed": false
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": 1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 5000,
+                "bMs": 1200,
+                "aLive": true,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "bTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "residualMs": -3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "keeps the current record and the legacy one",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            },
+            {
+              "key": "1111111111111111111111111111111111111111111111111111111111111111",
+              "offsetMs": 5,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": false
+        },
+        "legacy": {
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "reversed": false
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            },
+            {
+              "key": "1111111111111111111111111111111111111111111111111111111111111111",
+              "offsetMs": 5,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "nothing under either key",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": false
+        },
+        "legacy": {
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "reversed": false
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "same key",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": false
+        },
+        "legacy": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": true
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    }
+  ]
+}

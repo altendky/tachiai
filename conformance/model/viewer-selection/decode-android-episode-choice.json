@@ -1,0 +1,159 @@
+{
+  "function": "decode_android_episode_choice",
+  "description": "Android's saved episode strings (ConfiguredEpisodeChoice.decode), with the full title rule.",
+  "cases": [
+    {
+      "name": "video form",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode|394-72_s10_p8541|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYAgMTLml6Xnm67vvZwxMS4xOQ"
+      },
+      "expected": {
+        "provider": "abema",
+        "collection": {
+          "kind": "series",
+          "identity": "394-72",
+          "intent": {
+            "kind": "collection"
+          }
+        },
+        "episode": {
+          "kind": "episode",
+          "identity": "394-72_s10_p8541",
+          "intent": {
+            "kind": "video"
+          }
+        },
+        "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+      }
+    },
+    {
+      "name": "broadcast form",
+      "input": {
+        "encoded": "e2|abema|series|394-72|slot|sumo/CQ2AnExAX8s7LT|BROADCAST|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+      },
+      "expected": {
+        "provider": "abema",
+        "collection": {
+          "kind": "series",
+          "identity": "394-72",
+          "intent": {
+            "kind": "collection"
+          }
+        },
+        "episode": {
+          "kind": "slot",
+          "identity": "sumo/CQ2AnExAX8s7LT",
+          "intent": {
+            "kind": "broadcast"
+          }
+        },
+        "title": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"
+      }
+    },
+    {
+      "name": "video in the e2 form",
+      "input": {
+        "encoded": "e2|abema|series|394-72|episode|394-72_s10_p8541|VIDEO|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+      },
+      "expected": null
+    },
+    {
+      "name": "unknown intent",
+      "input": {
+        "encoded": "e2|abema|series|394-72|slot|sumo/CQ2AnExAX8s7LT|LIVE|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+      },
+      "expected": null
+    },
+    {
+      "name": "channel intent",
+      "input": {
+        "encoded": "e2|abema|series|394-72|slot|sumo/CQ2AnExAX8s7LT|CHANNEL|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+      },
+      "expected": null
+    },
+    {
+      "name": "missing intent",
+      "input": {
+        "encoded": "e2|abema|series|394-72|slot|sumo/CQ2AnExAX8s7LT|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+      },
+      "expected": null
+    },
+    {
+      "name": "e1 with eight parts",
+      "input": {
+        "encoded": "e1|abema|series|394-72|slot|sumo/CQ2AnExAX8s7LT|BROADCAST|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYDvvIjluZXlhoXvvIkxNeaXpeebrlvljYPnp4vmpb1d772cMTEuMjI"
+      },
+      "expected": null
+    },
+    {
+      "name": "e2 with seven parts",
+      "input": {
+        "encoded": "e2|abema|series|394-72|episode|394-72_s10_p8541|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYAgMTLml6Xnm67vvZwxMS4xOQ"
+      },
+      "expected": null
+    },
+    {
+      "name": "extra part",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode|394-72_s10_p8541|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYAgMTLml6Xnm67vvZwxMS4xOQ|x"
+      },
+      "expected": null
+    },
+    {
+      "name": "padded title",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode|394-72_s10_p8541|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYAgMTLml6Xnm67vvZwxMS4xOQ="
+      },
+      "expected": null
+    },
+    {
+      "name": "space in a part",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode |394-72_s10_p8541|5aSn55u45pKyTElWRSDljYHkuIDmnIjloLTmiYAgMTLml6Xnm67vvZwxMS4xOQ"
+      },
+      "expected": null
+    },
+    {
+      "name": "collection not a collection resource",
+      "input": {
+        "encoded": "e1|abema|series|394 72|episode|x|VA"
+      },
+      "expected": null
+    },
+    {
+      "name": "title with a format character",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode|x|YeKAi2I"
+      },
+      "expected": null
+    },
+    {
+      "name": "untrimmed title",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode|x|IGE"
+      },
+      "expected": null
+    },
+    {
+      "name": "title not UTF-8",
+      "input": {
+        "encoded": "e1|abema|series|394-72|episode|x|_w"
+      },
+      "expected": null
+    },
+    {
+      "name": "longer than 1024",
+      "input": {
+        "encoded": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "encoded": ""
+      },
+      "expected": null
+    }
+  ]
+}

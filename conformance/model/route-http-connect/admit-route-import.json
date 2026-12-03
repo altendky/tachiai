@@ -1,0 +1,1395 @@
+{
+  "function": "admit_route_import",
+  "description": "HTTP CONNECT proxy URLs (Android HttpProxyRouteProtocol, java.net.URI semantics).",
+  "view": "parsed_route_info",
+  "cases": [
+    {
+      "name": "credentials and port",
+      "input": {
+        "bytes": {
+          "utf8": "http://user:CANARY-password@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "4b078554d99bdf137a81ffa1d10117c8925756ffc792761e3dd12ee70396c080",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "anonymous",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "8d5f1d34757b12f6535a8c14d22c82618de7cc176f7f0c58e422a9630cdf801a",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "root path kept as written",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:3128/"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "37e91ebc5f0d1a5d15c5303880f06ed4092382c36c3ff73e1abc61ca12faa62f",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "IPv6 host",
+      "input": {
+        "bytes": {
+          "utf8": "http://[2001:db8::1]:8080/"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "[2001:db8::1]:8080",
+          "publicKey": null,
+          "configurationKey": "aaf39f4b95616a62c89030a106fd341a1f34b67cb9ea3f4b895c54dd3a2706cb",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "IPv6 host case kept",
+      "input": {
+        "bytes": {
+          "utf8": "http://[2001:DB8::1]:8080"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "[2001:DB8::1]:8080",
+          "publicKey": null,
+          "configurationKey": "bbd02e7349f9496ce10a21b3d514c538669457b5e70d8e5f35fa40f248b22ef7",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "hostname case kept",
+      "input": {
+        "bytes": {
+          "utf8": "http://PROXY.Example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "PROXY.Example.test:3128",
+          "publicKey": null,
+          "configurationKey": "7beb180caf2eeae1f2d8bf2033ff1269aec5a5bfe72af4aa8ecbe7626785c9c0",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "IPv4 host",
+      "input": {
+        "bytes": {
+          "utf8": "http://192.0.2.1:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "192.0.2.1:3128",
+          "publicKey": null,
+          "configurationKey": "773190f550352a4cec7a99d4a1a98b44c9195096d036843328f5124d2e171939",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "port with leading zeros kept in the configuration",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:03128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "0bacd4338a7ac6e26e9535077f2a30b61827e59176232a058a82d641169651dd",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "single-label host starting with a digit",
+      "input": {
+        "bytes": {
+          "utf8": "http://1proxy:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "1proxy:3128",
+          "publicKey": null,
+          "configurationKey": "8ef632a8671f5bdffa93eb91bf808dc9e4af4584a87129364208448ced11a6b7",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "empty password",
+      "input": {
+        "bytes": {
+          "utf8": "http://user:@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "7f4f98f5e4f151fec0f6eeb568ebbc51c96e4ae4d5f5f6841a678f7f953e02e3",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "password with colons and sub-delimiters",
+      "input": {
+        "bytes": {
+          "utf8": "http://u;x:CANARY:p&=+$,!~*'()@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "c384265508b6e9bb9f3d0c2207340435b75b14691280e6fe0118b7d1783d55dd",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "percent-escapes kept as written",
+      "input": {
+        "bytes": {
+          "utf8": "http://us%65r:CANARY%2fpw@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "ca64a9851be6be44b2aa22999c171f5c40e1ea8d58a6a16a0893c5c4d2cc22a7",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "non-ASCII credentials percent-encoded (toASCIIString)",
+      "input": {
+        "bytes": {
+          "utf8": "http://üser:CANARY-pässwörd@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "2e1db2ec37af028643bb5349908ab6f39d72fe923a34a1d3f7b47de1648f427a",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "supplementary credentials percent-encoded",
+      "input": {
+        "bytes": {
+          "utf8": "http://u:CANARY-🔒@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null,
+          "configurationKey": "5cd478382f1bda04c1be58bc41cd3b2df85ef2b3c74da1d39d021bcd72e81b05",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "no port",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty port",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "port 0",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:0"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "port 65536",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:65536"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "port beyond 32 bits",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:99999999999"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "path",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:80/path"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "query",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:80?q=CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty query",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:80?"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "fragment",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test:80#CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "user without a password separator",
+      "input": {
+        "bytes": {
+          "utf8": "http://CANARY@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty user",
+      "input": {
+        "bytes": {
+          "utf8": "http://:CANARY@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty user info",
+      "input": {
+        "bytes": {
+          "utf8": "http://@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "two at signs",
+      "input": {
+        "bytes": {
+          "utf8": "http://u:CANARY@x@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "space in the password",
+      "input": {
+        "bytes": {
+          "utf8": "http://u:CANARY pw@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "no-break space in the password",
+      "input": {
+        "bytes": {
+          "utf8": "http://u:CANARY pw@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "invalid percent-escape",
+      "input": {
+        "bytes": {
+          "utf8": "http://u:CANARY%zz@proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "rightmost label starting with a digit (java.net.URI)",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.1example:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "underscore in the host",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy_x.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "trailing dot",
+      "input": {
+        "bytes": {
+          "utf8": "http://proxy.example.test.:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4 octet above 255",
+      "input": {
+        "bytes": {
+          "utf8": "http://999.1.1.1:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4 octet with a leading zero",
+      "input": {
+        "bytes": {
+          "utf8": "http://192.0.2.01:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "no host",
+      "input": {
+        "bytes": {
+          "utf8": "http://:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv6 with a zone",
+      "input": {
+        "bytes": {
+          "utf8": "http://[fe80::1%25eth0]:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4-mapped IPv6",
+      "input": {
+        "bytes": {
+          "utf8": "http://[::ffff:192.0.2.1]:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unbracketed IPv6",
+      "input": {
+        "bytes": {
+          "utf8": "http://2001:db8::1:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "https is not recognized",
+      "input": {
+        "bytes": {
+          "utf8": "https://proxy.example.test:443"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "uppercase scheme is not recognized",
+      "input": {
+        "bytes": {
+          "utf8": "HTTP://proxy.example.test:80"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "not offered",
+      "input": {
+        "bytes": {
+          "utf8": "http://user:CANARY-password@proxy.example.test:3128"
+        },
+        "offered": [
+          {
+            "kind": "socks5"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "kind",
+          "detail": "general"
+        }
+      }
+    }
+  ]
+}

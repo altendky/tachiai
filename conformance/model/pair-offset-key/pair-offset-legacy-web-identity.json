@@ -1,0 +1,210 @@
+{
+  "function": "pair_offset_legacy_web_identity",
+  "description": "The key the web derived before migration (drift 18): its playback kind was REPLAY only for VIDEO intents (apps/web/src/app-playback.ts). Expected keys come from the web's own PairOffsetIdentity.forPair run under Node with that kind rule.",
+  "cases": [
+    {
+      "name": "ABEMA broadcast slot is LIVE in the web's key",
+      "input": {
+        "a": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/CQ2AnExAX8s7LU",
+            "intent": {
+              "kind": "broadcast"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1",
+          "reversed": true
+        }
+      }
+    },
+    {
+      "name": "Twitch broadcaster with an ABEMA broadcast slot",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/CQ2AnExAX8s7LU",
+            "intent": {
+              "kind": "broadcast"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1",
+          "reversed": false
+        }
+      }
+    },
+    {
+      "name": "video keys agree with Android",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abc",
+          "provider": "twitch",
+          "resource": {
+            "kind": "video",
+            "identity": "12345",
+            "intent": {
+              "kind": "video"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "reversed": false
+        }
+      }
+    },
+    {
+      "name": "Twitch broadcasters agree with Android",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abc",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": false
+        }
+      }
+    },
+    {
+      "name": "a collection was keyed as LIVE",
+      "input": {
+        "a": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "e197cfe5070443de201afae5c60dd0a90b85e90f670475b41722afccb5bf2da9",
+          "reversed": true
+        }
+      }
+    },
+    {
+      "name": "an unsupported intent cannot be keyed",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abc",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "clip",
+            "identity": "x",
+            "intent": {
+              "kind": "unsupported",
+              "token": "clip"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "b.resource.intent",
+            "reason": {
+              "kind": "unsupported"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "function": "utf16_length",
+  "description": "Lengths in UTF-16 code units, as Kotlin and JavaScript count.",
+  "cases": [
+    {
+      "name": "empty",
+      "input": {
+        "value": ""
+      },
+      "expected": 0
+    },
+    {
+      "name": "ascii",
+      "input": {
+        "value": "Tokyo"
+      },
+      "expected": 5
+    },
+    {
+      "name": "japanese",
+      "input": {
+        "value": "大相撲"
+      },
+      "expected": 3
+    },
+    {
+      "name": "supplementary emoji is two units",
+      "input": {
+        "value": "😀"
+      },
+      "expected": 2
+    },
+    {
+      "name": "scotland flag is fourteen units",
+      "input": {
+        "value": "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
+      },
+      "expected": 14
+    }
+  ]
+}

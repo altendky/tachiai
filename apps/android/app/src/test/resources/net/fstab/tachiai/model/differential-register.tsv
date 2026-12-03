@@ -1,0 +1,35 @@
+# Known disagreements between the legacy Android rules and the shared model
+# (ModelDifferentialTest). One line per case: suite<TAB>case<TAB>reason.
+# Reasons cite the design (core-data-model.md) drift register or decision.
+grant-abema/decode-abema-bearer.json	exp beyond the JavaScript-safe bound	Drift 39: the shared exp bound is (2^53-1)/1000; Android allows Long.MAX_VALUE/1000
+links-abema/parse-abema-link.json	trailing tab (Q2)	Q2/drift 14: shared parser trims Unicode white space before the control check; Android checks controls first
+links-abema/parse-abema-link.json	trailing line feed (Q2)	Q2/drift 14: trim before the control check; Android refuses the line feed
+links-abema/parse-abema-link.json	trailing CRLF (Q2)	Q2/drift 14: trim before the control check; Android refuses CR/LF
+links-abema/parse-abema-link.json	surrounding no-break spaces (Q2)	Q2/drift 14: Android's ABEMA parser trims only ASCII spaces
+links-abema/parse-abema-link.json	surrounding ideographic spaces (Q2)	Q2/drift 14: Android's ABEMA parser trims only ASCII spaces
+links-twitch/parse-twitch-input.json	trailing tab (Q2)	Q2/drift 14: Android checks controls before its Kotlin trim()
+links-twitch/parse-twitch-input.json	trailing line feed (Q2)	Q2/drift 14: Android checks controls before its Kotlin trim()
+links-twitch/parse-twitch-input.json	uppercase scheme (Q2)	Q2/drift 15: Android's Twitch parser compares the scheme case-sensitively
+migrate-android-grants/migrate-from-android-abema-grant.json	Twitch reserved instance	Drift 12: the shared rule refuses the other service's reserved ID; Android's ABEMA store accepts any valid instance ID
+migrate-android-grants/migrate-from-android-twitch-grant.json	acceptance beyond the JavaScript-safe range	M10: times are 0..=2^53-1; Android stores any Long >= 0, so such a record fails migration
+migrate-android-keys/migrate-from-android-pair-offsets.json	clock beyond 2^53-1	M10: clocks are 0..=2^53-1; Android allowed the full Long range, so such a record fails migration
+migrate-android-keys/migrate-from-android-replay-positions.json	unknown version	Android reads an unreadable replay record as empty; the migration helper reports the error and the platform keeps reading empty (design: replay positions)
+migrate-android-keys/migrate-from-android-replay-positions.json	truncated	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
+migrate-android-keys/migrate-from-android-replay-positions.json	trailing byte	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
+migrate-android-keys/migrate-from-android-replay-positions.json	position beyond a week	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
+migrate-android-keys/migrate-from-android-replay-positions.json	negative position	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
+migrate-android-keys/migrate-from-android-replay-positions.json	duplicate key	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
+migrate-android-keys/migrate-from-android-replay-positions.json	201 entries	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
+migrate-android-routes/migrate-from-android-route-inventory.json	lone surrogate in a name	Risk 'Text conversions'/drift 3: Java readUTF keeps a lone surrogate and Android's name rule allows it; the shared decoder refuses it, so the record stays legacy
+migrate-android-setup/migrate-from-android-provider-instances.json	lone surrogate in a name	Risk 'Text conversions'/drift 3: Java readUTF keeps a lone surrogate; the shared decoder refuses it
+migrate-android-setup/migrate-from-android-stream-list.json	start beyond the shared bound (drift 43)	Drift 43: Android's stored entry checks only scheduledStartMs >= 0
+migrate-android-setup/migrate-from-android-viewer-selection.json	undecodable episode dropped	Design (viewer-selection migration): an undecodable episode is dropped and its slot kept; Android reports INVALID_RECORD for the whole record
+quality/quality-preference-problem.json	unsupported codec kept	M6: a well-formed unknown codec is kept as unsupported; Android has only its closed codec set (OTHER is refused)
+stream-list/stream-list-problem.json	scheduled start beyond the bound	Drift 43: Android's stored entry checks only scheduledStartMs >= 0
+text-settings/source-language-from-tag.json	region subtag	Design (text settings): other well-formed BCP 47 tags are unsupported and preserved; Android stores only its offered languages
+text-settings/source-language-from-tag.json	three-letter	Design (text settings): other well-formed tags are unsupported and preserved; Android stores only its offered languages
+text-settings/source-language-from-tag.json	35 characters	Design (text settings): other well-formed tags are unsupported and preserved; Android stores only its offered languages
+text-settings/source-language-from-tag.json	uppercase known	Design (text settings): a known tag in another case is a different, unsupported tag; Android refuses it
+text-settings/text-settings-problem.json	unsupported well-formed tag	Design (text settings): unsupported tags are preserved; Android stores only its offered languages
+viewer-selection/decode-android-episode-choice.json	title with a format character	Drift 44: Android's episode choice title check omits the Cf rule; the shared rule applies it, so such an episode is dropped at migration
+viewer-selection/viewer-selection-resolved-in.json	instance removed	Projection: Android's resolvedIn consults only the stream lists (a removed instance's list is deleted with it); the model also checks the registry

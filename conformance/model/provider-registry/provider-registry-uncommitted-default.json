@@ -1,0 +1,46 @@
+{
+  "function": "provider_registry_uncommitted_default",
+  "description": "Android's uncommitted view: two default instances with [system] (drift 13).",
+  "cases": [
+    {
+      "name": "defaults",
+      "input": {},
+      "expected": {
+        "instances": [
+          {
+            "id": "00000000-0000-0000-0000-000000000001",
+            "service": {
+              "kind": "abema"
+            },
+            "defaultName": "ABEMA",
+            "customName": null,
+            "routes": [
+              {
+                "kind": "system"
+              }
+            ],
+            "previousRoutes": [],
+            "extra": []
+          },
+          {
+            "id": "00000000-0000-0000-0000-000000000002",
+            "service": {
+              "kind": "twitch"
+            },
+            "defaultName": "Twitch",
+            "customName": null,
+            "routes": [
+              {
+                "kind": "system"
+              }
+            ],
+            "previousRoutes": [],
+            "extra": []
+          }
+        ],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    }
+  ]
+}

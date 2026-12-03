@@ -1,0 +1,864 @@
+{
+  "function": "pair_offsets_put",
+  "description": "Saving a preference in the pair's orientation; at most 64 records.",
+  "cases": [
+    {
+      "name": "new record",
+      "input": {
+        "offsets": {
+          "records": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": 26400,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "reversed assignment is stored canonical",
+      "input": {
+        "offsets": {
+          "records": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": true
+        },
+        "preference": {
+          "offsetMs": 1200,
+          "enabled": true,
+          "correspondence": {
+            "aMs": 5000,
+            "bMs": 1200,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "hls",
+              "samples": [
+                {
+                  "sequence": 10,
+                  "startTimeMs": 1700000000000,
+                  "durationMs": 6000,
+                  "discontinuity": 0
+                },
+                {
+                  "sequence": 11,
+                  "startTimeMs": 1700000006000,
+                  "durationMs": 6000,
+                  "discontinuity": 1
+                }
+              ]
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1700000000000,
+              "periodStartMs": 3600
+            },
+            "residualMs": -3
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "records stay sorted",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": 26400,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "replacing keeps the record's own unknown fields only",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": 5,
+              "enabled": false,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": [
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "1"
+                },
+                {
+                  "path": "correspondence",
+                  "name": "future",
+                  "json": "2"
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 2,
+          "extra": [
+            {
+              "path": "",
+              "name": "note",
+              "json": "\"x\""
+            }
+          ]
+        },
+        "identity": {
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": 7,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "ok": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": 7,
+              "enabled": true,
+              "correspondence": null,
+              "extra": [
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "1"
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 2,
+          "extra": [
+            {
+              "path": "",
+              "name": "note",
+              "json": "\"x\""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a 65th key is refused",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000000",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000001",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000002",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000003",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000004",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000005",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000006",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000007",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000008",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000009",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000000a",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000000b",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000000c",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000000d",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000000e",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000000f",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000010",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000011",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000012",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000013",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000014",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000015",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000016",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000017",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000018",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000019",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000001a",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000001b",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000001c",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000001d",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000001e",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000001f",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000020",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000021",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000022",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000023",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000024",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000025",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000026",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000027",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000028",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000029",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000002a",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000002b",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000002c",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000002d",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000002e",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000002f",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000030",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000031",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000032",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000033",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000034",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000035",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000036",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000037",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000038",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "0000000000000000000000000000000000000000000000000000000000000039",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000003a",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000003b",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000003c",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000003d",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000003e",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "000000000000000000000000000000000000000000000000000000000000003f",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": null,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": 0,
+          "enabled": true,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "records",
+            "reason": {
+              "kind": "tooMany",
+              "max": 64
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "offset beyond one day",
+      "input": {
+        "offsets": {
+          "records": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": -86400001,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "preference.offsetMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid timeline",
+      "input": {
+        "offsets": {
+          "records": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": 0,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 0,
+            "bMs": 0,
+            "aLive": true,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "replay",
+              "durationMs": 0
+            },
+            "bTimeline": null,
+            "residualMs": 0
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "preference.correspondence.aTimeline.durationMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid key",
+      "input": {
+        "offsets": {
+          "records": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "x",
+          "reversed": false
+        },
+        "preference": {
+          "offsetMs": 0,
+          "enabled": false,
+          "correspondence": null
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "identity.digest",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

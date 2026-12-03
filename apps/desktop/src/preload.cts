@@ -33,6 +33,8 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       settings: (instances: unknown) => ipcRenderer.invoke('tachiai:routes:settings', instances),
       ready: (provider: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider),
       current: () => ipcRenderer.invoke('tachiai:routes:current'),
+      evidence: (provider: unknown, since: unknown) => ipcRenderer.invoke('tachiai:routes:evidence', provider, since),
+      advance: (instanceId: unknown, provider: unknown, ordinal: unknown) => ipcRenderer.invoke('tachiai:routes:advance', instanceId, provider, ordinal),
       bind: (instanceId: unknown, provider: unknown) => ipcRenderer.invoke('tachiai:routes:bind', instanceId, provider),
       check: (binding: unknown) => ipcRenderer.invoke('tachiai:routes:check', binding),
       unbind: (binding: unknown) => ipcRenderer.invoke('tachiai:routes:unbind', binding),

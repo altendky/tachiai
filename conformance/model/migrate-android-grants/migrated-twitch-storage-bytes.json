@@ -1,0 +1,63 @@
+{
+  "function": "twitch_grant_to_storage_bytes",
+  "description": "Canonical documents of migrated Android Twitch grants.",
+  "cases": [
+    {
+      "name": "version 1 ready",
+      "input": {
+        "grant": {
+          "$call": "migrate_from_android_twitch_grant",
+          "input": {
+            "plain": {
+              "hex": "00000001002433663963326237652d316432612d346335622d386536662d306131623263336434653566001e756536363636716f39383374737836736f317430766e61776932333377610011757365723a726561643a666f6c6c6f7773002431313131313131312d313131312d343131312d383131312d3131313131313131313131310005524541445900053132333435000001a3185c5000000001a319380a00000f43414e4152592d6163636573732d31001043414e4152592d726566726573682d31"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"ready\",\"ready\":{\"userId\":\"12345\",\"login\":null,\"savedAtMs\":1800000000000,\"providerExpiresAtMs\":1800014400000,\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\"},\"retiringAccessToken\":null}"
+        }
+      }
+    },
+    {
+      "name": "version 2 refresh marker",
+      "input": {
+        "grant": {
+          "$call": "migrate_from_android_twitch_grant",
+          "input": {
+            "plain": {
+              "hex": "00000002002433663963326237652d316432612d346335622d386536662d306131623263336434653566001e756536363636716f39383374737836736f317430766e61776932333377610011757365723a726561643a666f6c6c6f7773002431313131313131312d313131312d343131312d383131312d313131313131313131313131000a52454652455348494e47"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"scopes\":[\"user:read:follows\"],\"generation\":\"11111111-1111-4111-8111-111111111111\",\"state\":\"refreshing\",\"ready\":null,\"retiringAccessToken\":null}"
+        }
+      }
+    },
+    {
+      "name": "another client",
+      "input": {
+        "grant": {
+          "$call": "migrate_from_android_twitch_grant",
+          "input": {
+            "plain": {
+              "hex": "00000002002433663963326237652d316432612d346335622d386536662d30613162326333643465356600146162636465666768696a30313233343536373839"
+            },
+            "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-twitch-grant\",\"schema\":{\"major\":1,\"minor\":0},\"instance\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"clientId\":\"abcdefghij0123456789\"}"
+        }
+      }
+    }
+  ]
+}

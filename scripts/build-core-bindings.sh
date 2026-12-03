@@ -22,10 +22,14 @@ for task_language in kotlin swift; do
     --library "$CARGO_TARGET_DIR/release/$task_library" \
     --language "$task_language" --out-dir "build/core/bindings/$task_language" --no-format
 done
-# Every #[export] item must reach both bindings and have conformance vectors;
-# the listing also drives the Kotlin reachability test.
+# Every #[export] item of each crate (one UniFFI namespace each) must reach
+# both bindings and have conformance vectors; the listing also drives the
+# Kotlin reachability test.
 "$CARGO_TARGET_DIR/release/tachiai-core-exports" \
-  --source packages/core/src --conformance conformance --output build/core/exports.json \
-  --kotlin build/core/bindings/kotlin/net/fstab/tachiai/core/tachiai_core.kt \
-  --swift build/core/bindings/swift/TachiaiCore.swift
+  --module tachiai_core=packages/core/src --module tachiai_model=packages/model/src \
+  --conformance conformance --output build/core/exports.json \
+  --kotlin tachiai_core=build/core/bindings/kotlin/net/fstab/tachiai/core/tachiai_core.kt \
+  --kotlin tachiai_model=build/core/bindings/kotlin/net/fstab/tachiai/model/tachiai_model.kt \
+  --swift tachiai_core=build/core/bindings/swift/TachiaiCore.swift \
+  --swift tachiai_model=build/core/bindings/swift/TachiaiModel.swift
 uv run packages/core-ffi/collect-licenses.py

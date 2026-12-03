@@ -1,7 +1,8 @@
 import type { AppProvider, AppResource } from './app-config';
 import { AppEpisodesError, type AppAccounts, type AppAccountView, type AppCatalogAccess, type AppCatalogQuery } from './app-services';
 import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
-import { TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
+import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
+import { createClosedBrowserFetch } from './twitch-transport';
 import { TwitchAppAccountStore } from './twitch-app-account-store';
 import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
 import { AbemaAppCatalog, type AbemaAppChannelQuery } from './abema-app-catalog';
@@ -36,9 +37,14 @@ export class BrowserAppAccounts implements AppAccounts {
   private poll?: ReturnType<typeof setTimeout>;
   private admitted = false;
   // In the desktop app: its ABEMA accounts, whose My List main reads, and its
-  // routes, which carry a routed ABEMA instance's discovery as on Android.
-  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore) => TwitchAppAccount;
-    abema?: DesktopAbemaAccounts; routes?: { usable(id: string): boolean; ready(service: 'abema', routeId: string): Promise<boolean> } } = {}) {
+  // routes, which carry a routed ABEMA instance's discovery and a routed
+  // Twitch instance's account, discovery and playback as on Android.
+  // createAccount's `routed`, when given, wraps the account's transport so
+  // that its requests use only the instance's saved route.
+  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore,
+    routed?: (transport: typeof fetch) => typeof fetch) => TwitchAppAccount;
+    abema?: DesktopAbemaAccounts; routes?: { usable(id: string): boolean; ready(service: 'abema' | 'twitch', routeId: string): Promise<boolean>;
+      name?(id: string): string | undefined } } = {}) {
     document.addEventListener('visibilitychange', this.schedule);
     window.addEventListener('pageshow', this.schedule);
     window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
@@ -52,7 +58,7 @@ export class BrowserAppAccounts implements AppAccounts {
     if (waiting.length) this.poll = setTimeout(() => {
       void Promise.all(waiting.map(async ({ account }) => {
         const provider = this.providers.get(account.instanceId);
-        if (provider?.routes[0] === 'system') await account.poll(); else await account.cancel();
+        if (provider && this.twitchRoute(provider) !== undefined) await account.poll(); else await account.cancel();
       })).finally(this.schedule);
     }, 1000);
   };
@@ -88,22 +94,61 @@ export class BrowserAppAccounts implements AppAccounts {
     for (const provider of this.providers.values()) {
       if (provider.service !== 'twitch') continue;
       if (this.entries.has(provider.id)) continue;
-      const account = this.dependencies.createAccount?.(provider.id, this.store) ?? new TwitchAppAccount(provider.id, { store: this.store });
+      // In the desktop app every route, System network too, is awaited:
+      // while playback holds another route, Twitch's newly chosen one waits.
+      const route = this.twitchRoute(provider), routed = route !== undefined && this.dependencies.routes ? this.routed(route) : undefined;
+      const account = this.dependencies.createAccount?.(provider.id, this.store, routed) ??
+        new TwitchAppAccount(provider.id, { store: this.store, ...(routed ? { fetch: routed(createClosedBrowserFetch(admittedTwitchAppApi)) } : {}) });
       this.entries.set(provider.id, { account, off: account.subscribe(this.changed), routes: JSON.stringify(provider.routes) });
-      void (prior.get(provider.id) ?? Promise.resolve()).then(() => {
-        if (this.entries.get(provider.id)?.account === account) return provider.routes[0] === 'system' ? account.restore() : account.readLocal();
+      const owned = () => this.entries.get(provider.id)?.account === account;
+      void (prior.get(provider.id) ?? Promise.resolve()).then(async () => {
+        if (!owned()) return;
+        if (route === undefined) return account.readLocal();
+        // A route starts before the account's first check, as ABEMA's
+        // discovery waits for it; a route that never becomes ready refuses it.
+        if (this.dependencies.routes) await this.dependencies.routes.ready('twitch', route);
+        if (owned()) return account.restore();
       });
     }
   }
+  // The route that carries a Twitch instance's account, discovery and
+  // playback: its first route when that is System network, or in the desktop
+  // app a saved route, as on Android (TwitchCatalogConnectionScreen,
+  // AndroidTwitchProviderCatalog). A browser has no route transport, so there
+  // only System network works.
+  private twitchRoute(provider: AppProvider): string | undefined {
+    const route = provider.routes[0];
+    return route === 'system' || route !== undefined && this.dependencies.routes ? route : undefined;
+  }
+  // A desktop instance's account transport: each request waits until main
+  // carries Twitch through this route, a saved route or System network, and
+  // is refused, never sent over another route, while it is not ready or no
+  // longer Twitch's. During playback another held route makes it wait.
+  private routed(route: string): (transport: typeof fetch) => typeof fetch {
+    const routes = this.dependencies.routes!;
+    return transport => async (input, init) => {
+      const signal = init?.signal ?? undefined;
+      let abort = () => {};
+      const ready = await new Promise<boolean>(resolve => {
+        if (signal?.aborted) { resolve(false); return; }
+        abort = () => resolve(false); signal?.addEventListener('abort', abort, { once: true });
+        routes.ready('twitch', route).then(resolve, () => resolve(false));
+      }).finally(() => signal?.removeEventListener('abort', abort));
+      if (!ready || signal?.aborted) throw new TypeError('Route unavailable');
+      return transport(input, init);
+    };
+  }
   // A deleted instance's Forget: it invalidates the account at once, so an
   // in-flight connect, poll or check cannot save, then clears the saved record.
-  // As with Forget, revocation needs the instance's system route.
+  // As with Forget, revocation needs the instance's route; a saved route's
+  // revocation is refused once that route no longer carries Twitch.
   private async removed(account: TwitchAppAccount, routes: string) {
-    try { await account.forget({ localOnly: (JSON.parse(routes) as string[])[0] !== 'system' }); } catch {}
+    try { await account.forget({ localOnly: this.twitchRoute({ routes: JSON.parse(routes) } as AppProvider) === undefined }); } catch {}
     await account.dispose();
   }
   get(instanceId: string) {
-    return this.admitted && this.providers.get(instanceId)?.routes[0] === 'system' ? this.entries.get(instanceId)?.account : undefined;
+    const provider = this.providers.get(instanceId);
+    return this.admitted && provider && this.twitchRoute(provider) !== undefined ? this.entries.get(instanceId)?.account : undefined;
   }
   retain(instanceId: string): () => void {
     const account = this.get(instanceId); if (!account) throw Error('Provider connection unavailable.');
@@ -121,9 +166,12 @@ export class BrowserAppAccounts implements AppAccounts {
     if (provider.service !== 'twitch') return;
     const account = this.entries.get(provider.id)?.account;
     if (!account) return { status: 'Reading saved Twitch account…', busy: true, connected: false, canForget: false };
-    const value = account.observe(), route = provider.routes[0] === 'system';
+    const value = account.observe(), route = this.twitchRoute(provider) !== undefined;
+    // A browser runs no imported route; the desktop app runs them, so there
+    // only an instance without a route has none, as Android asks for one.
     return { status: route || ['cleanup-unconfirmed', 'storage-failed'].includes(value.reason ?? '') ? status(value) :
-      `${value.hasSavedGrant ? 'Saved Twitch account.' : 'Not connected.'} The selected route is unavailable in this browser.`,
+      `${value.hasSavedGrant ? 'Saved Twitch account.' : 'Not connected.'} ${this.dependencies.routes ? 'Choose a route to use this provider.' :
+        'The selected route is unavailable in this browser.'}`,
       busy: !route || ['restoring', 'requesting', 'polling', 'checking', 'forgetting'].includes(value.state), connected: route && value.connected,
       saved: value.hasSavedGrant, canForget: (value.hasSavedGrant || value.localRecordUncertain === true) && value.state !== 'forgetting',
       canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
@@ -131,8 +179,9 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   connectionStatus(provider: AppProvider) {
     return provider.service === 'abema' ? this.abema.get(provider.id)?.verified && provider.routes[0] === 'system' ? 'Connected · System network' : 'Not verified' :
-      this.observe(provider)?.connected ? 'Connected · System network' : 'Not verified';
+      this.observe(provider)?.connected ? `Connected · ${this.routeName(provider.routes[0])}` : 'Not verified';
   }
+  private routeName(route: string) { return route === 'system' ? 'System network' : this.dependencies.routes?.name?.(route) ?? 'Saved route unavailable'; }
   private owned(provider: AppProvider) {
     const account = this.get(provider.id);
     const current = this.providers.get(provider.id);
@@ -145,7 +194,7 @@ export class BrowserAppAccounts implements AppAccounts {
   async forget(provider: AppProvider) {
     const current = this.providers.get(provider.id), account = this.entries.get(provider.id)?.account;
     if (!this.admitted || provider.service !== 'twitch' || !account || current?.service !== provider.service || JSON.stringify(current.routes) !== JSON.stringify(provider.routes)) throw Error('Provider connection unavailable.');
-    await account.forget({ localOnly: current.routes[0] !== 'system' });
+    await account.forget({ localOnly: this.twitchRoute(current) === undefined });
   }
   // System network, or in the desktop app a saved route it runs, which then
   // carries all of the instance's ABEMA traffic.
@@ -160,7 +209,9 @@ export class BrowserAppAccounts implements AppAccounts {
   private async publicAbema<T>(provider: AppProvider, run: (catalog: AbemaAppCatalog) => Promise<T>): Promise<T> {
     const entry = this.abema.get(provider.id), route = provider.routes[0];
     if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw Error('Provider connection unavailable.');
-    if (route !== 'system' && !await this.dependencies.routes?.ready('abema', route)) throw Error('Provider connection unavailable.');
+    // In the desktop app System network is awaited too, so discovery waits
+    // while playback holds ABEMA's previous route.
+    if (this.dependencies.routes && !await this.dependencies.routes.ready('abema', route)) throw Error('Provider connection unavailable.');
     if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
     try {
       const result = await run(entry.catalog);

@@ -234,3 +234,134 @@ test('without a dispatcher, only providers that are not on the system network ar
     route.close();
   }
 });
+
+// Android's playback run owns its route session until its feeds stop: a held
+// provider keeps its route through assignment changes and the route's
+// deletion, never falling back to the system network, and the change applies
+// once playback releases it.
+test('playback holds a provider\'s route: changes and deletions wait for its release', { skip: !built && 'npm run build:sidecar first' }, async () => {
+  const first = await upstream(), second = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const proxies = [];
+  session.setProxy = async config => { proxies.push(config); };
+  const OTHER = '3b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+  let profiles = { [ROUTE]: { kind: 'http-connect', configuration: `http://127.0.0.1:${first.port}` },
+    [OTHER]: { kind: 'http-connect', configuration: `http://127.0.0.1:${second.port}` } };
+  const profile = async id => profiles[id] ? { ok: true, value: profiles[id] } : { ok: false, category: 'MISSING' };
+  const manager = new RouteManager(session, paths, profile, ROUTE_FIXTURE_HOSTS, '<-loopback>');
+  try {
+    await manager.open();
+    const port = () => Number(/^127\.0\.0\.1:(\d+)$/.exec(proxies.at(-1).proxyRules)[1]);
+    const challenge = await connect(port(), 'owned-twitch.localhost:443');
+    const realm = /realm="([^"]+)"/.exec(challenge.head)[1];
+    const credentials = manager.credentials({ isProxy: true, scheme: 'basic', host: '127.0.0.1', port: port(), realm });
+    const auth = `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
+    const status = async target => (await connect(port(), target, auth)).status;
+    const twitch = 'https://owned-twitch.localhost/';
+    const settles = promise => Promise.race([promise.then(value => ({ value })), new Promise(resolve => setTimeout(() => resolve('waiting'), 300))]);
+
+    await manager.assign({ abema: 'system', twitch: ROUTE });
+    // Only the provider's current route can be held.
+    assert.equal(await manager.hold('w/1', 'twitch', OTHER), false);
+    assert.equal(await manager.hold('w/1', 'twitch', 'system'), false);
+    assert.equal(await manager.hold('w/1', 'twitch', ROUTE), true);
+    assert.equal(await manager.ready('twitch', ROUTE), true);
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(first.seen.length, 1);
+
+    // Moving Twitch to the system network waits: its hosts still use the
+    // held route and are never sent direct, and the held route stays ready.
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    assert.equal(manager.blocks(twitch), false);
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(first.seen.length, 2);
+    assert.equal(await manager.ready('twitch', ROUTE), true);
+    // Requests chosen for System network wait rather than use the held route.
+    const direct = manager.settled('twitch'), system = manager.ready('twitch', 'system');
+    assert.equal(await settles(direct), 'waiting');
+    assert.equal(await settles(system), 'waiting');
+    assert.equal(manager.moving(twitch), true);
+    assert.equal(manager.moving('https://owned-abema.localhost/'), false);
+
+    // Moving it to another route waits too: the new route's ready() waits,
+    // and its traffic goes over neither the new route nor direct meanwhile.
+    await manager.assign({ abema: 'system', twitch: OTHER });
+    assert.deepEqual(await direct, false);
+    assert.deepEqual(await system, false);
+    const moved = manager.ready('twitch', OTHER);
+    assert.equal(await settles(moved), 'waiting');
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(first.seen.length, 3);
+    assert.equal(second.seen.length, 0);
+    assert.equal(children('route-sidecar').length, 1);
+
+    // Deleting the held route waits as well; it keeps carrying its playback.
+    profiles = { [OTHER]: profiles[OTHER] };
+    await manager.refresh();
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(first.seen.length, 4);
+    assert.equal(manager.blocks(twitch), false);
+
+    // A second owner may hold the same route; one release is not enough.
+    assert.equal(await manager.hold('w/2', 'twitch', ROUTE), true);
+    await manager.release('w/1');
+    assert.equal(await settles(moved), 'waiting');
+    // Releasing the last hold applies the change: the new route starts.
+    await manager.release('w/2', 'twitch');
+    assert.equal(await moved, true);
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(second.seen.length, 1);
+    assert.equal(first.seen.length, 4);
+    assert.equal(await manager.ready('twitch', ROUTE), false);
+
+    // A held route that was deleted fails closed once released.
+    assert.equal(await manager.hold('w/3', 'twitch', OTHER), true);
+    profiles = {};
+    await manager.refresh();
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(second.seen.length, 2);
+    await manager.release('w/3');
+    assert.equal(await status('owned-twitch.localhost:443'), 503);
+    assert.equal(manager.blocks(twitch), true);
+    assert.equal(second.seen.length, 2);
+
+    // Released, a System network request that waited goes direct.
+    await manager.assign({ abema: 'system', twitch: OTHER });
+    assert.equal(await manager.hold('w/5', 'twitch', OTHER), true);
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    const waited = manager.ready('twitch', 'system');
+    assert.equal(await settles(waited), 'waiting');
+    await manager.release('w/5');
+    assert.equal(await waited, true);
+    assert.equal(manager.moving(twitch), false);
+    assert.equal(manager.blocks(twitch), false);
+    const seen = second.seen.length + first.seen.length;
+    const echo = createServer(socket => { socket.on('error', () => {}); socket.pipe(socket); });
+    const unheld = await tunnel(port(), `owned-twitch.localhost:${await listen(echo)}`, auth);
+    assert.ok(unheld && await echoes(unheld, 'direct'));
+    unheld.destroy(); echo.close();
+    assert.equal(second.seen.length + first.seen.length, seen);
+
+    // A held system network keeps a provider direct while its new route waits.
+    profiles = { [ROUTE]: { kind: 'http-connect', configuration: `http://127.0.0.1:${first.port}` } };
+    await manager.assign({ abema: 'system', twitch: 'system' });
+    assert.equal(await manager.hold('w/4', 'twitch', 'system'), true);
+    await manager.assign({ abema: 'system', twitch: ROUTE });
+    assert.equal(manager.blocks(twitch), false);
+    assert.equal(await manager.ready('twitch', 'system'), true);
+    const routed = manager.ready('twitch', ROUTE);
+    assert.equal(await settles(routed), 'waiting');
+    assert.equal(children('route-sidecar').length, 0);
+    // Releasing every hold under a prefix, as main does for a window that
+    // reloads or is destroyed, applies it.
+    await manager.releaseAll('w/');
+    assert.equal(await routed, true);
+    assert.equal(first.seen.length, 4);
+    assert.equal(await status('owned-twitch.localhost:443'), 200);
+    assert.equal(first.seen.length, 5);
+  } finally {
+    await manager.stopAll();
+    assert.deepEqual([...children('route-dispatcher'), ...children('route-sidecar')], []);
+    first.close(); second.close();
+  }
+});

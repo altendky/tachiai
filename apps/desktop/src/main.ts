@@ -203,7 +203,8 @@ if (!app.requestSingleInstanceLock()) {
     // Through the app session, so ABEMA's route and request guard apply.
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
-      admitted: url => !routes.blocks(url) });
+      // Not over a route that playback holds after ABEMA's route changed.
+      admitted: url => !routes.blocks(url) && !routes.moving(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     // Only the dispatcher's own proxy challenge is answered (credentials()),

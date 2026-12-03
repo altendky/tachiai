@@ -13,11 +13,11 @@ parts of [#971](https://github.com/altendky/tachiai/issues/971) and
 [#970](https://github.com/altendky/tachiai/issues/970).
 
 Nothing here is implemented yet. The rules are Android's, ported exactly, as
-principle 8 of #991 requires. Where this document finds Android behavior that is
-ambiguous, or where adopting it changes something visible on desktop or web, it
-says so and lists the question under [open questions](#open-questions). Moving
-logic into the core changes no approval rule: a visible difference still needs
-the user's approval
+principle 8 of #991 requires, except where the
+[decisions of 2026-12-03](#decisions-2026-12-03) change them: configuration
+changes during playback, desktop's walk, grouping of shared routes and route
+kinds a build cannot run. Moving logic into the core changes no approval rule: a
+visible difference still needs the user's approval
 ([common UX](../../../AGENTS.md#common-ux-across-implementations)).
 
 ## Citations
@@ -44,6 +44,7 @@ The engine owns decisions and their data:
 - route bindings for account, catalog and playback operations, and their
   fail-closed refusal when the pool changes;
 - playback holds on selected routes and when they are released;
+- configuration changes during playback;
 - the shared-route constraint for services whose transport is process- or
   app-wide (Android's ABEMA WebView proxy, desktop's per-provider dispatcher);
 - automatic route recovery during playback: trigger, group, walk, exhaustion,
@@ -113,8 +114,8 @@ A `routes` module in `packages/core` (`tachiai-core`), exported through
 `core-ffi` (UniFFI) for Android and through `core-web` (serde plain objects) for
 the web page and, as a Node build of the same wasm, for Electron main. Proofs
 need SHA-256 (see [proofs](#r1-pool-proofs-and-identities)); the module adds
-the `sha2` crate behind a `routes` feature so the default core stays
-dependency-free. This placement is an [open question](#open-questions).
+the `sha2` crate. That dependency is accepted: #991 phase 1 retires the core's
+dependency-free rule ([D7](#d7-placement)).
 
 ### Inputs
 
@@ -132,7 +133,7 @@ pub struct ConfiguredRoute {
     pub choice: RouteChoice,
     pub config: RouteConfig,
     /// False when this build cannot run the route's kind (desktop UX-016,
-    /// every saved route on the plain web). See open questions.
+    /// every saved route on the plain web). Skipped like a missing profile (D4).
     pub runnable: bool,
     /// The user's display name; never part of a proof.
     pub name: String,
@@ -177,7 +178,7 @@ pub struct RoutingCapabilities {
 | --- | --- | --- | --- |
 | Android | `PerInstance`, shared | `PerInstance` | Current Android behavior (`net/ProviderInstanceRoutePlan.kt:57-68`). |
 | Desktop | `PerService` | `PerService` | [UX-014](ux-variations.md); see [UX-014 and the walk](#ux-014-and-the-walk). |
-| Plain web | `PerInstance` | `PerInstance` | Every saved route is `runnable: false`; only System is ever selected. |
+| Plain web | `PerInstance` | `PerInstance` | Every saved route is `runnable: false` and skipped ([D4](#d4-route-kinds-a-build-cannot-run)), so only a configured System route is ever selected. |
 
 These are the only platform switches (#991 principle 6). The engine never
 branches on a platform name.
@@ -266,7 +267,6 @@ pub enum RouteEffect {
     RefuseBinding { binding: BindingId, reason: RouteRefusal },
     StartRoute { route: RouteKey },                 // first holder appeared
     StopRoute { route: RouteKey },                  // last holder released
-    DeferChange { service: Service },               // PerService: waits for release
     ApplySharedRoute { run: RunId, switch: Option<SwitchId>, route: RouteKey, deadline_ms: u64 },
     RetireFeeds { run: RunId, switch: SwitchId, feeds: Vec<FeedId>, deadline_ms: u64 },
     RetireScopes { instance_ids: Vec<String> },
@@ -310,7 +310,7 @@ pub enum RouteQuery {
 pub enum RouteAnswer {
     Use { candidate: CandidateRef, route: RouteKey },
     Direct,                                       // System network
-    Wait { reason: WaitReason },                  // Trying, Starting, HeldByPlayback
+    Wait { reason: WaitReason },                  // Trying, Starting
     Refuse { reason: RouteRefusal },
 }
 ```
@@ -350,11 +350,21 @@ code that is not yet migrated keeps comparing proofs with the engine's:
   survives reordering, edits elsewhere in the pool and aliases (two saved routes
   with one configuration), but differs per instance.
 - A candidate is **available** when it is System or its profile exists (121).
-  The engine adds `runnable` to availability; Android always passes `true`.
+  The engine adds `runnable` to availability, so a route of a kind the build
+  cannot run is skipped like a missing profile
+  ([D4](#d4-route-kinds-a-build-cannot-run)); Android always passes `true`.
 - Display names are not in any proof (`ProviderRoutePoolTest.displayNamesDoNotRevokeOwnership…`).
 - `resolve(None)` is the first candidate, failing `ChoiceRequired` on an empty
   pool; `resolve(Some(proof))` is the exact candidate or `OwnerMismatch`; an
   unavailable result fails `ProfileMissing` (57-66).
+
+**Group key** = the service and the configuration, without the instance
+([D3](#d3-group-shared-routes)). Recovery groups ([R8](#r8-group-and-eligibility)),
+recovery passes and the multi-instance walk ([R9](#r9-recovery-pass-and-walk-order))
+compare group keys, so feeds of different instances on the same saved route, or
+on System network, switch together. A switch's skip set for an instance is that
+instance's identities whose group key is in the pass. Proofs and identities keep
+the instance, unchanged, for cleanup and for parity with Kotlin.
 
 `RouteKey` (the transport sharing key) is the configuration (`"SYSTEM"` or the
 key), not the identity: Android's registry shares one session per
@@ -513,25 +523,23 @@ Ported from `act/PrototypeActivity.kt:652-960` and 2963-2973.
   `shared_effective_route`, the engine emits `ApplySharedRoute` before that
   service's feeds start (3 s, 938-961); a failure fails those feeds with
   `RouteFailed`.
-- While held, a route is never stopped and never replaced by a settings change.
-  Only automatic route recovery moves a run's feeds
-  ([prototype UX](prototype-ux.md#automatic-route-recovery)).
+- While held, a route is stopped only by a switch. Only automatic route
+  recovery, including a configuration change ([R12](#r12-configuration-change-during-playback)),
+  moves a run's feeds ([prototype UX](prototype-ux.md#automatic-route-recovery)).
 - Owner-bound operations of a held run (ABEMA media requests, Twitch
-  preparation and account checks) are bindings with the run's candidate pinned.
-  After a pool change they are refused, as on Android today
-  (`provider/abema/AbemaEpisodePlaybackOwnership.kt:27-40`). The transport
-  stays up and nothing goes direct. See [open questions](#open-questions) for
-  how this differs from PR #980.
-- `PerService`: while any run holds a service's selection, a settings change
-  for that service does not replace the selection. The engine emits
-  `DeferChange`, and `route_for(Service)` keeps answering the held route;
-  consumers of the new route get `Wait { HeldByPlayback }` without a time limit.
-  This is PR #980's `postponed` state.
+  preparation and account checks) follow the run's owner: R12 re-pins them when
+  the playing route is unchanged and moves them with the switch when it is not.
+  This replaces Android's refusal after any pool change
+  (`provider/abema/AbemaEpisodePlaybackOwnership.kt:27-40`). Nothing goes
+  direct.
+- `PerService`: a run holds the service selection as it holds an owner, and the
+  selection follows R12. PR #980's deferral (`postponed`, and readiness for the
+  new route waiting without a time limit) is not kept.
 - Release: a run releases all its holds when every selected feed has failed or
   stopped, none has a recovery action, none is waiting, and no switch is active
   or pending (`act/PrototypeActivity.kt:2306-2307`), or on `PlaybackStopped`.
-  Releasing the last holder of a key emits `StopRoute`; a deferred `PerService`
-  change then applies (its old selection's bindings are refused).
+  Releasing the last holder of a key emits `StopRoute`. Android's whole-run
+  release is kept ([D8](#d8-hold-release)).
 
 ### R7. Automatic route recovery: trigger
 
@@ -559,8 +567,13 @@ receives `allowRecovery = false` there (2249).
 
 Ported from `pres/FeedRouteRecovery.kt:36-45` and `act/PrototypeActivity.kt:2424-2448`.
 
-- The group is every feed of the same service on the same route identity as the
-  failed feed. On `PerService`, it is every feed of the service.
+- The group is every feed of the same service on the same group key
+  ([R1](#r1-pool-proofs-and-identities)) as the failed feed, whichever instance
+  it belongs to ([D3](#d3-group-shared-routes)). On `PerService`, it is every
+  feed of the service. On Android, ABEMA instances share one effective route
+  ([R5](#r5-shared-route-constraint)), so every ABEMA feed of a run is in one
+  group and their routes and status lines move together. Android today groups
+  by instance (findings 1 and 2); this visible change is approved.
 - Of those, a feed moves when it is the failed feed, is already queued for a
   switch, or is neither waiting nor failed except by an automatic retry that is
   pending or in progress. Other failed feeds keep their own failure and action;
@@ -582,9 +595,9 @@ Ported from `pres/FeedRouteRecovery.kt:47-71` and `act/PrototypeActivity.kt:2547
   configured order with that skip set, on a fresh scope with a fresh deadline.
 - With several instances, the walk skips any of the first instance's route
   identities that another instance does not configure; each later instance is
-  then limited to the route the first one chose (2556-2559, 2571-2572). With
-  instance-scoped identities this never triggers today; see
-  [findings](#android-findings).
+  then limited to the route the first one chose (2556-2559, 2571-2572).
+  Android never reaches this today because its groups hold one instance
+  ([finding 1](#android-findings)); with group keys it applies.
 - A minute of sustained playback on any of the run's feeds of that service
   (`FeedHealthy { sustained: true }`) ends the pass (2737-2740). A later failure
   then walks from the top, skipping only its own failed route.
@@ -644,6 +657,73 @@ and `net/AndroidProviderRouteStartup.kt:32-43`.
   `Connection cleanup unconfirmed`, `All configured routes failed` (exhausted)
   or `Connection stopped`.
 
+### R12. Configuration change during playback
+
+User decision of 2026-12-03 ([D1](#d1-configuration-change-during-playback)).
+It replaces Android's refusal of owner-bound playback operations after a pool
+change ([finding 4](#android-findings)) and PR #980's hold until the feeds stop.
+PR #980's hold is interim desktop behavior, replaced when desktop adopts the
+engine.
+
+On each `SettingsObserved` snapshot while a run is active, the engine compares
+each of the run's owners (instance, choice and configuration of its current
+route) with that instance's new pool:
+
+- **Unchanged.** The new pool still has a candidate with the same choice and
+  configuration: only other routes were added, removed or reordered, or a
+  display name changed. The owner is re-pinned to that candidate, its
+  owner-bound operations continue, and nothing happens to its feeds.
+- **Invalidated.** The new pool has no such candidate: the route's profile was
+  edited (same route id, different configuration), the route was removed from
+  the instance's list, its profile was deleted, or it is no longer runnable.
+  The engine starts a switch with cause `ConfigurationChanged` for the group on
+  that route ([R8](#r8-group-and-eligibility)), run as [R10](#r10-switch-sequence):
+  - R7's conditions do not apply: it needs no exhausted feed-failure decision,
+    no transport evidence and no second configured route, and it spends no
+    retry burst. The moved feeds' first attempt is `RouteSwitched` (R10
+    step 8).
+  - **Walk order.** When the playing route's id is still in the new list (an
+    edit, or a deleted profile still listed), the walk tries that candidate
+    first, then walks from the top of the new list as
+    [R9](#r9-recovery-pass-and-walk-order) does, skipping it and the pass's
+    failed routes. Otherwise the walk starts with the new list's first route.
+    Only configured routes are walked: System network is tried only when the
+    list contains it, and nothing falls back to it.
+  - The invalidated route is not added to the recovery pass, since it no
+    longer exists. An edited route that is tried and fails is added like any
+    failed route.
+  - Exhaustion, Retry, the attempt budget and every limit are R10's, also with
+    a single configured route. An empty list fails the moved feeds with
+    `StartupRefused { ChoiceRequired }`.
+  - **Notices** are R11's with no failed route named: `Trying { from: None,
+    trying }` (the pane text manual Retry already uses, "Trying Tokyo 2…"),
+    then `NowUsing`; the status line follows R11. No new text is needed.
+  - Diagnostic: `routeSwitch from=NONE to=<ordinal> slots=<A,B>
+    reason=CONFIGURATION_CHANGED`.
+- A paused or held viewer starts no switch, as in R7; it records the
+  invalidation and switches when it resumes.
+- A change that revokes an active switch's walk ([R2](#r2-startup-walk) gate)
+  no longer stops the feeds with `Revoked` (R10 steps 3 and 5): the switch
+  restarts its walk on the new list as a `ConfigurationChanged` switch for the
+  same feeds.
+- Removing a provider instance stays as today: it does not revoke a running
+  session ([prototype UX](prototype-ux.md)), so its feeds keep their route
+  until they stop.
+- `PerService`: the comparison uses the service selection; an invalidated
+  selection switches every feed of the service. With no run holding it, an
+  invalidated selection is dropped and the next consumer walks again.
+
+Account and catalog bindings keep [R4](#r4-bindings-pin-and-fail-closed): any
+change to their instance's pool refuses them, and the next operation opens a
+new binding on the current pool. This is consistent with D1: those operations
+are not playing feeds, they re-resolve on their next use, and re-pinning them
+silently could let a long account check finish on a list the user has since
+changed. Only a run's owner-bound playback operations follow the run's owner.
+
+The run's held transport stays up until the switch stops it (R10 step 2), so an
+edited route's old tunnel closes before its new configuration starts, as a
+route sharing its tunnel identity requires.
+
 ### Constants
 
 | Constant | Value | Source |
@@ -693,53 +773,44 @@ that spends no burst or rolling budget.
 
 ## UX-014 and the walk
 
-UX-014's approved scope says: "Each provider carries one route for the whole
-app, taken from its setups' first routes. When setups of the same provider
-name different first routes, that provider's traffic is refused until they
-agree." Its reason is Chromium's single proxy configuration per session.
-
-`PerService` keeps the part that the reason requires: one route per provider
-for the whole app, and refusal while setups disagree. It does not by itself
-keep "taken from its setups' first routes". If desktop adopts the common
-startup walk (prototype UX, "only classified transport availability failures
-can try another configured choice") and automatic route recovery, which the
-user approved "for all implementations" on 2026-11-26 (#271), the provider's
-one route can become a later configured route. Under `PerService` the engine
-defines:
+UX-014 as approved on 2026-11-30 took each provider's one route "from its
+setups' first routes", because Chromium applies one proxy configuration per
+session. On 2026-12-03 the user decided that desktop walks like Android
+([D2](#d2-ux-014-desktop-walks-like-android)), and UX-014's scope in the
+[UX variation register](ux-variations.md) is amended. `PerService` keeps what
+that reason requires, one route per provider for the whole app and refusal while
+setups disagree, and takes the common startup walk and automatic route recovery
+(#271, approved "for all implementations" on 2026-11-26):
 
 - agreement: every instance of the service with at least one route has the same
   first route, as UX-014 requires; otherwise `route_for(Service)` is
   `Refuse { Conflict }`;
 - walk order: the first instance's routes, in registry order, limited to routes
-  every instance configures (Android's multi-instance switch rule, 2556-2559);
-- one service selection, held by playback as in [R6](#r6-playback-runs-and-holds).
+  every instance configures (Android's multi-instance switch rule, 2556-2559),
+  starting from their shared first route;
+- one service selection, held by playback as in [R6](#r6-playback-runs-and-holds)
+  and following configuration changes as in
+  [R12](#r12-configuration-change-during-playback).
 
-This conflicts with UX-014's wording, so it needs the user's decision before
-desktop switches: either amend UX-014's scope to "chosen by the common startup
-walk and automatic route recovery among the routes every setup configures,
-starting from their shared first route", or keep desktop on first routes only,
-which leaves desktop outside the approved common #271 behavior. Either way the
-change is recorded in the [UX variation register](ux-variations.md) only after
-approval. The engine supports both: "first route only" is a walk whose skip set
-contains every identity except the first, so no further flag is needed if the
-user keeps today's scope.
+Until desktop adopts the engine it still uses the setups' first routes only.
 
 ## Platform differences and how the engine resolves them
 
 | Area | Android | Desktop | Plain web | With the engine |
 | --- | --- | --- | --- | --- |
-| Startup choice | Walk over the pool with a provider read (R2) | First route only (`web/app-route-desktop.ts:71-81`) | System only | Walk everywhere; web walks only System |
+| Startup choice | Walk over the pool with a provider read (R2) | First route only (`web/app-route-desktop.ts:71-81`) | System only | Walk everywhere (desktop: D2); unrunnable kinds skipped (D4), so web reaches System only when configured |
 | Admission | Provider read admits, or a sign-in need holds | Sidecar started (`desk/route-manager.ts:198-209`) | — | Provider read on every platform |
 | Retryable | R3 | None | None | R3 in the engine |
 | Granularity | Per instance, ABEMA shared | Per service (UX-014) | — | Capability flag |
 | Disagreeing instances | ABEMA: stop the Watch (R5) | Provider refused (`'conflict'`) | — | R5 / `PerService` agreement |
 | Binding on route-list change | Fail closed (R4) | Accounts re-created when `routes` JSON changes (`web/app-accounts.ts:71,84,139`) | System only | R4 everywhere |
-| Settings change while playing | Transport held; owner-bound operations fail closed | PR #980: change deferred, held route keeps carrying | — | R6; see open questions |
-| Hold release | Whole run, when no feed can recover | Per provider when its feeds abort (PR #980) | — | R6 (Android) |
-| Route deleted | Pool changes; bindings refused | Fails closed at `refresh` (`desk/route-manager.ts:241-252`) | — | R4/R6 |
+| Settings change while playing | Transport held; owner-bound operations fail closed | PR #980: change deferred, held route keeps carrying | — | R12 (D1): unchanged route keeps playing; otherwise a `ConfigurationChanged` switch |
+| Hold release | Whole run, when no feed can recover | Per provider when its feeds abort (PR #980) | — | R6, whole run (D8) |
+| Route deleted | Pool changes; bindings refused | Fails closed at `refresh` (`desk/route-manager.ts:241-252`) | — | Bindings R4; playback R12 |
+| Recovery group | Per instance (identity includes it) | — | — | Service and configuration (D3) |
 | Automatic route recovery | R7–R10 | None (#971) | None | R7–R10 |
 | Notices | Trying / Now using / exhausted / route failed | None | None | `RouteNotice`, shared catalog |
-| Transport evidence | Typed (`net/ProviderTransportFailure.kt`) | None ("desktop has no such evidence", [ledger](implementation-differences.md#desktop-application)) | Shaka only | Adapter mapping required (open question) |
+| Transport evidence | Typed (`net/ProviderTransportFailure.kt`) | None ("desktop has no such evidence", [ledger](implementation-differences.md#desktop-application)) | Shaka only | Adapter mapping, settled with vectors during desktop work (D6) |
 
 ## What stays native
 
@@ -800,8 +871,8 @@ that queues `Tick`.
 
 ### Plain web
 
-No transports: `StartRoute` and `StopRoute` never occur because only System is
-ever selected. The page runs the engine through `core-web` on its single
+No transports: `StartRoute` and `StopRoute` never occur because saved routes
+are skipped and only a configured System route is ever selected. The page runs the engine through `core-web` on its single
 thread. It replaces the `routes[0] === 'system'` checks in
 `web/app-accounts.ts` and `web/app-playback.ts` with bindings and scope
 results.
@@ -824,7 +895,9 @@ reproduce them.
 | `plan` | `ProviderInstanceRoutePlanTest` | ABEMA compatibility by chosen configuration, duplicate feeds sharing a candidate, revalidation keeping a fallback winner, pool edits and profile loss failing revalidation, failed ABEMA startup beside a healthy Twitch winner. |
 | `recovery` | `FeedRouteRecoveryTest` and `FeedAutoRecoveryStateTest` | Trigger classification, burst then switch, switched attempt budget, sustained pass end, grouping, walk skips, later failure walking from the top. New cases for `act/PrototypeActivity.kt:2415-2709`, which has no unit tests: eligibility filter, queueing, pool change giving `Revoked`, cleanup deadline, exhausted record and manual Retry, shared-route apply failure. |
 | `messages` | `RouteFailureMessageTest`, `FeedRouteRecoveryTest` status and pane tests, `providerStartupStatus` | Structured values only; the text is checked by the string catalog's own tests. |
-| `holds` | PR #980's `route-manager.test.mjs` and `routes.spec.ts` | Only the current route can be held; a change and a deletion wait; two owners; release applies the change and a deleted route then fails closed; System readiness waits while held. Expected effects follow R6, so the cases whose PR #980 expectation differs from Android are marked and wait for the user's decision. |
+| `holds` | PR #980's `route-manager.test.mjs` and `routes.spec.ts` | Only the current route can be held; two owners; release. The cases where PR #980 defers a change or a deletion until release now expect R12 instead. |
+| `config-change` | New (R12) | Unchanged route keeps playing after other routes are added, removed or reordered and after a rename; an edit tries the edited route first, then walks from the top; removal and deletion walk from the first route; System only when configured; single route and empty list; a change during a switch restarts it; a paused viewer switches on resume; account and catalog bindings refused and re-resolved; `PerService` selection. |
+| `chromium-transport` | New (D6) | Desktop adapter mapping from Chromium network errors and dispatcher refusals to `TransportEvidence`. |
 
 Kotlin tests that stay native and keep running unchanged:
 `RouteEngineOwnerTest`, `RouteLeaseTest`, `RouteSessionTest`,
@@ -845,22 +918,24 @@ lease, receipt and threading cases of `ProviderRouteStartupTest`.
    `ProviderInstanceRoutePlan`; finally the switch orchestration in
    `PrototypeActivity`. Check each step on `tachiai-dev` with the debug route
    fault trigger ([prototype UX](prototype-ux.md#debug-route-fault-trigger))
-   and the `routeSwitch` diagnostics.
-4. **Desktop**, after the user's decisions on UX-014 and holds. Replace
+   and the `routeSwitch` diagnostics. Then, as separate changes that alter
+   visible behavior with approval, group keys (D3) and R12 (D1).
+4. **Desktop** (D1, D2, D5, D6). Replace
    `RouteManager`'s assignment and hold logic, including PR #980's `holds`,
    `postponed`, `moving` and its `hold`/`release` IPC, with engine events;
    keep its process, table and session code. Add renderer attempts, Chromium
-   transport evidence, and the shared pane, notice and status text. Update
+   transport evidence (D6) and the shared pane, notice and status text. Update
    [implementation differences](implementation-differences.md#desktop-application).
 5. **Plain web.** Run the engine with every saved route `runnable: false`;
    replace the first-route checks; no transports.
-6. **Docs.** Update [shared Rust core](shared-rust-core.md), the ledger and, if
-   approved, UX-014.
+6. **Docs.** Update [shared Rust core](shared-rust-core.md) and the ledger.
+   UX-014's register entry is already amended (D2).
 
 ## Android findings
 
 Behaviors that were surprising or ambiguous while reading the code. The engine
-reproduces each one exactly unless the user decides otherwise.
+reproduces each one exactly, except that the decisions of 2026-12-03 change
+findings 1, 2 and 8 (D3) and 4 (D1), and finding 9 is kept deliberately (D8).
 
 1. **Route identity is per instance.** The identity hashes the instance id
    (`net/ProviderRoutePool.kt:113,123`), so two instances never share one.
@@ -899,31 +974,99 @@ reproduces each one exactly unless the user decides otherwise.
 9. **Holds release with the whole run.** A failed feed that still offers Retry
    keeps every route of the run, both providers', until it is resolved.
 
-## Open questions
+## Decisions (2026-12-03)
 
-1. **UX-014.** Should desktop walk later routes at startup and during
-   automatic route recovery (amending UX-014's "taken from its setups' first
-   routes"), or keep first routes only and stay outside the common #271
-   behavior? See [UX-014 and the walk](#ux-014-and-the-walk).
-2. **Settings change while playing.** Android keeps the transport but refuses
-   owner-bound playback operations after a pool change (finding 4). PR #980
-   keeps carrying the held route until release. #991's rule picks Android's.
-   Is that intended, or should Android move to PR #980's "defer and keep
-   carrying"? Related: should a hold release per provider (PR #980) or with the
-   whole run (Android, finding 9)?
-3. **Multi-instance groups and ABEMA.** Should route identity become
-   instance-independent for grouping, as the prototype UX describes (finding
-   1)? Should Android ABEMA use `PerService` so all ABEMA feeds switch together
-   with the shared proxy (finding 2)? Both change visible Android behavior.
-4. **Unrunnable route kinds.** On desktop (UX-016) and the plain web, is a route
-   of a kind the build cannot run skipped like a missing profile, letting the
-   walk reach a configured System route, or does it stop the walk? Today desktop
-   and web refuse it outright.
-5. **Desktop re-walk at Watch.** Android re-walks from the top for each new
-   viewer. Under `PerService`, doing so can move the app-wide route and refuse
-   account and catalog bindings pinned to a fallback. Is that acceptable?
-6. **Transport evidence on desktop.** Which Chromium network errors count as
-   DNS, connect or pre-TLS timeout evidence, including the dispatcher's refusal
-   of a failed route? Without this mapping, desktop never switches routes.
-7. **Placement.** A `routes` feature in `tachiai-core` that adds `sha2`, or a
-   separate crate, given the core's dependency-free rule?
+D1 to D4 are the user's decisions; D5 to D8 are technical.
+
+### D1. Configuration change during playback
+
+The user asked: "Can we consider it a normal route failure so to speak, albeit
+a new config change failure, and then do fallback behavior except if it was an
+edit just try that modified route first?" A configuration change that
+invalidates a playing feed's route is a route failure of a new kind,
+`ConfigurationChanged`, and enters automatic route recovery under #271's rules:
+the walk covers the provider's current configured routes, skips failed ones,
+never falls back to System network unless it is configured, and keeps the same
+limits and notices. An edited route is tried first; a removed or deleted route
+starts the walk at the new list's first route; a route that is unchanged and
+still configured keeps playing. Account and catalog bindings keep failing closed
+on any pool change and re-resolve on their next use. The rule is
+[R12](#r12-configuration-change-during-playback). It replaces Android's
+fail-closed media operations (finding 4) and PR #980's hold until the feeds
+stop, which remains interim desktop behavior until desktop adopts the engine.
+It reuses the existing route-recovery notices, so no new text needs approval.
+
+### D2. UX-014: desktop walks like Android
+
+The user answered "Walk like Android" to whether desktop should try later
+routes. Desktop keeps one route per provider for the whole app but runs the
+startup walk and automatic route recovery as Android does
+([UX-014 and the walk](#ux-014-and-the-walk)). UX-014's scope in the
+[UX variation register](ux-variations.md) is amended with this approval.
+
+### D3. Group shared routes
+
+The user decided "Group shared routes". Grouping uses a group key that ignores
+the instance ([R1](#r1-pool-proofs-and-identities)): feeds on the same saved
+route switch together as the
+[prototype UX](prototype-ux.md#automatic-route-recovery) describes, and
+Android's ABEMA instances, which share one effective route, switch together so
+their status stays accurate ([R8](#r8-group-and-eligibility)). This changes
+Android's visible behavior (findings 1, 2 and 8), with approval.
+
+### D4. Route kinds a build cannot run
+
+The user decided "Skip it". On desktop (UX-016) and the plain web, a route of a
+kind the build cannot run is skipped like a missing profile, and the walk
+continues. System network is used only when it is configured; there is never an
+automatic fallback to it.
+
+### D5. Desktop re-walk at Watch
+
+Accepted as a consequence of D2. Each new viewer walks from the top, so the
+app-wide route can move back to an earlier configured route; account and
+catalog bindings tied to the old route fail closed ([R4](#r4-bindings-pin-and-fail-closed))
+and re-resolve on their next use. A viewer opened while another run holds the
+service selection uses that selection instead of walking, so it never moves a
+playing route.
+
+### D6. Chromium transport evidence
+
+Desktop's mapping from Chromium network errors to `TransportEvidence` is decided
+during desktop implementation, with the `chromium-transport` vector suite.
+Chromium connects to the local dispatcher, so upstream failures may surface as
+the dispatcher's CONNECT answer or its refusal of a failed route rather than as
+Chromium's own errors; the dispatcher may need to report evidence itself.
+Candidates:
+
+| Evidence ([R3](#r3-retryable-classification)) | Candidate `net::` errors |
+| --- | --- |
+| `Dns` | `ERR_NAME_NOT_RESOLVED`, `ERR_NAME_RESOLUTION_FAILED`, `ERR_DNS_SERVER_FAILED` |
+| `Timeout`, phase `Dns` | `ERR_DNS_TIMED_OUT` |
+| `Connect` | `ERR_CONNECTION_REFUSED`, `ERR_CONNECTION_FAILED`, `ERR_ADDRESS_UNREACHABLE`, `ERR_INTERNET_DISCONNECTED`, `ERR_PROXY_CONNECTION_FAILED`, `ERR_TUNNEL_CONNECTION_FAILED`, `ERR_SOCKS_CONNECTION_FAILED`, `ERR_SOCKS_CONNECTION_HOST_UNREACHABLE`; the dispatcher's refusal of a failed route |
+| `Timeout`, phase `Connect` | `ERR_CONNECTION_TIMED_OUT` |
+| `Tls` (terminal) | `ERR_SSL_PROTOCOL_ERROR`, `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`, `ERR_CERT_*`; a timeout during the TLS handshake |
+| `Timeout`, phase `Unknown` (terminal) | `ERR_TIMED_OUT` |
+| `Unknown` (terminal) | `ERR_CONNECTION_RESET`, `ERR_CONNECTION_CLOSED`, `ERR_EMPTY_RESPONSE`, `ERR_NETWORK_CHANGED` |
+| `Cancelled`, local cancellation | `ERR_ABORTED` |
+
+### D7. Placement
+
+The `routes` module lives in `tachiai-core` and adds `sha2`. The core's
+dependency-free rule is being retired by #991 phase 1, so no separate crate or
+feature gate is needed.
+
+### D8. Hold release
+
+With D1, a hold no longer defers a settings change; it only keeps a transport
+open. Android's whole-run release (finding 9) is kept, and PR #980's
+per-provider release goes with its hold.
+
+### Remaining open
+
+1. **Disagreeing setups during desktop playback.** A change that leaves a
+   playing service's setups naming different first routes. Proposed: follow D1.
+   While the selected route is still configured by every setup, nothing happens
+   and the refusal applies at the next walk. When it is not, the switch finds
+   the setups in conflict, and the feeds fail with UX-014's ordinary
+   playback-start error.

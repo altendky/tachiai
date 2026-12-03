@@ -1281,11 +1281,15 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   **Retry**, as ABEMA's preparation failures are.
 - **Scope.** Every feed of the same provider on the failed route moves together
   to the same next route; feeds on another route or provider keep playing.
-  When several instances of that provider share the route, the walk considers
-  only routes each of them configures. A feed already stopped for another
-  reason, such as an ended replay, sign-in or a waiting show, keeps its own
-  message and action; its later Retry uses the group's current route. A route
-  session another feed already holds for the same configuration is shared.
+  Feeds share a route when they use the same saved route, or System network,
+  whichever provider instance configures it, so several instances' feeds move
+  together; Android's ABEMA instances always share one route and move together
+  (user decision 2026-12-03). When several instances of that provider share the
+  route, the walk considers only routes each of them configures. A feed already
+  stopped for another reason, such as an ended replay, sign-in or a waiting
+  show, keeps its own message and action; its later Retry uses the group's
+  current route. A route session another feed already holds for the same
+  configuration is shared.
 - **Choosing the next route.** The walk starts at the top of the configured
   order and skips only the routes that failed in the current recovery pass,
   using the startup walk's provider read and availability classification. The
@@ -1296,6 +1300,16 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   the existing limit of six automatic attempts per ten minutes, and the pass
   continues past it. Opening a new viewer still runs startup selection in
   configured order.
+- **Route settings changed.** Editing a playing route, removing it from the
+  provider's routes or deleting it is a route failure: its feeds move at once,
+  without the retry burst, under the rules above (user decision 2026-12-03).
+  An edited route is tried first, then the walk continues from the top; a
+  removed or deleted route starts the walk at the first configured route.
+  Adding, removing or reordering other routes, or renaming the route, leaves
+  playing feeds alone. The pane reads, for example, "Trying Tokyo 2…", with no
+  failed route named, then "Now using Tokyo 2". Exhaustion and Retry are as
+  below, also with a single configured route. A paused viewer switches when it
+  resumes.
 - **Exhausted.** When one pass finds no working route, the affected feeds stop
   with **Retry** and a message naming the provider's configured routes in
   order, for example "No configured route is working (Tokyo 1, Tokyo 2).
@@ -1328,7 +1342,8 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   existing feed recovery path, including ABEMA account readiness bound to the
   new route. Position and alignment follow the automatic recovery rules above.
   ABEMA's shared WebView proxy moves to the new route before its feeds retry.
-  A single configured route behaves exactly as before.
+  A single configured route behaves exactly as before, except after a route
+  settings change.
 
 Closed diagnostics name routes only by configured position, never a name,
 host, key or URL: `routeSwitch from=1 to=2 slots=A,B reason=NETWORK_FAILED`,

@@ -3,12 +3,12 @@
 // packages/core-web/tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { coreDirectory, loadCore, loadModel } from '../dist/core.js';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,7 +41,8 @@ test('the main process loads the data model, which throws named errors and frees
 // electron-builder.yml places build/core/node at core/ inside app.asar. An
 // archive laid out the same way, read by Electron's own asar support.
 test('a packaged app loads the data model from inside its app archive', async () => {
-  const staging = mkdtempSync(join(tmpdir(), 'tachiai-asar-'));
+  // The real path, as Electron reports it (macOS's /var is /private/var).
+  const staging = realpathSync.native(mkdtempSync(join(tmpdir(), 'tachiai-asar-')));
   try {
     const app = join(staging, 'app');
     mkdirSync(join(app, 'dist'), { recursive: true });
@@ -52,7 +53,7 @@ test('a packaged app loads the data model from inside its app archive', async ()
     const archive = join(staging, 'app.asar');
     await asar.createPackage(app, archive);
     rmSync(app, { recursive: true });
-    const script = `import(${JSON.stringify(join(archive, 'dist', 'core.js'))}).then(core => {
+    const script = `import(${JSON.stringify(pathToFileURL(join(archive, 'dist', 'core.js')).href)}).then(core => {
       const model = core.loadModel(core.coreDirectory(true));
       process.stdout.write(JSON.stringify([core.coreDirectory(true), model.parseTwitchInput('HTTPS://www.twitch.tv/videos/123\\t')]));
     }, error => { console.error(error); process.exit(1); });`;

@@ -112,7 +112,7 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
-        .toEqual(['add', 'assign', 'kinds', 'list', 'ready', 'remove', 'subscribe']);
+        .toEqual(['add', 'assign', 'hold', 'kinds', 'list', 'ready', 'release', 'remove', 'subscribe']);
       expect(await bridge(page, 'kinds')).toEqual(expectedKinds);
       // Unpackaged runs have no update feed, so the streams screen offers no check.
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
@@ -523,6 +523,84 @@ test.describe('desktop routes', () => {
     } finally {
       await app.close().catch(() => {});
       proxy.close(); direct.server.close();
+    }
+  });
+
+  test('a routed Twitch goes only through its route and is refused, never sent direct, while that route is down', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
+    const proxy = upstream();
+    const proxyPort = await listen(proxy.server);
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
+      const id = added.value[0].id;
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: false });
+      const twitch = 'https://owned-twitch.localhost/route-check';
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-twitch.localhost:443 HTTP/1.1']);
+      // ABEMA stays on the system network: its host never reaches Twitch's route.
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      expect(proxy.seen).toHaveLength(1);
+      // A dead route refuses Twitch rather than send it over the system network.
+      const [pid] = childPids(app, 'route-sidecar');
+      process.kill(pid, 'SIGKILL');
+      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(1);
+      // Retrying the route carries Twitch through it again.
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(2);
+    } finally {
+      await app.close().catch(() => {});
+      proxy.close();
+    }
+  });
+
+  test('playback keeps a provider on its held route through a change until the page releases it or reloads', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
+    const proxy = upstream();
+    const proxyPort = await listen(proxy.server);
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
+      const id = added.value[0].id, session = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
+      // Only the provider's current route can be held.
+      expect(await bridge(page, 'hold', session, 'twitch', 'system')).toEqual({ ok: false });
+      expect(await bridge(page, 'hold', session, 'twitch', id)).toEqual({ ok: true });
+      const twitch = 'https://owned-twitch.localhost/route-check';
+      // Moving Twitch to System network waits: its playback keeps the route,
+      // and nothing is sent direct.
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(1);
+      // Deleting the held route waits as well.
+      expect(await bridge(page, 'remove', id)).toMatchObject({ ok: true });
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(2);
+      expect(childPids(app, 'route-sidecar')).toHaveLength(1);
+      // Requests chosen for System network wait rather than use the held route.
+      await page.evaluate(() => { const w = window as any; w.systemReady = 'waiting';
+        w.tachiaiDesktop.routes.ready('twitch', 'system').then((result: unknown) => { w.systemReady = result; }); });
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => (window as any).systemReady)).toBe('waiting');
+      // Reloading the page releases its holds; the change then applies.
+      await page.reload(); await ready(app);
+      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      expect(await bridge(page, 'ready', 'twitch', 'system')).toEqual({ ok: true });
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(2);
+    } finally {
+      await app.close().catch(() => {});
+      proxy.close();
     }
   });
 });

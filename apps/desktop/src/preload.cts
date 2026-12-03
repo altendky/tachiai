@@ -25,6 +25,10 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       assign: (assignments: unknown) => ipcRenderer.invoke('tachiai:routes:assign', assignments),
       ready: (provider: unknown, routeId: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider, routeId),
       kinds: () => ipcRenderer.invoke('tachiai:routes:kinds'),
+      // Playback holds a provider's current route until it releases it.
+      hold: (session: unknown, provider: unknown, route: unknown) => ipcRenderer.invoke('tachiai:routes:hold', session, provider, route),
+      release: (session: unknown, provider?: unknown) => provider === undefined
+        ? ipcRenderer.invoke('tachiai:routes:release', session) : ipcRenderer.invoke('tachiai:routes:release', session, provider),
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };

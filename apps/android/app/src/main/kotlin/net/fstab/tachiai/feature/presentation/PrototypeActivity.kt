@@ -56,6 +56,7 @@ import net.fstab.tachiai.presentation.rememberedReplayPositionMs
 import net.fstab.tachiai.presentation.replayPositionKeys
 import net.fstab.tachiai.presentation.replayResumeNotice
 import net.fstab.tachiai.presentation.replayResumeTargetMs
+import net.fstab.tachiai.presentation.startOverMovesOnlyReplays
 import net.fstab.tachiai.platform.media.NativeMixedPair
 import net.fstab.tachiai.platform.media.NativeDelayBuildAdjustment
 import net.fstab.tachiai.platform.media.NativeDelayBuildEnd
@@ -1294,6 +1295,7 @@ open class PrototypeActivity : ComponentActivity() {
             onSkip = ::requestSkip,
             onLive = ::requestLive,
             onStartOver = ::requestStartOver,
+            startOverWithLive = startOverMovesOnlyReplays(selection),
             scrubPreviews = ScrubPreviewLoader(sources = { side -> scrubPreviewSource(side.ordinal) }),
             frameText = { side -> selection?.slots?.getOrNull(side.ordinal)?.let { feed ->
                 // Native feeds decode into the PlayerView's TextureView: Twitch is
@@ -1392,10 +1394,41 @@ open class PrototypeActivity : ComponentActivity() {
 
     // Start over (#655 part 2) is a skip back to the earliest feed's start, so a
     // pair keeps its offset. It also forgets the remembered positions.
+    // With a live feed, only the replay moves back to 0:00 (user, 2026-12-02).
     private fun requestStartOver(): NativePairSkipPlan {
-        val result = requestSkip(START_OVER_MS)
+        val result = if (startOverMovesOnlyReplays(selection)) requestReplayStartOver() else requestSkip(START_OVER_MS)
         if (result.outcome in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.CLAMPED, NativeSeekOutcome.NO_CHANGE))
             forgetReplayPositions(selectedSlotIndices())
+        return result
+    }
+
+    // Start over in a replay-and-live view (user, 2026-12-02): a held move of
+    // the replay alone to 0:00; the live feed is not moved. The pair no longer
+    // holds its applied offset, so, as after Back to live, the applied offset
+    // becomes unknown and the saved offset is neither restored at startup or
+    // by a later Retry nor changed: its preference and storage are untouched.
+    private fun requestReplayStartOver(): NativePairSkipPlan {
+        val current = playback ?: return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        if (pairOffsetLoading || pairOffsetSession?.state?.busy == true && current.pair?.delayBuild == null)
+            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        val pair = current.pair
+        // Like a skip, it cancels a building delay (#618).
+        val result = current.startOverReplays()
+        syncDelayBuild()
+        val moved = result.outcome == NativeSeekOutcome.REQUESTED || result.outcome == NativeSeekOutcome.CLAMPED
+        if (moved) invalidatePlay()
+        if (moved && !result.keepsOffset && pair != null && current.pair === pair) {
+            cancelRetryPlaybackIntent()
+            pairOffsetSkipStartup = true
+            pairOffsetSession?.skipStartup()
+            pairOffsetRetryEstimate.clear()
+            pairOffsetBaselineLost = true
+            retryIntentPolicy.replayStartedOver()
+            pairOffsetSession?.invalidate(pair)
+        }
+        Log.d("TachiaiPrototype", "transport=START_OVER_REPLAY movementMs=${result.movementMs} keepsOffset=${result.keepsOffset} " +
+            "outcome=${result.outcome}" + (result.blockedBy?.let { " blockedBy=$it" } ?: "") + (result.reason?.let { " reason=\"$it\"" } ?: ""))
+        publishPairTransport()
         return result
     }
 

@@ -4,7 +4,9 @@ import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeTimingSnapshot
+import net.fstab.tachiai.platform.media.NativeSkipTarget
 import net.fstab.tachiai.platform.media.nativePairSkipPlan
+import net.fstab.tachiai.platform.media.nativeReplayStartPlan
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.CatalogResource
 import org.junit.Assert.*
@@ -173,6 +175,56 @@ class ReplayPositionsTest {
         assertEquals("Skipping waits for B's advertisement; neither feed moved.", startOverNotice(ad, null, 600_000, pair = true))
         assertEquals("Skipping is unavailable right now.",
             startOverNotice(NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE), null, 600_000, pair = false))
+    }
+
+    // In a replay-and-live view Start over moves only the replay back to 0:00
+    // (user, 2026-12-02); replay views keep the shared move.
+    @Test fun startOverWithALiveFeedMovesOnlyTheReplay() {
+        assertTrue(startOverMovesOnlyReplays(ConfiguredPlaybackSelection(abemaSlot(), twitch(replay = false))))
+        assertTrue(startOverMovesOnlyReplays(ConfiguredPlaybackSelection(twitch(replay = false), abemaSlot())))
+        assertFalse(startOverMovesOnlyReplays(ConfiguredPlaybackSelection(abemaSlot(), twitch())))
+        assertFalse(startOverMovesOnlyReplays(ConfiguredPlaybackSelection(twitch(), null)))
+        assertFalse(startOverMovesOnlyReplays(ConfiguredPlaybackSelection(null, twitch(replay = false))))
+        assertFalse(startOverMovesOnlyReplays(
+            ConfiguredPlaybackSelection(twitch("12345", replay = false), twitch("12346", replay = false))))
+        assertFalse(startOverMovesOnlyReplays(null))
+        val plan = nativeReplayStartPlan(mapOf(NativeMixedSide.A to snapshot(245_000),
+            NativeMixedSide.B to snapshot(5_000, live = true)))
+        assertEquals(listOf(NativeSkipTarget(NativeMixedSide.A, 245_000, 0)), plan.targets)
+        assertEquals("Started over · 0:00 / 10:00", startOverNotice(plan, 0, 600_000, pair = true))
+        val atStart = nativeReplayStartPlan(mapOf(NativeMixedSide.A to snapshot(5_000, live = true),
+            NativeMixedSide.B to snapshot(0)))
+        assertEquals("B is at its start; neither feed moved.", startOverNotice(atStart, null, 600_000, pair = true))
+    }
+
+    // Start over moved the replay alone, so, as after Back to live, the
+    // applied offset becomes unknown and nothing restores the saved offset in
+    // this session; the saved offset itself is unchanged and not rewritten.
+    @Test fun startOverWithALiveFeedKeepsTheSavedOffsetUnchangedAndUnapplied() {
+        val token = Any(); val saved = PairOffsetPreference(45_000, true)
+        val session = PairOffsetSession(saved)
+        session.bind(token)
+        val startup = checkNotNull(session.planStartup(token, 0))
+        session.dispatched(startup, NativeSeekOutcome.REQUESTED)
+        session.observe(token, 1, 45_000, busy = false)
+        assertTrue(session.state.enabledApplied)
+        val policy = ViewerRetryIntentPolicy()
+        session.skipStartup()
+        policy.replayStartedOver()
+        session.invalidate(token)
+        assertNull(session.state.appliedOffsetMs)
+        assertFalse(session.state.enabledApplied)
+        assertEquals(saved, session.state.preference)
+        assertTrue(session.state.saved)
+        assertNull(session.pendingSave)
+        assertNull(session.planStartup(token, 1))
+        assertNull(session.planRestart(token, 1, null))
+        assertNull(session.planRecovery(token, 1, -245_000))
+        val retry = policy.plan(savedOffsetEnabled = true, automaticRestoreOffset = true, incidentRestoreWanted = true,
+            desiredPlaying = true, siblingRequested = true, explicitPlaybackHeld = false)
+        assertFalse(retry.restoreOffset)
+        assertTrue(retry.skipOffsetStartup)
+        assertTrue(retry.resumePlayback)
     }
 
     @Test fun saverWritesChangedPositionsEveryIntervalAndAtOnceWhenForced() {

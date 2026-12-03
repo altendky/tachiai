@@ -899,7 +899,9 @@ delay; older footage that was never recorded can't be reached.
   (a single feed: **Back to live · title**), and still breaks the offset; the
   full-width Back to live bar and its hint line are gone (user, 2026-11-25).
   A live feed's target is confirmed on its content clock, since its window
-  slides while the pair is held. **Start over** is shown only on replay views.
+  slides while the pair is held. **Start over** is shown on replay views and,
+  moving only the replay, on views pairing a replay with a live feed (user
+  decision, 2026-12-02); it is not shown when every feed is live.
 - **Unavailable:** a live feed that isn't seekable, or has no live point or
   stable content clock, has no skips or scrub bar, and Left/Right reveal the
   overlay, as before. Back to live stays in More.
@@ -996,6 +998,8 @@ Replays and on-demand items remember where you were
   its start, keeping their offset. It shows "Started over · 0:00 / 3:24:00",
   or the skip refusal notice (an advertisement, a missing feed). It also
   forgets the remembered positions; new ones are saved as playback continues.
+  In a view pairing a replay with a live feed it is shown too and moves only
+  the replay back to 0:00 (user decision, 2026-12-02); see below.
 - **Play again** on an ended replay starts it from its beginning, as before,
   and also forgets its saved position.
 - **Retry** keeps resuming a failed replay at this session's last position.
@@ -1005,8 +1009,13 @@ Replays and on-demand items remember where you were
 with another replay, or paired with a live feed (user decision, 2026-12-02).
 In a replay-and-live view the replay resumes, saves and is forgotten exactly as
 in a replay view, and its notice uses the pair form for that feed alone, for
-example "Resumed A at 2:14:05. Start over is in ⋯ More."; Start over itself
-stays hidden while a feed is live, so there Play again is what forgets it.
+example "Resumed A at 2:14:05. Start over is in ⋯ More.". **Start over** in
+**⋯ More** moves only the replay back to 0:00 and forgets its saved position;
+the live feed is not moved and stays live (user decision, 2026-12-02). Like a
+pair skip, it briefly holds both feeds and plays both on, and an advertisement
+or an unready feed refuses it with the skip refusal notice; a replay already
+at 0:00 reads "A is at its start; neither feed moved." and is still forgotten.
+It stays shown while the live feed can't skip.
 Live feeds are never saved; they play live. A position is taken only while
 the feed is ready and outside an advertisement. Positions are written about
 every 10 seconds while they change, and at once on Pause, Stop, leaving the
@@ -1035,6 +1044,14 @@ available. Apply offset or a Timing change applies and saves as usual, after
 which a Retry restores the offset again. Without a resume, the saved offset is
 restored at startup as before.
 
+Start over in a replay-and-live view moves the replay alone, so the pair no
+longer holds its applied offset (user decision, 2026-12-02). As after Back to
+live, the applied offset becomes unknown: Timing reads "Offset baseline is
+unavailable; saved preference retained.", and neither a startup restore, a
+later Retry nor drift recovery moves the replay away from 0:00 in this
+viewer session. The saved offset is not changed, rewritten or applied; it is
+used again when the pair is reopened under the rules above.
+
 **Storage.** One encrypted, app-private, no-backup record holds at most 200
 items, most recently saved first; the least recent beyond that is dropped.
 Each item is a SHA-256 hash of its public catalog identity (provider, kind,
@@ -1046,10 +1063,11 @@ and the next save replaces it, so it never blocks playback. Logs name only
 fixed outcomes, never item identities.
 
 The store, resume and save decisions, the resumed pair baseline, the
-replay-and-live offset precedence and Start over have JVM tests, including
+replay-and-live offset precedence and Start over, including the replay-only
+move with a live feed and its kept saved offset, have JVM tests, including
 concurrent saves from two processes. A new instrumentation test for Start over
 in More compiles; it has not been run on a device for this change. The
-replay-and-live resume has not been observed on a device.
+replay-and-live resume and Start over have not been observed on a device.
 
 ### Manual quality preferences
 

@@ -92,6 +92,12 @@ internal fun replayResumeNotice(resumed: Map<NativeMixedSide, ReplayResumed>, pa
 // the earliest feed's start, so a pair keeps its offset (#655).
 internal const val START_OVER_MS = -Long.MAX_VALUE
 
+// In a view pairing a replay with a live feed, Start over moves only the
+// replay back to 0:00 and the live feed stays where it is (user, 2026-12-02).
+internal fun startOverMovesOnlyReplays(selection: ConfiguredPlaybackSelection?): Boolean =
+    selection != null && selection.feeds.any { it.kind == PrototypePlaybackKind.REPLAY } &&
+        selection.feeds.any { it.kind != PrototypePlaybackKind.REPLAY }
+
 internal fun startOverNotice(plan: NativePairSkipPlan, targetMs: Long?, durationMs: Long, pair: Boolean): String? =
     when (plan.outcome) {
         NativeSeekOutcome.REQUESTED, NativeSeekOutcome.CLAMPED ->

@@ -822,10 +822,9 @@ only if no other tab changed it since it was read. A Twitch stream the web
 app stores by login (`channel`) rather than Android's `broadcaster` id has a
 different key, so records are not portable between platforms.
 
-The web viewer applies a saved, toggled or retry offset with its relative
-step (one feed moves a full step forward, or else the other back), where
-Android uses its marked-alignment plan, which can split a movement across
-both feeds. As on Android, a restore holds both feeds while Play stays
+The web viewer applies a saved, toggled or retry offset with the core's
+marked-alignment plan, as Android does, which can split a movement across
+both feeds (#973). As on Android, a restore holds both feeds while Play stays
 requested, and the feed that completes the pair starts only after the saved
 offset is loaded and restored. A feed counts as ready, as Media3's
 `STATE_READY` does on Android, once its media element can play
@@ -839,10 +838,25 @@ web viewer reapplies the
 last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window
 end, since its observations carry no continuous live offset, and it has no
-playback-speed or advertisement check. The web viewer has no Mark, timeline
+playback-speed or advertisement check. The web viewer has no timeline
 evidence, moved-feed recovery or building delay, so it never creates a
-correspondence or restores marked timestamps. Android's Offset state
+correspondence or restores marked timestamps: a Mark's alignment is saved as
+the seconds offset alone, as an Advance is. Android's Offset state
 description is exposed as `aria-description`.
+
+Timing's Advance and Mark (#973) take their plans, the marks and the Mark
+line from the shared core on both platforms (`relative_nudge_plan`,
+`marked_alignment_plan`, `event_marks_apply`, `event_mark_notice`). The
+mechanisms differ. The web moves each planned feed with a relative seek and
+waits for the browser's `seeked` within the step's tolerance, where Android
+seeks each Media3 player to its window target and confirms its held target
+clock; both hold the pair until every target settles and then play again if
+both feeds were playing. A browser feed reports no timeline evidence, so its
+marks carry no continuity witness. Without the live rewind buffer (#974) a
+step that needs more recorded history is refused instead of building delay,
+and without an advertisement signal a mark or step is never refused for an
+advertisement. Android's Mark state descriptions are exposed as
+`aria-description`, and its selected Mark as `aria-pressed`.
 
 Every desktop build runs WireGuard, HTTP CONNECT and SOCKS5 in the pure-Go
 route-sidecar. Linux, macOS and Windows builds also ship route-sidecar-native, linked

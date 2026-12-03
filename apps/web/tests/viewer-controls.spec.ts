@@ -221,7 +221,7 @@ test('status text and notices follow Android\'s words and rules', () => {
   expect(adjustmentText(true, true, 0)).toBe('Requested A relative to B: 0.0 s (not measured).');
   expect(adjustmentText(true, true, -250)).toBe('Requested A relative to B: -0.25 s (not measured).');
   expect(adjustmentText(true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
-  expect(adjustmentText(true, false, 100)).toBe('Earlier adjustment total is unknown.');
+  expect(adjustmentText(true, false, 100)).toBe('Earlier adjustment total is unknown. Fresh marks can still align the feeds.');
   expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)])
     .toEqual(['Play requested; no synchronization lock.', undefined, 'Paused.', 'Pause refused; Stop required.']);
   expect(timingStatus('completed', 100)).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');

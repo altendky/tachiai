@@ -1,0 +1,102 @@
+{
+  "function": "route_startup_status",
+  "description": "A provider page's startup status line for each phase (providerStartupStatus). `text` is Android's English.",
+  "cases": [
+    {
+      "name": "idle waits for a route",
+      "input": {
+        "progress": {"phase":"idle","ordinal":0,"count":2,"route":null,"failure":null,"exhausted":false}
+      },
+      "expected": {"kind":"waitingForRoute"},
+      "text": "Waiting for route"
+    },
+    {
+      "name": "trying names the ordinal, count and route",
+      "input": {
+        "progress": {"phase":"trying","ordinal":1,"count":3,"route":{"kind":"imported","title":"Tokyo 1"},"failure":null,"exhausted":false}
+      },
+      "expected": {"kind":"trying","ordinal":1,"count":3,"route":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "Trying 1 of 3 · Tokyo 1"
+    },
+    {
+      "name": "trying System network",
+      "input": {
+        "progress": {"phase":"trying","ordinal":2,"count":2,"route":{"kind":"systemNetwork"},"failure":null,"exhausted":false}
+      },
+      "expected": {"kind":"trying","ordinal":2,"count":2,"route":{"kind":"systemNetwork"}},
+      "text": "Trying 2 of 2 · System network"
+    },
+    {
+      "name": "cleaning closes the route",
+      "input": {
+        "progress": {"phase":"cleaning","ordinal":2,"count":3,"route":{"kind":"imported","title":"Tokyo 2"},"failure":null,"exhausted":false}
+      },
+      "expected": {"kind":"closing","ordinal":2},
+      "text": "Closing route 2"
+    },
+    {
+      "name": "selected uses the route",
+      "input": {
+        "progress": {"phase":"selected","ordinal":2,"count":3,"route":{"kind":"imported","title":"Tokyo 2"},"failure":null,"exhausted":false}
+      },
+      "expected": {"kind":"using","route":{"kind":"imported","title":"Tokyo 2"}},
+      "text": "Using Tokyo 2"
+    },
+    {
+      "name": "held for sign-in",
+      "input": {
+        "progress": {"phase":"heldForMutation","ordinal":1,"count":1,"route":{"kind":"imported","title":"Tokyo 1"},"failure":null,"exhausted":false}
+      },
+      "expected": {"kind":"usingSignIn","route":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "Using Tokyo 1 · sign-in"
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "progress": {"phase":"cancelled","ordinal":1,"count":2,"route":{"kind":"imported","title":"Tokyo 1"},"failure":"cancelled","exhausted":false}
+      },
+      "expected": {"kind":"cancelled"},
+      "text": "Connection cancelled"
+    },
+    {
+      "name": "expired",
+      "input": {
+        "progress": {"phase":"expired","ordinal":1,"count":2,"route":{"kind":"imported","title":"Tokyo 1"},"failure":"deadline","exhausted":false}
+      },
+      "expected": {"kind":"timedOut"},
+      "text": "Connection timed out"
+    },
+    {
+      "name": "revoked asks for a retry",
+      "input": {
+        "progress": {"phase":"revoked","ordinal":0,"count":2,"route":null,"failure":"revoked","exhausted":false}
+      },
+      "expected": {"kind":"routesChanged"},
+      "text": "Routes changed · retry"
+    },
+    {
+      "name": "cleanup unconfirmed",
+      "input": {
+        "progress": {"phase":"cleanupUnconfirmed","ordinal":1,"count":2,"route":{"kind":"imported","title":"Tokyo 1"},"failure":"cleanupUnconfirmed","exhausted":false}
+      },
+      "expected": {"kind":"cleanupUnconfirmed"},
+      "text": "Connection cleanup unconfirmed"
+    },
+    {
+      "name": "exhausted names no route",
+      "input": {
+        "progress": {"phase":"failed","ordinal":2,"count":2,"route":{"kind":"imported","title":"Tokyo 2"},"failure":"transport","exhausted":true}
+      },
+      "expected": {"kind":"allFailed"},
+      "text": "All configured routes failed"
+    },
+    {
+      "name": "another failure stops",
+      "input": {
+        "progress": {"phase":"failed","ordinal":1,"count":2,"route":{"kind":"imported","title":"Tokyo 1"},"failure":"authentication","exhausted":false}
+      },
+      "expected": {"kind":"stopped"},
+      "text": "Connection stopped"
+    }
+  ]
+}

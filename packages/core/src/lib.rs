@@ -18,10 +18,12 @@ mod wasm;
 
 mod catalog;
 mod feed;
+mod routes;
 mod timing;
 
 pub use catalog::*;
 pub use feed::*;
+pub use routes::*;
 pub use timing::*;
 
 /// Observed timing and capabilities of one playback window.

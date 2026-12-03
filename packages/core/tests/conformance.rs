@@ -107,6 +107,22 @@ functions! {
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
+    chromium_transport_evidence(error);
+    route_engine_apply(capabilities, state, steps);
+    route_engine_run(capabilities, steps);
+    route_for(state, query);
+    route_pane_notice(from, trying, change);
+    route_pool(instance);
+    route_pool_resolve(pool, expected_proof);
+    route_recovery_pass_apply(state, events);
+    route_startup_status(progress);
+    route_status_line(route, switching, exhausted, trying);
+    route_switch_group(slots, failed);
+    route_switch_wanted(decision, failure, transport, configured_routes);
+    route_transport_feed_failure(failure, transport);
+    route_transport_retryable(evidence);
+    route_walk_order(configured, skip);
+    startup_rejection_retryable(rejection);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);

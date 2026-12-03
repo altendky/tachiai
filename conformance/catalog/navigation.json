@@ -1,0 +1,363 @@
+{
+  "function": "catalog_navigation_apply",
+  "description": "Moving between catalog listings: child lists stack at most 8 deep, choosing the shown tab again reloads it, and the 17 most recently left tab listings are kept (StreamManagementControllerTest).",
+  "cases": [
+    {
+      "name": "eight child lists stack and a ninth is too deep",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"},
+          {"kind":"openChildren"}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":8,"tabs":[]},
+        "outcomes": [
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"childrenOpened"},
+          {"kind":"tooDeep"}
+        ]
+      }
+    },
+    {
+      "name": "a too-deep request keeps every Back step",
+      "input": {
+        "state": {"childLists":8,"tabs":["@all"]},
+        "events": [
+          {"kind":"openChildren"}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":8,"tabs":["@all"]},
+        "outcomes": [
+          {"kind":"tooDeep"}
+        ]
+      }
+    },
+    {
+      "name": "tabs restore their root rows",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"following","shown":{"tab":"@all","kind":"tab","loading":false,"hasEntries":true,"root":null}},
+          {"kind":"openChildren"},
+          {"kind":"selectTab","tab":"history","shown":{"tab":"following","kind":"children","loading":false,"hasEntries":true,"root":"tab"}},
+          {"kind":"selectTab","tab":"following","shown":{"tab":"history","kind":"tab","loading":false,"hasEntries":true,"root":null}},
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"following","kind":"tab","loading":false,"hasEntries":true,"root":null}},
+          {"kind":"leave","shown":{"tab":"@all","kind":"tab","loading":false,"hasEntries":true,"root":null}},
+          {"kind":"selectTab","tab":"history","shown":{"tab":null,"kind":"search","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["history","following","@all"]},
+        "outcomes": [
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"childrenOpened"},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"restore","kept":true,"evicted":[]},
+          {"kind":"restore","kept":true,"evicted":[]},
+          {"kind":"left","kept":true,"evicted":[]},
+          {"kind":"restore","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "choosing the shown tab again reloads it in place",
+      "input": {
+        "state": {"childLists":0,"tabs":["following"]},
+        "events": [
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"@all","kind":"tab","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["following"]},
+        "outcomes": [
+          {"kind":"reload"}
+        ]
+      }
+    },
+    {
+      "name": "choosing the shown tab again with no entries reloads it",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"@all","kind":"tab","loading":false,"hasEntries":false,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":[]},
+        "outcomes": [
+          {"kind":"reload"}
+        ]
+      }
+    },
+    {
+      "name": "choosing the shown tab while it loads restores its kept listing instead of reloading",
+      "input": {
+        "state": {"childLists":0,"tabs":["@all"]},
+        "events": [
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"@all","kind":"tab","loading":true,"hasEntries":false,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["@all"]},
+        "outcomes": [
+          {"kind":"restore","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "choosing the shown tab while it loads with nothing kept loads it",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"@all","kind":"tab","loading":true,"hasEntries":false,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":[]},
+        "outcomes": [
+          {"kind":"load","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "a tab loading more entries keeps its shown entries",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"following","shown":{"tab":"@all","kind":"tab","loading":true,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["@all"]},
+        "outcomes": [
+          {"kind":"load","kept":true,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "choosing the shown tab from its child list returns to its root",
+      "input": {
+        "state": {"childLists":2,"tabs":[]},
+        "events": [
+          {"kind":"selectTab","tab":"following","shown":{"tab":"following","kind":"children","loading":true,"hasEntries":false,"root":"tab"}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["following"]},
+        "outcomes": [
+          {"kind":"restore","kept":true,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "a child list of search results keeps no tab listing",
+      "input": {
+        "state": {"childLists":1,"tabs":["@all"]},
+        "events": [
+          {"kind":"selectTab","tab":"following","shown":{"tab":null,"kind":"children","loading":false,"hasEntries":true,"root":"search"}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["@all"]},
+        "outcomes": [
+          {"kind":"load","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "a child list without a Back step keeps nothing",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"following","shown":{"tab":"@all","kind":"children","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":[]},
+        "outcomes": [
+          {"kind":"load","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "a lookup is never kept, even under a tab",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"@all","kind":"lookup","loading":false,"hasEntries":true,"root":null}},
+          {"kind":"leave","shown":{"tab":"following","kind":"lookup","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":[]},
+        "outcomes": [
+          {"kind":"load","kept":false,"evicted":[]},
+          {"kind":"left","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "search results under a tab are not kept for it",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"following","shown":{"tab":"@all","kind":"search","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":[]},
+        "outcomes": [
+          {"kind":"load","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "choosing the shown tab again during search results reloads them",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"@all","shown":{"tab":"@all","kind":"search","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":[]},
+        "outcomes": [
+          {"kind":"reload"}
+        ]
+      }
+    },
+    {
+      "name": "leaving for a search clears the Back steps",
+      "input": {
+        "state": {"childLists":3,"tabs":["@all"]},
+        "events": [
+          {"kind":"leave","shown":{"tab":"following","kind":"children","loading":false,"hasEntries":true,"root":"tab"}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["@all","following"]},
+        "outcomes": [
+          {"kind":"left","kept":true,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "leaving without a selected tab keeps nothing",
+      "input": {
+        "state": {"childLists":0,"tabs":["@all"]},
+        "events": [
+          {"kind":"leave","shown":{"tab":null,"kind":"tab","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["@all"]},
+        "outcomes": [
+          {"kind":"left","kept":false,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "keeping a tab again makes it the most recent",
+      "input": {
+        "state": {"childLists":0,"tabs":["@all","following","history"]},
+        "events": [
+          {"kind":"leave","shown":{"tab":"@all","kind":"tab","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["following","history","@all"]},
+        "outcomes": [
+          {"kind":"left","kept":true,"evicted":[]}
+        ]
+      }
+    },
+    {
+      "name": "at most 17 tab listings are kept, forgetting the least recent",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"selectTab","tab":"unavailable-0","shown":{"tab":"@all","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-1","shown":{"tab":"unavailable-0","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-2","shown":{"tab":"unavailable-1","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-3","shown":{"tab":"unavailable-2","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-4","shown":{"tab":"unavailable-3","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-5","shown":{"tab":"unavailable-4","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-6","shown":{"tab":"unavailable-5","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-7","shown":{"tab":"unavailable-6","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-8","shown":{"tab":"unavailable-7","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-9","shown":{"tab":"unavailable-8","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-10","shown":{"tab":"unavailable-9","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-11","shown":{"tab":"unavailable-10","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-12","shown":{"tab":"unavailable-11","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-13","shown":{"tab":"unavailable-12","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-14","shown":{"tab":"unavailable-13","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-15","shown":{"tab":"unavailable-14","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-16","shown":{"tab":"unavailable-15","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-17","shown":{"tab":"unavailable-16","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-18","shown":{"tab":"unavailable-17","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-19","shown":{"tab":"unavailable-18","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-20","shown":{"tab":"unavailable-19","kind":"tab","loading":false,"hasEntries":false,"root":null}},
+          {"kind":"selectTab","tab":"unavailable-21","shown":{"tab":"unavailable-20","kind":"tab","loading":false,"hasEntries":false,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["unavailable-4","unavailable-5","unavailable-6","unavailable-7","unavailable-8","unavailable-9","unavailable-10","unavailable-11","unavailable-12","unavailable-13","unavailable-14","unavailable-15","unavailable-16","unavailable-17","unavailable-18","unavailable-19","unavailable-20"]},
+        "outcomes": [
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":[]},
+          {"kind":"load","kept":true,"evicted":["@all"]},
+          {"kind":"load","kept":true,"evicted":["unavailable-0"]},
+          {"kind":"load","kept":true,"evicted":["unavailable-1"]},
+          {"kind":"load","kept":true,"evicted":["unavailable-2"]},
+          {"kind":"load","kept":true,"evicted":["unavailable-3"]}
+        ]
+      }
+    },
+    {
+      "name": "a chosen tab forgotten to keep the shown one loads again",
+      "input": {
+        "state": {"childLists":0,"tabs":["unavailable-0","unavailable-1","unavailable-2","unavailable-3","unavailable-4","unavailable-5","unavailable-6","unavailable-7","unavailable-8","unavailable-9","unavailable-10","unavailable-11","unavailable-12","unavailable-13","unavailable-14","unavailable-15","unavailable-16"]},
+        "events": [
+          {"kind":"selectTab","tab":"unavailable-0","shown":{"tab":"following","kind":"tab","loading":false,"hasEntries":true,"root":null}}
+        ]
+      },
+      "expected": {
+        "state": {"childLists":0,"tabs":["unavailable-1","unavailable-2","unavailable-3","unavailable-4","unavailable-5","unavailable-6","unavailable-7","unavailable-8","unavailable-9","unavailable-10","unavailable-11","unavailable-12","unavailable-13","unavailable-14","unavailable-15","unavailable-16","following"]},
+        "outcomes": [
+          {"kind":"load","kept":true,"evicted":["unavailable-0"]}
+        ]
+      }
+    }
+  ]
+}

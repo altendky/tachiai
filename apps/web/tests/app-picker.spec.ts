@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { saveStreams, SAVED_STREAMS, withSavedStreams } from './app-saved-streams';
 import { PICKER_SELECTION_TEXT, pickerStatusLines, type PickerSelectionFailure, type PickerStatus } from '../src/app-picker';
 import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
+import { configuredLegacyId } from '../src/app-legacy-sources';
 
 // The picker's selection, Watch gating, startup and recovery states match
 // Android's PrototypeSourcePicker and PrototypeActivity (#967). Its rules are
@@ -53,7 +54,7 @@ test('the web renders every picker text vector exactly', async () => {
 });
 
 test('a saved Twitch login channel cannot play, as on Android; an offline one is unavailable first', async ({ page }) => {
-  // The former built-in Twitch live entries named a login, not a broadcaster.
+  // A login channel that is not a built-in entry stays listed, as on Android.
   await bootFake(page, { inputs: 14, change: `config.providers[1].streams.push({ id: '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c', title: 'Twitch · Izgonnabemei · Live',
     resource: { kind: 'channel', identity: 'izgonnabemei', intent: 'CHANNEL' }, availability: 'UNKNOWN' });` });
   const login = page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).last();
@@ -66,6 +67,56 @@ test('a saved Twitch login channel cannot play, as on Android; an offline one is
   });
   await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(14);
   await expect(selection(page)).toHaveText('A selected item is not available now. It stays configured for later.'); await expect(watch(page)).toBeDisabled();
+});
+
+test('built-in Twitch live entries keep Android\'s per-instance identities', () => {
+  // Java's UUID.nameUUIDFromBytes, as Android's configuredLegacyId derives them.
+  expect(['TWITCH_LIVE', 'TWITCH_CHILLHOP_LIVE', 'TWITCH_VIRTUAL_JAPAN_LIVE', 'TWITCH_REPLAY'].map(name => configuredLegacyId('00000000-0000-0000-0000-000000000002', name)))
+    .toEqual(['2c20ce41-4509-3e0e-9fb0-70b587271f95', '34dea2b1-eefd-3337-a9d1-b9171cd0cdae', '4b8ebc48-a448-39fd-be0f-02aaee86a7da', 'a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09']);
+  expect(configuredLegacyId('00000000-0000-0000-0000-000000000001', 'TWITCH_LIVE')).toBe('e967c77f-b17f-3b93-9d56-8718369c23e7');
+  expect(configuredLegacyId('00000000-0000-0000-0000-000000000001', 'ABEMA_LIVE')).toBe('75bd57ba-c5fc-3463-bd77-095104506aa6');
+});
+
+test('reading the setup drops built-in Twitch live entries once, emptying a choice of one, as Android does', async ({ page }) => {
+  const other = '12345678-1234-4234-8234-123456789abc';
+  await page.goto('app.html'); await saveStreams(page);
+  // A setup saved before this rule: the built-in Izgonnabemei (feed B) and
+  // Chillhop entries, and a second instance's own built-in entry.
+  const legacy = { izgonnabemei: configuredLegacyId('00000000-0000-0000-0000-000000000002', 'TWITCH_LIVE'),
+    chillhop: configuredLegacyId('00000000-0000-0000-0000-000000000002', 'TWITCH_CHILLHOP_LIVE'), other: configuredLegacyId(other, 'TWITCH_VIRTUAL_JAPAN_LIVE') };
+  await page.evaluate(({ legacy, other }) => new Promise<void>(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('setup', 'readwrite'), store = tx.objectStore('setup'), read = store.get('config');
+      read.onsuccess = () => {
+        const value = read.result, twitch = value.providers[1];
+        const login = (id: string, title: string, identity: string) => ({ id, title, resource: { kind: 'channel', identity, intent: 'CHANNEL' }, availability: 'UNKNOWN' });
+        twitch.streams = [login(legacy.izgonnabemei, 'Twitch · Izgonnabemei · Live', 'izgonnabemei'), login(legacy.chillhop, 'Twitch · Chillhop Radio · Live', 'chillhopradio'),
+          ...twitch.streams.slice(3)];
+        value.providers.push({ id: other, service: 'twitch', defaultName: 'Twitch 2', customName: null, routes: ['system'],
+          streams: [login(legacy.other, 'Twitch · Virtual Japan · Live', 'virtualjapan')] });
+        value.assignments.B = { itemId: legacy.izgonnabemei, instanceId: twitch.id };
+        store.put(value, 'config');
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+  }), { legacy, other });
+  await page.reload();
+  // Only the ABEMA streams and the remaining Twitch replay are listed; nothing is reported.
+  await expect(page.locator('#app-source-list input')).toHaveCount(6);
+  await expect(page.locator('#app-source-list')).not.toContainText('Izgonnabemei');
+  await expect(page.getByText('No configured streams. Add items in Providers.', { exact: true })).toHaveCount(1);
+  await expect(selection(page)).toHaveText(''); await expect(status(page)).toBeHidden(); await expect(page.locator('#app-error')).toBeHidden();
+  await expect(watch(page)).toBeEnabled();
+  // The record was rewritten without them, with feed B emptied and feed A kept.
+  const saved = await page.evaluate(() => new Promise<any>(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const read = open.result.transaction('setup').objectStore('setup').get('config');
+      read.onsuccess = () => { open.result.close(); resolve(read.result); };
+    };
+  }));
+  expect(saved.providers.map((provider: any) => provider.streams.map((stream: any) => stream.id)))
+    .toEqual([SAVED_STREAMS.abema.map(stream => stream.id), [SAVED_STREAMS.twitch[3].id], []]);
+  expect(saved.assignments).toEqual({ A: { itemId: SAVED_STREAMS.abema[0].id, instanceId: '00000000-0000-0000-0000-000000000001' }, B: null });
 });
 
 test('a removed A/B choice empties its slot and is saved, so Watch is never blocked by it', async ({ page }) => {

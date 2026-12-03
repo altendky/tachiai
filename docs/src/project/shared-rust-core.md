@@ -623,7 +623,12 @@ them through `SetupRead`, as each read does. Each stream's provider is its
 instance's service. The web plays every ABEMA path; episode choice needs the
 episode lister. Watch hands the ready feeds' streams and chosen episodes to
 playback, which checks each feed's path with `picker_playback` again. The
-web's English is checked against the vectors in `app-picker.spec.ts`.
+web's English is checked against the vectors in `app-picker.spec.ts`. Reading
+a saved setup drops the former built-in Twitch live entries, which name a
+login, and saves that once; this stays in each platform's store
+(`legacyTwitchLiveSource` in Android's `ConfiguredSourceStore`,
+`app-legacy-sources.ts` with `AppConfigStore` on the web), and the picker's
+`SetupRead` then empties a feed that chose one.
 
 ## Behavior and platform boundary
 

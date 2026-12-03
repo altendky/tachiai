@@ -4,8 +4,8 @@ import type { Page } from '@playwright/test';
 // that need streams save these, the former built-in ones, as a user's saved
 // setup would hold them. The default instances' A/B choice was ABEMA News
 // and Izgonnabemei. The built-in Twitch live entries named a login, which
-// the shared picker refuses as unsupported, as Android does (#991), so these
-// name broadcasters instead, with the titles the built-in entries showed.
+// a setup read drops, as Android's does, so these name broadcasters instead,
+// with the titles the built-in entries showed.
 export const SAVED_STREAMS = {
   abema: [
     { id: '75bd57ba-c5fc-3463-bd77-095104506aa6', title: 'ABEMA · News · Live', resource: { kind: 'channel', identity: 'abema-news', intent: 'CHANNEL' }, availability: 'UNKNOWN' },

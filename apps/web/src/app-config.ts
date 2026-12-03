@@ -1,6 +1,7 @@
 // Public setup only. Accounts, cookies, grants and route secrets have no fields
 // in this record. Missing records expose the native defaults without a write.
 import { loadPickerCore, pickerApply, pickerSetupRead, type PickerCore } from './app-picker';
+import { legacyTwitchLiveSource } from './app-legacy-sources';
 
 export type AppService = 'abema' | 'twitch';
 export type AppSide = 'A' | 'B';
@@ -162,17 +163,25 @@ export class AppConfigStore {
     void this.database.catch(() => {});
     try { this.channel = new BroadcastChannel('tachiai-app-public-v1'); } catch { /* Writes remain transactional. */ }
   }
-  private async transaction(update?: { change: (current: AppConfig) => AppConfig; picker: PickerCore }): Promise<AppConfig> {
+  // The setup read, and whether it held built-in Twitch live entries to drop.
+  private async transaction(update?: { change: (current: AppConfig) => AppConfig; picker: PickerCore }): Promise<{ config: AppConfig; legacy: boolean }> {
     const db = await this.database;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('setup', update ? 'readwrite' : 'readonly'), store = tx.objectStore('setup');
-      let result: AppConfig;
+      let result: AppConfig, legacy = false;
       tx.onerror = tx.onabort = () => reject(refused());
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => resolve({ config: result, legacy });
       const read = store.get('config');
       read.onsuccess = () => {
         try {
           result = read.result === undefined ? defaultAppConfig() : validateAppConfig(read.result);
+          // Unplayable built-in Twitch live entries are dropped, as Android's
+          // configured stream store drops them when read (legacyTwitchLiveSource).
+          if (result.providers.some(provider => provider.streams.some(stream => legacyTwitchLiveSource(provider, stream)))) {
+            legacy = true;
+            result = { ...result, providers: result.providers.map(provider =>
+              ({ ...provider, streams: provider.streams.filter(stream => !legacyTwitchLiveSource(provider, stream)) })) };
+          }
           // Every write leaves no stale A/B choice behind (the core's SetupRead).
           if (update) {
             const next = validateAppConfig(update.change(result));
@@ -182,9 +191,14 @@ export class AppConfigStore {
       };
     });
   }
-  async read(): Promise<AppConfig> { await this.pending; return this.transaction(); }
+  // A read that drops built-in Twitch live entries saves that once, as
+  // Android's does; the write also empties an A/B choice of one.
+  async read(): Promise<AppConfig> {
+    await this.pending; const { config, legacy } = await this.transaction();
+    return legacy ? this.change(value => value) : config;
+  }
   change(update: (current: AppConfig) => AppConfig): Promise<AppConfig> {
-    const work = this.pending.then(async () => this.transaction({ change: update, picker: await loadPickerCore() }));
+    const work = this.pending.then(async () => (await this.transaction({ change: update, picker: await loadPickerCore() })).config);
     this.pending = work.then(() => {}, () => {});
     return work.then(value => { try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ } return value; });
   }

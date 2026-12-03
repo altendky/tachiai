@@ -177,7 +177,7 @@ class AbemaPublicImportScreenTest {
                 harness.showPicker(configured)
             }
             compose.onNodeWithText("ABEMA series · 394-72").assertExists()
-            compose.onNodeWithText("Collection · choose a stream in Manage streams").assertExists()
+            compose.onNodeWithText("Collection · choose a stream in Providers").assertExists()
             compose.onNodeWithText("Watch").assertIsNotEnabled()
             compose.onNodeWithText("A collection is selected. Choose a playable item in Providers.").assertExists()
             compose.runOnIdle { assertNull(harness.watchRequest) }

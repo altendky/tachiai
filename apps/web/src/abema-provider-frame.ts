@@ -117,7 +117,8 @@ export class AbemaProviderFrame implements PlayerSession {
     this.observation = value.observation;
     if (value.acknowledged === this.sent) { this.pending = {}; this.pendingSince = undefined; }
     // Requested values stand in only briefly; a frame that never applies them fails.
-    else if (this.pendingSince !== undefined && performance.now() - this.pendingSince > ACKNOWLEDGE_LIMIT_MS) { this.fail({ stage: 'timeout', phase: 'media' }); return; }
+    // The ready player stopped applying commands: Android's player failure.
+    else if (this.pendingSince !== undefined && performance.now() - this.pendingSince > ACKNOWLEDGE_LIMIT_MS) { this.fail({ stage: 'timeout', phase: 'media', reason: 'player-failed' }); return; }
     try { this.readDiagnostic(value.diagnostic); } catch { this.fail(this.mediaFailure()); return; }
     if (value.changed && this.initialized && this.active()) this.changed();
   };
@@ -127,7 +128,11 @@ export class AbemaProviderFrame implements PlayerSession {
     try { if (this.ownerSignal?.aborted || !this.ownerCurrent()) { this.fail(retired); return false; } }
     catch { this.fail(retired); return false; }
     const clock = performance.now(), wall = Date.now();
-    if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry) { this.fail({ stage: 'timeout', phase: this.phase }); return false; }
+    // A prepared feed that reaches its viewing window or budget end is Android's
+    // playback limit; before that, its preparation deadline.
+    if (clock < this.lastClock || wall < this.lastWall || clock >= this.deadline || wall >= this.expiry) {
+      this.fail({ stage: 'timeout', phase: this.phase, reason: this.state === 'ready' ? 'playback-limit' : 'preparation-timeout' }); return false;
+    }
     this.lastClock = clock; this.lastWall = wall;
     if (this.port && !this.connected()) { this.lost = true; this.fail(this.mediaFailure()); return false; }
     return true;

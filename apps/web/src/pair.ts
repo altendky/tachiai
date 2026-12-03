@@ -1,7 +1,9 @@
 import { Harness, type CommandResult, type Observation, type PlayerFactory, type PlayerSession, type Source, type TimingCore } from './player';
 import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
-import { playbackFailureView, type PlaybackFailure } from './playback-failure';
+import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
+import { feedRecoveryAction, type FeedFailure } from './feed-failure';
+import { FeedWaitingState, type FeedWaitingKind } from './feed-waiting';
 import { PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 
 export type Side = 'A' | 'B';
@@ -21,6 +23,12 @@ export interface PairObservation {
   results: Record<Side, CommandResult | undefined>;
   // Closed, privacy-safe classification of each failed feed (Status panel).
   failures: Record<Side, PlaybackFailure | undefined>;
+  // Each failed feed's Android reason, which its pane shows.
+  feedFailures: Record<Side, FeedFailure | undefined>;
+  // A feed waiting for its show to go live (#587).
+  waiting: Record<Side, FeedWaitingView | undefined>;
+  // When a channel's not-airing or not-open refusal was observed (#557).
+  notAiringCheckedAt: Record<Side, number | undefined>;
   desiredPlaying: boolean;
   busy: boolean;
   stopping: boolean;
@@ -40,6 +48,11 @@ export interface PairObservation {
   // The remembered pair offset, when this viewer saves them (#897).
   pairOffset?: PairOffsetReadback;
 }
+
+export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number; lastCheckedEpochMs?: number; notOpen: boolean }
+// How a feed is reopened: from its last position, or fresh (live edge or the
+// replay's beginning, Android's Go live and Play again).
+export type FeedReopen = 'restore' | 'fresh';
 
 export function gains(mix: Mix): Record<Side, number> {
   return {
@@ -139,6 +152,12 @@ export class PairFixture {
   private offsetScheduled = false;
   // A joining feed held while the pair's saved offset loads or is restored.
   private offsetDeferredPlay = false;
+  // Waiting for live shows (#587): each slot's policy, the feed run whose
+  // failure it has seen, and the one-second ticker that runs its checks.
+  private readonly waiting: Record<Side, FeedWaitingState> = { A: new FeedWaitingState(), B: new FeedWaitingState() };
+  private failedRuns: Record<Side, number | undefined> = { A: undefined, B: undefined };
+  private notAiring: Record<Side, { run: number; at: number } | undefined> = { A: undefined, B: undefined };
+  private waitingTimer?: ReturnType<typeof setInterval>;
   get revision(): number { return this.generation; }
   get cleanupConfirmed(): boolean { return this.mode === 'sources' && !this.stopping && !this.cleanupFailed; }
 
@@ -147,6 +166,7 @@ export class PairFixture {
     if (this.mode !== 'sources' || this.stopping) throw new Error('Viewer still owns playback.');
     if (this.released) return;
     this.released = true; ++this.readGeneration;
+    this.stopWaiting();
     if (typeof this.unsubscribe === 'function') this.unsubscribe();
   }
 
@@ -244,6 +264,10 @@ export class PairFixture {
     for (const side of SIDES) {
       const observation = this.slots[side].current?.observe();
       if (observation?.state === 'ready' && observation.positionMs !== undefined) this.positions[side] = observation.positionMs;
+      // Each feed attempt's failure is decided once.
+      if (this.feedFailed(side) && this.failedRuns[side] !== this.feedRuns[side]) {
+        this.failedRuns[side] = this.feedRuns[side]; this.feedFailedOnce(side);
+      }
     }
     if (this.offsetRun && !this.offsetScheduled) {
       this.offsetScheduled = true;
@@ -253,6 +277,79 @@ export class PairFixture {
   }
 
   refresh(): void { this.publish(); }
+
+  // Whether this slot's current feed attempt failed: its session, its player
+  // could not be created, or its settled preparation failed.
+  private feedFailed(side: Side): boolean {
+    if (this.mode !== 'viewer' || this.selected[side] === undefined) return false;
+    const current = this.slots[side].current;
+    return (current ? current.observe().state === 'failed' : this.slots[side].failure !== undefined) ||
+      this.results[side] === 'failed' && this.preparing[side] === undefined;
+  }
+
+  private feedFailure(side: Side): FeedFailure | undefined {
+    return this.feedFailed(side) || this.results[side] === 'failed' ? feedFailureOf(playbackFailureView(this.slots[side].failure)) : undefined;
+  }
+
+  // Android's updateWaiting: whether this failure keeps (or puts) the feed in
+  // waiting. A channel's off-air refusal remembers when it was checked (#557).
+  private feedFailedOnce(side: Side): void {
+    const failure = this.feedFailure(side), source = this.sources.get(this.selected[side] ?? '');
+    if (!failure) return;
+    const channel = source?.kind === 'provider' && source.channel === true;
+    // No web provider looks up a scheduled start, so every check counts as looked up.
+    this.waiting[side].failed(failure, channel, true, performance.now(), Date.now());
+    this.notAiring[side] = failure.reason === 'channel-not-airing' || failure.reason === 'channel-not-open' ?
+      { run: this.feedRuns[side], at: Date.now() } : undefined;
+    this.syncWaiting();
+  }
+
+  // The ticker runs only while a feed waits in an open viewer.
+  private syncWaiting(): void {
+    const needed = !this.released && this.mode === 'viewer' && SIDES.some(side => this.waiting[side].active);
+    if (needed && this.waitingTimer === undefined) this.waitingTimer = setInterval(() => this.processWaitingChecks(), 1000);
+    else if (!needed && this.waitingTimer !== undefined) { clearInterval(this.waitingTimer); this.waitingTimer = undefined; }
+  }
+
+  private stopWaiting(): void {
+    for (const side of SIDES) this.waiting[side].cancel();
+    this.failedRuns = { A: undefined, B: undefined }; this.notAiring = { A: undefined, B: undefined };
+    this.syncWaiting();
+  }
+
+  // Each due check is an ordinary fresh retry of that feed only; the pane's
+  // countdown and Last checked refresh with each pass.
+  private processWaitingChecks(): void {
+    if (this.released || this.mode !== 'viewer') { this.syncWaiting(); return; }
+    const now = performance.now();
+    for (const side of SIDES) {
+      const state = this.waiting[side];
+      if (!state.active || this.retrying[side] || !this.feedFailed(side)) continue;
+      const check = state.takeDue(now);
+      if (!check) continue;
+      if (!this.retryAvailable(side)) state.deferred(check, now);
+      else void this.retry(side, 'fresh');
+    }
+    this.syncWaiting();
+    this.publish();
+  }
+
+  // Check now (#587): checks at once and restarts the cadence.
+  checkNow(side: Side): CommandResult {
+    if (this.mode !== 'viewer' || !this.waiting[side].active) return 'unavailable';
+    if (!this.waiting[side].checkNow(performance.now())) return 'unavailable';
+    this.processWaitingChecks();
+    return 'completed';
+  }
+
+  // The pane's recovery action, as Android's onRecoverFeed: a waiting feed
+  // checks now; otherwise the failure's own action, if it has one.
+  async recover(side: Side): Promise<CommandResult> {
+    if (this.waiting[side].active) return this.checkNow(side);
+    const failure = this.feedFailure(side), action = failure && feedRecoveryAction(failure);
+    if (!action) return 'unavailable';
+    return this.retry(side, action === 'Retry' || action === 'Check connection' ? 'restore' : 'fresh');
+  }
 
   private watchAvailable(): boolean {
     // One or two selected feeds, as on Android (#888).
@@ -266,6 +363,9 @@ export class PairFixture {
       feeds: { A: this.slots.A.current?.observe(), B: this.slots.B.current?.observe() },
       results: { ...this.results },
       failures: { A: playbackFailureView(this.slots.A.failure), B: playbackFailureView(this.slots.B.failure) },
+      feedFailures: { A: this.feedFailure('A'), B: this.feedFailure('B') },
+      waiting: { A: this.waitingView('A'), B: this.waitingView('B') },
+      notAiringCheckedAt: { A: this.notAiringAt('A'), B: this.notAiringAt('B') },
       desiredPlaying: this.desiredPlaying,
       busy: this.timing !== undefined || this.offsetRun?.busy === true, stopping: this.stopping, retrying: { ...this.retrying },
       mix: { ...this.mix }, primary: this.primary, floating: { ...this.floating }, fitVideo: this.fitVideo,
@@ -275,6 +375,17 @@ export class PairFixture {
       watchAllowed: this.watchAvailable(),
       ...(this.offsetRun ? { pairOffset: this.offsetRun.readback(this.offsetBound() !== undefined) } : {}),
     };
+  }
+
+  private waitingView(side: Side): FeedWaitingView | undefined {
+    const state = this.waiting[side];
+    if (!state.active) return undefined;
+    return { kind: state.kind, notOpen: state.notOpen, ...(state.startEpochMs === undefined ? {} : { startEpochMs: state.startEpochMs }),
+      ...(state.lastCheckedEpochMs === undefined ? {} : { lastCheckedEpochMs: state.lastCheckedEpochMs }) };
+  }
+  private notAiringAt(side: Side): number | undefined {
+    const value = this.notAiring[side];
+    return value && value.run === this.feedRuns[side] && this.feedFailure(side) ? value.at : undefined;
   }
 
   assign(side: Side, id: string): CommandResult {
@@ -304,6 +415,7 @@ export class PairFixture {
     this.positions = { A: undefined, B: undefined };
     this.results = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };
+    this.stopWaiting();
     this.status = 'unavailable';
     this.publish();
     // An empty slot gets no player or preparation.
@@ -349,6 +461,12 @@ export class PairFixture {
       return 'failed';
     }
     const player = this.slots[side].current;
+    // A waiting feed's show went live: it plays, even after a user pause (#587).
+    let wake = false;
+    if (outcome === 'completed' && player && this.waiting[side].active) {
+      this.waiting[side].started(); this.syncWaiting();
+      wake = !this.desiredPlaying; this.desiredPlaying = true;
+    }
     if (outcome === 'completed' && player) {
       this.qualityApplication[side] = player.setQualityPreferences({ video: this.readQuality(side, 'video').effective, audio: this.readQuality(side, 'audio').effective });
       this.applyMix();
@@ -383,6 +501,9 @@ export class PairFixture {
       }
     }
     this.results[side] = outcome;
+    // The partner a user paused plays again too; a held saved-offset join
+    // starts both itself once restored.
+    if (wake && outcome === 'completed' && !this.offsetDeferredPlay) void this.play(true);
     return outcome;
   }
 
@@ -609,10 +730,14 @@ export class PairFixture {
     }
   }
 
-  async retry(side: Side): Promise<CommandResult> {
-    if (this.mode !== 'viewer' || this.timing || this.qualitySave || this.retrying[side] ||
-        this.slots[side].current?.observe().state !== 'failed' && this.results[side] !== 'failed') return 'unavailable';
-    const generation = this.generation, restore = this.positions[side];
+  private retryAvailable(side: Side): boolean {
+    return !(this.mode !== 'viewer' || this.timing || this.qualitySave || this.retrying[side] ||
+      this.slots[side].current?.observe().state !== 'failed' && this.results[side] !== 'failed');
+  }
+
+  async retry(side: Side, reopen: FeedReopen = 'restore'): Promise<CommandResult> {
+    if (!this.retryAvailable(side)) return 'unavailable';
+    const generation = this.generation, restore = reopen === 'restore' ? this.positions[side] : undefined;
     this.retrying[side] = true;
     this.adjustmentValid = false;
     // The replacement's baseline is unknown; the saved offset is reapplied as
@@ -637,6 +762,8 @@ export class PairFixture {
     this.overrides = { A: {}, B: {} }; this.qualitySave = undefined; this.qualityMessage = undefined;
     this.qualityApplication = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };
+    // Leaving the viewer stops waiting, as it stops playback.
+    this.stopWaiting();
     this.publish();
     // There is no media presentation to retire while Sources is authorizing.
     // This lets provider-controlled activation continue in an external tab.

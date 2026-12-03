@@ -2702,27 +2702,25 @@ open class PrototypeActivity : ComponentActivity() {
         val owner = switchOwners.values.firstOrNull { it.candidate.configuration == key }
         val preparation = routePreparation
         val owned = cachedRun
-        if (owner == null || preparation == null || owned == null || !cachedCleanup.producing(owned)) {
+        if (owner == null || preparation == null || owned == null) {
             routeRun.send(RouteEvent.RouteStarted(key, false)); return
         }
-        try {
-            routeSwitchWorker.execute {
-                val route = runCatching {
-                    check(routeSwitchActive(routeRun))
-                    var partial: CachedViewerRouteBackend? = null
-                    RouteSession.createRetained(owner.profile, preparation, ownBackend = { backend ->
-                        CachedViewerRouteBackend(backend).also {
-                            partial = it
-                            cachedCleanup.route(owned, it)
-                        }
-                    }).also { route -> cachedCleanup.route(owned, route, partial) }
-                }.getOrNull()
-                handler.post {
-                    if (route != null) switchRoutes[key] = route
-                    if (this.routeRun === routeRun) routeRun.send(RouteEvent.RouteStarted(key, route != null))
+        // The switch's producer ends with its result, so a run that stops
+        // afterwards can still close its routes.
+        val produced = cachedCleanup.produce(owned, routeSwitchWorker, { preparation.cleanupConfirmed }, create = {
+            check(routeSwitchActive(routeRun))
+            var partial: CachedViewerRouteBackend? = null
+            RouteSession.createRetained(owner.profile, preparation, ownBackend = { backend ->
+                CachedViewerRouteBackend(backend).also {
+                    partial = it
+                    cachedCleanup.route(owned, it)
                 }
-            }
-        } catch (_: java.util.concurrent.RejectedExecutionException) { routeRun.send(RouteEvent.RouteStarted(key, false)) }
+            }).also { route -> cachedCleanup.route(owned, route, partial) }
+        }) { route ->
+            if (route != null) switchRoutes[key] = route
+            if (this.routeRun === routeRun) routeRun.send(RouteEvent.RouteStarted(key, route != null))
+        }
+        if (!produced) routeRun.send(RouteEvent.RouteStarted(key, false))
     }
 
     // R10 step 7: ABEMA's helper WebViews share one process-wide proxy override.

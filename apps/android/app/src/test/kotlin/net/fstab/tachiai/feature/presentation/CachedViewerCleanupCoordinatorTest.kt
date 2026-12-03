@@ -622,6 +622,43 @@ class CachedViewerCleanupCoordinatorTest {
         assertFalse(f.owner.unavailable)
     }
 
+    // A route switch whose new route is then refused (an ABEMA 403 on a
+    // non-Japan route) and whose run ends, by all feeds failing or by Stop:
+    // cleanup closes both runs' routes at once instead of timing out.
+    @Test fun runEndingAfterARouteSwitchClosesItsRoutesWithoutTheDeadline() {
+        for (endBeforeResult in listOf(false, true)) {
+            val f = Fixture(); val run = f.begin(); val old = f.route(run, "old")
+            f.owner.preparation(run) { true }; f.owner.prepared(run, true)
+            f.owner.retireRoute(run, old, confirmed = true)
+            var started: AutoCloseable? = null
+            assertTrue(f.owner.produce(run, f.worker, { true }, create = { f.route(run, "new") }) { started = it })
+            if (endBeforeResult) f.owner.end(run)
+            f.finish(); f.finish() // The result, then any route close it admits.
+            assertNotNull("$endBeforeResult", started)
+            if (!endBeforeResult) { assertTrue(f.owner.current(run)); f.owner.end(run); f.finish() }
+            assertEquals("$endBeforeResult", listOf("close:new"), f.events.filter { it.startsWith("close:") })
+            assertFalse("$endBeforeResult", f.owner.unavailable)
+            f.timeout(20_000); assertFalse("$endBeforeResult", f.owner.failed)
+        }
+    }
+
+    @Test fun aSwitchRouteThatCannotBeCreatedOrQueuedStillLetsTheRunClose() {
+        val f = Fixture(); val run = f.begin(); f.route(run, "old")
+        f.owner.preparation(run) { true }; f.owner.prepared(run, true)
+        var results = 0
+        assertTrue(f.owner.produce<AutoCloseable>(run, f.worker, { true }, create = { throw IOException("fixture") }) {
+            assertNull(it); results++
+        })
+        f.finish(); assertEquals(1, results)
+        f.worker.refusal = java.util.concurrent.RejectedExecutionException("fixture")
+        assertFalse(f.owner.produce(run, f.worker, { true }, create = { f.route(run, "never") }) { results++ })
+        f.worker.refusal = null
+        assertEquals(1, results)
+        f.owner.end(run); f.finish()
+        assertEquals(listOf("close:old"), f.events.filter { it.startsWith("close:") })
+        assertFalse(f.owner.unavailable)
+    }
+
     @Test fun unconfirmedSwitchedAwayRouteEndsAndPoisonsTheRun() {
         val f = Fixture(); val run = f.begin(); val old = f.route(run, "old")
         f.owner.retireRoute(run, old, confirmed = false)

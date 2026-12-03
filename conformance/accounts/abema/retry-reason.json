@@ -1,0 +1,61 @@
+{
+  "function": "abema_renewal_retry_reason",
+  "description": "Which foreground renewal outcomes are retried (abemaRenewalRetryReason; AbemaRenewalRetryLoopTest).",
+  "cases": [
+    {
+      "name": "success with confirmed cleanup",
+      "input": {"outcome":{"result":"success","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "interactionRequired with confirmed cleanup",
+      "input": {"outcome":{"result":"interactionRequired","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "cancelled with confirmed cleanup",
+      "input": {"outcome":{"result":"cancelled","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":false},
+      "expected": "cancelled"
+    },
+    {
+      "name": "temporaryFailure with confirmed cleanup",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":false},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "storageFailure with confirmed cleanup",
+      "input": {"outcome":{"result":"storageFailure","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "an unconfirmed cleanup is never retried",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":false},"ownerCancelled":false,"clockRefused":false,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "a cancellation the caller requested is not retried",
+      "input": {"outcome":{"result":"cancelled","cleanupConfirmed":true},"ownerCancelled":true,"clockRefused":false,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "an owner-cancelled temporary failure is not retried",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"ownerCancelled":true,"clockRefused":false,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "a refused clock is not retried",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":true,"admissionRefused":false},
+      "expected": null
+    },
+    {
+      "name": "the approval browser refusing admission is not retried",
+      "input": {"outcome":{"result":"temporaryFailure","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":true},
+      "expected": null
+    },
+    {
+      "name": "a cancellation refused admission is not retried",
+      "input": {"outcome":{"result":"cancelled","cleanupConfirmed":true},"ownerCancelled":false,"clockRefused":false,"admissionRefused":true},
+      "expected": null
+    }
+  ]
+}

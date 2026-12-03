@@ -16,6 +16,11 @@ The [picker](#picker) holds A/B selection and episode resolution for the
 Android and web source pickers. The core does not own players, accounts, route transports,
 networking, secrets, persistence or a user interface.
 
+The [account schedules](#account-schedules) engine decides when Android renews
+ABEMA grants and validates or refreshes Twitch grants, and how Twitch device
+authorization is paced; the accounts, their secrets, requests and storage
+stay native.
+
 ## Direction
 
 On 2026-12-03 the user decided to grow the core so that behavior is defined
@@ -439,26 +444,31 @@ debug route fault trigger and the `routeSwitch` diagnostics:
    owner instead of refusing after any pool change.
 
 The desktop change (step 4) loads the Node build in Electron main and runs the
-engine inside `RouteManager`'s serial queue with `perService` capabilities:
+engine with `perService` capabilities; the host (`route-engine-host.ts`, in
+the web sources so the plain web shares it) queues events and keeps the
+engine's state:
 
 1. The renderer sends full ordered route lists per instance (configuration
-   keys derived in main from the saved profiles, as Android derives them)
-   instead of `assign`'s first-route summary; `route_for(Service)` replaces
-   the `'system'`/route id/`'conflict'` assignment and drives the dispatcher
-   table, `blocks(url)` and `carries` after every step.
-2. Provider attempts run in the renderer: main forwards `TryRoute` to the
-   window that opened the scope and returns a validated `AttemptResult`.
-   `StartRoute`/`StopRoute` start and stop sidecars; `RouteStarted` and
-   `RouteStopped` are queued back as events; `ScheduleWake` becomes a
-   `setTimeout` that queues `Tick`.
+   keys derived in main from the saved profiles) instead of `assign`'s
+   first-route summary; `route_for(Service)` replaces the
+   `'system'`/route id/`'conflict'` assignment and drives the dispatcher
+   table, `blocks(url)` and the providers' identities after every step.
+2. Provider attempts run in main, not in the renderer: a saved route's
+   attempt asks its sidecar for a tunnel to a provider host, and System
+   network is admitted as it is. `StartRoute`/`StopRoute` start and stop
+   sidecars; `RouteStarted` and `RouteStopped` are queued back as events;
+   `ScheduleWake` becomes a `setTimeout` that queues `Tick`.
 3. PR #980's `holds`, `postponed`, `moving` and `hold`/`release` IPC are
-   replaced by `PlaybackStarted`, `FeedFailed`, `FeedReady`, `PlaybackStopped`
-   (on navigation, renderer loss and destroy) and the R12 rules.
-4. Chromium errors and dispatcher refusals map through
+   replaced by the run's events (`PlaybackStarted`, `FeedReady`,
+   `FeedFailed` with the feed engine's burst decision, `FeedHealthy`,
+   `PlaybackPaused`, `StreamRemoved`, `UserRetry`, `FeedsRetired`,
+   `PlaybackStopped` on navigation, renderer loss and destroy) and the R12
+   rules.
+4. Chromium errors and main's refusals map through
    `chromium_transport_evidence`, settled against observed errors (D6); the
-   shared pane, notice and status text come from the same structured values.
-   [Implementation differences](implementation-differences.md#desktop-application)
-   is updated.
+   pane, notice and status text come from the same structured values.
+   [Implementation differences](implementation-differences.md#route-engine-on-web-and-desktop)
+   describes the mechanisms.
 
 The plain web runs the engine on its page with every saved route
 `runnable: false`, replacing the `routes[0] === 'system'` checks with bindings
@@ -633,6 +643,66 @@ chose one. Each platform's store does the dropping. The rule is
 entry's id under its own instance. The web's `AppConfigStore` uses them;
 Android's `ConfiguredSourceStore` keeps its Kotlin `legacyTwitchLiveSource`
 and `configuredLegacyId`, which the vectors pin (JVM-computed ids).
+
+## Account schedules
+
+`packages/core/src/accounts` holds the account schedules (#991 phase 3),
+ported from Android's ABEMA renewal and Twitch account code with their tests
+turned into vectors under `conformance/accounts`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| ABEMA schedule | `abema_renewal_policy`, `abema_renewal_due_times`, `abema_renewal_due_wall_ms`, `abema_renewal_lead_reached` | `AbemaRenewalCore.kt`, `ABEMA_RENEWAL_*` |
+| ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
+| What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome` | `AbemaRenewalJobRun` |
+| ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
+| ABEMA renewal timer | `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
+| Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
+| Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
+| Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
+| Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and both device flows |
+
+- **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
+  expiry, then 10 and 5 minutes before, but never before half the grant's
+  accepted lifetime; natural expiry is the last scheduled attempt. An early
+  attempt that did not renew moves to the next early time still ahead. At or
+  after expiry three attempts are made; a retry-safe failure (confirmed
+  cleanup, still current, a transport failure showing the provider
+  temporarily unavailable) waits 2 minutes after the first and 10 minutes
+  after the second. An unconfirmed cleanup, an interaction, a storage failure
+  or a stop defers the plan. Android persists the plan in its job ledger;
+  hosts keep the plan as data with their own keys.
+- **ABEMA foreground retries.** A temporary failure or an unrequested
+  cancellation with confirmed cleanup relaunches after 2, 5 and 15 seconds,
+  only while 20 seconds of the caller's deadline remain and within 90 seconds
+  of the failure. A refused clock or approval-browser admission is never
+  retried. The in-process timer tries again after 30 seconds and 2 minutes
+  when an attempt ended in a temporary failure, a stop or a timeout.
+- **Twitch maintenance.** A validated grant is fresh for an hour or until the
+  provider's own deadline. Scheduled validation is due 5 minutes before (at
+  most half the span) and retries a minute after a temporary failure. A
+  passed provider expiry or a 401 refreshes; other statuses than 200, 400 and
+  401 are temporary and never retire a grant. Rejections, expiry and client,
+  user or scope mismatches require reconnecting.
+- **Device authorization.** A challenge lives 1 to 3,600 seconds and is
+  polled every 1 to 300 seconds, 5 when Twitch states none. `slow_down` adds
+  5 seconds, and Android's provider login doubles the interval after a poll
+  that timed out while paused; both are capped at the challenge's lifetime,
+  which no wait exceeds. A granted token must validate within 30 seconds of
+  its poll, or before its stated expiry if sooner. The 30-second request
+  budget and Android's 10-second connect and 15-second read timeouts are
+  policy data.
+- **Secrets.** No token, refresh token, device code, cookie or account
+  identifier enters the core. Hosts pass lifetimes, status and error codes,
+  scope names, timestamps and whether identifiers and tokens are well formed
+  and match. Token format checks, the provider login's zero-scope experiment
+  and the activation URL rules stay native.
+
+Web and desktop still use their own ports (#991 "Known drift": the web caps
+the device interval at 60 seconds, requires an interval and uses a 10-second
+timeout; desktop's ABEMA retry classes differ and its plan is not
+persisted). They switch to these exports separately; the JavaScript runner
+already executes the vectors.
 
 ## Behavior and platform boundary
 

@@ -985,6 +985,7 @@ impl Context<'_> {
     fn after_switch(&mut self, run: usize) {
         self.process_pending(run);
         self.release_check(run);
+        self.drop_unconfigured_selections();
     }
 
     /// When the active switch finishes, queued feeds start their own switch

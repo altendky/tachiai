@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 // The shared Rust core for the main process: the Node build of the same wasm
 // the interface uses (scripts/build-web-core.sh). Its functions take and
-// return plain objects typed by the generated declarations. Nothing in the
-// app calls it yet.
+// return plain objects typed by the generated declarations. The route
+// manager runs its route engine (route-manager.ts).
 export type TachiaiCore = typeof import('../../../build/core/node/tachiai_core_web.js');
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -1,0 +1,86 @@
+{
+  "function": "abema_renewal_consume",
+  "description": "Admitting a provider attempt (AbemaRenewalJobLedger.consume; AbemaRenewalJobLedgerTest).",
+  "cases": [
+    {
+      "name": "delivery before the due time consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":5499},
+      "expected": null
+    },
+    {
+      "name": "another generation consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":2,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":10000},
+      "expected": null
+    },
+    {
+      "name": "at the due time, an early attempt",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":5500},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true}}
+    },
+    {
+      "name": "at natural expiry, the first expired attempt",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":10000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false}}
+    },
+    {
+      "name": "a running plan consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":10000},
+      "expected": null
+    },
+    {
+      "name": "an interrupted plan consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredInterrupted"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":900000},
+      "expected": null
+    },
+    {
+      "name": "a stopped plan consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":0,"disposition":"deferredStop"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":5000000000},
+      "expected": null
+    },
+    {
+      "name": "a retry is the second expired attempt",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":130000,"attempts":1,"earlyAttempts":0,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":130000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":130000,"attempts":2,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":2,"early":false}}
+    },
+    {
+      "name": "a retry is the third expired attempt",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":730000,"attempts":2,"earlyAttempts":0,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":730000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":730000,"attempts":3,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":3,"early":false}}
+    },
+    {
+      "name": "an exhausted plan consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":1330000,"attempts":3,"earlyAttempts":0,"disposition":"exhausted"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":5000000000},
+      "expected": null
+    },
+    {
+      "name": "a plan with three expired attempts consumes nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":1330000,"attempts":3,"earlyAttempts":0,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"wallMs":1330000},
+      "expected": null
+    },
+    {
+      "name": "the second early step",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13800000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"wallMs":13800000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13800000,"attempts":0,"earlyAttempts":2,"disposition":"running"},"attempt":{"number":2,"early":true}}
+    },
+    {
+      "name": "the third early step",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14100000,"attempts":0,"earlyAttempts":2,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"wallMs":14100000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14100000,"attempts":0,"earlyAttempts":3,"disposition":"running"},"attempt":{"number":3,"early":true}}
+    },
+    {
+      "name": "after three early attempts natural expiry is the first expired attempt",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14400000,"attempts":0,"earlyAttempts":3,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"wallMs":14400000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14400000,"attempts":1,"earlyAttempts":3,"disposition":"running"},"attempt":{"number":1,"early":false}}
+    },
+    {
+      "name": "a fourth early attempt is refused",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14100000,"attempts":0,"earlyAttempts":3,"disposition":"retry"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"wallMs":14399999},
+      "expected": null
+    },
+    {
+      "name": "a late delivery before expiry is still early",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13500000,"attempts":0,"earlyAttempts":0,"disposition":"due"},"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"wallMs":14000000},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13500000,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true}}
+    }
+  ]
+}

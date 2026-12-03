@@ -1,6 +1,8 @@
 import type { AppResource } from './app-config';
-import { TwitchAppCatalog, twitchAppJson, type TwitchAccountRequests } from './twitch-app-catalog';
+import { TwitchAppCatalog, TwitchLiveUnavailable, twitchAppJson, type TwitchAccountRequests } from './twitch-app-catalog';
 import { twitchAppAccountFailureReason } from './twitch-app-account';
+import type { FeedFailureReason } from './feed-failure';
+import { twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
 import { livePermission } from './twitch-proof';
 
@@ -24,12 +26,16 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     try { response = await account.request(url, options); }
     catch (error) {
       const reason = twitchAppAccountFailureReason(error);
-      throw unavailable({ stage: 'account', phase, ...(reason === undefined ? {} : { accountReason: reason }) });
+      throw unavailable({ stage: 'account', phase, reason: twitchAccountFeedReason(reason), ...(reason === undefined ? {} : { accountReason: reason }) });
     }
     status = httpStatus(response.status); return response;
   } };
+  // Playback access (Android's ACCESS): a missing stream, or an HTTP refusal;
+  // an answered but unusable token is its preparation fallback.
+  const stepReason = (): FeedFailureReason => phase === 'gql' ? status !== undefined && status !== 200 ?
+    status === 404 ? 'media-not-found' : 'http-rejected' : 'preparation-failed' : twitchCatalogFeedReason(status);
   const step = (): PlaybackFailure => !phase ? { stage: 'unknown', phase: 'source' } :
-    { stage: STAGES[phase], phase, ...(status === undefined ? {} : { httpStatus: status }) };
+    { stage: STAGES[phase], phase, reason: stepReason(), ...(status === undefined ? {} : { httpStatus: status }) };
   try {
     const catalog = new TwitchAppCatalog(observed), live = resource.intent === 'CHANNEL';
     const user = live ? await catalog.liveIdentity(resource, signal) : undefined;
@@ -57,6 +63,11 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
     return uri.href;
   } catch (error) {
     if (error instanceof PlaybackFailureError) throw error;
-    throw unavailable(signal.aborted ? { stage: 'cancelled', phase: phase ?? 'source' } : step());
+    if (signal.aborted) throw unavailable({ stage: 'cancelled', phase: phase ?? 'source', reason: 'stopped' });
+    // A broadcaster that isn't live waits for its show (#587); one that
+    // doesn't exist is Android's missing stream.
+    if (error instanceof TwitchLiveUnavailable)
+      throw unavailable({ ...step(), reason: error.kind === 'offline' ? 'not-live-yet' : 'media-not-found' });
+    throw unavailable(step());
   }
 }

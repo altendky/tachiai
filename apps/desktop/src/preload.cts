@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, pair offsets and updates bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, pair offsets, updates and keep-awake bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -21,6 +21,10 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       assign: (assignments: unknown) => ipcRenderer.invoke('tachiai:routes:assign', assignments),
       ready: (provider: unknown, routeId: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider, routeId),
       kinds: () => ipcRenderer.invoke('tachiai:routes:kinds'),
+      // Playback holds a provider's current route until it releases it.
+      hold: (session: unknown, provider: unknown, route: unknown) => ipcRenderer.invoke('tachiai:routes:hold', session, provider, route),
+      release: (session: unknown, provider?: unknown) => provider === undefined
+        ? ipcRenderer.invoke('tachiai:routes:release', session) : ipcRenderer.invoke('tachiai:routes:release', session, provider),
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };
@@ -59,6 +63,10 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       check: () => ipcRenderer.invoke('tachiai:updates:check'),
       download: () => ipcRenderer.invoke('tachiai:updates:download'),
       restart: () => ipcRenderer.invoke('tachiai:updates:restart'),
+    },
+    // Keeps the display awake while the viewer is open (keep-awake-ipc.ts).
+    keepAwake: {
+      set: (wanted: unknown) => ipcRenderer.invoke('tachiai:keep-awake:set', wanted),
     },
   });
 }

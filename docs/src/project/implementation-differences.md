@@ -526,9 +526,9 @@ answers the chooser with no file. The window's session uses the app session's ro
 dispatcher rather than a per-window route, so ABEMA's routed hosts include the
 sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
 encrypted with `safeStorage`, with the same keyring checks as saved routes,
-instead of Android Keystore AES-GCM. Desktop has no renewal yet: Android
-renews 15 minutes before expiry in a hidden browser, while desktop marks an
-expired grant for reconnection (**Sign in again**). Android's **Finish
+instead of Android Keystore AES-GCM. Desktop renews the saved grant as
+Android does ([#969](https://github.com/altendky/tachiai/issues/969)); its
+differences are recorded below. Android's **Finish
 connection** dialog is a fallback for a grant that reached the app process
 without the app finishing it, such as a return while the app was in the
 background; on desktop the main process both observes the grant and sees the
@@ -547,6 +547,65 @@ process clear it, with **Sign in again**'s reset but without its status line,
 before its next sign-in page loads. Automatic renewal never resets the profile,
 and a WebView without the complete-deletion API keeps the marker and loads as
 before. The grant is not yet used for desktop playback.
+
+Desktop ABEMA account renewal
+([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
+renewal operation, readiness retry loop, timer and renewal-job schedule to the
+Electron main process (`apps/desktop/src/abema-account.ts`). The rules are
+Android's: early attempts 15, 10 and 5 minutes before natural expiry (none
+before half the grant's lifetime), the timer's retries 30 seconds and 2
+minutes after its first attempt, then natural expiry; a check that finds the
+grant expired renews it first and relaunches a retryable result after 2, 5 and
+15 seconds within its 90-second limit; one renewal per saved grant and route,
+which callers join; a 90-second operation limit; the candidate must be ABEMA's
+own email request's grant from a trusted `abema.tv` page, decode to a later
+expiry, pass the profile and registered-email checks over ABEMA's route and
+belong to the saved account (a different registered account asks the user to
+choose it); then it replaces the grant atomically in the same `safeStorage`
+store unless the grant, route or Forget changed first. Failures never delete
+the grant: an expired one still shows **Reconnect needed**, and every
+ambiguous result stays a temporary failure.
+
+The mechanisms differ. Android's browser is a WebView in an unattached
+Service; desktop's is a window that is never shown, holding a
+`WebContentsView` in the instance's own persistent sign-in profile, with the
+same request policy, route attachment and email observation as the sign-in
+window, no bar, background throttling off and audio muted. The automatic
+return is the same: the first trusted grant closes the browser at once; a
+main-frame network or HTTP error, a region rejection, a TLS error, a lost
+renderer or route, or a page that has not committed (Electron's main-frame
+`did-navigate`, for Android's `onPageCommitVisible`) 30 seconds after it
+started ends the attempt. Android's approval profile is shared by every ABEMA
+instance, so it allows one renewal per device and a manual approval holds the
+browser; desktop profiles are per instance, so it allows one renewal per
+instance, and a sign-in for that instance ends its renewal, which the timer
+then postpones until the sign-in ends. Android's renewal job wakes a process
+that is not running; desktop has no closed-app execution, so one in-process
+plan per saved grant combines the timer and the job's schedule while the app
+runs, and at startup each saved account's plan resumes, running a passed due
+time once at once. After natural expiry the job retries only a failure with
+retryable transport-availability evidence; desktop has no such evidence and
+retries any temporary failure or cancellation, at most three attempts 2 and
+10 minutes apart, as the job does. A renewal uses ABEMA's single app route
+rather than a captured job `Network`, so the timer waits, 30 seconds at a
+time, while the page has not reported its routes or ABEMA instances ask for
+different ones. Closing an Electron window is synchronous in main, so
+Android's unconfirmed-cleanup result, its clock-regression refusals and its
+closed-constant diagnostics are not ported; desktop logs nothing about a
+renewal. A renewed grant keeps the account connected and My List's access
+follows it, as Android's leases follow a direct same-account successor.
+
+Android shows **Checking account connection…** and then **Renewing the
+remembered ABEMA account…** on the provider page, Watch, Episodes and viewer
+feeds while their readiness check runs. Desktop's account section keeps its
+own **Reading…** and **Checking…** status and shows Android's renewal message
+there while a check waits for the renewal of an expired grant. Desktop
+playback does not use the saved grant, so Watch makes no account check and
+shows no renewal message, and My List does not renew on access (Android's
+account access for catalogues joins or starts a renewal): it reports
+reconnection until the timer or the account section renews the grant. #969
+also asks for the renewal message while Watch starts; that waits for desktop
+playback to use the saved grant.
 
 The desktop app's **My List** in Find streams (#882) ports Android's read-only
 collection adapter and its access rules (`AbemaCollectionAccountBinding`,

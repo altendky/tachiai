@@ -92,7 +92,9 @@ test('desktop shows an account action at once and offers no action while main is
   await expect(status).toHaveText('Not connected');
   await expect(connect).toBeEnabled();
   // A check main reports keeps it unavailable too.
-  for (const [state, text] of [[{ ...idle, progress: 'READING', busy: true }, 'Reading…'], [{ ...idle, progress: 'CHECKING', busy: true }, 'Checking…']] as const) {
+  // A check that waits for the expired saved grant's renewal shows Android's renewal message.
+  for (const [state, text] of [[{ ...idle, progress: 'READING', busy: true }, 'Reading…'], [{ ...idle, progress: 'CHECKING', busy: true }, 'Checking…'],
+    [{ ...idle, status: 'RECONNECT_REQUIRED', saved: true, expired: true, progress: 'RENEWING', busy: true }, 'Renewing the remembered ABEMA account…']] as const) {
     await set(page, state);
     await expect(status).toHaveText(text);
     await expect(connect).toBeDisabled();

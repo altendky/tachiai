@@ -20,7 +20,8 @@ interface DesktopAbemaAccountBridge {
 
 // Android's AbemaAccountStatus and AbemaAccountProgress, as far as desktop uses them.
 export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
-export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'WAITING_APPROVAL' | 'FORGETTING';
+// RENEWING: main found the saved grant expired and renews it before the check (#969).
+export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'RENEWING' | 'WAITING_APPROVAL' | 'FORGETTING';
 // My List's access, as main reports it (Android's CatalogAccess for the collection).
 export type AbemaMyListAccess = AppCatalogAccess;
 export interface AbemaAccountView {
@@ -36,7 +37,7 @@ export interface AbemaAccountView {
 }
 
 const STATUSES: readonly AbemaAccountStatus[] = ['MISSING', 'UNVERIFIED', 'CONNECTED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'TEMPORARY', 'STORAGE_FAILED'];
-const PROGRESS: readonly AbemaAccountProgress[] = ['IDLE', 'READING', 'PREPARING', 'CHECKING', 'WAITING_APPROVAL', 'FORGETTING'];
+const PROGRESS: readonly AbemaAccountProgress[] = ['IDLE', 'READING', 'PREPARING', 'CHECKING', 'RENEWING', 'WAITING_APPROVAL', 'FORGETTING'];
 const MY_LIST: readonly AbemaMyListAccess[] = ['AVAILABLE', 'AUTHORIZATION_REQUIRED', 'RECONNECT_REQUIRED', 'NOT_VERIFIED', 'CHECKING'];
 const KEYS = ['busy', 'canCancel', 'canForget', 'connected', 'expired', 'myList', 'progress', 'saved', 'status'];
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -154,6 +155,9 @@ export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
 }
 
 // Android's labels and messages (AbemaAccountConnectionScreen.kt), unchanged.
+// Its renewal message is the one every Android screen shows while a check
+// waits for a renewal (AbemaAccountReadinessMessages.kt).
+export const ABEMA_ACCOUNT_RENEWING_MESSAGE = 'Renewing the remembered ABEMA account…';
 export const ABEMA_ACCOUNT_HELP = 'Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\n' +
   'ABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\n' +
   'Open account uses the same provider-controlled browser and verifies the account when you return.\n\n' +
@@ -166,6 +170,7 @@ export function abemaCompactStatus(state: AbemaAccountView, ready: boolean): str
     case 'READING': return 'Reading…';
     case 'PREPARING': return 'Opening sign-in…';
     case 'CHECKING': return 'Checking…';
+    case 'RENEWING': return ABEMA_ACCOUNT_RENEWING_MESSAGE;
     case 'FORGETTING': return 'Forgetting…';
     case 'WAITING_APPROVAL': return 'Sign-in in progress';
     default: break;
@@ -190,6 +195,7 @@ export const abemaProgressMessage = (progress: AbemaAccountProgress) => ({
   READING: 'Reading protected account setup…',
   PREPARING: 'Opening ABEMA email sign-in…',
   CHECKING: 'Checking ABEMA authorization…',
+  RENEWING: ABEMA_ACCOUNT_RENEWING_MESSAGE,
   WAITING_APPROVAL: 'Complete email sign-in in ABEMA, then return here.',
   FORGETTING: 'Forgetting ABEMA account…',
 } as const)[progress];

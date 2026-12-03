@@ -42,6 +42,7 @@ internal fun configuredRoute(choice: SourceRouteChoice, key: String?, present: B
     }, runnable = choice.mode == SourceRouteMode.SYSTEM || present, name = choice.title)
 
 internal const val MISSING_ROUTE_CONFIGURATION = "MISSING"
+internal const val SYSTEM_ROUTE_CONFIGURATION = "SYSTEM"
 
 internal fun ProviderTransportEvidence.toRouteCore() = RouteTransportEvidence(TransportFailure.valueOf(failure.name),
     TransportPhase.valueOf(phase.name), localCancellationRequested)

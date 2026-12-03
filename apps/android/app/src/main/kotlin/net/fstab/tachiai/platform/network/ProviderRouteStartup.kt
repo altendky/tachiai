@@ -5,6 +5,17 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.AttemptOutcome
+import net.fstab.tachiai.core.OwnerRead
+import net.fstab.tachiai.core.RouteEffect
+import net.fstab.tachiai.core.RouteEngineState
+import net.fstab.tachiai.core.RouteEvent
+import net.fstab.tachiai.core.RouteSettings
+import net.fstab.tachiai.core.RouteStartupPhase
+import net.fstab.tachiai.core.ScopeOutcome
+import net.fstab.tachiai.core.StartupRejection
+import net.fstab.tachiai.core.WalkMode
+import net.fstab.tachiai.core.ProviderStartupFailure as CoreStartupFailure
 import net.fstab.tachiai.core.startupRejectionRetryable
 import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
 import net.fstab.tachiai.presentation.SourceRouteChoice
@@ -81,6 +92,13 @@ internal class ProviderStartupAttemptContext internal constructor(
 // provider worker; it serializes a first real read, not a backend/cache probe.
 // Later consumers receive their own response on the sticky route. They never
 // reuse another resource's response, nor automatically switch after admission.
+//
+// The walk, its classification, stops, selection and progress are the shared
+// core's (#991 R2): each scope drives its own RouteOwnershipEngine through
+// ScopeWalk -> TryRoute -> AttemptResult, sending each owner read (isCurrent)
+// as the captured pool or a failed read. Lease receipts, cancellation
+// signalling, cleanup confirmation, the quarantine gate and the deadline alarm
+// stay here; unconfirmed cleanup reaches the engine as ScopeCleanupUnconfirmed.
 internal class ProviderRouteStartup(
     private val pool: ProviderRoutePoolSnapshot,
     private val deadlineElapsedMs: Long,
@@ -100,6 +118,11 @@ internal class ProviderRouteStartup(
         private val alarms = Executors.newSingleThreadScheduledExecutor { task ->
             Thread(task, "provider-startup-deadline").apply { isDaemon = true }
         }
+        // The engine's id for this startup's one scope.
+        private const val SCOPE = 1L
+        private val BOUND = setOf(RouteStartupPhase.SELECTED, RouteStartupPhase.HELD_FOR_MUTATION)
+        private val TERMINAL = setOf(RouteStartupPhase.FAILED, RouteStartupPhase.CANCELLED, RouteStartupPhase.EXPIRED,
+            RouteStartupPhase.REVOKED, RouteStartupPhase.CLEANUP_UNCONFIRMED)
     }
     private class Receipt(val lease: ProviderStartupLease) {
         var cancellationAttempted = false
@@ -110,11 +133,20 @@ internal class ProviderRouteStartup(
     }
     private val operation = Any()
     private val lock = Any()
+    private val engine = RouteOwnershipEngine(lock)
+    // The engine's settings: the captured instance. A matching owner read
+    // re-asserts it; any other read fails.
+    private val captured = OwnerRead.Snapshot(RouteSettings(listOf(pool.instanceRoutes())))
     private val leases = IdentityHashMap<ProviderStartupLease, Receipt>()
     private val cleanupFailureObservers = mutableListOf<() -> Unit>()
     private val closed = AtomicBoolean()
+    // The engine scope's stop, as the rejection Android reported when it
+    // came from an attempt (with its diagnostic transport details).
     private var stopped: ProviderStartupRejection? = null
     private var exhausted = false
+    // Rejections Android reported, by the core's value, so a stop keeps
+    // Android's diagnostic transport details.
+    private val reported = HashMap<StartupRejection, ProviderStartupRejection>()
     @Volatile var selectedRoute: ProviderEffectiveRoute? = null
         private set
     @Volatile var admitted: Boolean = false
@@ -125,7 +157,59 @@ internal class ProviderRouteStartup(
     private var uncertainty: ProviderStartupUncertainty? = null
     val cleanupUncertainty get() = synchronized(lock) { uncertainty }
 
-    init { require(pool.candidates.size <= MAX_PROVIDER_ROUTES && deadlineElapsedMs >= 0) }
+    init {
+        require(pool.candidates.size <= MAX_PROVIDER_ROUTES && deadlineElapsedMs >= 0)
+        step(RouteEvent.SettingsObserved(captured))
+        step(RouteEvent.ScopeOpened(SCOPE, pool.configuredInstance.id, pool.configuredInstance.service.toRouteService(),
+            deadlineElapsedMs, skipRouteIdentities.toList()))
+    }
+
+    // Apply one engine step and mirror its scope under the lock. `bound` is
+    // the owner an attempt's successful bind selects; `rejection` the
+    // attempt's rejection as Android reported it.
+    private fun step(event: RouteEvent, nowMs: Long = nowElapsedMs(), bound: ProviderEffectiveRoute? = null,
+        rejection: ProviderStartupRejection? = null): List<RouteEffect> =
+        engine.apply(nowMs, event) { state, effects ->
+            rejection?.let { reported[it.toCore()] = it }
+            val scope = state.scopes.singleOrNull { it.scope == SCOPE } ?: return@apply
+            val stop = scope.stopped
+            // The first stop sticks; only an unconfirmed cleanup replaces it.
+            if (stop != null && stop != stopped?.toCore())
+                stopped = reported[stop] ?: ProviderStartupRejection(ProviderStartupFailure.valueOf(stop.reason.name))
+            // An attempt's own CLEANUP_UNCONFIRMED rejection has no native cause.
+            if (stopped?.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED && uncertainty == null)
+                uncertainty = ProviderStartupUncertainty.ATTEMPT
+            exhausted = scope.exhausted
+            admitted = scope.admitted
+            // A bind publishes the selected or held candidate at once.
+            val selected = scope.selected
+            if (selected != null && effects.any { effect -> effect is RouteEffect.Progress && effect.progress.phase in BOUND })
+                selectedRoute = bound ?: pool.resolve(pool.candidates[selected].proof)
+        }
+
+    // Carry out a step's effects in order: progress, cancellation signals and
+    // the scope's result. The engine's wake-ups are this class's deadline alarm.
+    private class Carried(val result: ScopeOutcome?, val attempt: RouteEffect.TryRoute?)
+    private fun carry(effects: List<RouteEffect>): Carried {
+        var result: ScopeOutcome? = null
+        var attempt: RouteEffect.TryRoute? = null
+        var stop: ProviderStartupFailure? = null
+        for (effect in effects) when (effect) {
+            is RouteEffect.Progress -> effect.progress.let {
+                val failure = it.failure?.let { reason -> ProviderStartupFailure.valueOf(reason.name) }
+                stop = failure?.takeIf { _ -> it.phase in TERMINAL }
+                publish(ProviderStartupPhase.valueOf(it.phase.name), it.ordinal, it.route?.label(), failure)
+            }
+            is RouteEffect.CancelAttempts -> {
+                if (stop == ProviderStartupFailure.CLEANUP_UNCONFIRMED) notifyCleanupFailure()
+                signalCancellation()
+            }
+            is RouteEffect.ScopeResult -> result = effect.outcome
+            is RouteEffect.TryRoute -> attempt = effect
+            else -> Unit
+        }
+        return Carried(result, attempt)
+    }
 
     private fun publish(phase: ProviderStartupPhase, ordinal: Int = progress.ordinal, label: String? = progress.label,
         failure: ProviderStartupFailure? = null) {
@@ -148,21 +232,7 @@ internal class ProviderRouteStartup(
 
     private fun stopUnconfirmed(cause: ProviderStartupUncertainty) {
         synchronized(lock) { if (uncertainty == null) uncertainty = cause }
-        stop(ProviderStartupRejection(ProviderStartupFailure.CLEANUP_UNCONFIRMED))
-    }
-
-    private fun stop(failure: ProviderStartupRejection) {
-        val actual = synchronized(lock) {
-            if (failure.reason == ProviderStartupFailure.DEADLINE && selectedRoute != null) return
-            // An attempt's own CLEANUP_UNCONFIRMED rejection arrives here directly.
-            if (failure.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED && uncertainty == null)
-                uncertainty = ProviderStartupUncertainty.ATTEMPT
-            if (stopped == null || failure.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED) stopped = failure
-            checkNotNull(stopped)
-        }
-        publish(terminalPhase(actual.reason), failure = actual.reason)
-        if (actual.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED) notifyCleanupFailure()
-        signalCancellation()
+        carry(step(RouteEvent.ScopeCleanupUnconfirmed(SCOPE)))
     }
 
     private fun notifyCleanupFailure() {
@@ -186,10 +256,8 @@ internal class ProviderRouteStartup(
         pending.forEach { receipt ->
             try {
                 if (runCatching { receipt.lease.cancel() }.isFailure) {
-                    synchronized(lock) { receipt.cancellationFailed = true; stopped = ProviderStartupRejection(ProviderStartupFailure.CLEANUP_UNCONFIRMED)
-                        if (uncertainty == null) uncertainty = ProviderStartupUncertainty.LEASE_CANCEL }
-                    publish(ProviderStartupPhase.CLEANUP_UNCONFIRMED, failure = ProviderStartupFailure.CLEANUP_UNCONFIRMED)
-                    notifyCleanupFailure()
+                    synchronized(lock) { receipt.cancellationFailed = true }
+                    stopUnconfirmed(ProviderStartupUncertainty.LEASE_CANCEL)
                 }
             } finally {
                 checkNotNull(receipt.cancellationDone).complete(Unit)
@@ -197,9 +265,10 @@ internal class ProviderRouteStartup(
         }
     }
 
-    fun cancel() = stop(ProviderStartupRejection(ProviderStartupFailure.CANCELLED))
-    fun revoke() = stop(ProviderStartupRejection(ProviderStartupFailure.REVOKED))
+    fun cancel() { carry(step(RouteEvent.ScopeCancelled(SCOPE))) }
+    fun revoke() { carry(step(RouteEvent.ScopeGate(SCOPE, OwnerRead.Failed))) }
     private fun failure() = synchronized(lock) { stopped }
+    private fun ownerRead(): OwnerRead = if (runCatching(isCurrent).getOrDefault(false)) captured else OwnerRead.Failed
     private fun memoryCurrent(): Boolean {
         if (failure() != null) return false
         // This predicate is a cheap process-memory quarantine gate. Protected
@@ -207,25 +276,17 @@ internal class ProviderRouteStartup(
         if (!runCatching(canPublishLocally).getOrDefault(false)) {
             stopUnconfirmed(ProviderStartupUncertainty.QUARANTINED); return false
         }
-        if (selectedRoute == null && nowElapsedMs() >= deadlineElapsedMs) { stop(ProviderStartupRejection(ProviderStartupFailure.DEADLINE)); return false }
-        return true
+        // The engine decides the deadline; this only avoids a step per check.
+        if (selectedRoute == null && nowElapsedMs() >= deadlineElapsedMs) carry(step(RouteEvent.Tick))
+        return failure() == null
     }
     private fun current(): Boolean {
         if (!memoryCurrent()) return false
-        if (!runCatching(isCurrent).getOrDefault(false)) { revoke(); return false }
+        carry(step(RouteEvent.ScopeGate(SCOPE, ownerRead())))
         return memoryCurrent()
     }
     fun canContinue() = memoryCurrent()
     fun checkCurrent() = current()
-
-    private fun bind(owner: ProviderEffectiveRoute, validated: Boolean): Boolean {
-        val accepted = synchronized(lock) {
-            if (stopped != null || selectedRoute == null && nowElapsedMs() >= deadlineElapsedMs) false
-            else { selectedRoute = owner; admitted = admitted || validated; true }
-        }
-        if (!accepted && failure() == null) stop(ProviderStartupRejection(ProviderStartupFailure.DEADLINE))
-        return accepted
-    }
 
     private fun own(lease: ProviderStartupLease) {
         synchronized(lock) { leases.getOrPut(lease) { Receipt(lease) } }
@@ -255,59 +316,60 @@ internal class ProviderRouteStartup(
         return confirmed
     }
 
+    private fun cleanupAll() = cleanup(synchronized(lock) { leases.values.toList() })
+    private fun failed(): ProviderStartupResult.Failed = ProviderStartupResult.Failed(checkNotNull(failure()))
+
+    // A hold without a provider read. Only a revoked mismatch and a hold that
+    // stops after it is published close the scope's resources.
+    private fun hold(mode: WalkMode, mismatch: Boolean): ProviderStartupResult<Nothing> {
+        val result = carry(step(RouteEvent.ScopeWalk(SCOPE, mode, OwnerRead.Cancelled))).result
+        if (result !is ScopeOutcome.HeldForMutation) {
+            if (mismatch) cleanupAll()
+            return failed()
+        }
+        val owner = checkNotNull(selectedRoute)
+        if (!current()) { cleanupAll(); return failed() }
+        return ProviderStartupResult.HeldForMutation(owner)
+    }
+
     // Known local auth/bootstrap mutation holds the configured first candidate
     // without claiming that any provider response admitted it.
     fun holdFirstForMutation(): ProviderStartupResult<Nothing> = synchronized(operation) {
-        val proof = selectedRoute?.proof ?: pool.candidates.firstOrNull()?.proof
-        if (proof != null) return@synchronized holdForMutation(proof)
-        if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); return@synchronized ProviderStartupResult.Failed(checkNotNull(failure())) }
-        stop(ProviderStartupRejection(ProviderStartupFailure.CHOICE_REQUIRED))
-        ProviderStartupResult.Failed(checkNotNull(failure()))
+        if (!current()) { cleanupAll(); return@synchronized failed() }
+        hold(WalkMode.HoldFirst, mismatch = false)
     }
 
     // Recreated transaction scopes may hold an exact candidate from a matched
     // immutable handoff pool. This is not a validated HTTP-success claim.
     fun holdForMutation(expectedProof: String): ProviderStartupResult<Nothing> = synchronized(operation) {
-        if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); return@synchronized ProviderStartupResult.Failed(checkNotNull(failure())) }
-        if (selectedRoute?.let { it.proof != expectedProof } == true) {
-            revoke(); cleanup(synchronized(lock) { leases.values.toList() })
-            return@synchronized ProviderStartupResult.Failed(checkNotNull(failure()))
-        }
-        val owner = runCatching { pool.resolve(expectedProof) }.getOrElse { error ->
-            val reason = if ((error as? ProviderRoutePoolException)?.reason == ProviderRoutePoolFailure.PROFILE_MISSING)
-                ProviderStartupFailure.CONFIGURATION_UNAVAILABLE else ProviderStartupFailure.REVOKED
-            stop(ProviderStartupRejection(reason))
-            return@synchronized ProviderStartupResult.Failed(checkNotNull(failure()))
-        }
-        if (!current()) return@synchronized ProviderStartupResult.Failed(checkNotNull(failure()))
-        if (!bind(owner, false)) return@synchronized ProviderStartupResult.Failed(checkNotNull(failure()))
-        publish(ProviderStartupPhase.HELD_FOR_MUTATION, pool.candidates.indexOf(owner.candidate) + 1, owner.choice.title)
-        if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); return@synchronized ProviderStartupResult.Failed(checkNotNull(failure())) }
-        ProviderStartupResult.HeldForMutation(owner)
+        if (!current()) { cleanupAll(); return@synchronized failed() }
+        hold(WalkMode.HoldExact(expectedProof), mismatch = selectedRoute?.let { it.proof != expectedProof } == true)
     }
 
     fun <T> runReadOnly(attempt: (ProviderEffectiveRoute, ProviderStartupAttemptContext) -> ProviderStartupAttempt<T>): ProviderStartupResult<T> =
         synchronized(operation) {
-            if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); return@synchronized ProviderStartupResult.Failed(checkNotNull(failure())) }
+            if (!current()) { cleanupAll(); return@synchronized failed() }
             val alarm = if (selectedRoute == null) scheduleDeadline((deadlineElapsedMs - nowElapsedMs()).coerceAtLeast(0)) {
-                if (selectedRoute == null) stop(ProviderStartupRejection(ProviderStartupFailure.DEADLINE))
+                // The alarm is the deadline, whichever clock it ran on.
+                if (selectedRoute == null) carry(step(RouteEvent.Tick, maxOf(nowElapsedMs(), deadlineElapsedMs)))
             } else AutoCloseable {}
             try {
-                val fixed = selectedRoute
-                val ordered = pool.candidates.distinctBy { it.routeIdentity }
-                val candidates = if (fixed == null) ordered.filterNot { it.routeIdentity in skipRouteIdentities }
-                    else listOf(fixed.candidate)
-                val skipped = fixed == null && candidates.size < ordered.size
-                var last = ProviderStartupRejection(ProviderStartupFailure.CHOICE_REQUIRED)
-                for (candidate in candidates) {
-                    if (!current()) break
-                    if (!candidate.available) { last = ProviderStartupRejection(ProviderStartupFailure.CONFIGURATION_UNAVAILABLE); continue }
-                    val owner = pool.resolve(candidate.proof)
-                    publish(ProviderStartupPhase.TRYING, pool.candidates.indexOf(candidate) + 1, candidate.choice.title)
-                    if (!current()) break
+                memoryCurrent()
+                var tried = carry(step(RouteEvent.ScopeWalk(SCOPE, WalkMode.ReadOnly, ownerRead()))).attempt
+                while (tried != null) {
+                    val attemptId = tried.attempt
+                    // Every stop ends the walk through its pending attempt.
+                    fun end(): ProviderStartupResult<T> {
+                        carry(step(RouteEvent.AttemptResult(SCOPE, attemptId, AttemptOutcome.Rejected(
+                            StartupRejection(CoreStartupFailure.CANCELLED, null)), OwnerRead.Cancelled)))
+                        cleanupAll()
+                        return failed()
+                    }
+                    if (!current()) return@synchronized end()
+                    val owner = pool.resolve(pool.candidates[tried.candidate.ordinal - 1].proof)
                     val before = synchronized(lock) { leases.values.toList() }
                     val attemptActive = AtomicBoolean(true)
-                    val context = ProviderStartupAttemptContext(if (fixed == null) deadlineElapsedMs else Long.MAX_VALUE,
+                    val context = ProviderStartupAttemptContext(tried.deadlineMs ?: Long.MAX_VALUE,
                         nowElapsedMs, { attemptActive.get() && memoryCurrent() }, { lease ->
                             own(lease)
                             // Late allocation after a failed attempt's cleanup
@@ -324,38 +386,30 @@ internal class ProviderRouteStartup(
                     val registered = retain == null || synchronized(lock) { leases.containsKey(retain) }
                     if (!registered) own(checkNotNull(retain))
                     val retainAllowed = registered && result is ProviderStartupAttempt.Admitted && current()
-                    if (!cleanup(created.filterNot { retainAllowed && it.lease === retain })) break
-                    if (!retainAllowed && retain != null && !cleanup(synchronized(lock) { listOfNotNull(leases[retain]) })) break
-                    if (!registered) { attemptActive.set(false); stop(ProviderStartupRejection(ProviderStartupFailure.UNKNOWN)); break }
-                    if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); break }
-                    when (result) {
-                        is ProviderStartupAttempt.Admitted -> {
-                            if (!bind(owner, true)) { cleanup(synchronized(lock) { leases.values.toList() }); break }
-                            publish(ProviderStartupPhase.SELECTED)
-                            if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); break }
-                            return@synchronized ProviderStartupResult.Ready(owner, result.value)
-                        }
-                        ProviderStartupAttempt.RequiresMutation -> {
-                            if (!bind(owner, false)) break
-                            publish(ProviderStartupPhase.HELD_FOR_MUTATION)
-                            if (!current()) { cleanup(synchronized(lock) { leases.values.toList() }); break }
-                            return@synchronized ProviderStartupResult.HeldForMutation(owner)
-                        }
-                        is ProviderStartupAttempt.Rejected -> {
-                            last = result.failure
-                            if (fixed != null || !last.retryable) { stop(last); break }
-                        }
+                    if (!cleanup(created.filterNot { retainAllowed && it.lease === retain })) return@synchronized end()
+                    if (!retainAllowed && retain != null && !cleanup(synchronized(lock) { listOfNotNull(leases[retain]) }))
+                        return@synchronized end()
+                    // An unregistered winner fails closed without another owner read.
+                    val rejection = if (!registered) { attemptActive.set(false); ProviderStartupRejection(ProviderStartupFailure.UNKNOWN) }
+                        else (result as? ProviderStartupAttempt.Rejected)?.failure
+                    val outcome = when {
+                        rejection != null -> AttemptOutcome.Rejected(rejection.toCore())
+                        result is ProviderStartupAttempt.Admitted -> AttemptOutcome.Admitted
+                        else -> AttemptOutcome.RequiresMutation
                     }
+                    val read = if (registered && memoryCurrent()) ownerRead() else OwnerRead.Cancelled
+                    val carried = carry(step(RouteEvent.AttemptResult(SCOPE, attemptId, outcome, read), bound = owner,
+                        rejection = rejection))
+                    val selected = carried.result
+                    if (selected is ScopeOutcome.Ready || selected is ScopeOutcome.HeldForMutation) {
+                        if (!current()) { cleanupAll(); return@synchronized failed() }
+                        return@synchronized if (result is ProviderStartupAttempt.Admitted) ProviderStartupResult.Ready(owner, result.value)
+                            else ProviderStartupResult.HeldForMutation(owner)
+                    }
+                    tried = carried.attempt
                 }
-                if (failure() == null) {
-                    // Every remaining configured route failed availability, or a
-                    // switch already tried each one: no configured route is working.
-                    if (candidates.isNotEmpty() && last.retryable || candidates.isEmpty() && skipped)
-                        synchronized(lock) { exhausted = true }
-                    stop(last)
-                }
-                cleanup(synchronized(lock) { leases.values.toList() })
-                ProviderStartupResult.Failed(checkNotNull(failure()))
+                cleanupAll()
+                failed()
             } finally { alarm.close() }
         }
 
@@ -363,7 +417,7 @@ internal class ProviderRouteStartup(
     override fun close() {
         closed.set(true)
         cancel()
-        synchronized(operation) { cleanup(synchronized(lock) { leases.values.toList() }) }
+        synchronized(operation) { cleanupAll() }
     }
     override fun toString() = "ProviderRouteStartup(status only)"
 }

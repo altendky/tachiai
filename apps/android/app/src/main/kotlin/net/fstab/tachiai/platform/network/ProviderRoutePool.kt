@@ -23,6 +23,10 @@ internal class ProviderRouteCandidate internal constructor(
     val available: Boolean,
     val proof: String,
     val routeIdentity: String,
+    // "SYSTEM", the saved route's configuration key or MISSING: the opaque
+    // value the shared core sees for this candidate, never the configuration.
+    val configuration: String = profile?.let(::routeConfigurationKey)
+        ?: if (choice.mode == SourceRouteMode.SYSTEM) SYSTEM_ROUTE_CONFIGURATION else MISSING_ROUTE_CONFIGURATION,
 ) {
     override fun toString() = "ProviderRouteCandidate(redacted)"
 }
@@ -120,7 +124,13 @@ internal fun providerRoutePoolSnapshot(instance: ProviderInstance, profiles: Map
     }))
     val candidates = routes.zip(pool.candidates) { choice, candidate ->
         ProviderRouteCandidate(choice, choice.connectionId?.let(profiles::get), candidate.available, candidate.proof,
-            candidate.identity)
+            candidate.identity, candidate.configuration)
     }
     return ProviderRoutePoolSnapshot(instance, candidates, pool.proof)
 }
+
+// The snapshot's instance as the core's configured routes: the same proofs.
+internal fun ProviderRoutePoolSnapshot.instanceRoutes() = InstanceRoutes(configuredInstance.id,
+    configuredInstance.service.toRouteService(), candidates.map { candidate ->
+        configuredRoute(candidate.choice, candidate.configuration, candidate.available)
+    })

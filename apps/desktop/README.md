@@ -220,6 +220,22 @@ run against real providers yet.
     `myList` call and the list's access in the status; never the account.
     Browsing never changes ABEMA's list or the saved account.
   - Nothing here logs a URL, header, id or token.
+- **Twitch grants** (#975). Each provider instance's Twitch grant record is
+  encrypted with `safeStorage` like saved routes, with the same keyring and
+  ciphertext checks (`twitch-accounts/<instance>.bin`, written atomically),
+  as Android keeps it in Keystore-protected storage. Main keeps the browser
+  store's record and rules (`src/twitch-account-store.ts`): the revision
+  compare-and-set, the refresh marker and its atomic replacement, and
+  Forget's empty record under a new revision, which also follows deleting
+  the instance. Only storage moved: the page still makes every Twitch
+  request, so it reads the grant through the bridge. Without OS encryption
+  Twitch accounts are unavailable, never stored weakly, and Forget deletes
+  the file, as ABEMA's does. Records an earlier build kept in the app
+  origin's IndexedDB move once at startup: main saves one only when the
+  instance has none, reads it back and compares it, and only then does the
+  page delete its copy, so a crash or an unavailable keyring loses nothing.
+  An unreadable former record is deleted without moving. Nothing here logs
+  a grant.
 - **Pair offsets** (#897). The Timing offset each pair of specific streams
   last settled on is remembered as on Android: up to 64 pairs, keyed by
   Android's SHA-256 pair identity, encrypted with `safeStorage` like saved
@@ -233,8 +249,8 @@ run against real providers yet.
   (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
-  of its arguments; the preload also carries the ABEMA account, pair
-  offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
+  of its arguments; the preload also carries the ABEMA account, Twitch
+  account, pair offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,
@@ -277,8 +293,8 @@ run against real providers yet.
   reports the kinds its build runs (`--kinds`); import refuses the others
   ([UX-016](../../docs/src/project/ux-variations.md)), and a provider assigned
   one refuses its traffic.
-- **OS secret storage** for Twitch grants, and code signing (installers are
-  unsigned; macOS builds carry only an ad hoc signature).
+- **Code signing.** Installers are unsigned; macOS builds carry only an ad
+  hoc signature.
 
 ## Running it
 
@@ -514,9 +530,16 @@ npm test --prefix apps/desktop
   text fields still copy and paste, the keep-awake blocker is held and ends
   on a reload, a gone renderer and a closed window, and the header rule works end to end
   against a loopback server (a test entry swaps in a loopback host list).
+- `tests/twitch-account.test.mjs` checks the Twitch grant store: the
+  revision compare-and-set, the refresh marker's replacement, Forget (also
+  of an unreadable record), one file per instance, validation, unavailable OS
+  encryption, the one-time move of former IndexedDB records, and the
+  bridge's sender and argument checks.
 - `tests/routes.spec.ts` checks routes end to end: the bridge exists only in
   the app's top frame, saved routes round-trip without their private
-  profile, the Routes screen works unchanged, and through the app session an
+  profile, a Twitch grant saved through the page is encrypted on disk and
+  never in IndexedDB, former IndexedDB records move to main once (and stay
+  without a keyring), the Routes screen works unchanged, and through the app session an
   HTTP CONNECT route carries only its provider's host to an owned upstream
   proxy, another host goes direct to a loopback trap, and a dead, stopped or
   removed route refuses rather than going direct. The fixture hosts are under

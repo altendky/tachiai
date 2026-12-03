@@ -9,8 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde_json::Value;
+use tachiai_model::json::{self, Json};
 use tachiai_model::limits;
+use tachiai_model::provider::{RouteRef, check_route_pool, read_routes};
+use tachiai_model::quality::QualityPreference;
 use tachiai_model::resource::{Intent, Service, is_identity, is_kind};
+use tachiai_model::route::RouteKind;
+use tachiai_model::text_settings::SourceLanguage;
 
 use crate::document::{Record, RecordKey, SchemaVersion, State};
 
@@ -32,13 +37,6 @@ pub const MAX_ORDER: usize = 64;
 pub const MAX_PROVIDERS: usize = limits::MAX_PROVIDER_INSTANCES as usize;
 /// Present streams one provider may hold before it needs review.
 pub const MAX_STREAMS_PER_PROVIDER: usize = limits::MAX_STREAMS_PER_PROVIDER as usize;
-const PROTOCOLS: &[&str] = &[
-    "wireguard",
-    "http-connect",
-    "socks5",
-    "openvpn",
-    "openconnect",
-];
 
 /// The fields this version knows for a record type, or `None` for an unknown type.
 pub fn known_fields(kind: &str) -> Option<&'static [&'static str]> {
@@ -181,16 +179,14 @@ fn check_field(kind: &str, field: &str, value: &Value) -> Check {
         (PROVIDER, "defaultName") => text(value, 64).into(),
         (PROVIDER, "customName") => (value.is_null() || text(value, 64)).into(),
         (PROVIDER, "routes") => routes(value).into(),
-        (PROVIDER, "sourceLanguage") => {
-            (value.is_null() || value.as_str().is_some_and(language)).into()
-        }
+        (PROVIDER, "sourceLanguage") => language(value),
         (STREAM, "provider") => value.as_str().is_some_and(uuid).into(),
         (STREAM, "resource") => resource(value),
         (STREAM, "title") => text(value, 160).into(),
-        (STREAM, "quality") => quality(value).into(),
+        (STREAM, "quality") => quality(value),
         (PROVIDER_ORDER | STREAM_ORDER, "order") => order(value).into(),
         (ROUTE, "name") => text(value, 48).into(),
-        (ROUTE, "protocol") => enumerated(value, PROTOCOLS, "route protocol"),
+        (ROUTE, "protocol") => protocol(value),
         (ROUTE, "lead") => (value.is_null() || lead(value)).into(),
         (DEVICE, "name") => text(value, 64).into(),
         _ => Check::Valid,
@@ -207,20 +203,21 @@ fn service(value: &Value) -> Check {
     }
 }
 
-/// A known enumeration. Unknown but well-formed values are newer additions.
-fn enumerated(value: &Value, known: &[&str], what: &str) -> Check {
-    match value.as_str() {
-        Some(name) if known.contains(&name) => Check::Valid,
-        Some(name) if token(name) => Check::Unsupported(format!("{what} {name}")),
-        _ => Check::Invalid,
+/// The model's route kinds; a well-formed unknown token is a newer addition.
+fn protocol(value: &Value) -> Check {
+    match value.as_str().and_then(RouteKind::from_token) {
+        Some(RouteKind::Unsupported { token }) => {
+            Check::Unsupported(format!("route protocol {token}"))
+        }
+        Some(_) => Check::Valid,
+        None => Check::Invalid,
     }
 }
 
-fn token(value: &str) -> bool {
-    let mut chars = value.chars();
-    value.len() <= 32
-        && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+/// The model's canonical JSON tree of a sync value. Fractional numbers stay
+/// fractional, so the model's readers refuse them.
+fn model_json(value: &Value) -> Option<Json> {
+    json::parse(&serde_json::to_vec(value).ok()?)
 }
 
 /// Display text under the model's rule: 1 to `max` UTF-16 code units,
@@ -236,17 +233,19 @@ pub fn uuid(value: &str) -> bool {
     tachiai_model::id::is_uuid(value)
 }
 
-fn language(value: &str) -> bool {
-    if value == "auto" {
-        return true;
+/// `null` (the service default) or a source language: the model's known set
+/// is valid, another well-formed tag a newer addition.
+fn language(value: &Value) -> Check {
+    if value.is_null() {
+        return Check::Valid;
     }
-    let mut parts = value.split('-');
-    let primary = parts.next().unwrap_or_default();
-    (2..=8).contains(&primary.len())
-        && primary.chars().all(|c| c.is_ascii_alphabetic())
-        && parts.all(|part| {
-            (1..=8).contains(&part.len()) && part.chars().all(|c| c.is_ascii_alphanumeric())
-        })
+    match value.as_str().and_then(SourceLanguage::from_tag) {
+        Some(SourceLanguage::Unsupported { tag }) => {
+            Check::Unsupported(format!("source language {tag}"))
+        }
+        Some(_) => Check::Valid,
+        None => Check::Invalid,
+    }
 }
 
 fn exact_object<'a>(
@@ -260,24 +259,23 @@ fn exact_object<'a>(
         .then_some(object)
 }
 
-/// `[{"system": true} | {"route": "<uuid>"}]`, at most eight, no repeats.
+/// `[{"system": true} | {"route": "<uuid>"}]` under the model's route pool
+/// rules (at most eight, no repeats). The model's `nameSnapshot` is local and
+/// never synced.
 fn routes(value: &Value) -> bool {
-    let Some(list) = value.as_array() else {
+    let Some(routes) = model_json(value).and_then(|value| read_routes(value, "routes").ok()) else {
         return false;
     };
-    let mut seen = BTreeSet::new();
-    list.len() <= MAX_PROVIDER_ROUTES
-        && list.iter().all(|choice| {
-            let Some(object) = exact_object(choice, &["system", "route"]) else {
-                return false;
-            };
-            let valid = match (object.get("system"), object.get("route")) {
-                (Some(Value::Bool(true)), None) => true,
-                (None, Some(Value::String(id))) => uuid(id),
-                _ => false,
-            };
-            valid && seen.insert(choice.to_string())
-        })
+    routes.iter().all(|route| {
+        matches!(
+            route,
+            RouteRef::System
+                | RouteRef::Saved {
+                    name_snapshot: None,
+                    ..
+                }
+        )
+    }) && check_route_pool(&routes, "routes").is_ok()
 }
 
 /// `{"kind", "identity", "intent"}` under the model's resource rules. A new
@@ -308,40 +306,27 @@ fn resource(value: &Value) -> Check {
     }
 }
 
-/// `{"video": track|null, "audio": track|null}`; null means automatic.
-fn quality(value: &Value) -> bool {
-    let Some(object) = exact_object(value, &["video", "audio"]) else {
-        return false;
+/// `{"video": track|null, "audio": track|null}` under the model's quality
+/// rules (Android's bounds, required dimensions); null means automatic. An
+/// unknown codec token is a newer addition.
+fn quality(value: &Value) -> Check {
+    let Some(object) = value.as_object() else {
+        return Check::Invalid;
     };
-    object.len() == 2
-        && object
-            .values()
-            .all(|track| track.is_null() || quality_track(track))
-}
-
-fn quality_track(value: &Value) -> bool {
-    const NUMBERS: [&str; 5] = [
-        "bitrateBps",
-        "width",
-        "height",
-        "channelCount",
-        "sampleRateHz",
-    ];
-    let mut allowed = vec!["codec"];
-    allowed.extend(NUMBERS);
-    let Some(object) = exact_object(value, &allowed) else {
-        return false;
+    if !(object.contains_key("video") && object.contains_key("audio")) {
+        return Check::Invalid;
+    }
+    let mut extra = Vec::new();
+    let Some(quality) = model_json(value)
+        .and_then(|value| QualityPreference::read(value, "quality", &mut extra, "").ok())
+    else {
+        return Check::Invalid;
     };
-    object
-        .get("codec")
-        .and_then(Value::as_str)
-        .is_some_and(token)
-        && NUMBERS.iter().all(|name| match object.get(*name) {
-            None | Some(Value::Null) => true,
-            Some(number) => number
-                .as_u64()
-                .is_some_and(|n| n > 0 && n <= u64::from(u32::MAX)),
-        })
+    if quality.is_unsupported() {
+        Check::Unsupported("quality codec".to_owned())
+    } else {
+        Check::Valid
+    }
 }
 
 /// A list of distinct UUIDs.

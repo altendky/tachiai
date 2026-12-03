@@ -2,6 +2,7 @@ package net.fstab.tachiai.platform.network
 
 import android.content.Context
 import android.os.SystemClock
+import net.fstab.tachiai.core.RouteEffect
 import net.fstab.tachiai.core.RouteStartupStatus
 import net.fstab.tachiai.core.routeStartupStatus
 
@@ -20,15 +21,15 @@ internal fun androidProviderRouteStartup(context: Context, pool: ProviderRoutePo
         engine = RouteOwnershipEngine.process, settings = androidRouteSettingsRead(application))
 }
 
-// #271: a playback route switch's scope skips routes that failed in its pass.
+// #271: a playback route switch's walk. The process engine opened its scope
+// and asked for this first attempt; `pool` is the same captured pool.
 internal fun androidProviderRouteSwitchStartup(context: Context, pool: ProviderRoutePoolSnapshot,
-    skipRouteIdentities: Set<String>, onProgress: (ProviderStartupProgress) -> Unit = {}): ProviderRouteStartup {
+    attempt: RouteEffect.TryRoute): ProviderRouteStartup {
     val captured = pool.configuredInstance
-    return ProviderRouteStartup(pool, Math.addExact(SystemClock.elapsedRealtime(), 45_000L), SystemClock::elapsedRealtime,
-        isCurrent = { false }, onProgress = onProgress,
+    return ProviderRouteStartup(pool, attempt.deadlineMs ?: Math.addExact(SystemClock.elapsedRealtime(), 45_000L),
+        SystemClock::elapsedRealtime, isCurrent = { false },
         canPublishLocally = { !ProviderStartupScopeCleanup.isPoisoned(captured.id) },
-        skipRouteIdentities = skipRouteIdentities, engine = RouteOwnershipEngine.process,
-        settings = androidRouteSettingsRead(context))
+        engine = RouteOwnershipEngine.process, settings = androidRouteSettingsRead(context), attached = attempt)
 }
 
 // A provider page's startup status line: the shared core's value (R11) in

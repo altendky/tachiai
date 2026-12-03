@@ -1,6 +1,8 @@
 //! Provider registry, stream lists, quality, viewer selection, text
-//! settings and the setup bundle.
+//! settings, the setup bundle and their legacy migrations.
 
+use tachiai_model::legacy::android_setup::*;
+use tachiai_model::legacy::web_setup::*;
 use tachiai_model::provider::*;
 use tachiai_model::quality::*;
 use tachiai_model::selection::*;
@@ -53,4 +55,11 @@ crate::functions! {
     setup_bundle_to_json(plain bundle) -> bytes or error;
     setup_bundle_problem(plain bundle) -> plain;
     setup_bundle_uncommitted_default() -> plain;
+    migrate_from_android_provider_instances(bytes plain) -> plain or error;
+    migrate_from_android_legacy_setups(bytes provider_setup, bytes source_setup) -> plain or error;
+    migrate_from_android_stream_list(bytes plain, plain instance, plain provider) -> plain or error;
+    migrate_from_android_viewer_selection(bytes plain) -> plain or error;
+    migrate_from_android_text_settings(bytes plain) -> plain or error;
+    android_configured_legacy_id(plain instance, plain source) -> plain;
+    migrate_from_web_app_config(plain config, plain quality) -> plain or error;
 }

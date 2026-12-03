@@ -1,0 +1,238 @@
+{
+  "function": "migrate_from_android_viewer_selection",
+  "description": "Android viewer-selection (TVSL) v1–2 with episode strings; an undecodable episode is dropped, its slot kept.",
+  "cases": [
+    {
+      "name": "version 1",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000010133663963326237652d316432612d346335622d386536662d30613162326333643465356630303030303030302d303030302d303030302d303030302d30303030303030303030303100"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": {
+            "stream": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": null
+          },
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "version 1 empty",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000010000"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": null,
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "version 2 episodes",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000020139613862376336642d356534662d346133622d386332642d31653066396138623763366430303030303030302d303030302d303030302d303030302d30303030303030303030303101006e65317c6162656d617c7365726965737c3339342d37327c657069736f64657c3339342d37325f7331305f70383534317c3561536e3535753435704b7954456c575253446c6a59486b7549446d6e496a6c6f4c546d695941674d544c6d6c36586e6d363776765a77784d5334784f510139613862376336642d356534662d346133622d386332642d31653066396138623763366430303030303030302d303030302d303030302d303030302d30303030303030303030303101009565327c6162656d617c7365726965737c3339342d37327c736c6f747c73756d6f2f435132416e457841583873374c547c42524f4144434153547c3561536e3535753435704b7954456c575253446c6a59486b7549446d6e496a6c6f4c546d6959447676496a6c755a586c686f587676496b784e65615870656562726c766c6a59506e7034766d70623164373732634d5445754d6a49"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8541",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+            }
+          },
+          "b": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "slot",
+                "identity": "sumo/CQ2AnExAX8s7LT",
+                "intent": {
+                  "kind": "broadcast"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"
+            }
+          },
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "version 2 without an episode",
+      "input": {
+        "plain": {
+          "hex": "5456534c00000002000133663963326237652d316432612d346335622d386536662d30613162326333643465356630303030303030302d303030302d303030302d303030302d30303030303030303030303200"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": null,
+          "b": {
+            "stream": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+            "instance": "00000000-0000-0000-0000-000000000002",
+            "episode": null
+          },
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "undecodable episode dropped",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000020139613862376336642d356534662d346133622d386332642d31653066396138623763366430303030303030302d303030302d303030302d303030302d30303030303030303030303101007065317c6162656d617c7365726965737c3339342d37327c657069736f64657c3339342d37325f7331305f70383534317c3561536e3535753435704b7954456c575253446c6a59486b7549446d6e496a6c6f4c546d695941674d544c6d6c36586e6d363776765a77784d5334784f517c7800"
+        }
+      },
+      "expected": {
+        "ok": {
+          "a": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": null
+          },
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "bad magic",
+      "input": {
+        "plain": {
+          "hex": "5456534d000000010000"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "version 3",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000030000"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "unknownVersion",
+          "version": 3
+        }
+      }
+    },
+    {
+      "name": "bad choice flag",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000010200"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "encoding"
+        }
+      }
+    },
+    {
+      "name": "bad episode flag",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000020133663963326237652d316432612d346335622d386536662d30613162326333643465356630303030303030302d303030302d303030302d303030302d3030303030303030303030310200"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "encoding"
+        }
+      }
+    },
+    {
+      "name": "ID not canonical",
+      "input": {
+        "plain": {
+          "hex": "5456534c000000010133463943324237452d314432412d344335422d384536462d30413142324333443445354630303030303030302d303030302d303030302d303030302d30303030303030303030303100"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.stream",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "shorter than ten bytes",
+      "input": {
+        "plain": {
+          "hex": "5456534c0000000100"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "truncated"
+        }
+      }
+    },
+    {
+      "name": "trailing byte",
+      "input": {
+        "plain": {
+          "hex": "5456534c00000001000000"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "trailingBytes"
+        }
+      }
+    }
+  ]
+}

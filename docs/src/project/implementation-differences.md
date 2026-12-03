@@ -353,28 +353,44 @@ whole stage and overall gain directly. This adds no UX exception.
 The browser viewer ([#971](https://github.com/altendky/tachiai/issues/971))
 shows Android's feed failure reasons with their exact pane text and recovery
 actions, and waits for live shows with Android's checks, timings and text
-([#587](prototype-ux.md#waiting-for-live-shows--november-20-2026)). Each
-provider adapter sets the reason on its closed failure classification; a
-failure without one falls back to Android's reason for its step. The
-mechanisms differ:
+([#587](prototype-ux.md#waiting-for-live-shows--november-20-2026)). Since
+[#991](https://github.com/altendky/tachiai/issues/991) these decisions come
+from the [shared core](shared-rust-core.md#feed-failures), as on Android: the
+failure latch (which observed cause a feed reports), recovery actions,
+structured messages and the waiting state. The web keeps its English table and
+local time formatting, checked against the core's text vectors. Each provider
+adapter sets the reason on its closed failure classification; a failure
+without one falls back to Android's reason for its step. The mechanisms
+differ:
 
 - A browser cannot tell a TLS failure from another failed request, so both
-  are a network failure. Shaka's error codes are not Android's player codes,
-  so the web reports no player code; a Shaka DRM error is the license failure.
+  are a network failure. Shaka's error codes are not Android's player codes:
+  a Shaka error passes only a neutral category to the core (network errors as
+  I/O categories, a live playhead behind the seek range as behind the live
+  window, which offers Go live), the pane shows no player number, and a Shaka
+  DRM error is the license failure.
+- As on Android, a Twitch feed records each refused media request before its
+  player's own failure, and the core's latch decides which one the pane and
+  Status panel report. A feed stops recording when it fails; other sessions
+  report their one failure.
 - A Twitch channel is offline when its exact user lookup succeeds and its
   stream list is empty; a missing user is the missing stream. Android uses a
   separate status request on the first check. The web makes no schedule
   request, so a waiting Twitch channel shows no scheduled start.
-- Waiting checks run on a one-second ticker in the pair controller. The
-  viewer requests a screen wake lock while open, as Android's keep-screen-on
-  flag does, where the browser grants one. The desktop app's permission
-  handler lists no wake-lock permission, so the desktop app may not hold one;
-  this is unverified.
+- Waiting checks run on a one-second ticker in the pair controller, with the
+  core's state as a plain record. The viewer requests a screen wake lock while
+  open, as Android's keep-screen-on flag does, where the browser grants one.
+  The desktop app's permission handler lists no wake-lock permission, so the
+  desktop app may not hold one; this is unverified.
+- The web refuses a provider whose route is not ready before the viewer opens,
+  so no feed carries a provider startup failure.
 
 Not yet ported to the browser viewer: the ABEMA next-program line (#560), which
 needs a schedule source the web lacks, ABEMA's channel-not-airing manifest
 check, route-named failures, automatic feed and route recovery, the ended
-state and the live-window check. These are open parity work, not exceptions.
+state, the live-window check and detection of a removed provider or stream
+during playback. These are
+open parity work, not exceptions.
 
 ### Controlled browser session history
 
@@ -433,6 +449,21 @@ forgets the deleted instance's Twitch account
 [Desktop application](#desktop-application). When a configured transport is
 unavailable, local clearing does not send revocation over an unconfigured
 direct connection.
+
+The picker follows Android's selection, Watch and startup states
+([#967](https://github.com/altendky/tachiai/issues/967)); the mechanisms
+differ. A/B choices are part of the public setup record rather than a
+separate selection store, so a removed choice is emptied in the same write
+that removes its item, and an older record's stale choice when it is read.
+While Watch starts, the page reports its own steps with Android's startup
+texts: it tries only each provider's first route (the desktop carries one
+route per provider), so the status counts the configured routes but never
+tries a later one. ABEMA plays as a guest here, so the account renewal message
+of Android's startup does not occur. Recovery's Restart relaunches the desktop
+app through its main process (`app.relaunch`, then the normal quit, which
+stops routes first) and reloads the page in a browser; Android restarts its
+own process. In development web builds Developer tools opens the playback
+harness page, where Android's debug builds open their native access probe.
 
 Normal ABEMA replay uses verified generated static assets and an isolated
 network-denied computation worker for unchanged public source factories. Its

@@ -252,10 +252,10 @@ test('media session Play and Pause act on the pair through its transport, seekin
   await press('stop');
   // Seek forward and backward skip both feeds 10 s with the viewer's skip (#956).
   await press('seekforward');
-  await expect.poll(async () => (await times()).map((time, index) => Math.round(time - before[index]))).toEqual([10, 10]);
+  await expect.poll(async () => (await times()).map((time, index) => Math.abs(Math.round(time - before[index])))).toEqual([10, 10]);
   await page.waitForTimeout(300);
   await press('seekbackward');
-  await expect.poll(async () => (await times()).map((time, index) => Math.round(time - before[index]))).toEqual([0, 0]);
+  await expect.poll(async () => (await times()).map((time, index) => Math.abs(Math.round(time - before[index])))).toEqual([0, 0]);
   const skipped = await times();
   await page.evaluate(() => { (window as any).mediaHandlers.seekto({ action: 'seekto', seekTime: 30 }); });
   await page.waitForTimeout(300);

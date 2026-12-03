@@ -190,6 +190,8 @@ test.describe('touch', () => {
     await expect(page.locator('#dock')).toBeHidden();
     await settled(page);
     expect((await positions(page)).A! - before.A!).toBeGreaterThan(9000);
+    // A new gesture: further quick taps would continue the last one.
+    await page.waitForTimeout(400);
     await page.touchscreen.tap(left.x, left.y); await page.touchscreen.tap(left.x, left.y);
     await expect(notice(page)).toHaveText(/^−10 s · 0:0\d \/ 1:00$/);
     await page.waitForTimeout(500);

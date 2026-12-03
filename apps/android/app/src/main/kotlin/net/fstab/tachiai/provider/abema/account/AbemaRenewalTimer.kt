@@ -2,16 +2,18 @@ package net.fstab.tachiai.provider.abema.account
 
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.abemaRenewalTimerRetries
+import net.fstab.tachiai.core.abemaRenewalTimerWaitMs
 
 // A waiting timer looks at the wall clock again at least this often, so a long
 // sleep or a wall-clock change cannot leave it far from its due time.
-internal const val ABEMA_RENEWAL_TIMER_MAXIMUM_WAIT_MS = 5 * 60_000L
+internal val ABEMA_RENEWAL_TIMER_MAXIMUM_WAIT_MS = ABEMA_RENEWAL_POLICY.timer.maximumWaitMs
 // While a manual approval holds the approval browser, the timer looks again after this.
-internal const val ABEMA_RENEWAL_TIMER_MANUAL_RECHECK_MS = 30_000L
+internal val ABEMA_RENEWAL_TIMER_MANUAL_RECHECK_MS = ABEMA_RENEWAL_POLICY.timer.manualRecheckMs
 // After an attempt that ended without a result (a temporary failure, or a stop
 // such as a deadline the readiness retry loop can no longer retry within), the
 // timer tries again after these waits, at most once each per window (#682).
-internal val ABEMA_RENEWAL_TIMER_RETRY_MS = listOf(30_000L, 2 * 60_000L)
+internal val ABEMA_RENEWAL_TIMER_RETRY_MS = ABEMA_RENEWAL_POLICY.timer.retryMs
 
 // Main-process RAM only (#635 step 5). While the process lives, each saved
 // ABEMA grant gets one renewal attempt at the renewal job's first due time
@@ -61,7 +63,9 @@ internal class AbemaRenewalTimer(
 
     private fun arm(instance: String, slot: Slot, wait: Long? = null): Boolean {
         val remaining = wait ?: runCatching { abemaRenewalDueWallMs(slot.generation) - wall() }.getOrDefault(0L)
-        return runCatching { delay(remaining.coerceIn(0L, maximumWaitMs)) { due(instance, slot) } }.getOrDefault(false)
+        return runCatching {
+            delay(checkNotNull(abemaRenewalTimerWaitMs(remaining, maximumWaitMs))) { due(instance, slot) }
+        }.getOrDefault(false)
     }
 
     // Debug builds only (#689): the due path below for a saved grant, now. It
@@ -198,11 +202,8 @@ internal class AbemaRenewalTimerRun(
         // Final, interaction and storage results are not retried. An unconfirmed
         // cleanup reads as a temporary failure here, but its retained work
         // keeps the renewal slot, so a retry only observes that result again.
-        runCatching { finished(result in ABEMA_RENEWAL_TIMER_RETRIED_RESULTS) }
+        runCatching { finished(abemaRenewalTimerResult(result)?.let(::abemaRenewalTimerRetries) == true) }
     }
 
     override fun toString() = "AbemaRenewalTimerRun(redacted)"
 }
-
-private val ABEMA_RENEWAL_TIMER_RETRIED_RESULTS =
-    setOf(AbemaRenewalReadinessCoordinator.Status.TEMPORARY_FAILURE.name, "STOPPED", "TIMED_OUT")

@@ -1,0 +1,36 @@
+{
+  "function": "abema_renewal_timer_wait_ms",
+  "description": "How long the renewal timer waits (AbemaRenewalTimer.arm; AbemaRenewalTimerTest).",
+  "cases": [
+    {
+      "name": "a wait within the maximum",
+      "input": {"remainingMs":60000,"maximumWaitMs":300000},
+      "expected": 60000
+    },
+    {
+      "name": "a long wait is looked at again after the maximum",
+      "input": {"remainingMs":3600000,"maximumWaitMs":300000},
+      "expected": 300000
+    },
+    {
+      "name": "a past due time waits zero",
+      "input": {"remainingMs":-5000,"maximumWaitMs":300000},
+      "expected": 0
+    },
+    {
+      "name": "the manual approval recheck",
+      "input": {"remainingMs":30000,"maximumWaitMs":300000},
+      "expected": 30000
+    },
+    {
+      "name": "a zero maximum",
+      "input": {"remainingMs":5000,"maximumWaitMs":0},
+      "expected": 0
+    },
+    {
+      "name": "a negative maximum cannot be scheduled",
+      "input": {"remainingMs":5000,"maximumWaitMs":-1},
+      "expected": null
+    }
+  ]
+}

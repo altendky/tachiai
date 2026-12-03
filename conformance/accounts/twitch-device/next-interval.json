@@ -1,0 +1,31 @@
+{
+  "function": "twitch_device_next_interval_ms",
+  "description": "The poll interval after slow_down or a paused timeout (TwitchCatalogDeviceFlowTest, TwitchDeviceAuthorizationTest).",
+  "cases": [
+    {
+      "name": "slow_down adds five seconds",
+      "input": {"intervalMs":5000,"expiresMs":60000,"backoff":"slowDown"},
+      "expected": 10000
+    },
+    {
+      "name": "slow_down is capped at the lifetime",
+      "input": {"intervalMs":58000,"expiresMs":60000,"backoff":"slowDown"},
+      "expected": 60000
+    },
+    {
+      "name": "a paused timeout doubles the interval",
+      "input": {"intervalMs":5000,"expiresMs":60000,"backoff":"timeout"},
+      "expected": 10000
+    },
+    {
+      "name": "a doubled interval is capped at the lifetime",
+      "input": {"intervalMs":40000,"expiresMs":60000,"backoff":"timeout"},
+      "expected": 60000
+    },
+    {
+      "name": "the longest interval and lifetime",
+      "input": {"intervalMs":300000,"expiresMs":3600000,"backoff":"slowDown"},
+      "expected": 305000
+    }
+  ]
+}

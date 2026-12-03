@@ -1,0 +1,21 @@
+{
+  "function": "twitch_maintenance_retry_at_ms",
+  "description": "When scheduled validation retries after a temporary failure (TwitchCatalogMaintenanceCoordinator.finishTimer).",
+  "cases": [
+    {
+      "name": "a minute after the failure",
+      "input": {"nowMs":5000},
+      "expected": 65000
+    },
+    {
+      "name": "at zero",
+      "input": {"nowMs":0},
+      "expected": 60000
+    },
+    {
+      "name": "near the end of the safe range",
+      "input": {"nowMs":9007199254680991},
+      "expected": 9007199254740991
+    }
+  ]
+}

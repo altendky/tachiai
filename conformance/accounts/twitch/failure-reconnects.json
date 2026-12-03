@@ -1,0 +1,41 @@
+{
+  "function": "twitch_auth_failure_reconnects",
+  "description": "Which validation failures retire the grant (TwitchCatalogSession.validationFailure; TwitchCatalogSessionTest).",
+  "cases": [
+    {
+      "name": "invalidResponse is temporary",
+      "input": {"failure":"invalidResponse"},
+      "expected": false
+    },
+    {
+      "name": "rejected requires reconnecting",
+      "input": {"failure":"rejected"},
+      "expected": true
+    },
+    {
+      "name": "clientMismatch requires reconnecting",
+      "input": {"failure":"clientMismatch"},
+      "expected": true
+    },
+    {
+      "name": "userMismatch requires reconnecting",
+      "input": {"failure":"userMismatch"},
+      "expected": true
+    },
+    {
+      "name": "scopeMismatch requires reconnecting",
+      "input": {"failure":"scopeMismatch"},
+      "expected": true
+    },
+    {
+      "name": "expired requires reconnecting",
+      "input": {"failure":"expired"},
+      "expected": true
+    },
+    {
+      "name": "network is temporary",
+      "input": {"failure":"network"},
+      "expected": false
+    }
+  ]
+}

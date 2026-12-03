@@ -123,6 +123,12 @@ functions! {
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
     startup_rejection_retryable(rejection);
+    // Picker (#991 phase 3).
+    picker_assignments_apply(state, events);
+    picker_collection_episodes(resource);
+    picker_playback(resource);
+    picker_selection(assignments, streams, instances, capabilities);
+    picker_status(failure, setup_loaded, setup_ready, playback_available);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);

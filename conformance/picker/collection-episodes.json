@@ -1,0 +1,76 @@
+{
+  "function": "picker_collection_episodes",
+  "description": "Which configured collections list episodes to choose: an ABEMA series or exact season (ConfiguredEpisodeChoiceTest).",
+  "cases": [
+    {
+      "name": "an ABEMA series",
+      "input": {
+        "resource": {"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"}
+      },
+      "expected": true
+    },
+    {
+      "name": "an exact ABEMA season",
+      "input": {
+        "resource": {"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"}
+      },
+      "expected": true
+    },
+    {
+      "name": "a 128-character series",
+      "input": {
+        "resource": {"provider":"abema","kind":"series","identity":"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss","intent":"COLLECTION"}
+      },
+      "expected": true
+    },
+    {
+      "name": "a 129-character series",
+      "input": {
+        "resource": {"provider":"abema","kind":"series","identity":"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss","intent":"COLLECTION"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a season without its series",
+      "input": {
+        "resource": {"provider":"abema","kind":"season","identity":"394-72_s10","intent":"COLLECTION"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a season with three parts",
+      "input": {
+        "resource": {"provider":"abema","kind":"season","identity":"394-72/394-72_s10/x","intent":"COLLECTION"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a series as a season path",
+      "input": {
+        "resource": {"provider":"abema","kind":"series","identity":"394-72/394-72_s10","intent":"COLLECTION"}
+      },
+      "expected": false
+    },
+    {
+      "name": "an ABEMA genre",
+      "input": {
+        "resource": {"provider":"abema","kind":"genre","identity":"sumo","intent":"COLLECTION"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a series that is not a collection",
+      "input": {
+        "resource": {"provider":"abema","kind":"series","identity":"394-72","intent":"VIDEO"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a Twitch collection",
+      "input": {
+        "resource": {"provider":"twitch","kind":"series","identity":"394-72","intent":"COLLECTION"}
+      },
+      "expected": false
+    }
+  ]
+}

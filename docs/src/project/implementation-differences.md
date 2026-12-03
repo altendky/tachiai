@@ -400,10 +400,18 @@ Instance-bound Twitch grants live in a separate private database, with exact
 client/user/scope checks, durable revision comparison and any provider-stated
 expiry. Like native Android, the browser adds no local lifetime cap of its own
 ([2026-12-02 decision](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02))
-and drops the former seven-day deadline from older records when read. Unlike
-native Android, the browser account never refreshes: a passed provider expiry or
-a Twitch rejection requires reconnecting there. Native Android uses its encrypted
-no-backup stores and Keystore. Browser origin storage is not an OS keystore;
+and drops the former seven-day deadline from older records when read. As on
+native Android, a passed provider expiry or Twitch's 401 (from validation or a
+Helix request) refreshes the pair with the public-client refresh, and only a
+rejected, mismatched, late or lost refresh requires reconnecting; see
+[web and desktop refresh](twitch-catalog-authorization.md#web-and-desktop-refresh--2026-12-02).
+The mechanism differs: the durable refresh marker is a field of the same
+IndexedDB record, and Android's process-local registry is replaced by an
+in-page flight shared per stored pair plus a per-instance Web Lock, so tabs and
+windows of one origin share one refresh and a user arriving during it waits
+for its result. The browser validates the saved pair on each restoration, check
+and request rather than on Android's foreground hourly schedule. Native
+Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
 
@@ -491,7 +499,8 @@ carries its provider's hosts for the whole app, so both feeds of one provider
 must use the same first route ([UX-014](ux-variations.md)); provider
 instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
-[its README](../../../apps/desktop/README.md).
+[its README](../../../apps/desktop/README.md). They stay in the app origin's
+IndexedDB and refresh through the browser code described above.
 
 A saved WireGuard route's public key, shown beside it as on Android, is
 derived in the main process with Node's WebCrypto X25519 and sent with the
@@ -513,6 +522,19 @@ the device clock; desktop removes a live manifest's top-level standard
 `UTCTiming` elements before its manifest audit, so Shaka also uses the device
 clock, and admits live manifest refreshes at up to 60 a minute instead of the
 replay's three fetches. A channel has no provider viewing window on either.
+
+The picker's collection Episodes page
+([#550](https://github.com/altendky/tachiai/issues/550)) reads a saved ABEMA
+series or season through the same three content-list requests as Android's
+series operation (#622), newest first, one page per fresh anonymous guest
+(guest login and profile, without a media token). The app page makes them
+with the guest bearer, as it does its other ABEMA metadata, and desktop main
+grants CORS only to those three exact request shapes. Android runs each page in
+its metadata runtime, account-bound when an account is saved, and first runs
+the account readiness check (#581); the web lists as a guest, as its ABEMA
+playback prepares, so it has no account check. A chosen episode is saved in
+the public setup's A/B choice as an optional `episode` (collection and child
+identities and the title); a choice without one keeps its two-field form.
 
 ABEMA account connection by email sign-in
 ([#882](https://github.com/altendky/tachiai/issues/882)) ports Android's

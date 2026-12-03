@@ -152,6 +152,17 @@ export const ABEMA_API_RULES: readonly CorsRule[] = [
   { name: 'abema-slot', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/media/slots/*`], methods: ['GET'], headers: ['authorization'],
     matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/media\/slots\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, true) &&
       url.search === '?include=payperview' },
+  // A saved series' episodes (#550): the content-list chain ABEMA's series
+  // page uses (#622), with exactly the queries the app's series adapter builds.
+  { name: 'abema-contentlist-series', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/series/*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/contentlist\/series\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/, true) &&
+      url.search === '?includes=liveEvent%2Cslot' },
+  { name: 'abema-contentlist-sections', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/episodeGroups/*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/contentlist\/episodeGroups\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/sections$/, true) &&
+      /^\?seasonId=[A-Za-z0-9][A-Za-z0-9_-]{0,127}&premiumUser=false$/.test(url.search) },
+  { name: 'abema-contentlist-contents', patterns: [`https://${ABEMA_SERVICE_HOST}/v1/contentlist/episodeGroups/*`], methods: ['GET'], headers: ['authorization'],
+    matches: url => host(url, ABEMA_SERVICE_HOST) && path(url, /^\/v1\/contentlist\/episodeGroups\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/contents$/, true) &&
+      /^\?seasonId=[A-Za-z0-9][A-Za-z0-9_-]{0,127}&orderType=desc&limit=20&offset=(?:0|[1-9][0-9]{0,3})&includes=liveEvent%2Cslot&viewingTypes=[1-9][0-9]?(?:%2C[1-9][0-9]?){0,3}$/.test(url.search) },
   { name: 'abema-region-page', patterns: ['https://abema.tv/now-on-air/abema-news'], methods: ['GET'], headers: [],
     matches: url => host(url, 'abema.tv') && path(url, /^\/now-on-air\/abema-news$/) },
   { name: 'abema-region-cdn', patterns: ABEMA_REGION_CDN_HOSTS.map(name => `https://${name}/region`), methods: ['GET'], headers: [],

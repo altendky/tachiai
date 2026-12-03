@@ -8,7 +8,10 @@ import { ABEMA_APP_VERSION } from './abema-bundles';
 import type { FeedFailureReason } from './feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailurePhase, type PlaybackFailureStage } from './playback-failure';
 
-export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch }
+// metadata: a guest only for catalog reads (the series content list, #622),
+// as Android's metadata runtime: guest login and profile, no media token, and
+// it never prepares a source.
+export interface AbemaAppGuestOptions { signal: AbortSignal; lifetimeMs?: number; fetch?: typeof fetch; metadata?: boolean }
 export type AbemaAppGuestPhase = 'runtime' | 'guest' | 'profile' | 'token' | 'ready' | 'program' | 'gateway' |
   'region' | 'channel' | 'slot' | 'selection' | 'source' | 'closed';
 export interface AbemaAppGuestDiagnostic { phase: AbemaAppGuestPhase; guestAccepted: boolean; profileMatched: boolean; tokenAccepted: boolean }
@@ -116,12 +119,12 @@ export class AbemaAppGuest {
     try { return await this.fetch(uri, init); }
     catch (error) { if (!this.signal.aborted) this.networkFailed = true; throw error; }
   }
-  private async json(uri: string, init: RequestInit, maximum = 65536): Promise<Record<string, unknown>> {
+  private async json(uri: string, init: RequestInit, maximum = 65536, nodes?: number): Promise<Record<string, unknown>> {
     this.active(); this.status = undefined;
     const response = await this.request(uri, { ...init, mode: 'cors', credentials: 'omit', redirect: 'error', cache: 'no-store', signal: this.signal });
     this.status = httpStatus(response.status);
     this.active(); if (response.status !== 200 || response.redirected) throw refused();
-    const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum); this.active();
+    const value = abemaAppJson(await abemaAppBody(response, maximum, this.signal), maximum, nodes); this.active();
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
   }
   private async prepare(): Promise<void> {
@@ -141,7 +144,9 @@ export class AbemaAppGuest {
     const profile = await this.json('https://api.p-c3-e.abema-tv.com/v1/users/' + context.userId, {
       method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer } });
     if (!profile.profile || typeof profile.profile !== 'object' || (profile.profile as Record<string, unknown>).userId !== context.userId) throw refused();
-    this.state.profileMatched = true; this.state.phase = 'token';
+    this.state.profileMatched = true;
+    if (this.options.metadata) { this.state.phase = 'ready'; return; }
+    this.state.phase = 'token';
     const query = new URLSearchParams({ osName: 'pc', osVersion: '1.0.0', osLang: this.browser.osLang,
       osTimezone: this.browser.osTimezone, appVersion: ABEMA_APP_VERSION });
     const token = await this.json('https://api.p-c3-e.abema-tv.com/v1/media/token?' + query, {
@@ -152,7 +157,7 @@ export class AbemaAppGuest {
   async replay(episodeId: string, expected?: AbemaAppReplayScope): Promise<AbemaAppReplayPacket> {
     this.active();
     const scope = expected ? abemaAppReplayScope(expected) : undefined;
-    if (episodeId !== (scope?.episodeId ?? ABEMA_APP_REPLAY) || this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime) throw refused();
+    if (episodeId !== (scope?.episodeId ?? ABEMA_APP_REPLAY) || this.options.metadata || this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime) throw refused();
     this.sourceUsed = true;
     try {
       this.state.phase = 'program';
@@ -219,7 +224,7 @@ export class AbemaAppGuest {
   async live(expected: AbemaAppLiveScope): Promise<AbemaAppLivePacket> {
     this.active();
     const scope = abemaAppLiveScope(expected);
-    if (this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime) throw refused();
+    if (this.options.metadata || this.sourceUsed || this.state.phase !== 'ready' || !this.#context || !this.#runtime) throw refused();
     this.sourceUsed = true;
     try {
       const context = this.#context, bearer = { Accept: 'application/json', Authorization: 'Bearer ' + context.bearer };
@@ -260,6 +265,18 @@ export class AbemaAppGuest {
       if (JSON.stringify(result).length > 32768) throw refused();
       this.state.phase = 'source'; return result;
     } catch (error) { const failure = this.failure(error); this.close(); throw failure; }
+  }
+  // A metadata guest's bearer GET of one series content-list document (#622).
+  // Only the exact URIs abema-app-series builds reach here; the reply is the
+  // HTTP status and, for 200, the strictly parsed object.
+  async contentList(uri: string, maximum: number): Promise<{ status?: number; value?: Record<string, unknown> }> {
+    this.active();
+    if (!this.options.metadata || this.state.phase !== 'ready' || !this.#context ||
+      !uri.startsWith('https://api.p-c3-e.abema-tv.com/v1/contentlist/')) throw refused();
+    try {
+      return { status: 200, value: await this.json(uri, { method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer ' + this.#context.bearer } },
+        maximum, 50000) };
+    } catch { this.active(); return { status: this.status }; }
   }
   diagnostic(): AbemaAppGuestDiagnostic { return { ...this.state }; }
   close(): void {

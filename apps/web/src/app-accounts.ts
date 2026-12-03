@@ -1,10 +1,11 @@
 import type { AppProvider, AppResource } from './app-config';
-import type { AppAccounts, AppAccountView, AppCatalogAccess, AppCatalogQuery } from './app-services';
+import { AppEpisodesError, type AppAccounts, type AppAccountView, type AppCatalogAccess, type AppCatalogQuery } from './app-services';
 import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
 import { TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
 import { TwitchAppAccountStore } from './twitch-app-account-store';
 import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
 import { AbemaAppCatalog, type AbemaAppChannelQuery } from './abema-app-catalog';
+import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { localPublicLink } from './app-public-links';
 
 const messages = {
@@ -28,7 +29,7 @@ export class BrowserAppAccounts implements AppAccounts {
   private readonly store = new TwitchAppAccountStore();
   private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string }>();
   private readonly providers = new Map<string, AppProvider>();
-  private readonly abema = new Map<string, { catalog: AbemaAppCatalog; routes: string; verified: boolean }>();
+  private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string; verified: boolean }>();
   private readonly listeners = new Set<() => void>();
   private readonly retained = new Map<TwitchAppAccount, number>();
   private readonly detached = new Map<TwitchAppAccount, string>();
@@ -60,17 +61,17 @@ export class BrowserAppAccounts implements AppAccounts {
     this.admitted = false; clearTimeout(this.poll); this.providers.clear();
     for (const entry of this.entries.values()) { entry.off(); void entry.account.dispose(); }
     this.entries.clear();
-    for (const entry of this.abema.values()) entry.catalog.close(); this.abema.clear();
+    for (const entry of this.abema.values()) { entry.catalog.close(); entry.series.close(); } this.abema.clear();
   }
   sync(providers: readonly AppProvider[]) {
     this.admitted = true;
     this.providers.clear(); for (const provider of providers) this.providers.set(provider.id, structuredClone(provider));
     for (const [id, entry] of this.abema) {
       const provider = this.providers.get(id);
-      if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); this.abema.delete(id); }
+      if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); entry.series.close(); this.abema.delete(id); }
     }
     for (const provider of this.providers.values()) if (provider.service === 'abema' && (provider.routes[0] === 'system' || !!this.dependencies.routes && provider.routes.length > 0) && !this.abema.has(provider.id))
-      this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), routes: JSON.stringify(provider.routes), verified: false });
+      this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), series: new AbemaAppSeriesCatalog(), routes: JSON.stringify(provider.routes), verified: false });
     const prior = new Map<string, Promise<void>>();
     for (const [id, entry] of this.entries) {
       if (!this.providers.has(id)) {
@@ -178,7 +179,11 @@ export class BrowserAppAccounts implements AppAccounts {
   refresh(provider: AppProvider, resource: AppResource, signal: AbortSignal) {
     return provider.service === 'abema' ? this.publicAbema(provider, catalog => catalog.refresh(resource, signal)) : new TwitchAppCatalog(this.owned(provider)).refresh(resource, signal);
   }
-  canDiscover(provider: AppProvider) { return provider.service === 'abema' ? this.abema.has(provider.id) && this.abemaRoute(provider) : this.get(provider.id)?.current() === true; }
+  // A pair past Twitch's stated expiry stays discoverable: its next request refreshes it.
+  canDiscover(provider: AppProvider) {
+    const account = this.get(provider.id);
+    return provider.service === 'abema' ? this.abema.has(provider.id) && this.abemaRoute(provider) : account?.current() === true || account?.canRefresh() === true;
+  }
   // The desktop app's ABEMA account adds Android's My List; a browser has no account to read it with.
   private myListAccess(provider: AppProvider): AppCatalogAccess {
     const view = this.dependencies.abema?.observe(provider.id);
@@ -204,6 +209,19 @@ export class BrowserAppAccounts implements AppAccounts {
     }
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
+  }
+  // A saved ABEMA series or exact season offers its episodes on the picker (#550).
+  collectionEpisodes(provider: AppProvider, resource: AppResource) { return provider.service === 'abema' && abemaAppSeriesParent(resource) !== undefined; }
+  // Over the instance's route, as its other ABEMA discovery.
+  async episodes(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal) {
+    const entry = this.abema.get(provider.id), route = provider.routes[0];
+    if (!this.collectionEpisodes(provider, parent)) throw new AppEpisodesError('UNSUPPORTED');
+    if (!entry || !this.current(provider) || !this.abemaRoute(provider)) throw new AppEpisodesError('NOT_VERIFIED');
+    if (route !== 'system' && !await this.dependencies.routes?.ready('abema', route)) throw new AppEpisodesError('NOT_VERIFIED');
+    if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');
+    const page = await entry.series.browse(parent, group, cursor, signal);
+    if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');
+    return page;
   }
   // My List's entries come from the account's own list and are added as listed, as on Android.
   addsListed(provider: AppProvider, query: AppCatalogQuery) {

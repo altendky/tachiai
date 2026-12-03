@@ -805,6 +805,9 @@ is not a tamper-proof elapsed-time guarantee. See the
 [provider-limited lifetime](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02).
 This changes credential ownership, not private
 playback endpoints, media-origin permissions, DRM behavior or background policy.
+The browser and desktop apps apply the same refresh rules to their
+origin-local grants; see
+[web and desktop refresh](twitch-catalog-authorization.md#web-and-desktop-refresh--2026-12-02).
 A bounded consent check observed the exact requested scope and refresh presence,
 with omitted token expiry and rejection before validation. A subsequent check
 passed official client/user/scope validation but returned integer-zero expiry,

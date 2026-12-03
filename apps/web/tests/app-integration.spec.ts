@@ -128,6 +128,66 @@ test('normal provider discovery previews account-derived results and saves exact
   expect(JSON.stringify(config)).not.toContain('OWNEDCODE');
 });
 
+test('catalog result rows match Android: divider, browsable row copy, primary Add icon with state', async ({ page }) => {
+  await page.route(url => url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    const channel = { resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, title: 'Sample channel with a deliberately long title that needs more than two lines at this narrow width to show its ellipsis', availability: 'UNKNOWN' };
+    const video = { resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, title: 'Sample video', availability: 'UNKNOWN' };
+    const calls = window.rowCalls = [];
+    const accounts = { sync() {}, subscribe() { return () => {}; },
+      observe(provider) { return provider.service === 'twitch' ? { status: 'Connected', connected: true, saved: true, busy: false, canForget: true, canCancel: false } : undefined; },
+      async connect() {}, async validate() {}, cancel() {}, async forget() {},
+      async lookup() { return video; }, async refresh(provider, resource) { return resource.kind === 'video' ? video : channel; },
+      async browse(provider, query) { calls.push(query); return { entries: 'parent' in query ? [video] : [channel, video] }; } };
+    void bootApp(undefined, accounts);
+  ` }));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.reload();
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
+  const rows = page.locator('.catalog-row');
+  await expect(rows).toHaveCount(2);
+  const browse = page.getByRole('button', { name: /^Browse Sample channel/ });
+  // The row copy itself is the browse control, with the action beside the details.
+  await expect(browse).toHaveClass(/row-copy/);
+  await expect(browse).toHaveAccessibleName('Browse ' + await rows.first().locator('strong').textContent());
+  await expect(browse.locator('.row-action')).toHaveText('Browse videos ›');
+  await expect(browse.locator('.row-details small').first()).toHaveText('Ongoing channel · Availability unknown');
+  await expect(rows.first().locator('strong')).toHaveCSS('-webkit-line-clamp', '2');
+  // The video row has no browse control and no other bordered button.
+  await expect(rows.nth(1).locator('.row-copy')).toHaveText('Sample videoOn-demand video · Availability unknown');
+  await expect(rows.nth(1).getByRole('button')).toHaveCount(1);
+  // A divider under each row, in the outline colour, and Android's minimum height.
+  for (const row of await rows.all()) {
+    await expect(row).toHaveCSS('border-bottom-style', 'solid');
+    await expect(row).toHaveCSS('border-bottom-width', '1px');
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(72);
+  }
+  // Browse control and title share one row box, above that row's divider.
+  const [row, control, title] = await Promise.all([rows.first().boundingBox(), browse.boundingBox(), rows.first().locator('strong').boundingBox()]);
+  for (const box of [control!, title!]) {
+    expect(box.y).toBeGreaterThanOrEqual(row!.y); expect(box.y + box.height).toBeLessThanOrEqual(row!.y + row!.height);
+  }
+  expect(title!.y).toBeGreaterThanOrEqual(control!.y); expect(title!.y + title!.height).toBeLessThanOrEqual(control!.y + control!.height);
+  expect(title!.height).toBeLessThan(3 * 24);
+  // Add: a primary plus icon, state Not added, then a check once added.
+  const add = page.getByRole('button', { name: 'Add Sample video', exact: true });
+  await expect(add).toHaveAttribute('aria-description', 'Not added');
+  await expect(add.locator('svg path')).toHaveAttribute('d', 'M11,5H13V11H19V13H13V19H11V13H5V11H11Z');
+  expect(await add.evaluate(element => { const box = element.getBoundingClientRect(); return [box.width, box.height]; })).toEqual([48, 48]);
+  await expect(add).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  const gold = await page.locator('.tachiai-app').evaluate(element => getComputedStyle(element).getPropertyValue('--gold').trim());
+  expect(await add.evaluate(element => getComputedStyle(element).color)).toBe(await page.evaluate(gold => { const probe = document.createElement('span'); probe.style.color = gold; document.body.append(probe); const value = getComputedStyle(probe).color; probe.remove(); return value; }, gold));
+  await add.click();
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute('aria-description', 'Already added');
+  await expect(add.locator('svg path')).toHaveAttribute('d', 'M9,16.2L4.8,12L3.4,13.4L9,19L21,7L19.6,5.6Z');
+  // Enter on the focused row copy browses the broadcaster's videos.
+  await browse.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /^Videos from Sample channel/ })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).rowCalls.at(-1))).toEqual({ parent: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' } });
+});
+
 test('activation keeps QR, explicit provider link and code, without persisting the challenge in public setup', async ({ page }) => {
   await injectAccounts(page);
   await page.getByRole('button', { name: 'Reconnect Twitch', exact: true }).click();

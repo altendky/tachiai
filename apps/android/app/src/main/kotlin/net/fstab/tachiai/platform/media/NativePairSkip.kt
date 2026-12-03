@@ -139,6 +139,39 @@ internal fun nativeLivePlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>):
         keepsOffset = feeds.size == 1)
 }
 
+// Start over in a view pairing a replay with a live feed (user, 2026-12-02):
+// each replay moves back to its start (0:00) and a live feed is not moved, so
+// the offset is not kept. As with any pair move, if a feed is not ready or is
+// in an advertisement, or a replay can't seek, none moves. NO_CHANGE names a
+// replay already at its start.
+internal fun nativeReplayStartPlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>): NativePairSkipPlan {
+    if (feeds.isEmpty()) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+    val targets = mutableListOf<NativeSkipTarget>()
+    var atStart: NativeMixedSide? = null
+    var live = false
+    for (side in NativeMixedSide.entries.filter { it in feeds }) {
+        val sample = feeds[side]
+        if (sample == null || sample.state != 3) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side)
+        if (sample.playingAd) return NativePairSkipPlan(NativeSeekOutcome.AD_BLOCKED, blockedBy = side)
+        if (sample.live || sample.dynamic) { live = true; continue }
+        if (!sample.seekable) return NativePairSkipPlan(NativeSeekOutcome.UNSUPPORTED, blockedBy = side)
+        val position = sample.positionMs
+        val duration = sample.durationMs
+        if (position == null || duration == null || duration <= 0)
+            return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = side)
+        if (position > duration || position < 0) return NativePairSkipPlan(NativeSeekOutcome.OUTSIDE_WINDOW, blockedBy = side)
+        if (position == 0L) { atStart = atStart ?: side; continue }
+        val checked = nativeSeekPlan(sample, 0)
+        if (checked.outcome != NativeSeekOutcome.REQUESTED || checked.targetMs != 0L)
+            return NativePairSkipPlan(if (checked.outcome == NativeSeekOutcome.REQUESTED) NativeSeekOutcome.UNAVAILABLE
+                else checked.outcome, blockedBy = side)
+        targets += NativeSkipTarget(side, position, 0)
+    }
+    if (targets.isEmpty()) return NativePairSkipPlan(NativeSeekOutcome.NO_CHANGE, limitedBy = atStart)
+    return NativePairSkipPlan(NativeSeekOutcome.REQUESTED, targets.minOf { it.targetMs - it.fromMs }, targets,
+        keepsOffset = !live)
+}
+
 private fun pairSkipPlan(feeds: Map<NativeMixedSide, NativeTimingSnapshot?>, deltaMs: Long,
     toLive: Boolean): NativePairSkipPlan {
     if (feeds.isEmpty()) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)

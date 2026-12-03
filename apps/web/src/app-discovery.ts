@@ -10,6 +10,21 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) => {
 };
 const button = (title: string, run: () => void) => { const value = node('button', title); value.type = 'button'; value.onclick = run; return value; };
 
+// Android's entryDetails (StreamManagementScreen.kt). Web catalog entries do
+// not yet carry a known availability, schedule or length, so only the intent
+// and Availability unknown apply.
+const intentDetails = { CHANNEL: 'Ongoing channel', BROADCAST: 'Specific broadcast', VIDEO: 'On-demand video',
+  COLLECTION: 'Show / series · choose an item before playback' } as const;
+const availabilityDetails = { UNKNOWN: 'Availability unknown' } as const;
+export const entryDetails = (entry: Entry) => `${intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}`;
+// Android's stream_plus and stream_check drawables.
+const icon = (path: string) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '24'); svg.setAttribute('height', '24'); svg.setAttribute('aria-hidden', 'true');
+  shape.setAttribute('d', path); shape.setAttribute('fill', 'currentColor'); svg.append(shape); return svg;
+};
+const PLUS = 'M11,5H13V11H19V13H13V19H11V13H5V11H11Z', CHECK = 'M9,16.2L4.8,12L3.4,13.4L9,19L21,7L19.6,5.6Z';
+
 // Android's catalogAccessExplanation and catalogFailureExplanation
 // (StreamManagementScreen.kt), for collections that need separate access.
 // CHECKING reads as Android's not-yet-loaded access.
@@ -159,12 +174,22 @@ export class AppStreamDiscovery {
     }
     if (frame && !frame.entries.length && !this.loading && !this.message) container.append(node('p', 'No catalog items found.'));
     for (const entry of frame?.entries ?? []) {
-      const row = node('div'); row.className = 'settings-row'; const copy = node('div'); copy.className = 'row-copy'; copy.append(node('strong', entry.title), node('small', 'Availability unknown'));
-      if (entry.resource.kind === capabilities.children?.kind) {
-        const browse = button(capabilities.children.label, () => { this.parent = this.frame; void this.load({ parent: entry.resource }, capabilities.children!.heading + ' ' + entry.title); }); browse.disabled = this.loading || this.saving; copy.append(browse);
+      // Android's catalog row: the title and details browse its children, with
+      // the action beside the details, a primary Add icon and a divider below.
+      const row = node('div'); row.className = 'settings-row catalog-row'; const children = entry.resource.kind === capabilities.children?.kind ? capabilities.children : undefined;
+      const copy = children ? node('button') : node('div'); copy.className = 'row-copy';
+      const details = node('span'); details.className = 'row-details'; details.append(node('small', entryDetails(entry)));
+      copy.append(node('strong', entry.title), details);
+      if (children && copy instanceof HTMLButtonElement) {
+        copy.type = 'button'; copy.setAttribute('aria-label', 'Browse ' + entry.title); copy.setAttribute('aria-description', children.label);
+        copy.onclick = () => { this.parent = this.frame; void this.load({ parent: entry.resource }, children.heading + ' ' + entry.title); };
+        copy.disabled = this.loading || this.saving;
+        const action = node('small', children.label + ' ›'); action.className = 'row-action'; action.setAttribute('aria-hidden', 'true'); details.append(action);
       }
       const already = provider.streams.some(stream => samePublicResource(stream.resource, entry.resource));
-      const add = button(already ? '✓' : '+', () => this.save(entry)); add.setAttribute('aria-label', 'Add ' + entry.title); add.disabled = already || provider.streams.length >= 32 || this.loading || this.saving;
+      const add = button('', () => this.save(entry)); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
+      add.setAttribute('aria-label', 'Add ' + entry.title); add.setAttribute('aria-description', already ? 'Already added' : 'Not added');
+      add.disabled = already || provider.streams.length >= 32 || this.loading || this.saving;
       row.append(copy, add); container.append(row);
     }
     if (frame?.cursor) { const more = button('More items', () => { void this.load(frame.query, frame.title, true); }); more.disabled = this.loading || this.saving; container.append(more); }

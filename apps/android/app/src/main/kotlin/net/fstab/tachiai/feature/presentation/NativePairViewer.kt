@@ -144,6 +144,9 @@ internal class NativePairViewer(
     // Start over moves back to the earliest feed's start, keeping a pair's
     // offset, and forgets remembered positions (#655 part 2).
     private val onStartOver: (() -> NativePairSkipPlan)? = null,
+    // A view pairing a replay with a live feed (user, 2026-12-02): Start over
+    // is offered while the live feed plays and moves only the replay to 0:00.
+    private val startOverWithLive: Boolean = false,
     // The target feed's thumbnail above the scrub bar while choosing (#673).
     private val scrubPreviews: ViewerScrubPreviews? = null,
     // A feed's Translate text in video inputs (#664); null leaves the feature out.
@@ -205,7 +208,8 @@ internal class NativePairViewer(
     // positionMs and durationMs are scrub-bar coordinates: on a live target
     // (#660) the bar is its window, durationMs is its live point and the
     // position is shown as the distance behind it. anyLive: a selected feed
-    // is live, so replay-only actions such as Start over stay hidden.
+    // is live, so replay-only actions such as Start over stay hidden, except
+    // in a replay-and-live view (see startOverTarget).
     private data class TransportTarget(val side: NativeMixedSide, val positionMs: Long, val durationMs: Long,
         val live: Boolean = false, val anyLive: Boolean = false)
     private var transport: TransportTarget? = null
@@ -564,6 +568,20 @@ internal class NativePairViewer(
         val side = (listOf(primary) + NativeMixedSide.entries).firstOrNull { it in targets } ?: return null
         return targets.getValue(side).copy(anyLive = anyLive)
     }
+    // Start over's feed: in a replay view the transport target while no feed
+    // is live; in a replay-and-live view the replay itself, which alone moves
+    // to 0:00 (user, 2026-12-02), even while the live feed can't skip.
+    private fun startOverTarget(): TransportTarget? {
+        if (!startOverWithLive) return transportTarget()?.takeIf { !it.anyLive }
+        val available = selectedMembers()
+        return NativeMixedSide.entries.filter { it in selectedSides && feedMessage(it) == null }.firstNotNullOfOrNull { side ->
+            val snapshot = available.getOrNull(side.ordinal)?.let { runCatching { it.timingSnapshot() }.getOrNull() }
+            val position = snapshot?.positionMs
+            val duration = snapshot?.durationMs
+            if (snapshot == null || snapshot.live || snapshot.dynamic || position == null || duration == null || duration <= 0) null
+            else TransportTarget(side, position.coerceIn(0, duration), duration)
+        }
+    }
     // While a delay builds (#618) the pair is busy, but Pause, Back to live,
     // Live or a skip cancels the build instead of waiting, and a Timing step
     // adjusts it.
@@ -653,12 +671,15 @@ internal class NativePairViewer(
     private fun startOver() {
         if (!isAttachedToWindow || visibility != VISIBLE) return
         val action = onStartOver ?: return
-        val target = transportTarget()?.takeIf { !it.anyLive } ?: return
+        val target = startOverTarget() ?: return
         if (playbackBusy()) { showNotice("Wait for the current adjustment to finish."); return }
         cancelScrub(); queuedSkipMs = 0L; liveQueued = false
+        // The scrub bar follows the transport target, which may be the live feed.
+        val shownSide = if (startOverWithLive) transportTarget()?.side else target.side
         val plan = runCatching { action() }.getOrElse { NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE) }
         val moved = plan.targets.firstOrNull { it.side == target.side }?.targetMs
-        if (plan.outcome == NativeSeekOutcome.REQUESTED || plan.outcome == NativeSeekOutcome.CLAMPED) skipDispatched(moved)
+        if (plan.outcome == NativeSeekOutcome.REQUESTED || plan.outcome == NativeSeekOutcome.CLAMPED)
+            skipDispatched(plan.targets.firstOrNull { it.side == shownSide }?.targetMs)
         startOverNotice(plan, moved, target.durationMs, hasPairSlots)?.let(::showNotice)
         refresh()
     }
@@ -1285,7 +1306,7 @@ internal class NativePairViewer(
     private fun showMore(anchor: View) {
         val shownPair = pair()
         showMenu(anchor) {
-            if (onStartOver != null && transportTarget()?.anyLive == false) menu.add("Start over").apply {
+            if (onStartOver != null && startOverTarget() != null) menu.add("Start over").apply {
                 isEnabled = !playbackBusy()
                 setOnMenuItemClickListener { startOver(); true }
             }

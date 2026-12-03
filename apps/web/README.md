@@ -20,10 +20,10 @@ The target is static hosting with data stored in the user's browser, without a
 Tachiai runtime backend. Twitch's normal entry now has instance-bound saved
 accounts, validated restoration, device activation/QR, reconnect, cancellation,
 Check/Forget, public resource lookup, Following/live/search/video discovery and
-independent feed players in the common viewer. It uses the native seven-day
-local retention policy alongside any finite provider expiry. Returning to Sources
-closes players and keeps the remembered account. Automatic grant refresh is not
-implemented; expired authorization requires reconnecting.
+independent feed players in the common viewer. As on Android, only Twitch's
+stated expiry bounds a grant, and a passed expiry or Twitch's 401 refreshes the
+pair; only a rejected or lost refresh requires reconnecting. Returning to Sources
+closes players and keeps the remembered account.
 
 Routes imports all five native configuration formats with preview and explicit
 Save, an encrypted separate IndexedDB inventory, ordered provider assignment and

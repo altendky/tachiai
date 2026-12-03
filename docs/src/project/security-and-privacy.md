@@ -805,9 +805,11 @@ is not a tamper-proof elapsed-time guarantee. See the
 [provider-limited lifetime](twitch-catalog-authorization.md#provider-limited-lifetime--2026-12-02).
 This changes credential ownership, not private
 playback endpoints, media-origin permissions, DRM behavior or background policy.
-The browser and desktop apps apply the same refresh rules to their
-origin-local grants; see
+The browser and desktop apps apply the same refresh rules to their saved
+grants; see
 [web and desktop refresh](twitch-catalog-authorization.md#web-and-desktop-refresh--2026-12-02).
+The browser keeps them origin-local, and the desktop app in its main process; see
+[desktop Twitch grant storage](#desktop-twitch-grant-storage--975).
 A bounded consent check observed the exact requested scope and refresh presence,
 with omitted token expiry and rejection before validation. A subsequent check
 passed official client/user/scope validation but returned integer-zero expiry,
@@ -1430,6 +1432,38 @@ reaches each route's sidecar with that sidecar's own fresh credentials, and
 refuses a routed provider's hosts rather than send them direct. After any
 change to which route carries a provider, connections opened under the
 previous choice are closed. Nothing logs profiles or credentials.
+
+### Desktop Twitch grant storage — #975
+
+The desktop app keeps each provider instance's Twitch grant record in its main
+process, encrypted with Electron `safeStorage` (`twitch-accounts/<instance>.bin`)
+with the same keyring and ciphertext checks as saved routes and ABEMA grants,
+instead of in the app origin's IndexedDB. Android keeps it in Keystore-protected
+storage. Without a usable OS keyring (Linux's fixed-key `basic_text` fallback)
+Twitch accounts are unavailable rather than stored weakly. Forget then deletes
+the file, as ABEMA's Forget does, and reports revocation as unconfirmed because
+the grant cannot be read.
+
+Only storage moves. The page still makes Twitch's device-flow, validation,
+refresh, revocation and Helix requests, so it reads the grant through the
+bridge as the browser reads it from IndexedDB. The encryption protects the grant
+at rest, not from compromised app-origin script. ABEMA's bearer stays in main
+because main also makes ABEMA's account requests. The bridge, in the same
+preload, offers reading, compare-and-set replacement, Forget and the one-time
+move of one instance's record. Main refuses any call that is not from the app
+window's top frame, or whose instance id, revision or grant fails the shared
+record rules (`apps/web/src/twitch-app-grant.ts`), and bounds the stored record
+to 16 KiB. After a change, main sends only the instance id to other app
+windows. Nothing logs a grant.
+
+Records an earlier desktop build saved in IndexedDB move once, at startup. Main
+saves each one only when that instance has no protected record, then reads the
+encrypted copy back and compares it. Only after that does the page delete its
+IndexedDB copy, and once every record is gone it deletes the database. A crash,
+a refused save or unavailable OS encryption leaves the IndexedDB copy for the
+next start. A record that is not a valid grant is deleted without being moved.
+Forget also deletes an instance's copy that has not moved yet (revoking it when
+it can be read), so a later move cannot bring back a forgotten grant.
 
 ## Media boundary
 

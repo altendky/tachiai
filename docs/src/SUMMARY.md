@@ -4,6 +4,8 @@
   - [Requirements](project/requirements.md)
   - [Architecture](project/architecture.md)
   - [Shared Rust core](project/shared-rust-core.md)
+  - [Core data model](project/core-data-model.md)
+  - [Core route ownership engine](project/core-route-ownership.md)
   - [Provider integrations](project/provider-integrations.md)
   - [ABEMA catalog and account access](project/abema-catalog-access.md)
   - [Language assistance for provider account pages](project/provider-page-language-assistance.md)

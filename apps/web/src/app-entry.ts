@@ -5,5 +5,6 @@ import { desktopAppRoutes } from './app-route-desktop';
 import { desktopPairOffsets } from './app-pair-offsets-desktop';
 import { BrowserPairOffsets } from './app-pair-offset-store';
 import { desktopAbemaAccounts } from './app-abema-account-desktop';
-const accounts = new BrowserAppAccounts({ abema: desktopAbemaAccounts(), routes: desktopAppRoutes() });
+import { desktopTwitchAccounts } from './app-twitch-account-desktop';
+const accounts = new BrowserAppAccounts({ abema: desktopAbemaAccounts(), routes: desktopAppRoutes(), twitch: desktopTwitchAccounts() });
 void bootApp(new BrowserAppPlayback(accounts, desktopAppRoutes(), desktopPairOffsets() ?? new BrowserPairOffsets()), accounts);

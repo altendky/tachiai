@@ -281,11 +281,11 @@ test('Watch plays each chosen episode as its own feed, labeled with the episode 
       .watch({ A: { itemId: id, instanceId }, B: null }, [series]).then(() => 'played', error => error.message);
   ` }));
   await page.goto('app.html');
-  await expect(page.locator('#chip-A')).toHaveText('A · ABEMA · 十二日目');
-  await expect(page.locator('#chip-B')).toHaveText('B · ABEMA · Day 10');
+  await expect(page.locator('#mute-A')).toHaveAttribute('aria-label', 'Mute A · ABEMA · 十二日目');
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · ABEMA · Day 10');
   await expect.poll(() => page.evaluate(() => (window as any).episodeOffsetReads)).toEqual([await page.evaluate(() => (window as any).expectedOffsetKey)]);
   expect(await page.evaluate(() => (window as any).episodeRefusal)).toBe('Selected stream unavailable.');
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click();
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   expect(await page.evaluate(() => (window as any).episodeWatch)).toBe('done');
 });

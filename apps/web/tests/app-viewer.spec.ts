@@ -68,7 +68,8 @@ test('app viewer reuses common controls with arbitrary identities and holds Watc
   expect(await page.evaluate(() => (window as any).appViewerOwned.viewer.blocked)).toBe(false);
   await page.locator('#watch').click(); await playing(page);
   await expect(page.locator('#quality-fields fieldset')).toHaveCount(4);
-  await expect(page.locator('#advance-A button')).toHaveCount(5);
+  await expect(page.locator('#advance-A button[data-step]')).toHaveCount(5);
+  await expect(page.locator('#advance-A button').last()).toHaveText('Mark');
   await page.evaluate(() => (window as any).appViewerOwned.viewer.stop());
   expect(await page.evaluate(() => (window as any).appViewerOwned.record)).toMatchObject({ created: 4, closed: 4, completions: 2, subscriptions: 0 });
 });

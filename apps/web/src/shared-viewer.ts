@@ -9,10 +9,10 @@ import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetAction, pairOffsetView } from './pair-offset';
 import { feedPane } from './feed-pane';
-import { NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
-  adjustmentText, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
+import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
+  adjustmentText, markStatus, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
-import { liveNoticeText, resumingText, skipAmountText, skipRefusalText, startOverText, transportPositionDescription,
+import { eventMarkText, liveNoticeText, resumingText, skipAmountText, skipRefusalText, startOverText, transportPositionDescription,
   transportPositionText } from './timing-text';
 import type { PairMove, TransportTarget } from './pair';
 import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
@@ -278,6 +278,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('overall-label').textContent = `Overall · ${state.mix.overall}%`;
     element('mix-label').textContent = `Mix A ↔ B · ${state.mix.balance}% toward B (50% = equal)`;
     const labels = { A: label(state, 'A'), B: label(state, 'B') };
+    const marks = pair.markView();
+    element('mark-result').textContent = eventMarkText(marks.notice);
+    element('mark-result').setAttribute('aria-label', `Event marks for ${labels.A} and ${labels.B}: ${element('mark-result').textContent}`);
     element('balance').setAttribute('aria-label', `Mix: ${labels.A} to ${labels.B}; centre is equal`);
     element('toward-A').setAttribute('aria-label', `Mix one percent toward ${labels.A}; hold to repeat`);
     element('toward-B').setAttribute('aria-label', `Mix one percent toward ${labels.B}; hold to repeat`);
@@ -309,10 +312,18 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`mute-${side}`).textContent = `${muted ? 'Unmute' : 'Mute'} ${side}`;
       element(`mute-${side}`).setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} ${labels[side]}`);
       element(`mute-${side}`).setAttribute('aria-pressed', String(muted));
-      for (const button of element(`advance-${side}`).querySelectorAll('button')) {
+      // Android's rows: "Advance <feed>", its steps and Mark (#973).
+      element(`advance-${side}-label`).textContent = `Advance ${labels[side]}`;
+      for (const button of element(`advance-${side}`).querySelectorAll<HTMLButtonElement>('button[data-step]')) {
         button.disabled = state.busy || state.skipping || state.savingQuality || !SIDES.every((candidate) => state.feeds[candidate]?.state === 'ready');
         button.setAttribute('aria-label', `Advance ${labels[side]} by ${button.textContent} relative to ${labels[other]}`);
       }
+      const mark = element<HTMLButtonElement>(`mark-${side}`), marked = marks.marked[side];
+      mark.textContent = marked ? 'Marked' : 'Mark';
+      mark.setAttribute('aria-label', `Mark matching event in feed ${labels[side]}`);
+      mark.setAttribute('aria-pressed', String(marked));
+      mark.setAttribute('aria-description', marked ? 'Event marked; activate to clear both marks' : 'Event not marked');
+      mark.disabled = state.busy || state.skipping || !(marked || marks.canMark);
       for (const kind of ['video', 'audio'] as const) {
         const field = `quality-${side}-${kind}`, read = pair.readQuality(side, kind), control = feed?.quality[kind];
         const select = element<HTMLSelectElement>(field);
@@ -453,7 +464,13 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.
     if (pair.observe().busy) setStatus(TIMING_HOLDING);
-    void result.then(value => setStatus(timingStatus(value, stepMs)));
+    void result.then(value => setStatus(timingStatus(value, stepMs, pair.lastTiming)));
+  };
+  // Mark: a second mark that requested an alignment reports it as Android's.
+  const markEvent = (side: Side) => {
+    const result = pair.mark(side);
+    if (pair.observe().busy) setStatus(MARK_HOLDING);
+    void result.then(value => { const attempt = pair.lastTiming; if (attempt?.kind === 'align') setStatus(markStatus(value, attempt)); });
   };
 
   for (const side of SIDES) for (const kind of ['video', 'audio'] as const) {
@@ -742,10 +759,14 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     };
     for (const step of TIMING_STEPS) {
       const button = document.createElement('button');
-      button.textContent = `${step / 1000} s`;
+      button.textContent = `${step / 1000} s`; button.dataset.step = String(step);
       button.onclick = () => { reveal(); timing(pair.advance(side, step), step); };
       generated.push(button); element(`advance-${side}`).append(button);
     }
+    const mark = document.createElement('button');
+    mark.id = `mark-${side}`; mark.textContent = 'Mark';
+    mark.onclick = () => { reveal(); markEvent(side); };
+    generated.push(mark); element(`advance-${side}`).append(mark);
   }
   if (bootstrap.picker !== false) element('watch').onclick = () => { controls = true; panel = undefined; menu = false; void pair.watch(); };
   if (bootstrap.picker !== false) element('back').onclick = () => { void back(); };

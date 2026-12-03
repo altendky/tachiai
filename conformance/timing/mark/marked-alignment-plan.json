@@ -1,0 +1,1225 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 10000,
+            "side": "b",
+            "targetClockMs": 9030000,
+            "targetMs": 30000
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 11000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 11000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 20000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -10000
+      },
+      "name": "safer exact single B wins over A near its live left edge"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 5000,
+            "side": "a",
+            "targetClockMs": 1025000,
+            "targetMs": 25000
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": 5000
+      },
+      "name": "healthy preferred single is retained when splitting has worse live margin"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 30000,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": -14999,
+            "side": "a",
+            "targetClockMs": 1005001,
+            "targetMs": 5001
+          },
+          {
+            "liveClock": true,
+            "movementMs": 5001,
+            "side": "b",
+            "targetClockMs": 1055001,
+            "targetMs": 55001
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": -20000
+      },
+      "name": "exact boundary single gives way to a materially safer interior split"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 30500,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 18450,
+            "side": "a",
+            "targetClockMs": 1057950,
+            "targetMs": 57950
+          },
+          {
+            "liveClock": true,
+            "movementMs": -7950,
+            "side": "b",
+            "targetClockMs": 9002050,
+            "targetMs": 2050
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 39500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 39500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 10000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 10000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": 26400
+      },
+      "name": "combined twenty six point four seconds remains valid without a minimum margin (1)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 30500,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": -18450,
+            "side": "a",
+            "targetClockMs": 1002050,
+            "targetMs": 2050
+          },
+          {
+            "liveClock": true,
+            "movementMs": 7950,
+            "side": "b",
+            "targetClockMs": 9057950,
+            "targetMs": 57950
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "combined twenty six point four seconds remains valid without a minimum margin (2)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": false,
+            "movementMs": -10000,
+            "side": "a",
+            "targetClockMs": 1000,
+            "targetMs": 1000
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 11000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": false,
+          "live": false,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 11000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null
+        },
+        "b": {
+          "bufferedMs": 20000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": false,
+          "live": false,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null
+        },
+        "deltaMs": -10000
+      },
+      "name": "replay-only preference and replay alternative avoid unnecessary live seeks (1)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": false,
+            "movementMs": -5000,
+            "side": "b",
+            "targetClockMs": 15000,
+            "targetMs": 15000
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 20000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": false,
+          "live": false,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null
+        },
+        "deltaMs": 5000
+      },
+      "name": "replay-only preference and replay alternative avoid unnecessary live seeks (2)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": -2000,
+            "side": "a",
+            "targetClockMs": 1028000,
+            "targetMs": 28000
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": -2000
+      },
+      "name": "one second or less of improvement does not add a second SDK seek (1)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": -200,
+            "side": "a",
+            "targetClockMs": 1029800,
+            "targetMs": 29800
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": -200
+      },
+      "name": "one second or less of improvement does not add a second SDK seek (2)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 1,
+            "side": "a",
+            "targetClockMs": 1030001,
+            "targetMs": 30001
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": 1
+      },
+      "name": "one second or less of improvement does not add a second SDK seek (3)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 200,
+            "side": "a",
+            "targetClockMs": 1030200,
+            "targetMs": 30200
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": 200
+      },
+      "name": "one second or less of improvement does not add a second SDK seek (4)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 2000,
+            "side": "a",
+            "targetClockMs": 1032000,
+            "targetMs": 32000
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 30000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 30000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": 2000
+      },
+      "name": "one second or less of improvement does not add a second SDK seek (5)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "noChange",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": 0
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (1)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "adBlocked",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": true,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (2)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": false,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (3)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 10000,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": -1,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (4)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 10000,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 60001,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (5)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 10000,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (6)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 10000,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": false,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (7)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 10000,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": null,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (8)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 21500,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 20500,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 20500,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 59000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 59000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": -26400
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (9)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": 120000,
+        "delayLimited": false,
+        "outcome": "requested",
+        "targets": [
+          {
+            "liveClock": true,
+            "movementMs": 60000,
+            "side": "a",
+            "targetClockMs": 1060000,
+            "targetMs": 60000
+          },
+          {
+            "liveClock": true,
+            "movementMs": -60000,
+            "side": "b",
+            "targetClockMs": 1000000,
+            "targetMs": 0
+          }
+        ]
+      },
+      "input": {
+        "a": {
+          "bufferedMs": 0,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 0,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "b": {
+          "bufferedMs": 60000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 60000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000
+        },
+        "deltaMs": 120000
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (10)"
+    },
+    {
+      "expected": {
+        "availableMagnitudeMs": null,
+        "delayLimited": false,
+        "outcome": "unavailable",
+        "targets": []
+      },
+      "input": {
+        "a": null,
+        "b": {
+          "bufferedMs": 50000,
+          "canSeekDefault": true,
+          "defaultPositionMs": null,
+          "durationMs": 60000,
+          "dynamic": true,
+          "live": true,
+          "liveOffsetMs": null,
+          "playRequested": false,
+          "playing": false,
+          "playingAd": false,
+          "positionMs": 50000,
+          "ready": true,
+          "seekable": true,
+          "speed": "normal",
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000
+        },
+        "deltaMs": 1000
+      },
+      "name": "missing clocks stale positions capability ads and overflow never create a candidate (11)"
+    }
+  ],
+  "description": "Mark's exact alignment (positive `delta_ms` selects later footage in A relative to B), split across both windows only for more than a second of additional live margin. From the Android tests: NativeMarkedAlignmentPlannerTest.",
+  "function": "marked_alignment_plan"
+}

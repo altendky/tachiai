@@ -4,6 +4,7 @@ import kotlin.reflect.KType
 import kotlin.reflect.full.createType
 import net.fstab.tachiai.core.ConformanceVectors
 import net.fstab.tachiai.core.CountdownClock
+import net.fstab.tachiai.core.EventMarkNotice
 import net.fstab.tachiai.core.LiveNotice
 import net.fstab.tachiai.core.OldestResumeNotice
 import net.fstab.tachiai.core.PairOffsetSessionView
@@ -28,6 +29,7 @@ import net.fstab.tachiai.platform.media.LIVE_REWIND_MAX_SPAN_MS
 import net.fstab.tachiai.platform.media.LIVE_SKIP_START_MARGIN_MS
 import net.fstab.tachiai.platform.media.SKIP_END_MARGIN_MS
 import net.fstab.tachiai.platform.media.countdownText
+import net.fstab.tachiai.platform.media.eventMarkText
 import net.fstab.tachiai.platform.media.oldestResumeText
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -53,6 +55,7 @@ class TimingTextConformanceTest {
         "oldest_resume_notice" to text<OldestResumeNotice> { oldestResumeText(it) },
         "replay_resume_notice" to text<ReplayResumeNotice>(nullable = true) { replayResumeText(it) },
         "start_over_notice" to text<StartOverNotice>(nullable = true) { startOverText(it) },
+        "event_mark_notice" to text<EventMarkNotice> { eventMarkText(it) },
         // A host's own reason is shown as given; vectors name it {reason}.
         "pair_offset_session_view" to Renderer(PairOffsetSessionView::class.createType()) { value ->
             (value as PairOffsetSessionView).message?.let { message -> pairOffsetMessageText(message) { "{reason}" } }

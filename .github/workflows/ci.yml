@@ -165,9 +165,10 @@ jobs:
           save-rust-cache: "true"
 
       # The shared suite runs once, on debug. Inspect reuses debug's code and
-      # tests, and release has no tests of its own.
+      # tests, and release has no tests of its own. :core runs the shared
+      # conformance vectors and export checks through the Kotlin binding.
       - working-directory: apps/android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest
 
   android-checks:
     name: Android / Lint and variant tests
@@ -645,6 +646,8 @@ jobs:
           name: tachiai-core-bindings-${{ github.sha }}
           path: |
             build/core/web/
+            build/core/node/
+            build/core/exports.json
             build/core/bindings/swift/
             build/core/bindings/kotlin/
             build/core/licenses/
@@ -742,6 +745,10 @@ jobs:
         with:
           path: apps/web/build/tools/ffmpeg-8.1
           key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
+      - name: Run the conformance vectors through the browser and Node core modules
+        if: matrix.part == 'harness'
+        run: node --test packages/core-web/tests/*.test.mjs
 
       - name: Test the playback harness
         if: matrix.part == 'harness'

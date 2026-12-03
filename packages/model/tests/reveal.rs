@@ -10,7 +10,12 @@ use std::fs;
 use std::path::Path;
 
 /// Source file (relative to `src`) and its number of `.reveal()` calls.
-const REVIEWED: &[(&str, usize)] = &[("grant/abema.rs", 10)];
+const REVIEWED: &[(&str, usize)] = &[
+    // Storage serialization, rule checks, constant-time comparison and the
+    // `reveal_*` binding functions (`Authorization` headers, revocation).
+    ("grant/abema.rs", 10),
+    ("grant/twitch.rs", 10),
+];
 
 fn count(directory: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {
     for entry in fs::read_dir(directory).unwrap() {

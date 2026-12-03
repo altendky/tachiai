@@ -2,3 +2,4 @@
 //! the bindings and serialize only to storage bytes.
 
 pub mod abema;
+pub mod twitch;

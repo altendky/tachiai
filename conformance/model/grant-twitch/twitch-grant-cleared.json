@@ -1,0 +1,47 @@
+{
+  "function": "twitch_grant_cleared",
+  "description": "A cleared record when no previous record could be read.",
+  "view": "twitch_grant_info",
+  "cases": [
+    {
+      "name": "cleared",
+      "input": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "generation": "22222222-2222-4222-8222-222222222222"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "22222222-2222-4222-8222-222222222222",
+          "state": {
+            "kind": "cleared"
+          },
+          "userId": null,
+          "login": null,
+          "savedAtMs": null,
+          "providerExpiresAtMs": null,
+          "retiringAccessToken": false
+        }
+      }
+    },
+    {
+      "name": "non-UUID generation",
+      "input": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "generation": "g"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "generation",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

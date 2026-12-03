@@ -280,12 +280,14 @@ macro_rules! result {
 
 mod foundation;
 mod grant_abema;
+mod grant_twitch;
 mod resource;
 
 /// Every area's function table.
 const AREAS: &[(Dispatch, &[&str])] = &[
     (foundation::invoke, foundation::FUNCTIONS),
     (grant_abema::invoke, grant_abema::FUNCTIONS),
+    (grant_twitch::invoke, grant_twitch::FUNCTIONS),
     (resource::invoke, resource::FUNCTIONS),
 ];
 

@@ -470,7 +470,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
@@ -505,7 +505,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id, session = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
       expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });

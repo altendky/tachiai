@@ -123,8 +123,8 @@ test('normal provider discovery previews account-derived results and saves exact
   await page.getByRole('button', { name: 'Add Owned sample channel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add Owned sample channel', exact: true })).toBeDisabled();
   const config = await page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
-  expect(config.providers[1].streams[4].resource).toEqual({ kind: 'broadcaster', identity: '123', intent: 'CHANNEL' });
-  expect(config.providers[0].streams).toHaveLength(2);
+  expect(config.providers[1].streams.map(stream => stream.resource)).toEqual([{ kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }]);
+  expect(config.providers[0].streams).toHaveLength(0);
   expect(JSON.stringify(config)).not.toContain('OWNEDCODE');
 });
 

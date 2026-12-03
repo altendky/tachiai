@@ -51,9 +51,9 @@ run against real providers yet.
   - A web build prepared with `--from` (see the
     [web README](../web/README.md)) is used instead when its directory is
     exactly the prepare script's verified output.
-  - If a pinned file is gone or changed upstream, ABEMA stays unavailable
-    ("ABEMA playback is not available yet."). New pins come only through the
-    reviewed `bundles.json` process.
+  - If a pinned file is gone or changed upstream, ABEMA feeds fail when they
+    are prepared. New pins come only through the reviewed `bundles.json`
+    process.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, pair offsets and updates bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, pair offsets, updates and recovery bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
@@ -59,6 +59,10 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       check: () => ipcRenderer.invoke('tachiai:updates:check'),
       download: () => ipcRenderer.invoke('tachiai:updates:download'),
       restart: () => ipcRenderer.invoke('tachiai:updates:restart'),
+    },
+    // Restart after a playback cleanup failure (recovery-ipc.ts).
+    recovery: {
+      restart: () => ipcRenderer.invoke('tachiai:recovery:restart'),
     },
   });
 }

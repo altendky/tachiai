@@ -15,6 +15,7 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installRecoveryIpc } from './recovery-ipc.js';
 import { installUpdateIpc } from './update-ipc.js';
 import { Updates } from './updates.js';
 import {
@@ -205,6 +206,9 @@ if (!app.requestSingleInstanceLock()) {
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
       admitted: url => !routes.blocks(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
+    // Quitting stops the routes first (will-quit); the new instance starts
+    // once this one has exited.
+    installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     // Only the dispatcher's own proxy challenge is answered (credentials()),
     // for the app session and, for proxy challenges only, ABEMA's sign-in windows.

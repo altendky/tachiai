@@ -40,6 +40,8 @@ export interface AppPlaybackRoutes {
   // route changes wait for the next Watch (DesktopAppRoutes.hold).
   hold?(session: string, service: AppService, route: string): Promise<boolean>;
   release?(session: string, service?: AppService): void;
+  // Saved routes' display names, for the viewer's Status route lines.
+  summaries?(): Promise<readonly { id: string; name: string }[]>;
 }
 
 export class BrowserAppPlayback implements AppPlayback {
@@ -159,11 +161,22 @@ export class BrowserAppPlayback implements AppPlayback {
     };
     const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); };
     let entered = false;
+    // Status names each feed's route (#732): its configured display name, or
+    // System network. Playback keeps its first route until the viewer stops.
+    const routeNames = new Map<string, string>();
+    for (const { id, source } of feeds) if (source.routes[0] === 'system') routeNames.set(id, 'System network');
+    if (feeds.some(({ source }) => source.routes[0] !== 'system')) void this.routes?.summaries?.().then(saved => {
+      for (const { id, source } of feeds) {
+        const name = saved.find(route => route.id === source.routes[0])?.name;
+        if (name !== undefined) routeNames.set(id, name);
+      }
+    }, () => {});
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
         label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
       qualityStore: store,
+      routeName: id => routeNames.get(id),
       ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {
         const feed = (id: string): PairOffsetFeed => {
           const source = catalogue.get(id);

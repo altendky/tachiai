@@ -296,7 +296,9 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
   // the viewer's test hook, which no control shows.
   const text = (await page.locator('#observations').textContent())!;
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  expect(text.split('\n').slice(0, 2)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).']);
+  // One route line per feed (#732), before any quality lines.
+  expect(text.split('\n').slice(0, 4)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).',
+    'A route: System network', 'B route: System network']);
   const state = (await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))!;
   for (const secret of SECRETS) expect(JSON.stringify(state.failures)).not.toContain(secret);
   expect(state.failures.B).toEqual(state.failures.A);

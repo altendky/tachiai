@@ -2,9 +2,14 @@ import { Harness, type CommandResult, type Observation, type PlayerFactory, type
 import { copyRequest, validRequest, type QualityKind, type QualityRequest } from './quality';
 import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './quality-store';
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
-import { reportedObservation, type FeedFailure } from './feed-failure';
+import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
 import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
+import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
+import { replayResumeText } from './timing-text';
+import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
+import type { FeedSample, PairSkipPlan, PlaybackItem, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, TimingSample }
+  from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -47,6 +52,32 @@ export interface PairObservation {
   watchAllowed: boolean;
   // The remembered pair offset, when this viewer saves them (#897).
   pairOffset?: PairOffsetReadback;
+  // Replay and live navigation (#655, #660): the position row's feed, Start
+  // over's replay, whether Live shows and would move nothing, and each live
+  // feed's Back to live in ⋯ More (true: enabled).
+  transport?: TransportTarget;
+  startOver?: TransportTarget;
+  liveView: boolean;
+  atLive: boolean;
+  backToLive: Record<Side, boolean | undefined>;
+  // A skip, Live, Start over or Back to live is settling.
+  skipping: boolean;
+  // A feed seeking to its remembered position: that position (#655 part 2).
+  resuming: Record<Side, number | undefined>;
+}
+
+// The position row's feed: the primary feed of a pair, else the other. On a
+// live feed the bar spans its window up to its live point (durationMs) and
+// the position reads as the distance behind it (#660). anyLive: a selected
+// feed is live.
+export interface TransportTarget { side: Side; positionMs: number; durationMs: number; live: boolean; anyLive: boolean }
+// A move's plan; reason: why a pair refused after holding both feeds, naming the feed.
+export interface PairMove { plan: PairSkipPlan; reason?: string }
+// Remembered replay positions (#655 part 2): the store and each selected
+// source's public catalog item (none: nothing is remembered for it).
+export interface ReplayPositions {
+  readonly store: ReplayPositionStore;
+  item(sourceId: string): PlaybackItem | undefined;
 }
 
 export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number; lastCheckedEpochMs?: number; notOpen: boolean }
@@ -166,6 +197,27 @@ export class PairFixture {
   private failedRuns: Record<Side, number | undefined> = { A: undefined, B: undefined };
   private notAiring: Record<Side, { run: number; at: number } | undefined> = { A: undefined, B: undefined };
   private waitingTimer?: ReturnType<typeof setInterval>;
+  // Replay and live navigation (#655, #660): the settling move, when it
+  // started, and announcements for the viewer to show.
+  private move?: object;
+  private moveStartedAt = -Infinity;
+  private announcements: string[] = [];
+  // Remembered replay positions (#655 part 2): each slot's stored key, the
+  // load of the saved positions, the saved position each slot may still
+  // resume, the saver, and each slot's resume.
+  private positionKeys: Record<Side, string | undefined> = { A: undefined, B: undefined };
+  private positionsLoad?: Promise<void>;
+  private saved: Record<Side, number | undefined> = { A: undefined, B: undefined };
+  private saver?: ReplayPositionSaverState;
+  private saveTimer?: ReturnType<typeof setInterval>;
+  // A slot that finished preparing; only its positions are remembered.
+  private prepared: Record<Side, boolean> = { A: false, B: false };
+  private resumeFromSaved: Record<Side, boolean> = { A: false, B: false };
+  private resuming: Record<Side, number | undefined> = { A: undefined, B: undefined };
+  private resumed: Record<Side, { positionMs: number; durationMs: number } | undefined> = { A: undefined, B: undefined };
+  private resumeNoticePending = false;
+  // A resume that did not finish loading in time fails its feed.
+  private resumeTimedOut: Record<Side, boolean> = { A: false, B: false };
   get revision(): number { return this.generation; }
   get cleanupConfirmed(): boolean { return this.mode === 'sources' && !this.stopping && !this.cleanupFailed; }
 
@@ -174,14 +226,14 @@ export class PairFixture {
     if (this.mode !== 'sources' || this.stopping) throw new Error('Viewer still owns playback.');
     if (this.released) return;
     this.released = true; ++this.readGeneration;
-    this.stopWaiting();
+    this.stopWaiting(); this.stopSaving();
     if (typeof this.unsubscribe === 'function') this.unsubscribe();
   }
 
   constructor(private readonly core: TimingCore, mounts: Record<Side, HTMLElement>, sources: readonly Source[],
     private readonly changed: () => void,
     store?: QualityStore, factory?: PlayerFactory, private readonly lifecycle?: PairLifecycle,
-    private readonly offsets?: PairOffsets) {
+    private readonly offsets?: PairOffsets, private readonly replayPositions?: ReplayPositions) {
     if (sources.some(source => source.kind !== 'fixture') && (!store || !factory || !lifecycle))
       throw new Error('Provider presentation dependencies required.');
     this.store = store ?? new FixtureQualityStore(sources.map(source => source.id));
@@ -271,7 +323,10 @@ export class PairFixture {
     if (this.released) return;
     for (const side of SIDES) {
       const observation = this.slots[side].current?.observe();
-      if (observation?.state === 'ready' && observation.positionMs !== undefined) this.positions[side] = observation.positionMs;
+      // A replay's last position counts once it has prepared (resumed), so a
+      // Retry before then resumes its saved position (#655 part 2).
+      if (observation?.state === 'ready' && observation.positionMs !== undefined && (this.prepared[side] || observation.live))
+        this.positions[side] = observation.positionMs;
       // Each feed attempt's failure is decided once.
       if (this.feedFailed(side) && this.failedRuns[side] !== this.feedRuns[side]) {
         this.failedRuns[side] = this.feedRuns[side]; this.feedFailedOnce(side);
@@ -304,7 +359,10 @@ export class PairFixture {
   }
 
   private feedFailure(side: Side): FeedFailure | undefined {
-    return this.feedFailed(side) || this.results[side] === 'failed' ? feedFailureOf(this.reportedFailure(side)) : undefined;
+    if (!this.feedFailed(side) && this.results[side] !== 'failed') return undefined;
+    // A resume that stopped loading, or never arrived (#747).
+    if (this.resumeTimedOut[side] && !this.slots[side].current?.failure?.()) return feedFailure('preparationTimeout');
+    return feedFailureOf(this.reportedFailure(side));
   }
 
   private applyWaiting(side: Side, events: FeedWaitingEvent[]): FeedWaitingOutcome[] {
@@ -399,6 +457,8 @@ export class PairFixture {
       qualityApplication: { ...this.qualityApplication },
       watchAllowed: this.watchAvailable(),
       ...(this.offsetRun ? { pairOffset: this.offsetRun.readback(this.offsetBound() !== undefined) } : {}),
+      ...this.navigation(),
+      skipping: this.settling, resuming: { ...this.resuming },
     };
   }
 
@@ -441,6 +501,8 @@ export class PairFixture {
     this.results = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };
     this.stopWaiting();
+    this.move = undefined; this.moveStartedAt = -Infinity; this.announcements = [];
+    this.loadPositions(run);
     this.status = 'unavailable';
     this.publish();
     // An empty slot gets no player or preparation.
@@ -451,10 +513,11 @@ export class PairFixture {
     return this.status;
   }
 
-  private async prepare(side: Side, run: number, restore?: number): Promise<CommandResult> {
+  private async prepare(side: Side, run: number, retrying = false): Promise<CommandResult> {
     const feedRun = ++this.feedRuns[side];
     this.preparing[side] = feedRun;
-    try { return await this.prepareFeed(side, run, feedRun, restore); }
+    this.prepared[side] = false; this.resumeTimedOut[side] = false; this.resuming[side] = undefined;
+    try { return await this.prepareFeed(side, run, feedRun, retrying); }
     finally {
       if (run === this.generation && this.preparing[side] === feedRun) {
         this.preparing[side] = undefined;
@@ -474,7 +537,7 @@ export class PairFixture {
         })) this.desiredPlaying = false;
   }
 
-  private async prepareFeed(side: Side, run: number, feedRun: number, restore?: number): Promise<CommandResult> {
+  private async prepareFeed(side: Side, run: number, feedRun: number, retrying: boolean): Promise<CommandResult> {
     const source = this.sources.get(this.selected[side] ?? '');
     if (!source) return 'invalid';
     const current = () => this.mode === 'viewer' && run === this.generation && feedRun === this.feedRuns[side];
@@ -495,7 +558,17 @@ export class PairFixture {
     if (outcome === 'completed' && player) {
       this.qualityApplication[side] = player.setQualityPreferences({ video: this.readQuality(side, 'video').effective, audio: this.readQuality(side, 'audio').effective });
       this.applyMix();
-      if (restore !== undefined && restore > 0 && player.observe().seekable) {
+      const restore = retrying ? this.positions[side] : undefined;
+      if (player.observe().live !== true) {
+        // A replay waits for its remembered position, then resumes it, or
+        // a Retry this session's last position (#655 part 2).
+        if (this.positionKeys[side] !== undefined) await this.positionsLoad;
+        if (!current() || this.slots[side].current !== player) return 'cancelled';
+        const target = restore === undefined && this.saved[side] === undefined ? null :
+          this.core.replayResumeTargetMs(retrying, restore ?? null, this.saved[side] ?? null);
+        if (target !== null && player.observe().seekable) outcome = await this.resume(side, player, target,
+          !(retrying && restore !== undefined), () => current() && this.slots[side].current === player);
+      } else if (restore !== undefined && restore > 0 && player.observe().seekable) {
         // As Android's STATE_READY gates its restore, the position is restored
         // only once the media is ready, after the player's own start seek (#939).
         // A wait that ends unready (timed out or failed) fails as a failed restore does.
@@ -526,6 +599,8 @@ export class PairFixture {
       }
     }
     this.results[side] = outcome;
+    // A saved position is resumed once; a later Retry uses this session's.
+    if (outcome === 'completed' || outcome === 'blocked') { this.prepared[side] = true; this.saved[side] = undefined; }
     // The partner a user paused plays again too; a held saved-offset join
     // starts both itself once restored.
     if (wake && outcome === 'completed' && !this.offsetDeferredPlay) void this.play(true);
@@ -534,7 +609,7 @@ export class PairFixture {
 
   // An explicit Play or Pause supersedes an unstarted saved-offset restore, as on Android.
   async play(restoring = false): Promise<CommandResult> {
-    if (this.mode !== 'viewer' || this.timing || !restoring && this.offsetRun?.busy) return 'unavailable';
+    if (this.mode !== 'viewer' || this.timing || !restoring && (this.offsetRun?.busy || this.move)) return 'unavailable';
     if (!restoring) this.offsetRun?.skipStartup();
     this.desiredPlaying = true; this.offsetDeferredPlay = false;
     const run = ++this.playGeneration, generation = this.generation;
@@ -558,7 +633,9 @@ export class PairFixture {
 
   pause(): boolean {
     this.offsetRun?.skipStartup();
-    return this.hold();
+    const held = this.hold();
+    this.savePositions(true);
+    return held;
   }
 
   private hold(): boolean {
@@ -618,7 +695,7 @@ export class PairFixture {
 
   async advance(side: Side, stepMs: number): Promise<CommandResult> {
     if (this.qualitySave) return 'unavailable';
-    if (this.mode !== 'viewer' || this.timing || !TIMING_STEPS.some((value) => value === stepMs)) return 'unavailable';
+    if (this.mode !== 'viewer' || this.timing || this.move || !TIMING_STEPS.some((value) => value === stepMs)) return 'unavailable';
     // A settled Advance updates the pair's remembered offset (#897).
     const delta = side === 'A' ? stepMs : -stepMs;
     if (this.offsetRun?.busy) return 'unavailable';
@@ -631,7 +708,7 @@ export class PairFixture {
 
   // Turns the remembered pair offset on or off, as Android's Offset control.
   async setOffsetEnabled(enabled: boolean): Promise<CommandResult> {
-    if (this.mode !== 'viewer' || this.timing || this.qualitySave || this.offsetRun?.busy) return 'unavailable';
+    if (this.mode !== 'viewer' || this.timing || this.move || this.qualitySave || this.offsetRun?.busy) return 'unavailable';
     const token = this.offsetBound(), run = this.offsetRun, session = run?.session;
     if (!token || !run || !session) return 'unavailable';
     run.skipStartup();
@@ -647,7 +724,12 @@ export class PairFixture {
     const session = this.offsetRun?.session, a = this.slots.A.current, b = this.slots.B.current;
     if (!session || this.mode !== 'viewer' || !a || !b || this.retrying.A || this.retrying.B ||
       a.observe().state !== 'ready' || b.observe().state !== 'ready') return undefined;
-    if (this.offsetToken?.a !== a || this.offsetToken.b !== b) { this.offsetToken = { a, b }; this.offsetRun!.bind(this.offsetToken); }
+    if (this.offsetToken?.a !== a || this.offsetToken.b !== b) {
+      // Bound once both have prepared, so a resumed pair's displacement is known.
+      if (!this.prepared.A || !this.prepared.B) return undefined;
+      const { baselineMs, restores } = this.resumeBaseline();
+      this.offsetToken = { a, b }; this.offsetRun!.bind(this.offsetToken, baselineMs, restores);
+    }
     return this.offsetToken;
   }
 
@@ -664,7 +746,7 @@ export class PairFixture {
     const run = this.offsetRun;
     if (!run || this.released || this.mode !== 'viewer') return;
     const session = run.session;
-    const settled = !this.timing && !this.qualitySave && this.desiredPlaying && !run.busy &&
+    const settled = !this.timing && !this.move && !this.qualitySave && this.desiredPlaying && !run.busy &&
       !SIDES.some((side) => this.preparing[side] !== undefined);
     const ready = SIDES.every((side) => mediaReady(this.slots[side].current));
     if (session) {
@@ -672,7 +754,7 @@ export class PairFixture {
       const token = this.offsetBound();
       if (token) {
         const a = this.slots.A.current?.observe(), b = this.slots.B.current?.observe(), now = Math.round(performance.now());
-        if (!this.timing && !run.busy && session.state.enabledApplied) run.estimate.remember(a, b, now);
+        if (!this.timing && !this.move && !run.busy && session.state.enabledApplied) run.estimate.remember(a, b, now);
         if (settled && ready) {
           const playing = [a, b].every((value) => value?.state === 'ready' && !value.paused);
           const command = run.restartWanted && playing ? session.planRestart(token, run.estimate.correctionMs(a, b, now)) :
@@ -755,6 +837,350 @@ export class PairFixture {
     }
   }
 
+  // ---- Replay and live navigation (#655, #660), with the core's rules ----
+
+  private sample(side: Side): TimingSample | null {
+    const player = this.slots[side].current;
+    return timingSample(player, mediaReady(player));
+  }
+  private listed(): Side[] { return SIDES.filter(side => this.selected[side] !== undefined); }
+  private samples(sides: readonly Side[] = this.listed()): Record<Side, TimingSample | null> {
+    const values = {} as Record<Side, TimingSample | null>;
+    for (const side of sides) values[side] = this.sample(side);
+    return values;
+  }
+  // A feed the position row can show: ready, not failed, waiting, retrying or preparing.
+  private playable(side: Side): boolean {
+    return this.mode === 'viewer' && this.slots[side].current?.observe().state === 'ready' && !this.feedFailed(side) &&
+      !this.waitingActive(side) && !this.retrying[side] && this.preparing[side] === undefined;
+  }
+  // Each selected feed's playback kind: its catalog item's, else what its
+  // player reports; null while unknown.
+  private playbackKinds(): PlaybackKind[] | null {
+    const kinds: PlaybackKind[] = [];
+    for (const side of this.listed()) {
+      const item = this.replayPositions?.item(this.selected[side]!);
+      const live = item ? item.playback === 'live' : this.slots[side].current?.observe().live;
+      if (live === undefined) return null;
+      kinds.push(live ? 'live' : 'replay');
+    }
+    return kinds;
+  }
+
+  // Android's transportTarget: while a selected live feed can't skip (not
+  // seekable, or no live point or content clock) there is no transport. A
+  // browser replay that can't seek (provider feeds, which the web cannot
+  // seek yet) has none either.
+  private transportTarget(): TransportTarget | undefined {
+    const targets: Partial<Record<Side, TransportTarget>> = {};
+    let anyLive = false;
+    for (const side of this.listed()) {
+      if (!this.playable(side)) continue;
+      const sample = this.sample(side);
+      if (!sample) continue;
+      if (sample.live || sample.dynamic) {
+        anyLive = true;
+        const range = sample.seekable ? this.core.liveSkipRange(sample) : null;
+        if (!range) return undefined;
+        targets[side] = { side, positionMs: Math.min(Math.max(range.positionMs, 0), range.liveMs), durationMs: range.liveMs, live: true, anyLive: false };
+        continue;
+      }
+      const position = sample.positionMs, duration = sample.durationMs;
+      if (sample.seekable && position !== null && duration !== null && duration > 0)
+        targets[side] = { side, positionMs: Math.min(Math.max(position, 0), duration), durationMs: duration, live: false, anyLive: false };
+    }
+    const primary = this.paired ? this.primary : this.listed()[0];
+    if (!primary) return undefined;
+    const side = [primary, ...SIDES].find(candidate => targets[candidate]);
+    return side ? { ...targets[side]!, anyLive } : undefined;
+  }
+  // Start over's replay: in a replay view the transport target while no
+  // feed is live; with a live feed the replay itself, which alone moves.
+  private startOverTarget(target: TransportTarget | undefined): TransportTarget | undefined {
+    if (!this.core.startOverMovesOnlyReplays(this.playbackKinds())) return target && !target.anyLive ? target : undefined;
+    for (const side of this.listed()) {
+      const sample = this.playable(side) ? this.sample(side) : null;
+      if (!sample || sample.live || sample.dynamic || !sample.seekable || sample.positionMs === null || sample.durationMs === null ||
+          sample.durationMs <= 0) continue;
+      return { side, positionMs: Math.min(Math.max(sample.positionMs, 0), sample.durationMs), durationMs: sample.durationMs, live: false, anyLive: true };
+    }
+    return undefined;
+  }
+  private navigation(): Pick<PairObservation, 'transport' | 'startOver' | 'liveView' | 'atLive' | 'backToLive'> {
+    if (this.mode !== 'viewer') return { liveView: false, atLive: false, backToLive: { A: undefined, B: undefined } };
+    const transport = this.transportTarget(), startOver = this.startOverTarget(transport);
+    const liveView = transport?.anyLive === true;
+    let atLive = false;
+    if (liveView) {
+      const plan = this.core.livePlan(feedSamples(this.samples()));
+      atLive = plan.limitedAtLive && plan.keepsOffset && plan.movementMs <= this.core.timingConstants().liveEdgeMs;
+    }
+    const backToLive: Record<Side, boolean | undefined> = { A: undefined, B: undefined };
+    for (const side of this.listed()) {
+      const sample = this.playable(side) ? this.sample(side) : null;
+      // The web moves a live feed to its live point itself, so only a feed it can seek has Back to live.
+      if (sample && (sample.live || sample.dynamic) && sample.seekable)
+        backToLive[side] = !this.move && !this.timing && !this.qualitySave && this.offsetRun?.busy !== true;
+    }
+    return { ...(transport ? { transport } : {}), ...(startOver ? { startOver } : {}), liveView, atLive, backToLive };
+  }
+
+  // A skip settles while this viewer's move holds the feeds, and until the
+  // moved feeds stop buffering at their new position, bounded like the hold.
+  private get settling(): boolean {
+    if (this.move) return true;
+    if (this.mode !== 'viewer' || this.moveStartedAt === -Infinity) return false;
+    if (performance.now() - this.moveStartedAt >= this.core.timingConstants().settleLimitMs) return false;
+    return this.listed().some(side => this.slots[side].current && !mediaReady(this.slots[side].current));
+  }
+  private moveAvailable(): boolean {
+    return this.mode === 'viewer' && !this.timing && !this.qualitySave && !this.move && this.offsetRun?.busy !== true;
+  }
+
+  // Skip and scrub (#655, #660): every feed moves by one amount, keeping a pair's offset.
+  skip(deltaMs: number): PairMove {
+    if (!Number.isSafeInteger(deltaMs)) return { plan: UNAVAILABLE_PLAN };
+    return this.moveTogether(feeds => this.core.pairSkipPlan(feeds, deltaMs));
+  }
+  // Live: to the nearer feed's live point, keeping the offset; or each live
+  // feed to its own when one outside its window can't come back that way.
+  goLive(): PairMove {
+    const result = this.moveTogether(feeds => this.core.livePlan(feeds));
+    if (moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped('Returned to live; reopen this pair to reapply its saved offset.');
+    return result;
+  }
+  // Start over (#655 part 2): back to the earliest feed's start, keeping a
+  // pair's offset; with a live feed only the replay moves to 0:00 and the
+  // offset is dropped (2026-12-02). It forgets the remembered positions.
+  startOver(): PairMove {
+    const onlyReplays = this.core.startOverMovesOnlyReplays(this.playbackKinds());
+    const result = onlyReplays ? this.moveTogether(feeds => this.core.replayStartPlan(feeds)) : this.skip(START_OVER_MS);
+    if (moved(result.plan) || result.plan.outcome === 'noChange') this.forgetPositions(this.listed());
+    if (onlyReplays && moved(result.plan) && !result.plan.keepsOffset) this.offsetDropped();
+    return result;
+  }
+  // A live feed's own Back to live (⋯ More): it alone moves to its live
+  // point, so a pair's offset is dropped until it is reopened.
+  backToLive(side: Side): PairMove {
+    if (this.selected[side] === undefined || !this.moveAvailable()) return { plan: UNAVAILABLE_PLAN };
+    const sample = this.sample(side);
+    const plan = this.core.livePlan(feedSamples({ [side]: sample }));
+    if (!moved(plan)) return { plan };
+    if (this.paired) this.offsetDropped('Returned to live; reopen this pair to reapply its saved offset.');
+    return this.dispatchMove(plan, false);
+  }
+
+  private offsetDropped(reason?: string): void {
+    this.adjustmentValid = false;
+    this.offsetRun?.baselineDropped(this.offsetToken, reason);
+  }
+
+  // A pair plans while both play, holds both, plans again on the held feeds
+  // and moves only if the plans agree; a single feed moves at once and keeps
+  // playing (NativeMixedPair.moveTogether).
+  private moveTogether(planner: (feeds: FeedSample[]) => PairSkipPlan): PairMove {
+    if (!this.moveAvailable()) return { plan: UNAVAILABLE_PLAN };
+    const sides = this.listed();
+    if (!sides.length) return { plan: UNAVAILABLE_PLAN };
+    this.offsetRun?.skipStartup();
+    const pre = this.samples(sides), initial = planner(feedSamples(pre));
+    if (!moved(initial)) return { plan: initial };
+    if (sides.length === 1) return this.dispatchMove(initial, false);
+    const resume = this.desiredPlaying && sides.every(side => pre[side]?.playRequested === true);
+    this.holdFeeds();
+    const held = this.samples(sides);
+    const unheld = sides.find(side => !this.core.heldReady(held[side]));
+    if (unheld) return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(unheld) }, `${unheld} wasn't ready once held`, resume);
+    // A playing feed's position moves on between the two reads, so targets
+    // agree within the core's tolerance; the held plan is the one used.
+    const fresh = planner(feedSamples(held));
+    if (!moved(fresh)) return this.refuseUnmoved(fresh, this.heldRefusal(fresh), resume);
+    const drift = this.core.skipPlanDrift(initial, fresh);
+    if (drift) {
+      // Name the feed whose own move changed; a shared move changes for both.
+      const named = sides.find(side => this.core.skipPlanDrift(planner(feedSamples({ [side]: pre[side] })),
+        planner(feedSamples({ [side]: held[side] }))) !== null) ?? webSide(drift);
+      return this.refuseUnmoved({ ...UNAVAILABLE_PLAN, blockedBy: coreSide(named) }, `${named} changed while holding both feeds`, resume);
+    }
+    return this.dispatchMove(fresh, resume);
+  }
+
+  // Nothing was sought: name the reason and let playback go on.
+  private refuseUnmoved(plan: PairSkipPlan, reason: string, resume: boolean): PairMove {
+    if (resume && this.desiredPlaying) void this.play(true);
+    return { plan, reason };
+  }
+  private heldRefusal(plan: PairSkipPlan): string {
+    const side = plan.blockedBy ?? plan.limitedBy, subject = side === null ? 'A feed' : webSide(side);
+    switch (plan.outcome) {
+      case 'adBlocked': return `${subject} started an advertisement while holding both feeds`;
+      case 'unsupported': return `${subject} can no longer skip`;
+      case 'outsideWindow': return `${subject} is outside its window`;
+      case 'noChange': return plan.limitedAtLive ? `${subject} is live` : `${subject} can't move any further`;
+      default: return `${subject} wasn't ready once held`;
+    }
+  }
+
+  // Seeks each target by its planned movement in the same turn as the plan,
+  // then waits for the seeks to settle and resumes a held pair if it was
+  // playing. No timing settlement is recorded: the requested offset, the
+  // saved pair offset and Timing history are unchanged.
+  private dispatchMove(plan: PairSkipPlan, resume: boolean): PairMove {
+    const owner = {}, generation = this.generation, wasValid = this.adjustmentValid;
+    const moves = plan.targets.map(target => ({ side: webSide(target.side), player: this.slots[webSide(target.side)].current,
+      deltaMs: target.targetMs - target.fromMs }));
+    if (moves.some(entry => !entry.player || !Number.isSafeInteger(entry.deltaMs))) {
+      if (resume && this.desiredPlaying) void this.play(true);
+      return { plan: UNAVAILABLE_PLAN };
+    }
+    this.move = owner; this.moveStartedAt = performance.now();
+    // Until every seek settles, one feed may have moved alone.
+    if (this.paired) this.adjustmentValid = false;
+    const seeks = moves.map(entry => {
+      try { return entry.player!.seekRelative(BigInt(entry.deltaMs), true); } catch { return Promise.resolve<CommandResult>('failed'); }
+    });
+    this.publish();
+    void Promise.all(seeks).then(async outcomes => {
+      if (this.move !== owner || generation !== this.generation) return;
+      const refused = outcomes.findIndex(outcome => outcome !== 'completed');
+      // Feeds moved by different amounts no longer hold the requested offset.
+      if (refused < 0) this.adjustmentValid = wasValid && plan.keepsOffset;
+      else {
+        // Return moved feeds to where they were; if that fails, the requested offset is unknown.
+        let restored = true;
+        for (const [index, entry] of moves.entries()) {
+          if (outcomes[index] !== 'completed' || this.slots[entry.side].current !== entry.player) continue;
+          if (await entry.player!.seekRelative(BigInt(-entry.deltaMs), true).catch(() => 'failed') !== 'completed') restored = false;
+        }
+        if (this.move !== owner || generation !== this.generation) return;
+        this.adjustmentValid = wasValid && restored;
+        if (moves.length > 1) { this.hold(); this.announce(`Skip refused by ${moves[refused].side}; both paused.`); }
+      }
+      this.move = undefined;
+      if (refused < 0 && resume && this.desiredPlaying) void this.play(true);
+      this.publish();
+    });
+    return { plan };
+  }
+
+  private announce(message: string): void { this.announcements.push(message); }
+  // Notices for the viewer: resumes, and moves refused after they were sought.
+  takeAnnouncements(): string[] {
+    this.announceResume();
+    return this.announcements.splice(0);
+  }
+
+  // ---- Remembered replay positions (#655 part 2) ----
+
+  private loadPositions(run: number): void {
+    this.stopSaving();
+    this.positionKeys = { A: undefined, B: undefined }; this.saved = { A: undefined, B: undefined };
+    this.prepared = { A: false, B: false }; this.resumeFromSaved = { A: false, B: false }; this.resumeTimedOut = { A: false, B: false };
+    this.resuming = { A: undefined, B: undefined }; this.resumed = { A: undefined, B: undefined }; this.resumeNoticePending = false;
+    this.positionsLoad = undefined; this.saver = undefined;
+    const positions = this.replayPositions;
+    if (!positions) return;
+    let keys: (string | null)[];
+    try { keys = this.core.replayPositionKeys(SIDES.map(side => this.selected[side] === undefined ? null : positions.item(this.selected[side]!) ?? null)); }
+    catch { return; }
+    SIDES.forEach((side, index) => { this.positionKeys[side] = keys[index] ?? undefined; });
+    const wanted = SIDES.flatMap(side => this.positionKeys[side] ?? []);
+    if (!wanted.length) return;
+    const saver = this.saver = this.core.replayPositionSaverStart(Math.round(performance.now()), this.core.timingConstants().replayPositionSaveIntervalMs);
+    // Unreadable positions read as empty; they never block playback.
+    this.positionsLoad = positions.store.read(wanted).catch(() => new Map<string, number>()).then(saved => {
+      if (run !== this.generation || this.saver !== saver) return;
+      for (const side of SIDES) { const key = this.positionKeys[side]; this.saved[side] = key === undefined ? undefined : saved.get(key); }
+      const seed = [...saved].filter(([item]) => wanted.includes(item)).map(([item, positionMs]) => ({ item, positionMs }));
+      this.saver = this.core.replayPositionSaverApply(saver, [{ kind: 'seed', positions: seed }]).state;
+    });
+    // Written about every 10 s while they change.
+    this.saveTimer = setInterval(() => this.savePositions(false), 1000);
+  }
+  private stopSaving(): void { clearInterval(this.saveTimer); this.saveTimer = undefined; }
+
+  // Only prepared replays' positions outside advertisements; at once when
+  // forced (Pause, Stop, leaving the viewer).
+  savePositions(force: boolean): void {
+    const positions = this.replayPositions, saver = this.saver;
+    if (!positions || !saver || this.mode !== 'viewer') return;
+    const current: StoredReplayPosition[] = [];
+    for (const side of SIDES) {
+      const key = this.positionKeys[side];
+      // Two slots playing one item save it once.
+      if (key === undefined || !this.prepared[side] || this.move || current.some(entry => entry.item === key)) continue;
+      const position = this.core.rememberedReplayPositionMs(this.sample(side));
+      if (position !== null) current.push({ item: key, positionMs: position });
+    }
+    if (!current.length) return;
+    const update = this.core.replayPositionSaverApply(saver, [{ kind: 'due', nowMs: Math.round(performance.now()), current, force }]);
+    this.saver = update.state;
+    const due = update.outcomes[0];
+    if (due.length) void positions.store.record(due).catch(() => {});
+  }
+  // Start over and Play again forget the stored positions.
+  private forgetPositions(sides: readonly Side[]): void {
+    for (const side of sides) this.saved[side] = undefined;
+    const keys = [...new Set(sides.flatMap(side => this.positionKeys[side] ?? []))];
+    if (!keys.length || !this.saver || !this.replayPositions) return;
+    this.saver = this.core.replayPositionSaverApply(this.saver, [{ kind: 'forget', items: keys }]).state;
+    void this.replayPositions.store.forget(keys).catch(() => {});
+  }
+
+  // Seeks a fresh replay to its resume target once its media is ready, and
+  // waits while it loads, bounded by the core's stall and time limits (#747).
+  private async resume(side: Side, player: PlayerSession, target: number, fromSaved: boolean, current: () => boolean): Promise<CommandResult> {
+    const media = await untilMediaReady(player, current);
+    if (!current()) return 'cancelled';
+    if (media !== 'ready') return 'failed';
+    const value = player.observe(), duration = value.durationMs, position = value.positionMs;
+    if (duration === undefined || duration <= 0 || position === undefined) return 'unavailable';
+    // A saved position beyond the item's length resumes just before its end.
+    const requested = Math.min(Math.max(target, 0), duration - 1), delta = BigInt(requested - position);
+    // Unsupported restoration starts the fresh feed without claiming to resume.
+    if (requested !== position && player.relativePlan(delta).outcome === 'unsupported') return 'completed';
+    if (fromSaved) this.resuming[side] = requested;
+    this.resumeFromSaved[side] = fromSaved;
+    this.publish();
+    let state = this.core.replayResumeLoadStart(requested, Math.round(performance.now()));
+    if (requested !== position) void player.seekRelative(delta).catch(() => 'failed');
+    for (;;) {
+      const update = this.core.replayResumeLoadApply(state, [{ nowMs: Math.round(performance.now()), sample: this.sample(side) }]);
+      state = update.state;
+      const status = update.outcomes[0];
+      if (status === 'atTarget') break;
+      if (status !== 'loading') {
+        this.resuming[side] = undefined; this.resumeTimedOut[side] = true;
+        try { player.pause(); } catch {}
+        return 'failed';
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+      if (!current()) return 'cancelled';
+    }
+    this.resuming[side] = undefined;
+    if (fromSaved) { this.resumed[side] = { positionMs: requested, durationMs: duration }; this.resumeNoticePending = true; }
+    return 'completed';
+  }
+
+  // Once the resumed feeds play, a brief notice names where they resumed.
+  private announceResume(): void {
+    if (!this.resumeNoticePending || this.mode !== 'viewer') return;
+    const sides = this.listed();
+    if (sides.some(side => this.preparing[side] !== undefined) || this.timing || this.move || this.offsetRun?.busy) return;
+    if (!sides.some(side => this.sample(side)?.playing)) return;
+    this.resumeNoticePending = false;
+    const resumed = sides.flatMap(side => this.resumed[side] ? [{ side: coreSide(side), ...this.resumed[side]! }] : []);
+    const notice = this.core.replayResumeNotice(resumed, this.paired);
+    if (notice) this.announce(replayResumeText(this.core, notice));
+  }
+
+  // A resumed pair starts its applied offset at its resumed displacement.
+  private resumeBaseline(): { baselineMs: number | null; restores: boolean } {
+    const resumed = SIDES.some(side => this.resumeFromSaved[side]);
+    return { baselineMs: this.core.pairOffsetResumeBaselineMs(resumed, this.sample('A'), this.sample('B')),
+      restores: this.core.pairOffsetRestoresAfterResume(resumed, this.playbackKinds()) };
+  }
+
   private retryAvailable(side: Side): boolean {
     return !(this.mode !== 'viewer' || this.timing || this.qualitySave || this.retrying[side] ||
       this.slots[side].current?.observe().state !== 'failed' && this.results[side] !== 'failed');
@@ -762,7 +1188,9 @@ export class PairFixture {
 
   async retry(side: Side, reopen: FeedReopen = 'restore'): Promise<CommandResult> {
     if (!this.retryAvailable(side)) return 'unavailable';
-    const generation = this.generation, restore = reopen === 'restore' ? this.positions[side] : undefined;
+    const generation = this.generation;
+    // Play again starts a replay from its beginning and forgets its position.
+    if (reopen === 'fresh') { this.forgetPositions([side]); this.positions[side] = undefined; }
     this.retrying[side] = true;
     this.adjustmentValid = false;
     // The replacement's baseline is unknown; the saved offset is reapplied as
@@ -770,7 +1198,7 @@ export class PairFixture {
     this.offsetRun?.retryRequested();
     if (this.offsetToken) { this.offsetToken = undefined; this.offsetRun?.session?.unbind(); }
     this.publish();
-    try { return await this.prepare(side, generation, restore); }
+    try { return await this.prepare(side, generation, reopen === 'restore'); }
     finally {
       if (generation === this.generation) this.retrying[side] = false;
       this.publish();
@@ -778,6 +1206,9 @@ export class PairFixture {
   }
 
   async stop(background = false): Promise<void> {
+    // Positions are written at once when the viewer is left.
+    this.savePositions(true); this.stopSaving(); this.saver = undefined;
+    this.move = undefined; this.announcements = [];
     const generation = ++this.generation;
     ++this.playGeneration;
     this.pendingPlay = undefined;

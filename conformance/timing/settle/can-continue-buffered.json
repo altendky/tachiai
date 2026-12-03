@@ -1,0 +1,256 @@
+{
+  "function": "can_continue_buffered",
+  "description": "Whether a held live peer before its window may still continue from the buffered point recorded at `held_clock_ms`. From the Android tests: NativeMixedPairCatchUpResumeTest, NativeMixedPairTest.",
+  "cases": [
+    {
+      "name": "untouched playing peer continues the same buffered clock as live window ages",
+      "input": {
+        "heldClockMs": 8998000,
+        "sample": {
+          "positionMs": -32000,
+          "durationMs": 60000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9030000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "focus callback cannot bypass fresh peer continuity or authority checks (1)",
+      "input": {
+        "heldClockMs": 8998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": 40000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "focus callback cannot bypass fresh peer continuity or authority checks (2)",
+      "input": {
+        "heldClockMs": 8998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": -2000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "focus callback cannot bypass fresh peer continuity or authority checks (3)",
+      "input": {
+        "heldClockMs": 8998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": 40000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000101,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "buffered continuation cannot survive owner focus source or transaction cancellation",
+      "input": {
+        "heldClockMs": 998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "untouched playing negative live point continues buffered data after a B advance only",
+      "input": {
+        "heldClockMs": 998000,
+        "sample": {
+          "positionMs": -3000,
+          "durationMs": 60000,
+          "bufferedMs": 4000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1001000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "negative buffered continuation requires actual original playback and fresh buffer clock kind proof (1)",
+      "input": {
+        "heldClockMs": 998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "negative buffered continuation requires actual original playback and fresh buffer clock kind proof (2)",
+      "input": {
+        "heldClockMs": 998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": -2000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "negative buffered continuation requires actual original playback and fresh buffer clock kind proof (3)",
+      "input": {
+        "heldClockMs": 998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000101,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "negative buffered continuation requires actual original playback and fresh buffer clock kind proof (4)",
+      "input": {
+        "heldClockMs": 998000,
+        "sample": {
+          "positionMs": -2000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": false
+    }
+  ]
+}

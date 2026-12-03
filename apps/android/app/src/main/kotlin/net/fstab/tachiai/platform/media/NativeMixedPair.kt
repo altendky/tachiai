@@ -1,5 +1,21 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.DelayBuildAnchor
+import net.fstab.tachiai.core.TimingTargetProblem
+import net.fstab.tachiai.core.bufferedContinuationClock
+import net.fstab.tachiai.core.canContinueBuffered as coreCanContinueBuffered
+import net.fstab.tachiai.core.delayBuildProgress
+import net.fstab.tachiai.core.delayBuildReanchorTargetMs
+import net.fstab.tachiai.core.delayBuildRestoreShiftMs
+import net.fstab.tachiai.core.delayBuildResumed
+import net.fstab.tachiai.core.heldReady as coreHeldReady
+import net.fstab.tachiai.core.settleExpired
+import net.fstab.tachiai.core.settleToleranceMs
+import net.fstab.tachiai.core.skipSettleToleranceMs
+import net.fstab.tachiai.core.skipTargetSettled
+import net.fstab.tachiai.core.targetSettled
+import net.fstab.tachiai.core.timingTargetProblem as coreTimingTargetProblem
+
 internal enum class NativeMixedSide { A, B }
 
 // A foreground comparison of unrelated sources. This records user adjustments,
@@ -111,37 +127,18 @@ internal class NativeMixedPair(
         try { admission(it) } catch (_: Exception) { false }
     } && !closed && generation == expected
 
-    private fun heldReady(value: NativeTimingSnapshot?) = value != null && value.state == 3 &&
-        !value.playing && !value.playWhenReady && !value.playingAd
+    private fun heldReady(value: NativeTimingSnapshot?) = coreHeldReady(value?.core())
 
+    // The untouched live peer's held clock when it may continue its buffered
+    // point after the hold (the shared core's rule, #991).
     private fun bufferedContinuation(side: NativeMixedSide, original: NativeTimingSnapshot?,
-        held: NativeTimingSnapshot?): BufferedContinuation? {
-        if (original == null || original.state != 3 || !original.playing || !original.playWhenReady ||
-            original.playingAd || !(original.live || original.dynamic) ||
-            !heldReady(held) || held == null || !(held.live || held.dynamic)) return null
-        val originalClock = original.contentTimeMs ?: return null
-        val position = held.positionMs ?: return null
-        val buffered = held.bufferedMs ?: return null
-        val clock = held.contentTimeMs ?: return null
-        if (buffered <= position) return null
-        val difference = try { Math.subtractExact(clock, originalClock) }
-            catch (_: ArithmeticException) { return null }
-        if (difference !in -100L..100L) return null
-        return BufferedContinuation(side, member(side), clock)
-    }
+        held: NativeTimingSnapshot?): BufferedContinuation? =
+        bufferedContinuationClock(original?.core(), held?.core())?.let { BufferedContinuation(side, member(side), it) }
 
     private fun canContinueBuffered(proof: BufferedContinuation?, side: NativeMixedSide,
-        value: NativeTimingSnapshot): Boolean {
-        if (proof == null || proof.side != side || proof.member !== member(side) ||
-            !(value.live || value.dynamic) || !heldReady(value)) return false
-        val position = value.positionMs ?: return false
-        val buffered = value.bufferedMs ?: return false
-        val clock = value.contentTimeMs ?: return false
-        if (position >= 0 || buffered <= position) return false
-        val difference = try { Math.subtractExact(clock, proof.heldClockMs) }
-            catch (_: ArithmeticException) { return false }
-        return difference in -100L..100L
-    }
+        value: NativeTimingSnapshot): Boolean =
+        proof != null && proof.side == side && proof.member === member(side) &&
+            coreCanContinueBuffered(proof.heldClockMs, value.core())
 
     fun pause(): Boolean {
         if (closed) return false
@@ -336,7 +333,7 @@ internal class NativeMixedPair(
         requestedAdjustmentMs = adjustment
         // A full relative step smaller than 200 ms must not settle at its
         // unchanged starting point. Historical direct shifts retain 100 ms.
-        val tolerance = if (requireFullStep) minOf(100L, kotlin.math.abs(movement) / 2) else 100L
+        val tolerance = if (requireFullStep) settleToleranceMs(movement) else 100L
         pending = Pending(side, targetClock, liveClock, resume, started, tolerance, expected, continuation,
             if (side == NativeMixedSide.A) movement else Math.negateExact(movement))
         busy = true
@@ -448,22 +445,12 @@ internal class NativeMixedPair(
     private class BuildProgress(val needMs: Long, val resumeTargetMs: Long, val resumeClockMs: Long)
 
     private fun buildProgress(build: DelayBuild, heldValue: NativeTimingSnapshot, peerValue: NativeTimingSnapshot,
-        movementMs: Long = build.movementMs): BuildProgress? {
-        val position = heldValue.positionMs ?: return null
-        val heldClock = heldValue.contentTimeMs ?: return null
-        val peerClock = (if (build.peerLive) peerValue.contentTimeMs else peerValue.positionMs) ?: return null
-        return try {
-            val peerAdvance = Math.subtractExact(peerClock, build.peerClockMs)
-            val heldAdvance = Math.subtractExact(heldClock, build.heldClockMs)
-            val required = Math.addExact(Math.addExact(build.heldClockMs, movementMs), peerAdvance)
-            val movement = Math.subtractExact(required, heldClock)
-            // A seek to the frame it is on would be dropped by the player, and
-            // it is the seek that resets Media3's live target.
-            val step = if (movement == 0L) 1L else movement
-            BuildProgress(nativeDelayBuildNeedMs(movementMs, peerAdvance, heldAdvance), Math.addExact(position, step),
-                Math.addExact(heldClock, step))
-        } catch (_: ArithmeticException) { null }
-    }
+        movementMs: Long = build.movementMs): BuildProgress? =
+        delayBuildProgress(build.anchor(), movementMs, heldValue.core(), peerValue.core())?.let {
+            BuildProgress(it.needMs, it.resumeTargetMs, it.resumeClockMs)
+        }
+
+    private fun DelayBuild.anchor() = DelayBuildAnchor(heldClockMs, peerClockMs, peerLive)
 
     // A Timing step while a delay builds adjusts it (user, 2026-11-25). A step
     // that holds the feed further behind adds to the build, up to the delay
@@ -511,13 +498,8 @@ internal class NativeMixedPair(
 
     // How far the held feed has fallen behind its previous relationship with
     // the other feed: what moving it forward by this would restore.
-    private fun restoreShift(build: DelayBuild, held: NativeTimingSnapshot?, peer: NativeTimingSnapshot?): Long? {
-        val heldClock = held?.contentTimeMs ?: return null
-        val peerClock = (if (build.peerLive) peer?.contentTimeMs else peer?.positionMs) ?: return null
-        return try {
-            Math.subtractExact(Math.subtractExact(peerClock, build.peerClockMs), Math.subtractExact(heldClock, build.heldClockMs))
-        } catch (_: ArithmeticException) { null }?.coerceAtLeast(0)
-    }
+    private fun restoreShift(build: DelayBuild, held: NativeTimingSnapshot?, peer: NativeTimingSnapshot?): Long? =
+        delayBuildRestoreShiftMs(build.anchor(), held?.core(), peer?.core())
 
     // The held feed's window position for its previous relationship; null
     // when it can't be known, or once it is already resuming at its target.
@@ -617,9 +599,7 @@ internal class NativeMixedPair(
         build.resumeClockMs?.let { target ->
             val since = now - build.resumeStartedMs
             if (since < 0 || since >= DELAY_BUILD_RESUME_LIMIT_MS) { failDelayBuild(build, "$heldName didn't resume"); return }
-            val clock = heldValue?.contentTimeMs
-            if (heldValue != null && heldValue.state == 3 && heldValue.playing && heldValue.playWhenReady &&
-                !heldValue.playingAd && clock != null && clock >= target - 100) completeDelayBuild(build)
+            if (delayBuildResumed(heldValue?.core(), target)) completeDelayBuild(build)
             return
         }
         val limit = try { Math.addExact((-build.movementMs).coerceAtLeast(0), DELAY_BUILD_SLACK_MS) }
@@ -670,11 +650,9 @@ internal class NativeMixedPair(
     // countdown grows by what was lost, so the offset is still exact.
     private fun reanchorDelayBuild(build: DelayBuild, heldValue: NativeTimingSnapshot) {
         val heldName = build.side.name
-        val duration = heldValue.durationMs
-        if (build.reanchors >= DELAY_BUILD_REANCHOR_LIMIT || duration == null || duration <= 0) {
+        val target = delayBuildReanchorTargetMs(heldValue.durationMs, build.reanchors.toLong()) ?: run {
             failDelayBuild(build, "$heldName's recorded history ran out"); return
         }
-        val target = minOf(DELAY_BUILD_HOLD_MARGIN_MS, duration / 2)
         val plan = nativeSeekPlan(heldValue, target)
         val accepted = if (plan.outcome == NativeSeekOutcome.REQUESTED && plan.targetMs == target)
             try { build.held.seekToMs(target) } catch (_: Exception) { NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE) }
@@ -929,7 +907,7 @@ internal class NativeMixedPair(
         val started = clockMs()
         if (!current()) return refuse("Skip authorization lost; both paused.")
         skipPending = SkipPending(fresh.targets, resume, started, expected,
-            minOf(100L, fresh.targets.minOf { kotlin.math.abs(it.targetMs - it.fromMs) } / 2), before)
+            skipSettleToleranceMs(fresh.targets.map { it.core() }), before)
         // Keep the previous status: a skip is not a status change to announce.
         status = before
         return fresh
@@ -998,7 +976,7 @@ internal class NativeMixedPair(
                 if (target.liveClock) value?.contentTimeMs else value?.positionMs, target.liveClock,
                 value != null && (value.live || value.dynamic) == target.liveClock, value?.state,
                 value?.playing, value?.playWhenReady, value?.playingAd,
-                if (alignment != null) minOf(100L, kotlin.math.abs(target.movementMs) / 2) else checkNotNull(ordinary).settlementToleranceMs,
+                if (alignment != null) settleToleranceMs(target.movementMs) else checkNotNull(ordinary).settlementToleranceMs,
                 elapsed)
         }
     }
@@ -1115,7 +1093,7 @@ internal class NativeMixedPair(
                 if (current()) { pause(); status = "Marked alignment authorization lost; both paused." }
                 return
             }
-            if (elapsed < 0 || elapsed >= 8_000) {
+            if (settleExpired(elapsed)) {
                 if (current()) { pause(); status = "Marked alignment timed out or its clock moved backward; both paused." }
                 return
             }
@@ -1126,20 +1104,14 @@ internal class NativeMixedPair(
             }
             val afterRead = try { Math.subtractExact(clockMs(), transaction.startedMs) }
                 catch (_: ArithmeticException) { Long.MAX_VALUE }
-            if (afterRead < elapsed || afterRead >= 8_000) {
+            if (afterRead < elapsed || settleExpired(afterRead)) {
                 if (current()) { pause(); status = "Marked alignment timed out or its clock moved backward; both paused." }
                 return
             }
             if (values.values.any { it == null || it.state != 3 || it.playing || it.playWhenReady || it.playingAd }) return
             if (transaction.targets.any { target ->
-                val value = checkNotNull(values[target.side])
-                val clock = if (target.liveClock) value.contentTimeMs else value.positionMs
-                val difference = if (clock == null || clock < 0) null else try {
-                    Math.subtractExact(clock, target.targetClockMs)
-                } catch (_: ArithmeticException) { null }
-                (value.live || value.dynamic) != target.liveClock || difference == null ||
-                    difference < -minOf(100L, kotlin.math.abs(target.movementMs) / 2) ||
-                    difference > minOf(100L, kotlin.math.abs(target.movementMs) / 2)
+                !targetSettled(checkNotNull(values[target.side]).core(), target.targetClockMs, target.liveClock,
+                    settleToleranceMs(target.movementMs))
             }) return
             if (!admitted()) return
             val targetProblem = transaction.targets.firstNotNullOfOrNull { target ->
@@ -1187,7 +1159,7 @@ internal class NativeMixedPair(
         fun admitted() = current() && timingAdmitted(transaction.generation) && current()
         val elapsed = try { Math.subtractExact(clockMs(), transaction.startedMs) }
             catch (_: ArithmeticException) { Long.MAX_VALUE }
-        if (!admitted() || elapsed < 0 || elapsed >= 8_000) {
+        if (!admitted() || settleExpired(elapsed)) {
             if (current()) { pause(); status = "Seek check timed out or authorization lost; pause requested for both." }
             return
         }
@@ -1196,19 +1168,14 @@ internal class NativeMixedPair(
         if (!admitted()) { if (current()) pause(); return }
         val afterRead = try { Math.subtractExact(clockMs(), transaction.startedMs) }
             catch (_: ArithmeticException) { Long.MAX_VALUE }
-        if (afterRead < elapsed || afterRead >= 8_000) {
+        if (afterRead < elapsed || settleExpired(afterRead)) {
             if (current()) { pause(); status = "Seek check timed out; pause requested for both." }
             return
         }
         if (!heldReady(sa) || !heldReady(sb)) return
         val selected = checkNotNull(if (transaction.side == NativeMixedSide.A) sa else sb)
-        if ((selected.live || selected.dynamic) != transaction.liveClock) return
-        val clock = if (transaction.liveClock) selected.contentTimeMs else selected.positionMs
-        val difference = if (clock == null || clock < 0) null else try {
-            Math.subtractExact(clock, transaction.targetClockMs)
-        } catch (_: ArithmeticException) { null }
-        if (difference == null || difference < -transaction.settlementToleranceMs ||
-            difference > transaction.settlementToleranceMs || !admitted()) return
+        if (!targetSettled(selected.core(), transaction.targetClockMs, transaction.liveClock,
+                transaction.settlementToleranceMs) || !admitted()) return
         status = "Selected held target observed within ${transaction.settlementToleranceMs} ms; no frame/audio precision claim."
         if (transaction.resume) resumeTiming(transaction.generation, mapOf(transaction.side to transaction.liveClock),
             transaction.continuation, "Timing", ::current,
@@ -1224,23 +1191,20 @@ internal class NativeMixedPair(
         fun elapsed() = try { Math.subtractExact(clockMs(), transaction.startedMs) }
             catch (_: ArithmeticException) { Long.MAX_VALUE }
         val first = elapsed()
-        if (!admitted() || first < 0 || first >= 8_000) {
+        if (!admitted() || settleExpired(first)) {
             if (current()) { pause(); status = "Skip check timed out or authorization lost; both paused." }
             return
         }
         val values = NativeMixedSide.entries.associateWith { snapshot(member(it)) }
         if (!admitted()) { if (current()) { pause(); status = "Skip authorization lost; both paused." }; return }
         val afterRead = elapsed()
-        if (afterRead < first || afterRead >= 8_000) {
+        if (afterRead < first || settleExpired(afterRead)) {
             if (current()) { pause(); status = "Skip check timed out; both paused." }
             return
         }
         if (values.values.any { !heldReady(it) }) return
         if (transaction.targets.any { target ->
-            val value = values[target.side]
-            val clock = if (target.liveClock) value?.contentTimeMs else value?.positionMs
-            value == null || (value.live || value.dynamic) != target.liveClock || clock == null ||
-                kotlin.math.abs(clock - target.targetClockMs) > transaction.toleranceMs
+            !skipTargetSettled(values[target.side]?.core(), target.core(), transaction.toleranceMs)
         }) return
         if (!admitted()) return
         if (transaction.resume) resumeTiming(transaction.generation, transaction.targets.associate { it.side to it.liveClock },
@@ -1252,28 +1216,23 @@ internal class NativeMixedPair(
     }
 
     private fun timingTargetProof(target: NativeAlignmentTarget) = TimingTargetProof(target.side, member(target.side),
-        target.targetClockMs, target.liveClock, minOf(100L, kotlin.math.abs(target.movementMs) / 2))
+        target.targetClockMs, target.liveClock, settleToleranceMs(target.movementMs))
 
     private fun timingTargetProblem(target: TimingTargetProof, value: NativeTimingSnapshot?,
         allowBufferedExpired: Boolean, label: String): String? {
         if (target.member !== member(target.side)) return "$label session changed"
-        if (!heldReady(value) || value == null) return "$label is no longer held READY outside advertisements"
-        if ((value.live || value.dynamic) != target.liveClock) return "$label clock kind changed"
-        val clock = if (target.liveClock) value.contentTimeMs else value.positionMs
-        val difference = if (clock == null || clock < 0) null else try {
-            Math.subtractExact(clock, target.targetClockMs)
-        } catch (_: ArithmeticException) { null }
-        if (difference == null || difference !in -target.toleranceMs..target.toleranceMs) return "$label clock moved after confirmation"
-        val position = value.positionMs ?: return "$label position is unavailable"
-        val duration = value.durationMs ?: return "$label playback window is unavailable"
-        if (duration <= 0) return "$label playback window is unavailable"
-        if (position in 0..duration) return null
-        if (position < 0 && target.liveClock) {
-            if (!allowBufferedExpired) return "$label expired while playback was paused"
-            if (value.bufferedMs?.let { it > position } == true) return null
-            return "$label expired and its buffered continuation is unavailable"
+        val problem = coreTimingTargetProblem(value?.core(), target.targetClockMs, target.liveClock, target.toleranceMs,
+            allowBufferedExpired) ?: return null
+        return "$label " + when (problem) {
+            TimingTargetProblem.NOT_HELD -> "is no longer held READY outside advertisements"
+            TimingTargetProblem.CLOCK_KIND_CHANGED -> "clock kind changed"
+            TimingTargetProblem.CLOCK_MOVED -> "clock moved after confirmation"
+            TimingTargetProblem.POSITION_UNAVAILABLE -> "position is unavailable"
+            TimingTargetProblem.WINDOW_UNAVAILABLE -> "playback window is unavailable"
+            TimingTargetProblem.EXPIRED_WHILE_PAUSED -> "expired while playback was paused"
+            TimingTargetProblem.CONTINUATION_UNAVAILABLE -> "expired and its buffered continuation is unavailable"
+            TimingTargetProblem.BEYOND_WINDOW -> "is beyond its playback window"
         }
-        return "$label is beyond its playback window"
     }
 
     private fun resumeTiming(expected: Long, targeted: Map<NativeMixedSide, Boolean>, continuation: BufferedContinuation?,
@@ -1286,7 +1245,7 @@ internal class NativeMixedPair(
             if (targetProof != null) {
                 val elapsed = try { Math.subtractExact(clockMs(), targetProof.startedMs) }
                     catch (_: ArithmeticException) { Long.MAX_VALUE }
-                if (elapsed < 0 || elapsed >= 8_000) {
+                if (settleExpired(elapsed)) {
                     targetFailure = "$label resume timed out"; return false
                 }
             }

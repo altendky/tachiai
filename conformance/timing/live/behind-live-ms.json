@@ -1,0 +1,60 @@
+{
+  "function": "behind_live_ms",
+  "description": "A feed's distance behind live. From the Android tests: NativeLiveRewindTest.",
+  "cases": [
+    {
+      "name": "behind live prefers the continuous live offset (1)",
+      "input": {
+        "liveOffsetMs": 12000,
+        "durationMs": 180000,
+        "positionMs": 170000
+      },
+      "expected": 12000
+    },
+    {
+      "name": "behind live prefers the continuous live offset (2)",
+      "input": {
+        "liveOffsetMs": null,
+        "durationMs": 180000,
+        "positionMs": 170000
+      },
+      "expected": 10000
+    },
+    {
+      "name": "behind live prefers the continuous live offset (3)",
+      "input": {
+        "liveOffsetMs": null,
+        "durationMs": 180000,
+        "positionMs": -20000
+      },
+      "expected": 200000
+    },
+    {
+      "name": "behind live prefers the continuous live offset (4)",
+      "input": {
+        "liveOffsetMs": null,
+        "durationMs": null,
+        "positionMs": 170000
+      },
+      "expected": null
+    },
+    {
+      "name": "behind live prefers the continuous live offset (5)",
+      "input": {
+        "liveOffsetMs": null,
+        "durationMs": 0,
+        "positionMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "behind live prefers the continuous live offset (6)",
+      "input": {
+        "liveOffsetMs": null,
+        "durationMs": 180000,
+        "positionMs": 190000
+      },
+      "expected": null
+    }
+  ]
+}

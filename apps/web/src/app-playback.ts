@@ -13,6 +13,7 @@ import { AbemaProviderFrame } from './abema-provider-frame';
 import { PlaybackFailureError } from './playback-failure';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 import type { QualityDefaults, QualityStore } from './quality-store';
+import type { ReplayPositionStore } from './replay-position-record';
 
 // One selected feed: its configured item (base) and what it plays. A
 // collection plays the episode chosen under it (#550), with its own viewer
@@ -61,9 +62,10 @@ export class BrowserAppPlayback implements AppPlayback {
   private readonly page = new AbortController();
   private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
   private readonly listeners = new Set<() => void>();
-  // Remembered pair offsets (#897): the desktop app's store, or the browser's.
+  // Remembered pair offsets (#897) and replay positions (#655 part 2): the
+  // desktop app's stores, or the browser's.
   constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes,
-    private readonly offsets?: PairOffsetStore) {
+    private readonly offsets?: PairOffsetStore, private readonly positions?: ReplayPositionStore) {
     window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });
   }
   private changed = () => { for (const listener of this.listeners) listener(); };
@@ -189,6 +191,13 @@ export class BrowserAppPlayback implements AppPlayback {
             identity: source.resource.identity, intent: source.resource.intent, kind: source.resource.intent === 'VIDEO' ? 'REPLAY' : 'LIVE' };
         };
         return PairOffsetIdentity.forPair(feed(selected.A), feed(selected.B));
+      } } } : {}),
+      // Each item's public catalog identity, as Android's CatalogResource:
+      // provider, resource kind, identity and intent; a VIDEO plays as a replay.
+      ...(this.positions ? { replayPositions: { store: this.positions, item: id => {
+        const source = catalogue.get(id);
+        return source && { playback: source.resource.intent === 'VIDEO' ? 'replay' as const : 'live' as const,
+          resource: { providerId: source.service, kind: source.resource.kind, identity: source.resource.identity, intent: source.resource.intent } };
       } } } : {}),
       // An account that is missing or no longer current fails its own feed.
       lifecycle: { canWatch: () => current(), retire },

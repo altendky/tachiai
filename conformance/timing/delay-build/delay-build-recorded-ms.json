@@ -1,0 +1,118 @@
+{
+  "function": "delay_build_recorded_ms",
+  "description": "How far back the feed to delay moves at once, using the history it already has. From the Android tests: NativeDelayBuildTest, NativeMarkedAlignmentTest.",
+  "cases": [
+    {
+      "name": "pause cancels and restores the previous relationship",
+      "input": {
+        "positionMs": 4000,
+        "movementMs": -90000
+      },
+      "expected": 0
+    },
+    {
+      "name": "the recorded history is used at once and only the shortfall is built",
+      "input": {
+        "positionMs": 52000,
+        "movementMs": -90000
+      },
+      "expected": 22000
+    },
+    {
+      "name": "live cancels and moves both forward keeping the previous offset",
+      "input": {
+        "positionMs": 30000,
+        "movementMs": -90000
+      },
+      "expected": 0
+    },
+    {
+      "name": "a step past the delay limit is refused and the build continues",
+      "input": {
+        "positionMs": 4000,
+        "movementMs": -300000
+      },
+      "expected": 0
+    },
+    {
+      "name": "a startup restore longer than the provider window survives$run",
+      "input": {
+        "positionMs": 48000,
+        "movementMs": -115000
+      },
+      "expected": 18000
+    },
+    {
+      "name": "advance steps use history then build and never push alive feed past its live point",
+      "input": {
+        "positionMs": 0,
+        "movementMs": -5000
+      },
+      "expected": 0
+    },
+    {
+      "name": "a request partly beyond the hold margin jumps what it can and builds the rest (1)",
+      "input": {
+        "positionMs": 40000,
+        "movementMs": -60000
+      },
+      "expected": 10000
+    },
+    {
+      "name": "a request partly beyond the hold margin jumps what it can and builds the rest (2)",
+      "input": {
+        "positionMs": 22000,
+        "movementMs": -60000
+      },
+      "expected": 0
+    },
+    {
+      "name": "either feed can be the one held",
+      "input": {
+        "positionMs": 4000,
+        "movementMs": -75000
+      },
+      "expected": 0
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (1)",
+      "input": {
+        "positionMs": 29000,
+        "movementMs": -90000
+      },
+      "expected": 0
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (2)",
+      "input": {
+        "positionMs": 200000,
+        "movementMs": -90000
+      },
+      "expected": 89999
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (3)",
+      "input": {
+        "positionMs": null,
+        "movementMs": -90000
+      },
+      "expected": 0
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (4)",
+      "input": {
+        "positionMs": 52000,
+        "movementMs": 10000
+      },
+      "expected": 0
+    },
+    {
+      "name": "both target clocks must settle before either resumes and manual nudge stays unchanged",
+      "input": {
+        "positionMs": 20500,
+        "movementMs": -26400
+      },
+      "expected": 0
+    }
+  ]
+}

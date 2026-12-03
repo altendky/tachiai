@@ -1,0 +1,121 @@
+{
+  "function": "replay_resume_notice",
+  "description": "The notice after feeds resumed remembered positions, in A, B order. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "resume notice names where each feed resumed (1)",
+      "input": {
+        "resumed": [],
+        "pair": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "resume notice names where each feed resumed (2)",
+      "input": {
+        "resumed": [
+          {
+            "side": "a",
+            "positionMs": 8045000,
+            "durationMs": 17100000
+          }
+        ],
+        "pair": false
+      },
+      "expected": {
+        "named": false,
+        "feeds": [
+          {
+            "side": "a",
+            "positionMs": 8045000,
+            "durationMs": 17100000
+          }
+        ]
+      },
+      "text": "Resumed at 2:14:05. Start over is in ⋯ More."
+    },
+    {
+      "name": "resume notice names where each feed resumed (3)",
+      "input": {
+        "resumed": [
+          {
+            "side": "b",
+            "positionMs": 245000,
+            "durationMs": 600000
+          }
+        ],
+        "pair": false
+      },
+      "expected": {
+        "named": false,
+        "feeds": [
+          {
+            "side": "b",
+            "positionMs": 245000,
+            "durationMs": 600000
+          }
+        ]
+      },
+      "text": "Resumed at 4:05. Start over is in ⋯ More."
+    },
+    {
+      "name": "resume notice names where each feed resumed (4)",
+      "input": {
+        "resumed": [
+          {
+            "side": "b",
+            "positionMs": 8057000,
+            "durationMs": 17100000
+          },
+          {
+            "side": "a",
+            "positionMs": 8045000,
+            "durationMs": 17100000
+          }
+        ],
+        "pair": true
+      },
+      "expected": {
+        "named": true,
+        "feeds": [
+          {
+            "side": "a",
+            "positionMs": 8045000,
+            "durationMs": 17100000
+          },
+          {
+            "side": "b",
+            "positionMs": 8057000,
+            "durationMs": 17100000
+          }
+        ]
+      },
+      "text": "Resumed A at 2:14:05, B at 2:14:17. Start over is in ⋯ More."
+    },
+    {
+      "name": "resume notice names where each feed resumed (5)",
+      "input": {
+        "resumed": [
+          {
+            "side": "a",
+            "positionMs": 8045000,
+            "durationMs": 17100000
+          }
+        ],
+        "pair": true
+      },
+      "expected": {
+        "named": true,
+        "feeds": [
+          {
+            "side": "a",
+            "positionMs": 8045000,
+            "durationMs": 17100000
+          }
+        ]
+      },
+      "text": "Resumed A at 2:14:05. Start over is in ⋯ More."
+    }
+  ]
+}

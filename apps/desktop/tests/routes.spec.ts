@@ -61,8 +61,10 @@ async function listen(server: Server): Promise<number> {
 }
 
 // An owned upstream HTTP CONNECT proxy: it records each tunnel request and
-// its credentials, then closes, so nothing reaches a real provider.
-function upstream() {
+// its credentials, then answers 502 and closes, so nothing reaches a real
+// provider. Answering 200 instead stands for a working route: the walk's
+// tunnel to the provider is established (then closed).
+function upstream(answer: { status: 200 | 502 } = { status: 502 }) {
   const seen: { target: string; authorization: string | undefined }[] = [];
   const sockets = new Set<Socket>();
   const server = createServer(socket => {
@@ -74,10 +76,10 @@ function upstream() {
       const [line, ...headers] = head.split('\r\n');
       const authorization = headers.find(header => header.toLowerCase().startsWith('proxy-authorization:'))?.slice(20).trim();
       seen.push({ target: line, authorization });
-      socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n');
+      socket.end(answer.status === 200 ? 'HTTP/1.1 200 Connection established\r\n\r\n' : 'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n');
     });
   });
-  return { server, seen, close: () => { for (const socket of sockets) socket.destroy(); server.close(); } };
+  return { server, seen, answer, close: () => { for (const socket of sockets) socket.destroy(); server.close(); } };
 }
 
 // Stands in for a provider's real address: any direct connection lands here.
@@ -97,6 +99,52 @@ const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(asyn
   try { await window.loadURL(url); return 'reached'; } catch { return 'failed'; } finally { window.destroy(); }
 }, url);
 
+// The page's saved setup, as a user's earlier session left it, written into
+// its own store; the page reads it again and reports its routes to main.
+const TWITCH_INSTANCE = 'c0000000-0000-4000-8000-000000000001', ABEMA_INSTANCE = 'c0000000-0000-4000-8000-000000000002';
+const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Twitch · Virtual Japan · Live', resource: { kind: 'channel', identity: 'virtualjapan', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
+async function setup(page: Page, twitch: string[] | null, abema: string[] = ['system']) {
+  await page.evaluate(async ({ twitch, abema, ids, stream }) => {
+    const providers = [{ id: ids.abema, service: 'abema', defaultName: 'ABEMA', customName: null, routes: abema, streams: [] },
+      ...(twitch ? [{ id: ids.twitch, service: 'twitch', defaultName: 'Twitch', customName: null, routes: twitch, streams: [stream] }] : [])];
+    const config = { schema: 1, providers, assignments: { A: twitch ? { itemId: stream.id, instanceId: ids.twitch } : null, B: null } };
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('tachiai-app-public', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('setup');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('setup', 'readwrite');
+        tx.objectStore('setup').put(config, 'config');
+        tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error);
+      };
+    });
+    // As another window's change would: the page reads the setup again.
+    new BroadcastChannel('tachiai-app-public-v1').postMessage('committed');
+  }, { twitch, abema, ids: { twitch: TWITCH_INSTANCE, abema: ABEMA_INSTANCE }, stream: STREAM });
+}
+
+// A playback run driven through the page's bridge, as the viewer drives it:
+// startup, play and feed events, recording the progress and run messages
+// main sends back.
+async function record(page: Page) {
+  await page.evaluate(() => {
+    const owned = (window as any).routeMessages = { progress: [] as unknown[], run: [] as unknown[] };
+    (window as any).tachiaiDesktop.routes.listen((kind: 'progress' | 'run', value: unknown) => owned[kind].push(value));
+  });
+}
+const messages = (page: Page): Promise<{ progress: any[]; run: any[] }> => page.evaluate(() => (window as any).routeMessages);
+const effects = async (page: Page) => (await messages(page)).run.flatMap(message => message.effects ?? []);
+const views = async (page: Page) => (await messages(page)).run.flatMap(message => message.feeds ?? []);
+const feedFailure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
+async function play(page: Page): Promise<number> {
+  const token = '7c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+  expect(await bridge(page, 'startup', token, [{ instanceId: TWITCH_INSTANCE, service: 'twitch' }])).toEqual({ ok: true });
+  const played = await bridge(page, 'play', token, [{ feed: 0, instanceId: TWITCH_INSTANCE, service: 'twitch' }]) as any;
+  expect(played).toEqual({ ok: true, run: expect.any(Number) });
+  expect(await bridge(page, 'event', played.run, { kind: 'feedReady', feed: 0 })).toEqual({ ok: true });
+  return played.run;
+}
+
 // The app's route processes by binary name (process names cut off at 15 characters).
 const childPids = (app: ElectronApplication, name: string): number[] => children(app.process().pid, name);
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -112,7 +160,8 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
-        .toEqual(['add', 'assign', 'hold', 'kinds', 'list', 'ready', 'release', 'remove', 'subscribe']);
+        .toEqual(['add', 'bind', 'cancel', 'check', 'current', 'event', 'kinds', 'list', 'listen', 'play', 'ready', 'remove', 'settings', 'startup', 'stop',
+          'subscribe', 'unbind']);
       expect(await bridge(page, 'kinds')).toEqual(expectedKinds);
       // Unpackaged runs have no update feed, so the streams screen offers no check.
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
@@ -166,8 +215,8 @@ test.describe('desktop routes', () => {
           expect(await bridge(page, 'add', 'Big', 'x'.repeat(8193))).toBe('refused');
           expect(await bridge(page, 'add', 'Other', 'not a route')).toEqual({ ok: false, category: 'FORMAT' });
           expect(await bridge(page, 'remove', '../route-profiles.bin')).toBe('refused');
-          expect(await bridge(page, 'ready', 'elsewhere', (added as any).value[0].id)).toBe('refused');
-          expect(await bridge(page, 'assign', { abema: 'direct', twitch: 'system' })).toBe('refused');
+          expect(await bridge(page, 'ready', 'elsewhere')).toBe('refused');
+          expect(await bridge(page, 'settings', [{ id: (added as any).value[0].id, service: 'abema', routes: ['direct'] }])).toBe('refused');
         } else {
           const listed = await bridge(page, 'list') as any;
           expect(listed).toEqual({ ok: true, value: [{ id: expect.any(String), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }] });
@@ -362,7 +411,8 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+      // The page reports its setup's System network routes itself.
+      await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
       const account = (method: string) => page.evaluate(({ method, instance }) => (window as any).tachiaiDesktop.abemaAccount[method](instance), { method, instance });
       expect(await account('connect')).toEqual({ ok: true });
@@ -435,7 +485,7 @@ test.describe('desktop routes', () => {
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+      await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       const instance = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', now = Date.now();
       // A synthetic unsigned token that expired an hour ago, saved as main saves one.
       const segment = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -474,31 +524,35 @@ test.describe('desktop routes', () => {
 
   test('a routed provider goes only through its route, everything else goes direct, and a dead route refuses', async () => {
     test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
-    const proxy = upstream(), direct = trap();
+    const proxy = upstream({ status: 200 }), direct = trap();
     const [proxyPort, directPort] = [await listen(proxy.server), await listen(direct.server)];
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      // The page reports its own (system) routes before it shows its setup.
       await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
-      expect(await bridge(page, 'assign', { abema: id, twitch: 'system' })).toEqual({ ok: true });
-      expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
-      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: false });
-
-      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      await setup(page, null, [id]);
+      expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
+      // A provider without configured routes has none.
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: false });
+      expect(await bridge(page, 'current')).toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
+      // The walk asked the route for a tunnel to ABEMA.
       expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1']);
       expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
+
+      proxy.answer.status = 502;
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1', 'CONNECT owned-abema.localhost:443 HTTP/1.1']);
       expect(direct.state.connections).toBe(0);
       // An unrouted host goes direct through the dispatcher, never through the route.
       expect(await routedFetch(app, `https://127.0.0.1:${directPort}/route-check`)).toBe('failed');
       const reached = direct.state.connections;
       expect(reached).toBeGreaterThan(0);
-      expect(proxy.seen).toHaveLength(1);
+      expect(proxy.seen).toHaveLength(2);
 
       // A sidecar that dies, or stops on its own, refuses its provider until
-      // the route is retried; nothing goes direct meanwhile.
+      // the provider walks its routes again; nothing goes direct meanwhile.
       for (const signal of ['SIGKILL', 'SIGTERM'] as const) {
         const [pid] = childPids(app, 'route-sidecar');
         expect(pid).toBeGreaterThan(0);
@@ -507,24 +561,26 @@ test.describe('desktop routes', () => {
         const seen = proxy.seen.length;
         expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
         expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
-        expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: true });
+        proxy.answer.status = 200;
+        expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
+        proxy.answer.status = 502;
         expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
-        expect(proxy.seen.length).toBe(seen + 1);
+        expect(proxy.seen.length).toBe(seen + 2);
       }
 
-      // A removed route refuses its provider, and back on the system network
-      // its sidecar is gone.
+      // A removed route refuses its provider, and its sidecar is gone.
       expect(await bridge(page, 'remove', id)).toEqual({ ok: true, value: [] });
       await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
       const seen = proxy.seen.length;
       expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
       expect({ direct: direct.state.connections, proxy: proxy.seen.length }).toEqual({ direct: reached, proxy: seen });
-      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: false });
 
       // Quitting stops the route processes.
+      proxy.answer.status = 200;
       const readded = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
-      await bridge(page, 'assign', { abema: readded.value[0].id, twitch: 'system' });
-      expect(await bridge(page, 'ready', 'abema', readded.value[0].id)).toEqual({ ok: true });
+      await setup(page, null, [readded.value[0].id]);
+      await expect.poll(() => bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       const running = [...childPids(app, 'route-sidecar'), ...childPids(app, 'route-dispatcher')];
       expect(running).toHaveLength(2);
       await app.close();
@@ -537,7 +593,7 @@ test.describe('desktop routes', () => {
 
   test('a routed Twitch goes only through its route and is refused, never sent direct, while that route is down', async () => {
     test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
-    const proxy = upstream();
+    const proxy = upstream({ status: 200 });
     const proxyPort = await listen(proxy.server);
     const app = await launch(userData, { fixture: true });
     try {
@@ -545,71 +601,219 @@ test.describe('desktop routes', () => {
       await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
-      expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
-      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
-      expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: false });
-      const twitch = 'https://owned-twitch.localhost/route-check';
+      await setup(page, [id]);
+      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
+      proxy.answer.status = 502;
+      const twitch = 'https://owned-twitch.localhost/route-check', seen = proxy.seen.length;
       expect(await routedFetch(app, twitch)).toBe('failed');
-      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-twitch.localhost:443 HTTP/1.1']);
-      // ABEMA stays on the system network: its host never reaches Twitch's route.
+      expect(proxy.seen.slice(seen).map(entry => entry.target)).toEqual(['CONNECT owned-twitch.localhost:443 HTTP/1.1']);
+      // ABEMA stays on the System network: its host never reaches Twitch's route.
       expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
-      expect(proxy.seen).toHaveLength(1);
-      // A dead route refuses Twitch rather than send it over the system network.
+      expect(proxy.seen).toHaveLength(seen + 1);
+      // A dead route refuses Twitch rather than send it over the System network.
       const [pid] = childPids(app, 'route-sidecar');
       process.kill(pid, 'SIGKILL');
       await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
       expect(await routedFetch(app, twitch)).toBe('failed');
-      expect(proxy.seen).toHaveLength(1);
-      // Retrying the route carries Twitch through it again.
-      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
+      expect(proxy.seen).toHaveLength(seen + 1);
+      // Needing Twitch again walks its routes again and carries it through its route.
+      proxy.answer.status = 200;
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      proxy.answer.status = 502;
       expect(await routedFetch(app, twitch)).toBe('failed');
-      expect(proxy.seen).toHaveLength(2);
+      expect(proxy.seen).toHaveLength(seen + 3);
     } finally {
       await app.close().catch(() => {});
       proxy.close();
     }
   });
 
-  test('playback keeps a provider on its held route through a change until the page releases it or reloads', async () => {
+  // Watch's startup walk (R2, UX-014 "Walk like Android"): the picker shows
+  // each status line; a route whose tunnel is refused is passed over for the
+  // next; when no route works the viewer opens and the feed names the route
+  // that could not be prepared (#955), with no System network fallback.
+  test('Watch walks to the next route when the first fails, and a failed walk opens the viewer naming the route', async () => {
     test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
-    const proxy = upstream();
-    const proxyPort = await listen(proxy.server);
+    const dead = upstream(), live = upstream({ status: 200 });
+    await listen(dead.server); await listen(live.server);
     const app = await launch(userData, { fixture: true });
     try {
       const page = await ready(app);
-      await expect(page.locator('#app-source-list .source-group-heading').first()).toBeAttached();
-      const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
-      const id = added.value[0].id, session = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
-      expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
-      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
-      // Only the provider's current route can be held.
-      expect(await bridge(page, 'hold', session, 'twitch', 'system')).toEqual({ ok: false });
-      expect(await bridge(page, 'hold', session, 'twitch', id)).toEqual({ ok: true });
-      const twitch = 'https://owned-twitch.localhost/route-check';
-      // Moving Twitch to System network waits: its playback keeps the route,
-      // and nothing is sent direct.
-      expect(await bridge(page, 'assign', { abema: 'system', twitch: 'system' })).toEqual({ ok: true });
-      expect(await routedFetch(app, twitch)).toBe('failed');
-      expect(proxy.seen).toHaveLength(1);
-      // Deleting the held route waits as well.
-      expect(await bridge(page, 'remove', id)).toMatchObject({ ok: true });
-      expect(await routedFetch(app, twitch)).toBe('failed');
-      expect(proxy.seen).toHaveLength(2);
-      expect(childPids(app, 'route-sidecar')).toHaveLength(1);
-      // Requests chosen for System network wait rather than use the held route.
-      await page.evaluate(() => { const w = window as any; w.systemReady = 'waiting';
-        w.tachiaiDesktop.routes.ready('twitch', 'system').then((result: unknown) => { w.systemReady = result; }); });
-      await page.waitForTimeout(300);
-      expect(await page.evaluate(() => (window as any).systemReady)).toBe('waiting');
-      // Reloading the page releases its holds; the change then applies.
-      await page.reload(); await ready(app);
-      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
-      expect(await bridge(page, 'ready', 'twitch', 'system')).toEqual({ ok: true });
-      expect(await routedFetch(app, twitch)).toBe('failed');
-      expect(proxy.seen).toHaveLength(2);
+      const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(dead.server.address() as any).port}`) as any).value[0].id;
+      const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(live.server.address() as any).port}`) as any).value.at(-1).id;
+      await setup(page, [first, second]);
+      await expect(page.locator('#app-source-list input')).not.toHaveCount(0);
+      await expect(page.locator('#watch')).toBeEnabled();
+      await page.evaluate(() => {
+        const shown = (window as any).statusLines = [] as string[], status = document.getElementById('app-picker-status')!;
+        // Each text the status line is given, even one replaced in the same task.
+        new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) {
+          const text = node.textContent ?? ''; if (text && shown.at(-1) !== text) shown.push(text);
+        } }).observe(status, { childList: true, subtree: true });
+      });
+      await page.locator('#watch').click();
+      // Tokyo 2 carries Twitch: the feed gets as far as its sign-in.
+      await expect(page.locator('#message-A span')).toHaveText(/Twitch login/);
+      expect(await page.evaluate(() => (window as any).statusLines)).toEqual(['Checking provider connections…', 'Trying 1 of 2 · Tokyo 1',
+        'Trying 2 of 2 · Tokyo 2', 'Using Tokyo 2']);
+      // Tokyo 1 was asked for a tunnel to Twitch, by main's own walk for the
+      // setup and again by Watch's, and refused it each time.
+      expect(dead.seen.length).toBeGreaterThan(0);
+      expect(new Set(dead.seen.map(entry => entry.target))).toEqual(new Set(['CONNECT owned-twitch.localhost:443 HTTP/1.1']));
+      expect(live.seen.at(-1)!.target).toBe('CONNECT owned-twitch.localhost:443 HTTP/1.1');
+      expect(await bridge(page, 'current')).toMatchObject({ twitch: { route: second, name: { kind: 'imported', title: 'Tokyo 2' } } });
+      if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+      await page.locator('#sources').click();
+      await expect(page.locator('#picker')).toBeVisible();
+
+      // Neither route works now: the viewer opens with the route that failed
+      // last, no Retry, and Twitch is refused rather than sent direct.
+      live.answer.status = 502;
+      await page.evaluate(() => { (window as any).statusLines.length = 0; });
+      await expect(page.locator('#watch')).toBeEnabled();
+      await page.locator('#watch').click();
+      await expect(page.locator('#message-A span')).toHaveText('The route Tokyo 2 could not be prepared. Tachiai doesn\'t fall back to the System network.');
+      await expect(page.locator('#retry-A')).toBeHidden();
+      expect(await page.evaluate(() => (window as any).statusLines)).toEqual(['Checking provider connections…', 'Trying 1 of 2 · Tokyo 1',
+        'Trying 2 of 2 · Tokyo 2', 'All configured routes failed']);
     } finally {
       await app.close().catch(() => {});
-      proxy.close();
+      dead.close(); live.close();
+    }
+  });
+
+  // Automatic route recovery (#271) through main's engine: the feed's retry
+  // burst on its dead route, then the switch to the next route with the
+  // engine's pane and notice, and nothing ever sent direct. The page drives
+  // the run through its bridge as the viewer does. Chromium reports the
+  // route's refusals as failed tunnels, which main takes as the route's
+  // connect failure (D6).
+  test('a route dying during playback moves Twitch to the next route after the retry burst, never direct', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
+    test.setTimeout(90_000);
+    const one = upstream({ status: 200 }), two = upstream({ status: 200 }), direct = trap();
+    await listen(one.server); await listen(two.server); const directPort = await listen(direct.server);
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(one.server.address() as any).port}`) as any).value[0].id;
+      const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(two.server.address() as any).port}`) as any).value.at(-1).id;
+      await setup(page, [first, second]);
+      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      await record(page);
+      const run = await play(page);
+      await expect.poll(async () => (await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null });
+      // D6: the route's own refusal of a tunnel reaches Chromium as a failed tunnel.
+      one.answer.status = 502;
+      // Twitch's host, and the same host at the trap's port, which a direct
+      // connection would reach (routes carry port 443 only).
+      const twitch = 'https://owned-twitch.localhost/route-check', leak = `https://owned-twitch.localhost:${directPort}/route-check`;
+      const failure = await app.evaluate(async ({ BrowserWindow, session }, url) => {
+        const window = new BrowserWindow({ show: false, webPreferences: { session: session.fromPartition('persist:tachiai'), sandbox: true, contextIsolation: true } });
+        try { await window.loadURL(url); return 'reached'; } catch (error) { return String((error as Error).message); } finally { window.destroy(); }
+      }, twitch);
+      expect(failure).toContain('ERR_TUNNEL_CONNECTION_FAILED');
+
+      // The route's process dies: its provider is refused, the feed's burst
+      // retries it three times, then the switch moves it to Tokyo 2.
+      process.kill(childPids(app, 'route-sidecar')[0], 'SIGKILL');
+      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      const fail = async (playedAgoMs: number | null) => {
+        expect(await routedFetch(app, twitch)).toBe('failed');
+        expect(await routedFetch(app, leak)).toBe('failed');
+        expect(await bridge(page, 'event', run, { kind: 'feedFailed', feed: 0, failure: feedFailure, waiting: false, retryable: true, live: true, playedAgoMs })).toEqual({ ok: true });
+      };
+      await fail(0);
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await expect.poll(async () => (await effects(page)).filter(effect => effect.kind === 'retryFeeds' && effect.retry === 'automatic').length, { timeout: 15_000 }).toBe(attempt);
+        await fail(null);
+      }
+      await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retireFeeds'), { timeout: 10_000 }).toBe(true);
+      expect((await views(page)).at(-1).pane).toEqual({ kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: null });
+      const retire = (await effects(page)).find(effect => effect.kind === 'retireFeeds');
+      expect(await bridge(page, 'event', run, { kind: 'feedsRetired', switch: retire.switch, confirmed: true })).toEqual({ ok: true });
+      await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched')).toBe(true);
+      expect((await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'trying', route: { kind: 'imported', title: 'Tokyo 2' } },
+        pane: { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: { kind: 'imported', title: 'Tokyo 2' } } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      expect(await bridge(page, 'event', run, { kind: 'feedReady', feed: 0 })).toEqual({ ok: true });
+      await expect.poll(async () => (await effects(page)).at(-1)).toEqual({ kind: 'notice', notice: { kind: 'nowUsing', route: { kind: 'imported', title: 'Tokyo 2' } } });
+      // Twitch now goes through Tokyo 2.
+      const seen = two.seen.length;
+      two.answer.status = 502;
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(two.seen.slice(seen).map(entry => entry.target)).toEqual(['CONNECT owned-twitch.localhost:443 HTTP/1.1']);
+      expect(await routedFetch(app, leak)).toBe('failed');
+      // Nothing was ever sent direct, which only a configured System network does.
+      expect(direct.state.connections).toBe(0);
+      expect(await bridge(page, 'stop', run)).toEqual({ ok: true });
+      await setup(page, ['system']);
+      await expect.poll(() => bridge(page, 'current').then((value: any) => value.twitch?.route)).toBe('system');
+      expect(await routedFetch(app, leak)).toBe('failed');
+      expect(direct.state.connections).toBeGreaterThan(0);
+    } finally {
+      await app.close().catch(() => {});
+      one.close(); two.close(); direct.server.close();
+    }
+  });
+
+  // Settings changes during playback (R12, user decisions 2026-12-03): the
+  // playing route's deletion, or its removal from the provider's routes,
+  // moves the feed with the approved notice; removing the provider stops it.
+  // (Desktop saves no route edits: an edit is a new route.)
+  test('removing the playing route moves the feed to the next route, and removing its provider stops it', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
+    const one = upstream({ status: 200 }), two = upstream({ status: 200 });
+    await listen(one.server); await listen(two.server);
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(one.server.address() as any).port}`) as any).value[0].id;
+      const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(two.server.address() as any).port}`) as any).value.at(-1).id;
+      await setup(page, [first, second]);
+      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      await record(page);
+      let run = await play(page);
+      // Another route's change leaves the playing route alone.
+      await setup(page, [first, second, 'system']);
+      await expect.poll(() => page.evaluate(() => (window as any).tachiaiDesktop.routes.current().then((value: any) => value.twitch.route))).toBe(first);
+      expect(await effects(page)).toEqual([]);
+
+      // Deleting the playing route's profile: the walk tries the next route.
+      expect(await bridge(page, 'remove', first)).toMatchObject({ ok: true });
+      await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retireFeeds')).toBe(true);
+      const retire = (await effects(page)).find(effect => effect.kind === 'retireFeeds');
+      expect(await bridge(page, 'event', run, { kind: 'feedsRetired', switch: retire.switch, confirmed: true })).toEqual({ ok: true });
+      await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retryFeeds')).toBe(true);
+      expect((await views(page)).at(-1).pane).toEqual({ kind: 'routeRemoved', route: { kind: 'imported', title: 'Tokyo 1' }, trying: { kind: 'imported', title: 'Tokyo 2' } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      expect(await bridge(page, 'current')).toMatchObject({ twitch: { route: second } });
+      await expect.poll(() => childPids(app, 'route-sidecar').length).toBe(1);
+      expect(await bridge(page, 'stop', run)).toEqual({ ok: true });
+
+      // Taking the playing route off the provider's list, with no other: no
+      // configured route is working, and the System network is not tried.
+      await page.evaluate(() => { (window as any).routeMessages.run.length = 0; });
+      run = await play(page);
+      await setup(page, []);
+      await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retireFeeds')).toBe(true);
+      const again = (await effects(page)).find(effect => effect.kind === 'retireFeeds');
+      expect(await bridge(page, 'event', run, { kind: 'feedsRetired', switch: again.switch, confirmed: true })).toEqual({ ok: true });
+      await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'failFeeds' && effect.failure.reason === 'routesExhausted')).toBe(true);
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: false });
+      expect(await bridge(page, 'stop', run)).toEqual({ ok: true });
+
+      // Removing the provider stops its feed with no recovery action.
+      await setup(page, [second]);
+      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      await page.evaluate(() => { (window as any).routeMessages.run.length = 0; });
+      run = await play(page);
+      await setup(page, null);
+      await expect.poll(async () => (await effects(page)).at(-1)).toEqual({ kind: 'failFeeds', feeds: [0], failure: { ...feedFailure, reason: 'providerRemoved' } });
+    } finally {
+      await app.close().catch(() => {});
+      one.close(); two.close();
     }
   });
 });

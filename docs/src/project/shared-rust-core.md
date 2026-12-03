@@ -12,8 +12,8 @@ feeds, and the web viewer for its feed failures and waiting. The third is the
 pair offset session and remembered replay positions. The fourth is
 [catalog paging](#catalog-paging), which Android's Find streams uses. The fifth
 is the [route ownership engine](#route-ownership), which no platform calls yet.
-The [picker](#picker) holds A/B selection and episode resolution for Android's
-source picker. The core does not own players, accounts, route transports,
+The [picker](#picker) holds A/B selection and episode resolution for the
+Android and web source pickers. The core does not own players, accounts, route transports,
 networking, secrets, persistence or a user interface.
 
 ## Direction
@@ -572,12 +572,12 @@ second, rounding half up (Android with `String.format("%.1f")`).
 ported from Android's selection with its tests turned into vectors under
 `conformance/picker`:
 
-| Area | Exports | Android adapter |
-| --- | --- | --- |
-| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) |
-| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` |
-| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) |
+| Area | Exports | Android adapter | Web and desktop adapter (`app-picker.ts`) |
+| --- | --- | --- | --- |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply`; `AppConfigStore` writes |
+| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
+| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) | `PICKER_SELECTION_TEXT`, `pickerStatusLines` |
 
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
@@ -614,8 +614,16 @@ in. The vectors' `text` pins Android's English for each reason
 (`PickerTextConformanceTest` in `:app`). The identity grammars catalog
 adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
 Kotlin until the phase 2 resource identity moves in. Swapping the primary
-feed is the viewer's layout, not a picker rule, and stays native. The web
-picker still has its own rules; its switch follows separately.
+feed is the viewer's layout, not a picker rule, and stays native.
+
+The web picker, which the desktop app reuses, takes the same rules from the
+browser module, loaded with the setup: nothing is listed until both are
+ready. Its public setup keeps the A/B choices, so every setup write passes
+them through `SetupRead`, as each read does. Each stream's provider is its
+instance's service. The web plays every ABEMA path; episode choice needs the
+episode lister. Watch hands the ready feeds' streams and chosen episodes to
+playback, which checks each feed's path with `picker_playback` again. The
+web's English is checked against the vectors in `app-picker.spec.ts`.
 
 ## Behavior and platform boundary
 

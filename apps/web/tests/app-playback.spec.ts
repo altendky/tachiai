@@ -223,9 +223,9 @@ test('the desktop app routes each provider by its first route and waits for it b
         return steps;
       } catch { return [...steps, 'refused']; }
     };
-    return { supported: [browser.available(source), desktop.available(source)], browser: await run(browser, source.routes),
+    return { browser: await run(browser, source.routes),
       openvpn: await run(desktop, ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', 'system']), unknown: await run(desktop, ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60']) }; }))
-    .toEqual({ supported: [true, true], browser: ['trying 1', 'failed 1', 'refused'], openvpn: ['trying 2', 'failed 2', 'refused'], unknown: ['trying 1', 'failed 1', 'refused'] });
+    .toEqual({ browser: ['trying 1', 'failed 1', 'refused'], openvpn: ['trying 2', 'failed 2', 'refused'], unknown: ['trying 1', 'failed 1', 'refused'] });
   // One provider's feeds must share its first route: the route carries all its hosts.
   expect(await page.evaluate(async () => { const { desktop, source } = (window as any).ownedDesktopRoutes;
     const other = { ...source, id: crypto.randomUUID(), routes: ['system'] };
@@ -414,19 +414,18 @@ test('the failure serializer copies only closed fields and values', async ({ pag
   });
 });
 
-test('ABEMA admits configured episodes, live channels and broadcast slots; its runtime and routes are checked after Watch', async ({ page, baseURL }) => {
+test('ABEMA admits configured episodes, live channels and broadcast slots by the shared core\'s rules', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
   const result = await page.evaluate(async () => {
-    const { BrowserAppPlayback } = await import('/harness/src/app-playback.ts');
-    const playback = new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} });
-    const source = (kind: string, identity: string, intent: string) => ({ instanceId: 'owned-instance', id: 'owned-item', service: 'abema',
-      providerName: 'ABEMA', title: 'Owned', routes: ['system'], resource: { kind, identity, intent }, availability: 'UNKNOWN' }) as any;
-    const sources = [source('episode', '394-72_s10_p8529', 'VIDEO'), source('channel', 'abema-news', 'CHANNEL'), source('slot', 'abema-news/SLOT_1', 'BROADCAST'),
-      source('slot', 'abema-news', 'BROADCAST'), source('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), source('slot', 'abema-news/../x', 'BROADCAST'),
-      source('channel', 'abema-news', 'BROADCAST'), source('channel', '-x', 'CHANNEL'), source('series', 'x', 'COLLECTION')];
-    return { supported: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }) };
+    const { loadPickerCore, pickerPlayable } = await import('/harness/src/app-picker.ts'), core = await loadPickerCore();
+    const resource = (kind: string, identity: string, intent: string) => ({ kind, identity, intent }) as any;
+    const resources = [resource('episode', '394-72_s10_p8529', 'VIDEO'), resource('channel', 'abema-news', 'CHANNEL'), resource('slot', 'abema-news/SLOT_1', 'BROADCAST'),
+      resource('slot', 'abema-news', 'BROADCAST'), resource('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), resource('slot', 'abema-news/../x', 'BROADCAST'),
+      resource('channel', 'abema-news', 'BROADCAST'), resource('channel', '-x', 'CHANNEL'), resource('series', 'x', 'COLLECTION')];
+    // A path names its provider: the same identity under Twitch plays nothing.
+    return { abema: resources.map(value => pickerPlayable(core, 'abema', value)), twitch: pickerPlayable(core, 'twitch', resources[1]) };
   });
-  expect(result).toEqual({ supported: [true, true, true, false, false, false, false, false, false], routed: true });
+  expect(result).toEqual({ abema: [true, true, true, false, false, false, false, false, false], twitch: false });
 });

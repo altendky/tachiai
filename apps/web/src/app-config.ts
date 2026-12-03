@@ -1,5 +1,7 @@
 // Public setup only. Accounts, cookies, grants and route secrets have no fields
 // in this record. Missing records expose the native defaults without a write.
+import { loadPickerCore, pickerApply, pickerSetupRead, type PickerCore } from './app-picker';
+
 export type AppService = 'abema' | 'twitch';
 export type AppSide = 'A' | 'B';
 // Validated public profile identities, never a profile's transport or secrets.
@@ -116,7 +118,7 @@ export function validateAppConfig(raw: unknown): AppConfig {
     const names = providers.filter(provider => provider.service === service).map(provider => providerName(provider).toLowerCase());
     if (new Set(names).size !== names.length) throw refused();
   }
-  // A stale selection keeps its exact identity here; resolvedIn empties it.
+  // A stale selection keeps its exact identity here; the picker empties it.
   for (const side of ['A', 'B']) {
     const choice = raw.assignments[side];
     if (choice !== null && (!exact(choice, ['itemId', 'instanceId']) && !(exact(choice, ['itemId', 'instanceId', 'episode']) &&
@@ -128,45 +130,6 @@ export function validateAppConfig(raw: unknown): AppConfig {
 export function configuredSources(config: AppConfig): AppConfiguredSource[] {
   return config.providers.flatMap(provider => provider.streams.map(stream => ({ ...copy(stream), instanceId: provider.id,
     service: provider.service, providerName: providerName(provider), routes: [...provider.routes] })));
-}
-export function resolveChoice(config: AppConfig, choice: AppChoice | null): AppConfiguredSource | undefined {
-  return choice ? configuredSources(config).find(source => source.id === choice.itemId && source.instanceId === choice.instanceId) : undefined;
-}
-// The slot's chosen episode, kept only while its item still holds that
-// collection, as Android drops it otherwise.
-export function choiceEpisode(config: AppConfig, choice: AppChoice | null): AppEpisodeChoice | undefined {
-  const source = resolveChoice(config, choice);
-  return source && choice?.episode && sameResource(source.resource, choice.episode.collection) ? choice.episode : undefined;
-}
-// Android's ConfiguredFeedAssignments.resolvedIn: a removed item leaves its
-// slot empty and is never substituted; an episode is kept only while its item
-// still holds that collection.
-export function resolvedIn(config: AppConfig): AppConfig {
-  const next = copy(config);
-  for (const side of ['A', 'B'] as const) {
-    const choice = next.assignments[side], source = resolveChoice(next, choice);
-    if (!choice) continue;
-    if (!source) next.assignments[side] = null;
-    else if (choice.episode && !sameResource(source.resource, choice.episode.collection)) next.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId };
-  }
-  return next;
-}
-export const resolvedChanged = (config: AppConfig) => JSON.stringify(resolvedIn(config).assignments) !== JSON.stringify(config.assignments);
-// Android's ConfiguredFeedAssignments.assign: changing a slot's item clears
-// its episode; re-checking the same item keeps it; unchecking empties the slot.
-export function assignChoice(config: AppConfig, side: AppSide, choice: AppChoice, checked: boolean): AppConfig {
-  const previous = config.assignments[side], same = previous?.itemId === choice.itemId && previous.instanceId === choice.instanceId;
-  if (checked) config.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId, ...(same && previous.episode ? { episode: previous.episode } : {}) };
-  else if (same) config.assignments[side] = null;
-  return config;
-}
-// Android's assignEpisode: assigns one exact episode under the collection
-// item; unchecking that episode empties the slot.
-export function assignEpisode(config: AppConfig, side: AppSide, choice: AppChoice, episode: AppEpisodeChoice, checked: boolean): AppConfig {
-  const previous = config.assignments[side];
-  if (checked) config.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId, episode: structuredClone(episode) };
-  else if (previous?.itemId === choice.itemId && previous.instanceId === choice.instanceId && sameEpisode(previous.episode, episode)) config.assignments[side] = null;
-  return config;
 }
 export function streamTitle(source: AppStream, service: AppService): string {
   const seed = legacy[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));
@@ -199,7 +162,7 @@ export class AppConfigStore {
     void this.database.catch(() => {});
     try { this.channel = new BroadcastChannel('tachiai-app-public-v1'); } catch { /* Writes remain transactional. */ }
   }
-  private async transaction(update?: (current: AppConfig) => AppConfig): Promise<AppConfig> {
+  private async transaction(update?: { change: (current: AppConfig) => AppConfig; picker: PickerCore }): Promise<AppConfig> {
     const db = await this.database;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('setup', update ? 'readwrite' : 'readonly'), store = tx.objectStore('setup');
@@ -210,15 +173,18 @@ export class AppConfigStore {
       read.onsuccess = () => {
         try {
           result = read.result === undefined ? defaultAppConfig() : validateAppConfig(read.result);
-          // Every write leaves no stale A/B choice behind (resolvedIn).
-          if (update) { result = resolvedIn(validateAppConfig(update(result))); store.put(result, 'config'); }
+          // Every write leaves no stale A/B choice behind (the core's SetupRead).
+          if (update) {
+            const next = validateAppConfig(update.change(result));
+            result = pickerApply(update.picker, next, pickerSetupRead(next)).config; store.put(result, 'config');
+          }
         } catch { tx.abort(); }
       };
     });
   }
   async read(): Promise<AppConfig> { await this.pending; return this.transaction(); }
   change(update: (current: AppConfig) => AppConfig): Promise<AppConfig> {
-    const work = this.pending.then(() => this.transaction(update));
+    const work = this.pending.then(async () => this.transaction({ change: update, picker: await loadPickerCore() }));
     this.pending = work.then(() => {}, () => {});
     return work.then(value => { try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ } return value; });
   }

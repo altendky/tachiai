@@ -485,7 +485,9 @@ direct connection.
 
 The picker follows Android's selection, Watch and startup states
 ([#967](https://github.com/altendky/tachiai/issues/967)); the mechanisms
-differ. A/B choices are part of the public setup record rather than a
+differ. Both take the A/B transitions, selection, episode resolution, Watch
+and its status lines from the shared core's picker
+([#991](https://github.com/altendky/tachiai/issues/991)). A/B choices are part of the public setup record rather than a
 separate selection store, so a removed choice is emptied in the same write
 that removes its item, and an older record's stale choice when it is read.
 While Watch starts, the page reports its own steps with Android's startup

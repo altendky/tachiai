@@ -296,7 +296,8 @@ export class BrowserAppAccounts implements AppAccounts {
     if ('collection' in query && !['live', 'following'].includes(query.collection)) throw Error('Catalogue unavailable.');
     const account = this.owned(provider); return new TwitchAppCatalog(account).browse(query as TwitchAppQuery, account.userId(), cursor, signal);
   }
-  // A saved ABEMA series or exact season offers its episodes on the picker (#550).
+  // Whether this adapter lists a collection's episodes: an ABEMA series or
+  // exact season. The picker offers them by the shared core's rule (#550, #991).
   collectionEpisodes(provider: AppProvider, resource: AppResource) { return provider.service === 'abema' && abemaAppSeriesParent(resource) !== undefined; }
   // Over the instance's route, as its other ABEMA discovery.
   async episodes(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal) {

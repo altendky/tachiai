@@ -1,8 +1,10 @@
 import './app-style.css';
-import { AppConfigStore, configuredSources, createProvider, isDefaultProvider, providerName, providerNames, resolveChoice, serviceTitle, streamTitle,
-  validName, type AppChoice, type AppConfig, type AppConfiguredSource, type AppProvider, type AppService, type AppSide } from './app-config';
+import { AppConfigStore, assignChoice, assignEpisode, choiceEpisode, configuredSources, createProvider, isDefaultProvider, providerName, providerNames,
+  resolveChoice, sameEpisode, sameResource, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource,
+  type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
 import { localPublicLink, samePublicResource } from './app-public-links';
-import type { AppAccounts } from './app-services';
+import { AppEpisodesError, type AppAccounts } from './app-services';
+import { formatCatalogDuration, PickerCollectionEpisodes } from './app-collection-episodes';
 import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, catalogAccessExplanation } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
@@ -21,7 +23,8 @@ export interface AppPlayback {
   subscribe?(changed: () => void): () => void;
   configChanged?(sources: readonly AppConfiguredSource[] | undefined): void;
 }
-type Screen = 'sources' | 'providers' | 'routes' | `provider/${string}` | 'licenses' | `licenses/${string}`;
+// episodes/<instance>/<item>: a saved collection's Episodes page, within the picker (#550).
+type Screen = 'sources' | 'providers' | 'routes' | `provider/${string}` | 'licenses' | `licenses/${string}` | `episodes/${string}`;
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) => {
   const value = document.createElement(tag); if (text !== undefined) value.textContent = text;
@@ -33,8 +36,9 @@ const button = (title: string, action: () => void, label = title, className?: st
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const decodeScreen = (): Screen => {
   const hash = location.hash.slice(1);
+  const episodes = hash.startsWith('episodes/') ? hash.slice(9).split('/') : [];
   return hash === 'providers' || hash === 'routes' || hash === 'licenses' || hash.startsWith('provider/') && uuid(hash.slice(9)) ||
-    hash.startsWith('licenses/') && licensePath(hash.slice(9)) !== undefined ? hash as Screen : 'sources';
+    hash.startsWith('licenses/') && licensePath(hash.slice(9)) !== undefined || episodes.length === 2 && episodes.every(uuid) ? hash as Screen : 'sources';
 };
 // A notice file, as its path under licenses/; the hash carries it encoded.
 const licensePath = (encoded: string) => {
@@ -84,6 +88,25 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   // press reveals the activation; later renders keep the user's scroll.
   let twitchReveal: { id: string; focus: boolean } | undefined;
   const abemaPendingSince = new Map<string, number>();
+  // A saved collection's episodes for the picker (#550). Loads run in the
+  // background and never delay Watch; pages stay for this session.
+  const episodes = accounts?.episodes ? new PickerCollectionEpisodes((source, group, cursor, signal) => {
+    const provider = config?.providers.find(item => item.id === source.instanceId);
+    if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
+    return accounts.episodes!(provider, source.resource, group, cursor, signal);
+  }, () => render()) : undefined;
+  // Whether a saved item is a collection whose episodes can be chosen here.
+  const browsable = (provider: AppProvider | undefined, stream: AppStream) => !!episodes && !!provider &&
+    stream.resource.intent === 'COLLECTION' && accounts?.collectionEpisodes?.(provider, stream.resource) === true;
+  // Keyboard focus survives a rebuild of the picker; closing Episodes returns
+  // it to that collection's Episodes button.
+  let returnFocus: string | undefined;
+  const picking = (value: Screen) => value === 'sources' || value.startsWith('episodes/');
+  // Closes an Episodes page in place, without another history step.
+  const leaveEpisodes = () => {
+    const state = history.state, app = state?.tachiaiApp;
+    history.replaceState(app?.owner === owner ? { ...state, tachiaiApp: { ...app, screen: 'sources' } } : state, '', '#sources'); screen = 'sources';
+  };
   const busy = () => writes > 0 || watching || routes.pending;
   const available = (source: AppConfiguredSource) => { try { return playback?.available(source) === true; } catch { return false; } };
   const routeLabel = (route: string) => route === 'system' ? 'System network' : routes.label(route);
@@ -135,6 +158,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     discovery?.leave();
     settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined;
     if (dialog.open) { dialog.close(); return; }
+    if (screen.startsWith('episodes/')) returnFocus = 'episodes:' + screen.slice(9);
     const current = history.state?.tachiaiApp;
     if (current?.owner === owner && current.screen === screen && current.parent) history.back();
     else void navigate(screen.startsWith('provider/') ? 'providers' : screen.startsWith('licenses/') ? 'licenses' : 'sources', true);
@@ -280,16 +304,94 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submit.click(); } };
     feedback.setAttribute('role', 'status'); actions.append(cancel, submit); content.append(field, preview, feedback, actions); input.focus();
   };
+  const focusKey = (control: HTMLElement, key: string) => { control.dataset.focus = key; return control; };
+  // A saved collection's Episodes page (Android's CollectionEpisodesPage):
+  // newest first, with the same A/B controls as configured items. Choosing
+  // assigns that exact episode under the collection item; nothing is added
+  // to the configured list.
+  const renderEpisodes = (list: HTMLElement, setup: AppConfig, provider: AppProvider, stream: AppStream) => {
+    const source = configuredSources(setup).find(item => item.instanceId === provider.id && item.id === stream.id)!;
+    const state = episodes!.state(source), page = node('section', undefined, 'episodes-page');
+    page.setAttribute('aria-label', 'Episodes');
+    if (!state.loaded && !state.loading) queueMicrotask(() => {
+      const current = episodes!.state(source);
+      if (screen === `episodes/${provider.id}/${stream.id}` && !current.loaded && !current.loading) episodes!.load(source, false);
+    });
+    const heading = node('div', undefined, 'episodes-heading'), copy = node('div', undefined, 'source-copy');
+    const title = node('h2', streamTitle(stream, provider.service));
+    copy.append(title, node('small', [inlineName(provider), 'Episodes, newest first'].join(' · ')));
+    heading.append(focusKey(button('‹ Back', back), 'episodes-back'), copy); page.append(heading);
+    if (state.groups.length) {
+      const tabs = node('div', undefined, 'episode-groups'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Episode groups');
+      for (const group of state.groups) {
+        const tab = focusKey(button(group.title, () => episodes!.selectGroup(source, group.id)), 'episodes-group:' + group.id);
+        tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(group.id === state.group)); tabs.append(tab);
+      }
+      page.append(tabs);
+    }
+    const choice = { itemId: stream.id, instanceId: provider.id };
+    state.entries.forEach((entry, index) => {
+      const row = node('div', undefined, 'source-row'), text = node('div', undefined, 'source-copy');
+      text.append(node('span', entry.title));
+      if (entry.durationSeconds !== undefined) text.append(node('small', formatCatalogDuration(entry.durationSeconds)));
+      row.append(text);
+      const episode: AppEpisodeChoice = { collection: structuredClone(stream.resource), episode: structuredClone(entry.resource), title: entry.title };
+      // A child Tachiai cannot play is listed without A/B controls.
+      if (validName(entry.title, 160) && ['VIDEO', 'BROADCAST'].includes(entry.resource.intent)) for (const side of ['A', 'B'] as const) {
+        const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-label', `Assign ${entry.title} to feed ${side}`);
+        const assigned = setup.assignments[side];
+        // Identity only: a provider retitle keeps the row checked.
+        checkbox.checked = assigned?.itemId === stream.id && assigned.instanceId === provider.id && sameEpisode(assigned.episode, episode);
+        checkbox.disabled = busy();
+        focusKey(checkbox, `episode:${side}:${index === state.entries.length - 1 ? 'last' : entry.resource.kind + '|' + entry.resource.identity}`);
+        checkbox.onchange = () => { const checked = checkbox.checked; void perform(value => {
+          const current = value.providers.find(item => item.id === provider.id)?.streams.find(item => item.id === stream.id);
+          if (!current || !sameResource(current.resource, stream.resource)) throw Error('Stream unavailable');
+          return assignEpisode(value, side, choice, episode, checked);
+        }); };
+        label.append(checkbox); row.append(label);
+      }
+      page.append(row);
+    });
+    if (state.failure && !state.loading) page.append(node('p', state.failure));
+    if (state.loaded && !state.loading && !state.failure && !state.entries.length) page.append(node('p', 'This collection has no episodes.'));
+    if (state.loading || state.failure || state.more) {
+      // One button whose action follows the state; clicks while loading are ignored.
+      const retry = !!state.failure || !state.entries.length;
+      page.append(focusKey(button(state.loading && !state.entries.length ? 'Loading episodes…' : state.loading ? 'Loading more episodes…' : retry ? 'Retry' : 'More',
+        () => { if (!episodes!.state(source).loading) episodes!.load(source, !retry); }), 'episodes-footer'));
+    }
+    list.append(page);
+  };
   const renderSources = () => {
-    const list = element('app-source-list'); list.replaceChildren();
+    const list = element('app-source-list'), active = document.activeElement;
+    const focused = active instanceof HTMLElement && list.contains(active) ? active.dataset.focus : undefined;
+    list.replaceChildren();
     if (!config) { list.append(node('p', error ? 'Provider setup is unavailable.' : 'Reading provider setup…')); if (error) list.append(button('Retry', () => { void read(); })); return; }
-    if (!config.providers.length) list.append(node('p', 'No providers configured. Add an instance in Providers.', 'muted'));
-    for (const provider of config.providers) {
+    const setup = config;
+    if (screen.startsWith('episodes/')) {
+      const [instanceId, itemId] = screen.slice(9).split('/'), provider = setup.providers.find(item => item.id === instanceId);
+      const stream = provider?.streams.find(item => item.id === itemId);
+      if (provider && stream && browsable(provider, stream)) {
+        renderEpisodes(list, setup, provider, stream);
+        if (focused) {
+          const target = list.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`) ??
+            (focused === 'episodes-footer' ? list.querySelector<HTMLElement>('[data-focus="episode:A:last"]') : null);
+          target?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      // The collection is gone or no longer offers episodes: the page closes.
+      leaveEpisodes();
+    }
+    if (!setup.providers.length) list.append(node('p', 'No providers configured. Add an instance in Providers.', 'muted'));
+    for (const provider of setup.providers) {
       const group = node('section', undefined, 'provider-source-group'), header = node('div', undefined, 'source-group-heading'), copy = node('div');
       copy.append(node('h3', inlineName(provider)));
       header.append(copy, node('div', provider.routes.length ? provider.routes.map(routeLabel).join(' → ') : 'Route choice required', 'group-description'));
       for (const side of ['A', 'B'] as const) {
-        const selected = config.assignments[side]?.instanceId === provider.id && !!resolveChoice(config, config.assignments[side]);
+        const selected = setup.assignments[side]?.instanceId === provider.id && !!resolveChoice(setup, setup.assignments[side]);
         const indicator = node('div', undefined, 'slot-heading');
         indicator.setAttribute('aria-label', `${inlineName(provider)}: ${selected ? 'a stream is selected' : 'no stream selected'} for feed ${side}`);
         if (selected) indicator.append(node('span', '−', 'selected-slot'));
@@ -299,18 +401,29 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       if (!provider.streams.length) group.append(node('p', 'No configured streams. Add items in Providers.', 'muted'));
       for (const stream of provider.streams) {
         const row = node('div', undefined, 'source-row'), title = node('div', undefined, 'source-copy'); title.append(node('span', streamTitle(stream, provider.service)));
-        if (stream.resource.intent === 'COLLECTION') title.append(node('small', 'Collection · choose a stream in Providers'));
+        const choosable = browsable(provider, stream);
+        if (choosable) {
+          // Each feed's chosen episode, or the request to choose one.
+          const chosen = (['A', 'B'] as const).flatMap(side => {
+            const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? choiceEpisode(setup, assigned) : undefined;
+            return episode ? [`${side}: ${episode.title}`] : [];
+          });
+          for (const line of chosen.length ? chosen : ['Collection · choose an episode']) title.append(node('small', line, 'single-line'));
+        } else if (stream.resource.intent === 'COLLECTION') title.append(node('small', 'Collection · choose a stream in Providers'));
         row.append(title);
+        if (choosable) {
+          row.classList.add('with-episodes');
+          row.append(focusKey(button('Episodes ›', () => { void navigate(`episodes/${provider.id}/${stream.id}`); }, 'Episodes ›', 'text-button'),
+            `episodes:${provider.id}/${stream.id}`));
+        }
         for (const side of ['A', 'B'] as const) {
           const label = node('label'), checkbox = node('input'); checkbox.type = 'checkbox';
           checkbox.setAttribute('aria-label', `Assign ${stream.title}${isDefaultProvider(provider) ? '' : ' using ' + inlineName(provider)} to feed ${side}`);
-          checkbox.checked = config.assignments[side]?.itemId === stream.id && config.assignments[side]?.instanceId === provider.id; checkbox.disabled = busy();
+          checkbox.checked = setup.assignments[side]?.itemId === stream.id && setup.assignments[side]?.instanceId === provider.id; checkbox.disabled = busy();
           checkbox.onchange = () => { const checked = checkbox.checked; void perform(value => {
             const existing = value.providers.find(item => item.id === provider.id)?.streams.some(item => item.id === stream.id);
             if (!existing) throw Error('Stream unavailable');
-            if (checked) value.assignments[side] = { itemId: stream.id, instanceId: provider.id };
-            else if (value.assignments[side]?.itemId === stream.id && value.assignments[side]?.instanceId === provider.id) value.assignments[side] = null;
-            return value;
+            return assignChoice(value, side, { itemId: stream.id, instanceId: provider.id }, checked);
           }); };
           label.append(checkbox); row.append(label);
         }
@@ -318,6 +431,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       }
       list.append(group);
     }
+    const target = returnFocus ?? focused; returnFocus = undefined;
+    if (target) list.querySelector<HTMLElement>(`[data-focus="${CSS.escape(target)}"]`)?.focus({ preventScroll: true });
   };
   const renderProviders = (container: HTMLElement) => {
     if (!config) { container.append(node('p', 'Provider setup is unavailable.')); return; }
@@ -531,20 +646,30 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
           () => { if (version === navigationVersion) text.textContent = 'This notice could not be read.'; });
     });
   };
+  // The source a slot plays: its configured item, or for a collection the
+  // chosen episode under it (Android's ConfiguredPlaybackFeed), labeled with
+  // the episode title. Undefined when the slot cannot play as chosen.
+  const feedSource = (setup: AppConfig, side: AppSide): AppConfiguredSource | undefined => {
+    const source = resolveChoice(setup, setup.assignments[side]);
+    if (source?.resource.intent !== 'COLLECTION') return source;
+    const episode = choiceEpisode(setup, setup.assignments[side]);
+    return episode && browsable(setup.providers.find(item => item.id === source.instanceId), source) ?
+      { ...source, resource: structuredClone(episode.episode), title: episode.title } : undefined;
+  };
   const render = () => {
     if (watching) { element('picker').hidden = true; element('app-settings').hidden = true; notice(); return; }
     const detail = screen.startsWith('provider/') ? config?.providers.find(provider => provider.id === screen.slice(9)) : undefined;
-    element('picker').hidden = screen !== 'sources'; element('app-settings').hidden = screen === 'sources';
+    element('picker').hidden = !picking(screen); element('app-settings').hidden = picking(screen);
     const license = screen.startsWith('licenses/') ? licensePath(screen.slice(9)) : undefined;
-    element('app-title').textContent = screen === 'sources' ? 'Tachiai' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' :
+    element('app-title').textContent = picking(screen) ? 'Tachiai' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' :
       screen === 'licenses' ? LICENSES_TITLE : license !== undefined ? licenseLabel(license) : detail ? providerNames(detail).primary : 'Provider unavailable';
     const subtitle = element('app-subtitle'); subtitle.textContent = detail ? providerNames(detail).type ?? '' : ''; subtitle.hidden = !subtitle.textContent;
-    element('app-back').hidden = screen === 'sources'; element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' :
+    element('app-back').hidden = picking(screen); element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' :
       license !== undefined ? 'Back to ' + LICENSES_TITLE.toLowerCase() : 'Back to streams');
     element('app-help').hidden = screen.startsWith('licenses');
     element<HTMLButtonElement>('app-back').disabled = routes.pending;
     element('app-edit-name').hidden = !detail; element<HTMLButtonElement>('app-edit-name').onclick = () => { if (detail) editName(detail); };
-    element('app-more').hidden = screen !== 'sources';
+    element('app-more').hidden = !picking(screen);
     for (const id of ['app-routes', 'app-providers']) element<HTMLButtonElement>(id).disabled = busy();
     renderSources();
     // Account changes rebuild their actions; keep keyboard focus on the same one.
@@ -570,12 +695,16 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     if (config) {
       // One or two feeds, as Android's picker allows (#888); an empty slot is skipped.
       const setup = config, chosen = (['A', 'B'] as const).filter(side => setup.assignments[side]).map(side => resolveChoice(setup, setup.assignments[side]));
+      const feeds = (['A', 'B'] as const).filter(side => setup.assignments[side]).map(side => feedSource(setup, side));
+      const collection = (source: AppConfiguredSource | undefined) => source?.resource.intent === 'COLLECTION';
       message = !chosen.length ? 'Choose at least one configured stream before opening the viewer.' :
         chosen.some(source => !source) ? 'A selected item was removed. Choose another configured stream.' :
-          chosen.some(source => source!.resource.intent === 'COLLECTION') ? 'A collection is selected. Choose a playable item in Providers.' :
-            chosen.some(source => !source!.routes.length) ? 'Choose the selected provider’s route in Providers before playback.' : 'Playback is not connected yet.';
-      if (chosen.length && chosen.every(source => source && source.routes.length && source.resource.intent !== 'COLLECTION') && playback) {
-        const blocked = chosen.find(source => !available(source!));
+          chosen.some(source => collection(source) && !browsable(setup.providers.find(item => item.id === source!.instanceId), source!)) ?
+            'A collection is selected. Choose a playable item in Providers.' :
+            chosen.some(source => !source!.routes.length) ? 'Choose the selected provider’s route in Providers before playback.' :
+              feeds.some(source => !source) ? 'Choose an episode for the selected collection with Episodes ›.' : 'Playback is not connected yet.';
+      if (chosen.length && feeds.every(source => source && source.routes.length) && playback) {
+        const blocked = feeds.find(source => !available(source!));
         allowed = !blocked;
         if (blocked) message = playback.unavailableReason?.(blocked) ?? message;
       }
@@ -586,8 +715,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   element('app-routes').onclick = () => { void navigate('routes'); };
   element('app-providers').onclick = () => { void navigate('providers'); };
   element('app-back').onclick = back;
-  element('app-help').onclick = () => info(screen === 'sources' ? 'Choose two streams' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : 'Provider settings',
-    screen === 'sources' ? 'Assign a configured stream to A, B or both, then choose Watch. Both feeds may use the same stream. Routes and Providers manage your setup.' :
+  element('app-help').onclick = () => info(picking(screen) ? 'Choose two streams' : screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : 'Provider settings',
+    picking(screen) ? 'Assign a configured stream to A, B or both, then choose Watch. Both feeds may use the same stream. Routes and Providers manage your setup.' :
       screen === 'providers' ? 'Tap a provider to configure it. Drag its handle to save a new order, or use the handle menu. Delete removes that instance and its configured streams after confirmation; shared routes and other instances are kept.' :
         screen === 'routes' ? 'Import and save routes here, then choose their order in each provider’s Connection section. No route is activated by saving configuration.' :
           'Names and route choices save automatically. Each instance owns its configured streams, connection choices and account. Use Add link to preview a public resource before saving it.');
@@ -647,13 +776,18 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
   element('watch').onclick = () => {
     if (!config || !playback || busy()) return;
-    const a = resolveChoice(config, config.assignments.A), b = resolveChoice(config, config.assignments.B);
-    if (!a && !b || config.assignments.A && (!a || !a.routes.length || !available(a)) ||
-      config.assignments.B && (!b || !b.routes.length || !available(b))) return;
-    const choice = (source: typeof a) => source ? { itemId: source.id, instanceId: source.instanceId } : null;
+    const setup = config, a = feedSource(setup, 'A'), b = feedSource(setup, 'B');
+    if (!a && !b || setup.assignments.A && (!a || !a.routes.length || !available(a)) ||
+      setup.assignments.B && (!b || !b.routes.length || !available(b))) return;
+    const choice = (side: AppSide, source: typeof a): AppChoice | null => {
+      const episode = choiceEpisode(setup, setup.assignments[side]);
+      return source ? { itemId: source.id, instanceId: source.instanceId, ...(episode ? { episode: structuredClone(episode) } : {}) } : null;
+    };
+    // The viewer covers the picker; an open Episodes page closes, as on Android.
+    if (screen.startsWith('episodes/')) leaveEpisodes();
     error = ''; watching = true; render();
     try {
-      void playback.watch({ A: choice(a), B: choice(b) }, configuredSources(config))
+      void playback.watch({ A: choice('A', a), B: choice('B', b) }, configuredSources(setup))
         .catch(() => { error = 'Playback could not start. Review the selected provider connection.'; })
         .finally(() => { watching = false; render(); });
     } catch { watching = false; error = 'Playback could not start. Review the selected provider connection.'; render(); }

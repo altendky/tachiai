@@ -176,6 +176,8 @@ test('the desktop app routes each provider by its first route and waits for it b
       add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
       assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
       ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {},
+      hold: async (session, provider, id) => { calls.events.push('hold ' + provider + ' ' + (id === route)); calls.session = session; return { ok: true }; },
+      release: async (...args) => { calls.events.push('release ' + (args[0] === calls.session) + (args.length > 1 ? ' ' + args[1] : '')); return { ok: true }; },
         kinds: async () => ['http-connect', 'socks5', 'wireguard'] };
     const account = { current: () => true, onInvalidated: () => () => {},
       async request(raw) {
@@ -199,7 +201,7 @@ test('the desktop app routes each provider by its first route and waits for it b
     calls.browser = new BrowserAppPlayback(accounts);
     calls.desktop = new BrowserAppPlayback(accounts, routes);
     calls.app = new BrowserAppPlayback(accounts, routes);
-    // Deleting the routed Twitch instance moves Twitch back to System network.
+    // Deleting the routed Twitch instance reports Twitch on System network.
     calls.unrouted = () => { routes.assign(config.providers.map(provider => provider.service === 'twitch' ? { ...provider, routes: ['system'] } : provider));
       calls.app.configChanged([calls.source]); };
     void bootApp(calls.app);
@@ -218,11 +220,16 @@ test('the desktop app routes each provider by its first route and waits for it b
     catch { return 'refused'; } })).toBe('refused');
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  // Once Twitch is no longer carried by the feeds' route, they stop rather than go direct.
+  // Playback holds Twitch's route, so a route change waits for the next Watch:
+  // the feeds keep playing, and main keeps them on their route.
   await page.evaluate(() => (window as any).ownedDesktopRoutes.unrouted());
-  await expect(page.locator('video')).toHaveCount(0);
+  const playing = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.currentTime));
+  const before = await playing();
+  await expect.poll(async () => { const now = await playing(); return now.length === 2 && now.every((time, index) => time > before[index] + .3); }, { timeout: 15000 }).toBe(true);
+  expect((await page.evaluate(() => (window as any).ownedDesktopRoutes.events)).filter((event: string) => event.startsWith('release'))).toEqual([]);
   if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('#watch')).toBeVisible();
+  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).ownedDesktopRoutes.events.at(-1))).toBe('release true');
   const events: string[] = await page.evaluate(() => (window as any).ownedDesktopRoutes.events);
   const route = await page.evaluate(() => (window as any).ownedDesktopRoutes.route);
   expect(events.filter(event => event.startsWith('assign'))).toEqual([
@@ -230,6 +237,9 @@ test('the desktop app routes each provider by its first route and waits for it b
     'assign {"abema":"system","twitch":"system"}']);
   expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
   expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
+  // The hold comes before the route is awaited, and closing the viewer releases it.
+  expect(events.filter(event => /^(hold|release)/.test(event))).toEqual(['hold twitch true', 'release true']);
+  expect(events.indexOf('hold twitch true')).toBeLessThan(events.indexOf('ready twitch true'));
 });
 
 // Provider text and source values a failure must never carry into the Status panel.

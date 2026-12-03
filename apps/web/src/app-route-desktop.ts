@@ -12,6 +12,8 @@ interface DesktopRouteBridge {
   remove(id: string): Promise<unknown>;
   assign(assignments: Record<AppService, string>): Promise<unknown>;
   ready(provider: AppService, routeId: string): Promise<unknown>;
+  hold(session: string, provider: AppService, route: string): Promise<unknown>;
+  release(session: string, provider?: AppService): Promise<unknown>;
   subscribe(listener: () => void): () => void;
   kinds(): Promise<unknown>;
 }
@@ -81,15 +83,23 @@ export class DesktopAppRoutes {
     this.assigned = { key, sent };
     return sent;
   }
-  // Whether the route last reported for this provider is this saved route,
-  // so main carries its traffic there and nowhere else.
-  carries(service: AppService, routeId: string): boolean {
-    return !!this.assigned && (JSON.parse(this.assigned.key) as Record<AppService, string>)[service] === routeId;
-  }
   // Waits until main carries this provider's traffic through this route.
   async ready(service: AppService, routeId: string): Promise<boolean> {
     try { const result = await this.bridge.ready(service, routeId); return record(result, ['ok']) && result.ok === true; }
     catch { return false; }
+  }
+  // Playback holds this provider's current route, System network or a saved
+  // route, under its session id: main keeps the provider on it, postponing
+  // route changes and the route's deletion, until it is released, as an
+  // Android playback run owns its route session. False if the provider does
+  // not use this route now.
+  async hold(session: string, service: AppService, route: string): Promise<boolean> {
+    try { const result = await this.bridge.hold(session, service, route); return record(result, ['ok']) && result.ok === true; }
+    catch { return false; }
+  }
+  // Releases one provider's hold, or all of the session's.
+  release(session: string, service?: AppService): void {
+    void Promise.resolve().then(() => service === undefined ? this.bridge.release(session) : this.bridge.release(session, service)).catch(() => {});
   }
 }
 
@@ -97,6 +107,6 @@ let routes: DesktopAppRoutes | undefined;
 export function desktopAppRoutes(): DesktopAppRoutes | undefined {
   if (routes) return routes;
   const bridge = (globalThis as { tachiaiDesktop?: { routes?: DesktopRouteBridge } }).tachiaiDesktop?.routes;
-  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'subscribe', 'kinds'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
+  if (!bridge || (['list', 'add', 'remove', 'assign', 'ready', 'hold', 'release', 'subscribe', 'kinds'] as const).some(name => typeof bridge[name] !== 'function')) return undefined;
   return routes = new DesktopAppRoutes(bridge);
 }

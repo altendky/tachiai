@@ -465,6 +465,28 @@ instances whose first routes differ refuse that provider's traffic. Twitch
 grants are not yet in OS storage; see
 [its README](../../../apps/desktop/README.md).
 
+Route changes during playback follow Android (user decision, 2026-12-02): only
+automatic route recovery moves a playing feed, and settings changes apply at
+the next Watch. On Android the playback run owns its route session until every
+dependent feed stops. Desktop has one route per provider for the whole app, so
+Watch instead holds each of its providers' current route, System network or a
+saved route, in main until all of that provider's feeds stop or the viewer
+closes. Main releases a window's holds when its page reloads or navigates,
+its renderer is gone, or it is destroyed. While a provider is held, a change
+to its first route and the deletion of its saved route wait: its dispatcher
+entry and route-sidecar stay, so the playing feeds neither move nor fall back
+to System network, and the change applies once the hold is released. A held
+route stays ready for its playback, while requests that wait for the newly
+chosen saved route, such as its account and Find streams, wait until the
+release, because one provider cannot use two routes at once on desktop.
+The page does not wait like this for System network, so while a saved route is
+held, its provider's requests that the page sends for System network go over
+that held route rather than direct; main's own ABEMA account requests wait.
+Android binds each connection to its own route session instead, so there an
+account transaction on the new route can run during playback. A route-sidecar
+that exits still fails its provider closed; automatic recovery is
+[#971](https://github.com/altendky/tachiai/issues/971).
+
 A saved WireGuard route's public key, shown beside it as on Android, is
 derived in the main process with Node's WebCrypto X25519 and sent with the
 summary; its private key stays in main. The page derives the key for an
@@ -549,12 +571,10 @@ fallback. The page's requests reach Twitch's hosts through the app session's
 route dispatcher like ABEMA's; the account also waits for the route before its
 first check and before each request, and a request is refused, not sent,
 while the route is starting, failed or no longer Twitch's. Android binds each
-connection to the instance's route instead. Because desktop carries one route
-per provider for the whole app ([UX-014](ux-variations.md)), a running feed
-whose provider stops reporting its route, such as when its routed instance is
-deleted, stops instead of continuing direct; on Android a running session keeps
-its captured route. The Connection section shows **Connected ·** and the
-route's name, as it shows **Connected · System network**. The browser build has
+connection to the instance's route instead. A playing feed keeps its route
+when its routed instance is deleted, as on Android, through the playback hold
+described above. The Connection section shows **Connected ·** and the route's
+name, as it shows **Connected · System network**. The browser build has
 no route transport, so there a routed Twitch instance still reads "The
 selected route is unavailable in this browser."; on desktop an instance with
 no route asks "Choose a route to use this provider.", as Android does.

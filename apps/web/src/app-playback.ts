@@ -30,8 +30,10 @@ export interface AppPlaybackRoutes {
   usable(routeId: string): boolean;
   ready(service: AppService, routeId: string): Promise<boolean>;
   subscribe(changed: () => void): () => void;
-  // Whether this provider's traffic is still reported to this saved route.
-  carries?(service: AppService, routeId: string): boolean;
+  // Playback holds each provider's route from Watch until its feeds stop, so
+  // route changes wait for the next Watch (DesktopAppRoutes.hold).
+  hold?(session: string, service: AppService, route: string): Promise<boolean>;
+  release?(session: string, service?: AppService): void;
 }
 
 export class BrowserAppPlayback implements AppPlayback {
@@ -129,10 +131,7 @@ export class BrowserAppPlayback implements AppPlayback {
         const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(source));
         // Native public deletion does not revoke an already-running session.
         // A changed captured route/resource or unreadable setup cannot grant IO.
-        // The desktop app routes a provider app-wide, so a feed whose provider
-        // no longer reports its saved route stops rather than go direct.
-        const route = source.routes[0], moved = route !== 'system' && this.routes?.carries?.(source.service, route) === false;
-        if (updated === undefined || moved || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(source.routes) ||
+        if (updated === undefined || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(source.routes) ||
             JSON.stringify(replacement.resource) !== JSON.stringify(source.resource))) feedOwners.get(appSourceId(source))!.abort();
       }
     };
@@ -186,13 +185,28 @@ export class BrowserAppPlayback implements AppPlayback {
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
       for (const source of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(appSourceId(source)); feedOwners.get(appSourceId(source))!.abort(); }
     }));
+    // In the desktop app playback holds each provider's route, as an Android
+    // playback run owns its route session: a route change or deletion waits
+    // until the provider's feeds have all stopped, and none falls back to
+    // System network meanwhile.
+    const session = crypto.randomUUID(), routes = this.routes, held = new Set<AppService>();
+    const releaseRoute = (service: AppService) => { if (held.delete(service)) routes?.release?.(session, service); };
+    for (const service of plan.keys()) {
+      const owners = feeds.filter(source => source.service === service).map(source => feedOwners.get(appSourceId(source))!);
+      for (const owner of owners) owner.signal.addEventListener('abort', () => { if (owners.every(other => other.signal.aborted)) releaseRoute(service); }, { once: true });
+    }
     try {
-      // Each provider's imported route carries its traffic before any feed.
-      for (const [service, route] of plan) if (route !== 'system' && !await this.routes?.ready(service, route)) throw Error('Selected stream unavailable.');
+      for (const [service, route] of plan) {
+        if (routes?.hold) { if (!await routes.hold(session, service, route)) throw Error('Selected stream unavailable.'); held.add(service); }
+        // Each provider's imported route carries its traffic before any feed.
+        if (route !== 'system' && !await routes?.ready(service, route)) throw Error('Selected stream unavailable.');
+      }
       await viewer.watch({ A: a && appSourceId(a), B: b && appSourceId(b) });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
+      // The whole session, including a hold whose answer was lost.
+      if (routes?.hold) { held.clear(); routes.release?.(session); }
       if (entered) header.hidden = false;
       await store.close().catch(() => {}); this.active = false; this.changed();
     }

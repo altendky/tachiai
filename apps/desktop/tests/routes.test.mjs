@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   APP_ENTRY, ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
-  routeEncryptionUsable, routeHostMatches, routeProviderOf, validRouteAssignments, validRouteId, validRouteName, validRouteText,
+  routeEncryptionUsable, routeHostMatches, routeProviderOf, validRouteId, validRouteInstances, validRouteName, validRouteText, validRunEvent,
+  validRunFeeds, validStartupInstances,
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
@@ -63,12 +64,40 @@ test('arguments are bounded before main parses them', () => {
   for (const text of ['x'.repeat(8193), 'é'.repeat(4097), '\ud800', 3, undefined]) assert.ok(!validRouteText(text), String(text).slice(0, 10));
   assert.ok(validRouteId('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'));
   for (const id of ['', '../x', '0B5F9D0E-7A3C-4D5E-8F6A-1B2C3D4E5F60', 7]) assert.ok(!validRouteId(id), String(id));
-  const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
-  for (const value of [{ abema: 'system', twitch: id }, { twitch: 'conflict', abema: id }])
-    assert.ok(validRouteAssignments(value), JSON.stringify(value));
-  for (const value of [{ abema: 'system' }, { abema: 'system', twitch: 'system', other: 'system' }, { abema: 'direct', twitch: 'system' },
-    { abema: null, twitch: 'system' }, [], null, 'system', Object.assign(Object.create({}), { abema: 'system', twitch: 'system' })])
-    assert.ok(!validRouteAssignments(value), JSON.stringify(value));
+  const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', instance = 'a0000000-0000-4000-8000-000000000001';
+  // The page's provider instances and their ordered routes.
+  for (const value of [[], [{ id: instance, service: 'abema', routes: ['system', id] }], [{ id: instance, service: 'twitch', routes: [] }],
+    Array.from({ length: 16 }, (_, index) => ({ id: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, service: 'twitch', routes: ['system'] }))])
+    assert.ok(validRouteInstances(value), JSON.stringify(value));
+  for (const value of [null, {}, [{ id: instance, service: 'abema' }], [{ id: instance, service: 'other', routes: [] }],
+    [{ id: instance, service: 'abema', routes: ['direct'] }], [{ id: instance, service: 'abema', routes: [id, id] }],
+    [{ id: instance, service: 'abema', routes: Array.from({ length: 9 }, () => 'system') }], [{ id: 'x', service: 'abema', routes: [] }],
+    [{ id: instance, service: 'abema', routes: [] }, { id: instance, service: 'twitch', routes: [] }],
+    [{ id: instance, service: 'abema', routes: [], extra: 1 }], [Object.assign(Object.create({}), { id: instance, service: 'abema', routes: [] })],
+    Array.from({ length: 17 }, (_, index) => ({ id: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, service: 'twitch', routes: [] }))])
+    assert.ok(!validRouteInstances(value), JSON.stringify(value));
+  // Watch's instances and its run's feeds.
+  assert.ok(validStartupInstances([{ instanceId: instance, service: 'abema' }]));
+  for (const value of [[], [{ instanceId: instance, service: 'abema' }, { instanceId: instance, service: 'twitch' }], [{ instanceId: instance }]])
+    assert.ok(!validStartupInstances(value), JSON.stringify(value));
+  assert.ok(validRunFeeds([{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 1, instanceId: instance, service: 'abema' }]));
+  for (const value of [[], [{ feed: 2, instanceId: instance, service: 'abema' }], [{ feed: 0, instanceId: instance, service: 'abema' }, { feed: 0, instanceId: instance, service: 'abema' }]])
+    assert.ok(!validRunFeeds(value), JSON.stringify(value));
+  // A playback event: only a feed's own closed failure, never route names
+  // or startup refusals, which are the engine's.
+  const failure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
+  for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
+    { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedsRetired', switch: 3, confirmed: true },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
+    { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null }])
+    assert.ok(validRunEvent(event), JSON.stringify(event));
+  for (const event of [null, { kind: 'feedReady', feed: 2 }, { kind: 'feedReady' }, { kind: 'other', feed: 0 }, { kind: 'paused', paused: 1 },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, routes: [{ kind: 'imported', title: 'X' }] }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, startup: 'transport' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, reason: 'unknownReason' }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure: { ...failure, httpStatus: 99 }, waiting: false, retryable: true, live: true, playedAgoMs: null },
+    { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true }, { kind: 'feedReady', feed: 0, extra: 1 }])
+    assert.ok(!validRunEvent(event), JSON.stringify(event));
 });
 
 test('OS encryption must be real: Linux fixed-key storage is refused unless a test allows it', () => {
@@ -98,37 +127,49 @@ test('the routes bridge answers only the app window top frame, with exact argume
   const calls = [];
   const store = { list: async () => (calls.push(['list']), { ok: true, value: [] }), add: async (...args) => (calls.push(['add', ...args]), 'added'),
     remove: async id => (calls.push(['remove', id]), 'removed') };
-  const routes = { assign: async value => { calls.push(['assign', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true),
-    hold: async (...args) => (calls.push(['hold', ...args]), true), release: async (...args) => { calls.push(['release', ...args]); },
-    releaseAll: async prefix => { calls.push(['releaseAll', prefix]); }, kinds: ['socks5', 'wireguard'] };
+  const routes = { settings: async value => { calls.push(['settings', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true),
+    current: () => ({ abema: null, twitch: null }), bind: async (...args) => (calls.push(['bind', ...args]), 3), check: async (...args) => (calls.push(['check', ...args]), true),
+    unbind: (...args) => { calls.push(['unbind', ...args]); }, release: prefix => { calls.push(['release', prefix]); },
+    startup: async (key, instances, progress) => { calls.push(['startup', key, instances]); progress(instances[0].instanceId, { kind: 'waitingForRoute' }, false); return [{ instanceId: instances[0].instanceId, scope: 4 }]; },
+    play: (owner, startup, feeds, sink) => { calls.push(['play', owner, startup, feeds]); sink(9).effects([{ kind: 'notice' }]); return 9; },
+    event: (...args) => (calls.push(['event', ...args]), true), stopPlayback: (...args) => { calls.push(['stop', ...args]); }, kinds: ['socks5', 'wireguard'] };
+  const sent = [];
+  sender.send = (channel, value) => sent.push([channel, value]); sender.isDestroyed = () => false;
   const { ipc, handlers } = fakeIpc();
   installRouteIpc(ipc, windows, store, routes);
-  assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => name !== ROUTE_CHANNELS.changed).sort());
-  const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+  assert.deepEqual([...handlers.keys()].sort(), Object.values(ROUTE_CHANNELS).filter(name => ![ROUTE_CHANNELS.changed, ROUTE_CHANNELS.progress, ROUTE_CHANNELS.run].includes(name)).sort());
+  const id = '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', instance = 'a0000000-0000-4000-8000-000000000001';
   const app = { sender, senderFrame: frame(`${APP_ENTRY}?x=1#routes`) };
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.list)(app), { ok: true, value: [] });
   assert.equal(await handlers.get(ROUTE_CHANNELS.add)(app, 'Name', 'http://127.0.0.1:9'), 'added');
   assert.equal(await handlers.get(ROUTE_CHANNELS.remove)(app, id), 'removed');
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.assign)(app, { twitch: 'conflict', abema: id }), { ok: true });
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'abema', id), { ok: true });
-  // System network can be awaited too, as it waits while playback holds another route.
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'twitch', 'system'), { ok: true });
+  const instances = [{ id: instance, service: 'abema', routes: [id, 'system'] }];
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.settings)(app, instances), { ok: true });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.ready)(app, 'abema'), { ok: true });
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.kinds)(app), ['socks5', 'wireguard']);
-  assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['assign', { abema: id, twitch: 'conflict' }], ['ready', 'abema', id], ['ready', 'twitch', 'system']]);
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.current)(app), { abema: null, twitch: null });
+  assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['settings', instances], ['ready', 'abema']]);
   calls.length = 0;
-  // Playback holds a provider's route under a session id, owned by its window.
-  const playback = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.hold)(app, playback, 'twitch', id), { ok: true });
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.hold)(app, playback, 'abema', 'system'), { ok: true });
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.release)(app, playback, 'twitch'), { ok: true });
-  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.release)(app, playback), { ok: true });
-  assert.deepEqual(calls, [['hold', `7/${playback}`, 'twitch', id], ['hold', `7/${playback}`, 'abema', 'system'],
-    ['release', `7/${playback}`, 'twitch'], ['release', `7/${playback}`, undefined]]);
+  // Bindings, Watch's startup and its run belong to the window that made them.
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.bind)(app, instance, 'twitch'), { ok: true, binding: 3 });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.check)(app, 3), { ok: true });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.unbind)(app, 3), { ok: true });
+  const token = '4c5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60';
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.startup)(app, token, [{ instanceId: instance, service: 'abema' }]),
+    { ok: true, progress: [{ startup: token, instanceId: instance, status: { kind: 'waitingForRoute' }, final: false }] });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.play)(app, token, [{ feed: 0, instanceId: instance, service: 'abema' }]), { ok: true, run: 9 });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.event)(app, 9, { kind: 'feedReady', feed: 0 }), { ok: true });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.stop)(app, 9), { ok: true });
+  assert.deepEqual(calls, [['bind', '7/', instance, 'twitch'], ['check', '7/', 3], ['unbind', '7/', 3],
+    ['startup', `7/${token}`, [{ instanceId: instance, service: 'abema' }]], ['play', '7/', `7/${token}`, [{ feed: 0, instanceId: instance, service: 'abema' }]],
+    ['event', '7/', 9, { kind: 'feedReady', feed: 0 }], ['stop', '7/', 9]]);
+  assert.deepEqual(sent, [[ROUTE_CHANNELS.progress, { startup: token, instanceId: instance, status: { kind: 'waitingForRoute' }, final: false }],
+    [ROUTE_CHANNELS.run, { run: 9, effects: [{ kind: 'notice' }] }]]);
   calls.length = 0;
-  // A window's holds are released when its page navigates or reloads, its
-  // renderer is gone, or it is destroyed; once registered, never twice.
+  // A window's startups, runs and bindings end when its page navigates or
+  // reloads, its renderer is gone, or it is destroyed; once registered, never twice.
   for (const event of ['did-navigate', 'render-process-gone', 'destroyed']) sender.emit(event);
-  assert.deepEqual(calls, [['releaseAll', '7/'], ['releaseAll', '7/'], ['releaseAll', '7/']]);
+  assert.deepEqual(calls, [['release', '7/'], ['release', '7/'], ['release', '7/']]);
   assert.equal(sender.listenerCount('did-navigate'), 1);
   calls.length = 0;
   const refused = [
@@ -148,14 +189,15 @@ test('the routes bridge answers only the app window top frame, with exact argume
     [ROUTE_CHANNELS.add, app, 'Name'], [ROUTE_CHANNELS.add, app, 'Name', 'x', 'extra'], [ROUTE_CHANNELS.add, app, ' Name', 'x'],
     [ROUTE_CHANNELS.add, app, 'Name', 'x'.repeat(8193)], [ROUTE_CHANNELS.add, app, 'Name', { toString: () => 'x' }],
     [ROUTE_CHANNELS.remove, app, 'id'], [ROUTE_CHANNELS.remove, app],
-    [ROUTE_CHANNELS.ready, app, 'other', id], [ROUTE_CHANNELS.ready, app, 'abema', 'conflict'], [ROUTE_CHANNELS.ready, app, 'abema'],
-    [ROUTE_CHANNELS.assign, app, { abema: 'system' }], [ROUTE_CHANNELS.assign, app, { abema: 'system', twitch: 'direct' }],
-    [ROUTE_CHANNELS.assign, app, { abema: 'system', twitch: 'system' }, 'extra'],
-    [ROUTE_CHANNELS.hold, app, 'session', 'twitch', id], [ROUTE_CHANNELS.hold, app, id, 'other', id], [ROUTE_CHANNELS.hold, app, id, 'twitch', 'conflict'],
-    [ROUTE_CHANNELS.hold, app, id, 'twitch'], [ROUTE_CHANNELS.hold, app, id, 'twitch', id, 'extra'],
-    [ROUTE_CHANNELS.hold, { sender, senderFrame: frame('https://abema.tv/') }, id, 'twitch', id],
-    [ROUTE_CHANNELS.release, app], [ROUTE_CHANNELS.release, app, 'session'], [ROUTE_CHANNELS.release, app, id, 'other'],
-    [ROUTE_CHANNELS.release, app, id, 'twitch', 'extra'],
+    [ROUTE_CHANNELS.ready, app, 'other'], [ROUTE_CHANNELS.ready, app, 'abema', id], [ROUTE_CHANNELS.ready, app],
+    [ROUTE_CHANNELS.settings, app, [{ id: instance, service: 'abema', routes: ['direct'] }]], [ROUTE_CHANNELS.settings, app, instances, 'extra'],
+    [ROUTE_CHANNELS.current, app, 'extra'], [ROUTE_CHANNELS.bind, app, 'x', 'twitch'], [ROUTE_CHANNELS.bind, app, instance, 'other'],
+    [ROUTE_CHANNELS.check, app, 0], [ROUTE_CHANNELS.check, app, '3'], [ROUTE_CHANNELS.unbind, app, -1],
+    [ROUTE_CHANNELS.startup, app, 'token', [{ instanceId: instance, service: 'abema' }]], [ROUTE_CHANNELS.startup, app, token, []],
+    [ROUTE_CHANNELS.cancel, app, 'token'], [ROUTE_CHANNELS.play, app, token, [{ feed: 3, instanceId: instance, service: 'abema' }]],
+    [ROUTE_CHANNELS.event, app, 9, { kind: 'feedReady', feed: 0, extra: 1 }], [ROUTE_CHANNELS.event, app, 0, { kind: 'feedReady', feed: 0 }],
+    [ROUTE_CHANNELS.stop, app, 'run'],
+    [ROUTE_CHANNELS.event, { sender, senderFrame: frame('https://abema.tv/') }, 9, { kind: 'feedReady', feed: 0 }],
   ];
   for (const [channel, event, ...args] of refused) assert.throws(() => handlers.get(channel)(event, ...args), /Refused/, `${channel} ${args}`);
   assert.deepEqual(calls, []);

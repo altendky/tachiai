@@ -1,65 +1,107 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import type { ProxyConfig, Session } from 'electron';
 import type { AppRouteKind } from '#shared/app-route-profile';
-import type { RouteProfile, RouteResult } from './route-store.js';
+import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
+import type {
+  ConfiguredRoute, FailureRoute, InstanceRoutes, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
+  RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
+} from '../../../build/core/node/tachiai_core_web.js';
+import type { RouteResult, SavedRoute } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
-import {
-  ROUTE_PROVIDER_HOSTS, ROUTE_PROVIDERS, routeAllowedHosts, routeProviderOf, validRouteId,
-  type RouteAssignment, type RouteAssignments, type RouteHosts, type RouteProvider,
-} from './policy.js';
+import { probeRoute, ROUTE_CANCELLED, ROUTE_REFUSED } from './route-probe.js';
+import { ROUTE_PROVIDER_HOSTS, ROUTE_PROVIDERS, routeAllowedHosts, routeProviderOf, type RouteHosts, type RouteProvider } from './policy.js';
 
 const DISPATCHER_RESTARTS = 3;
 const READY_WAIT_MS = 45000;
-
-interface ProviderRoute {
-  assignment: Assignment;
-  routeId: string | undefined;
-  state: 'starting' | 'ready' | 'failed';
-  process?: RouteProcess;
-  credentials?: ProxyCredentials;
-}
+// One attempt's longest wait for its route's tunnel.
+const PROBE_LIMIT_MS = 15000;
+// How long a request failure stays the provider's latest transport evidence;
+// the engine itself only uses evidence up to 5 s old.
+const EVIDENCE_MS = 60000;
 
 // The part of an Electron session the manager drives.
 export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
 
-// Until the page reports a provider's route, it is unknown, and refused.
-type Assignment = RouteAssignment | 'pending';
+// What the manager needs from the shared core's Node build (core.ts).
+export interface RouteManagerCore extends RouteCore {
+  routePool(instance: InstanceRoutes): RoutePool;
+  routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
+  chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
+}
 
-// What a provider's traffic uses now: System network or a saved route id.
-export type RouteTarget = 'system' | string;
-
-// At most this many playback holds at once, across every owner.
-const HOLD_LIMIT = 16;
+// One provider instance's configured routes as the page reports them, in
+// order: 'system' or a saved route's id.
+export interface RouteInstance { id: string; service: RouteProvider; routes: string[] }
 
 export interface ProxyLogin { isProxy: boolean; scheme: string; host: string; port: number; realm: string }
 // nativeSidecar is the build with OpenVPN and OpenConnect, where this OS has
 // one (#862); it may be absent.
 export interface RoutePaths { dispatcher(): string | undefined; sidecar(): string | undefined; nativeSidecar?(): string | undefined }
 
-// Routes provider traffic like Android: whenever a provider's first route is
-// an imported one, all of that provider's hosts go only through it.
+// One saved route's transport: its sidecar, keyed by the route's
+// configuration key, held by the engine (StartRoute until StopRoute) and by
+// the walks' attempts.
+interface Transport {
+  key: string; kind: AppRouteKind; configuration: string;
+  state: 'starting' | 'ready' | 'failed'; process?: RouteProcess; credentials?: ProxyCredentials;
+  held: boolean; attempts: number; started: Promise<boolean>;
+}
+// A walk: a window's Watch startup, or main's own walk for a provider whose
+// traffic has no route yet (accounts, catalogs and the ABEMA runtime).
+interface Walk {
+  owner: string; service: RouteProvider; scopes: RunScope[]; waiters: Map<number, (outcome: ScopeOutcome) => void>;
+  progress?: (status: RouteStartupStatus, final: boolean) => void; cancelled: boolean; background: boolean;
+}
+type Entry = { state: 'direct' } | { state: 'ready'; port: number; credentials: ProxyCredentials } | { state: 'starting' | 'failed' };
+
+const SYSTEM = 'SYSTEM';
+const TERMINAL = new Set<RouteStartupStatus['kind']>(['using', 'usingSignIn', 'cancelled', 'timedOut', 'routesChanged', 'cleanupUnconfirmed', 'allFailed', 'stopped']);
+const basic = (credentials: ProxyCredentials) => `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
+
+// Routes provider traffic with the shared core's route engine, as Android
+// does (docs/src/project/core-route-ownership.md): a provider's configured
+// routes are tried in order (the startup walk), a playing provider keeps its
+// route until automatic route recovery or a settings change moves it, and
+// nothing ever falls back to the System network unless it is configured.
 //
-// The app session's only proxy is one route-dispatcher process. Its table
-// sends each routed provider's hosts to that provider's route-sidecar, or
-// refuses them while the route is unknown, starting or failed; everything
-// else goes direct. Main also cancels a routed provider's requests that are
-// not ready. Without a dispatcher, providers on the system network and other
-// hosts still work, and every provider that is not on the system network is
-// refused.
+// The desktop carries one route per provider for the whole app (UX-014): the
+// engine runs with per-service routing, and its answer for each provider
+// decides what carries that provider's hosts. The app session's only proxy is
+// one route-dispatcher process. Its table sends each routed provider's hosts
+// to its route's route-sidecar, or refuses them while that route is unknown,
+// starting or failed; everything else goes direct, as do the hosts of a
+// provider on the System network. Main also cancels a routed provider's
+// requests that are not ready. Without a dispatcher, providers on the System
+// network and other hosts still work, and every other provider is refused.
 //
-// As on Android, where a playback run owns its route session until its feeds
-// stop (RouteSession, RouteLease), playback holds each provider's current
-// route: while held, a change to the provider's assignment, or the deletion of
-// its saved route, waits until every hold is released, so a playing feed
-// neither moves to another route nor falls back to the system network. Only
-// automatic route recovery (#971) may move it.
+// Every engine step runs in this process, one at a time; route processes
+// start and stop on the manager's serial queue, and their completions return
+// to the engine as events.
 export class RouteManager {
-  private assignments: Record<RouteProvider, Assignment> = { abema: 'pending', twitch: 'pending' };
-  // Counts each provider's route changes, so a sign-in can tell that its
-  // route was replaced even when the same assignment returns (A, system, A).
+  private readonly host: RouteEngineHost;
+  private readonly runs: RouteRuns;
+  private readonly secret = randomBytes(32);
+  // The page's provider instances, and what the store held for them.
+  private instances?: RouteInstance[];
+  private readonly saved = new Map<string, SavedRoute & { key: string }>();
+  private readonly names = new Map<string, string>();
+  private readonly transports = new Map<string, Transport>();
+  private readonly walks = new Set<Walk>();
+  // A window's finished startup, waiting for its playback run.
+  private readonly startups = new Map<string, { walks: Walk[]; scopes: RunScope[] }>();
+  private readonly attempts = new Map<number, AbortController>();
+  private readonly runOwners = new Map<number, string>();
+  private readonly bindingOwners = new Map<number, string>();
+  private readonly evidence = new Map<RouteProvider, { evidence: RouteTransportEvidence; at: number }>();
+  private nextId = 1;
+  // Each provider's route and route lists, and how often they have changed,
+  // so an ABEMA sign-in can tell that its route moved or its instances'
+  // routes changed, even when the same route returns.
+  private identities: Record<RouteProvider, string> = { abema: '', twitch: '' };
   private generations: Record<RouteProvider, number> = { abema: 0, twitch: 0 };
-  private readonly routes = new Map<RouteProvider, ProviderRoute>();
-  // Playback holds: each owner's held route per provider.
-  private readonly holds = new Map<string, Map<RouteProvider, RouteTarget>>();
+  // What the dispatcher's last acknowledged table did with each provider.
+  private pushed: Record<RouteProvider, Entry['state']> = { abema: 'starting', twitch: 'starting' };
+  private tableQueued = false;
   // Set only once the session's proxy is this process, with its table.
   private dispatcher?: RouteProcess;
   private dispatcherCredentials?: ProxyCredentials;
@@ -80,8 +122,17 @@ export class RouteManager {
   // Kinds only the native build runs; the pure-Go build runs the rest.
   private native: readonly AppRouteKind[] = [];
   constructor(private readonly target: ProxySession, private readonly paths: RoutePaths,
-    private readonly profile: (id: string) => Promise<RouteResult<RouteProfile>>,
-    private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {}
+    private readonly inventory: () => Promise<RouteResult<SavedRoute[]>>, private readonly core: RouteManagerCore,
+    private readonly hosts: RouteHosts = ROUTE_PROVIDER_HOSTS, private readonly bypass = '') {
+    this.host = new RouteEngineHost(core, PER_SERVICE, effect => this.effect(effect), () => this.drained());
+    this.runs = new RouteRuns(() => this.host, core, service => this.latestEvidence(service));
+  }
+
+  // The shared module's declarations name the core's types by a path that
+  // only resolves from the web sources.
+  private get engine(): RouteEngineState { return this.host.engine as RouteEngineState; }
+  private query(query: RouteQuery): RouteAnswer { return this.host.query(query) as RouteAnswer; }
+  private post(...events: RouteEvent[]): void { this.host.post(...events); }
 
   private changed() { for (const listener of [...this.listeners]) { try { listener(); } catch {} } }
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -96,11 +147,251 @@ export class RouteManager {
     const [pure, native] = await Promise.all([routeKinds(this.paths.sidecar()), routeKinds(this.paths.nativeSidecar?.())]);
     this.native = native.filter(kind => !pure.includes(kind));
     this.offered = [...pure, ...this.native];
-    await this.serial(async () => { await this.reconcile(); await this.startDispatcher(); });
+    await this.serial(() => this.startDispatcher());
   }
 
   // The kinds of saved route this app can run.
   get kinds(): readonly AppRouteKind[] { return this.offered; }
+
+  // ---- Settings
+
+  // The page's provider instances and their ordered routes.
+  settings(instances: readonly RouteInstance[]): Promise<void> {
+    return this.serial(async () => {
+      if (this.closing) return;
+      this.instances = instances.map(instance => ({ id: instance.id, service: instance.service, routes: [...instance.routes] }));
+      await this.observe();
+    });
+  }
+
+  // Saved routes changed: the same instances, with the store's routes now.
+  refresh(): Promise<void> { return this.serial(() => this.observe()); }
+
+  // The engine's settings: each instance's routes with an opaque key for each
+  // saved route's configuration, derived here as Android derives it, and
+  // whether this build runs its kind (UX-016, D4).
+  private async read(): Promise<RouteSettings | undefined> {
+    if (!this.instances) return undefined;
+    const inventory = await this.inventory();
+    if (!inventory.ok) return undefined;
+    this.saved.clear();
+    for (const entry of inventory.value) {
+      // Equal for equal configurations within this run of the app; never the
+      // configuration itself.
+      const key = createHmac('sha256', this.secret).update(`${entry.kind}\n${entry.configuration}`).digest('hex');
+      this.saved.set(entry.id, { ...entry, key }); this.names.set(entry.id, entry.name);
+    }
+    return { instances: this.instances.map(instance => ({ instanceId: instance.id, service: instance.service,
+      routes: instance.routes.map((route): ConfiguredRoute => {
+        if (route === 'system') return { choice: { kind: 'systemNetwork' }, config: { kind: 'systemNetwork' }, runnable: true, name: 'System network' };
+        const entry = this.saved.get(route);
+        return { choice: { kind: 'saved', routeId: route }, config: entry ? { kind: 'key', key: entry.key } : { kind: 'missing' },
+          runnable: !entry || this.offered.includes(entry.kind), name: entry?.name ?? this.names.get(route) ?? 'Saved route' };
+      }) })) };
+  }
+
+  private async observe(): Promise<void> {
+    if (!this.instances || this.closing) return;
+    const settings = await this.read();
+    this.post({ kind: 'settingsObserved', read: settings ? { kind: 'snapshot', settings } : { kind: 'failed' } });
+    this.ensureAll();
+  }
+
+  // ---- Engine effects
+
+  private effect(effect: RouteEffect): void {
+    if (this.runs.handle(effect)) return;
+    switch (effect.kind) {
+      case 'progress': {
+        const walk = this.walkOf(effect.scope);
+        if (!walk?.progress || walk.cancelled) return;
+        const status = this.core.routeStartupStatus(effect.progress);
+        walk.progress(status, TERMINAL.has(status.kind));
+        return;
+      }
+      case 'tryRoute': this.attempt(effect.scope, effect.attempt, effect.instanceId, effect.candidate.configuration, effect.deadlineMs); return;
+      case 'cancelAttempts': this.attempts.get(effect.scope)?.abort(); return;
+      case 'scopeResult': {
+        const walk = this.walkOf(effect.scope), resolve = walk?.waiters.get(effect.scope);
+        walk?.waiters.delete(effect.scope); resolve?.(effect.outcome);
+        return;
+      }
+      case 'startRoute': this.startRoute(effect.route); return;
+      case 'stopRoute': this.stopRoute(effect.route); return;
+      case 'awaitScopeCleanup': {
+        // A desktop attempt holds nothing once it has answered.
+        const { switch: id, instanceId } = effect;
+        queueMicrotask(() => this.post({ kind: 'scopeCleanupReady', switch: id, instanceId, admission: 'ready' }));
+        return;
+      }
+      case 'readSettings':
+        void this.serial(async () => {
+          const settings = await this.read();
+          this.post({ kind: 'settingsObserved', read: settings ? { kind: 'snapshot', settings } : { kind: 'failed' } });
+        });
+        return;
+      // retireScopes: a run's startup scopes close when it starts.
+      default: return;
+    }
+  }
+
+  private walkOf(scope: number): Walk | undefined {
+    for (const walk of this.walks) if (walk.scopes.some(entry => entry.scope === scope)) return walk;
+    return undefined;
+  }
+
+  private serviceOf(instanceId: string): RouteProvider | undefined {
+    return this.instances?.find(instance => instance.id === instanceId)?.service;
+  }
+
+  // R2's provider attempt. System network is admitted as it is. A saved
+  // route is started and asked for a tunnel to one of the provider's hosts
+  // (route-probe.ts).
+  private attempt(scope: number, attempt: number, instanceId: string, configuration: string, deadlineMs: number | null): void {
+    const reply = (evidence: RouteTransportEvidence | undefined, reason: 'transport' | 'configurationUnavailable' = 'transport') =>
+      this.post({ kind: 'attemptResult', scope, attempt, read: { kind: 'unchanged' },
+        outcome: evidence === undefined && reason === 'transport' ? { kind: 'admitted' }
+          : { kind: 'rejected', rejection: { reason, transport: evidence ?? null } } });
+    if (configuration === SYSTEM) { queueMicrotask(() => reply(undefined)); return; }
+    const service = this.serviceOf(instanceId), transport = this.transport(configuration);
+    if (!service) { queueMicrotask(() => reply(undefined, 'configurationUnavailable')); return; }
+    if (!transport) { queueMicrotask(() => reply(ROUTE_REFUSED)); return; }
+    const controller = new AbortController();
+    this.attempts.get(scope)?.abort(); this.attempts.set(scope, controller);
+    transport.attempts++;
+    void (async () => {
+      let evidence: RouteTransportEvidence | undefined;
+      try {
+        const started = await transport.started;
+        const limit = Math.min(PROBE_LIMIT_MS, deadlineMs === null ? PROBE_LIMIT_MS : deadlineMs - this.host.now());
+        evidence = controller.signal.aborted ? ROUTE_CANCELLED : !started || !transport.process?.port || !transport.credentials ? ROUTE_REFUSED
+          : await probeRoute(transport.process.port, basic(transport.credentials), `${this.hosts[service][0]}:443`, limit, controller.signal);
+      } catch { evidence = ROUTE_REFUSED; }
+      finally { transport.attempts--; if (this.attempts.get(scope) === controller) this.attempts.delete(scope); }
+      reply(evidence);
+      this.releaseTransport(transport);
+    })();
+  }
+
+  // ---- Transports
+
+  // A saved route's transport, started unless it is running.
+  private transport(key: string): Transport | undefined {
+    const current = this.transports.get(key);
+    if (current && current.state !== 'failed') return current;
+    const entry = [...this.saved.values()].find(value => value.key === key);
+    if (!entry || !this.offered.includes(entry.kind) || this.closing) return undefined;
+    const transport: Transport = { key, kind: entry.kind, configuration: entry.configuration, state: 'starting',
+      held: current?.held ?? false, attempts: current?.attempts ?? 0, started: Promise.resolve(false) };
+    this.transports.set(key, transport);
+    transport.started = this.serial(() => this.launch(transport));
+    this.queueTable();
+    return transport;
+  }
+
+  private async launch(transport: Transport): Promise<boolean> {
+    if (this.transports.get(transport.key) !== transport || this.closing) { transport.state = 'failed'; return false; }
+    const credentials = freshCredentials();
+    let process: RouteProcess | undefined;
+    const path = this.native.includes(transport.kind) ? this.paths.nativeSidecar?.() : this.paths.sidecar();
+    // One saved route may carry both providers: its sidecar admits both
+    // providers' hosts, and the dispatcher sends it only the hosts of the
+    // providers it carries.
+    process = await RouteProcess.start(path, { kind: transport.kind, profile: transport.configuration, ...credentials,
+      allowedHosts: ROUTE_PROVIDERS.map(provider => routeAllowedHosts(provider, this.hosts)).join(',') }, () => this.sidecarEnded(transport, process));
+    if (!process || process.exited || this.closing || this.transports.get(transport.key) !== transport) {
+      await process?.stop(); transport.state = 'failed'; this.queueTable(); return false;
+    }
+    transport.process = process; transport.credentials = credentials; transport.state = 'ready';
+    this.queueTable();
+    return true;
+  }
+
+  // A sidecar that exits fails its route closed: its providers' traffic is
+  // refused, and playback on it recovers through the engine.
+  private sidecarEnded(transport: Transport, process: RouteProcess | undefined) {
+    if (!process || transport.process !== process || transport.state !== 'ready') return;
+    transport.state = 'failed'; transport.credentials = undefined;
+    this.queueTable(); this.changed();
+  }
+
+  private releaseTransport(transport: Transport): void {
+    if (transport.held || transport.attempts > 0 || this.transports.get(transport.key) !== transport) return;
+    this.transports.delete(transport.key);
+    this.queueTable();
+    void this.serial(async () => { await transport.process?.stop(); });
+  }
+
+  private startRoute(route: string): void {
+    const ok = (value: boolean) => queueMicrotask(() => this.post({ kind: 'routeStarted', route, ok: value }));
+    if (route === SYSTEM) { ok(true); return; }
+    const transport = this.transport(route);
+    if (!transport) { ok(false); return; }
+    transport.held = true;
+    void transport.started.then(ok, () => ok(false));
+  }
+
+  private stopRoute(route: string): void {
+    const stopped = () => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed: true }));
+    const transport = this.transports.get(route);
+    if (route === SYSTEM || !transport) { stopped(); return; }
+    transport.held = false;
+    if (transport.attempts > 0) { stopped(); return; }
+    this.transports.delete(route);
+    this.queueTable();
+    void this.serial(async () => { await transport.process?.stop(); }).then(stopped);
+  }
+
+  // ---- The dispatcher's table
+
+  // What carries a provider's traffic now: the engine's route for it, and
+  // the state of that route's sidecar.
+  private entry(provider: RouteProvider): Entry {
+    if (this.closing) return { state: 'failed' };
+    const answer = this.query({ kind: 'service', service: provider });
+    if (answer.kind === 'wait') return { state: 'starting' };
+    if (answer.kind !== 'use') return { state: 'failed' };
+    if (answer.candidate.configuration === SYSTEM) return { state: 'direct' };
+    const transport = this.transports.get(answer.candidate.configuration);
+    if (transport?.state === 'ready' && transport.process?.port && transport.credentials)
+      return { state: 'ready', port: transport.process.port, credentials: transport.credentials };
+    return { state: transport?.state === 'starting' ? 'starting' : 'failed' };
+  }
+
+  private table(): object[] {
+    return ROUTE_PROVIDERS.flatMap((provider): object[] => {
+      const entry = this.entry(provider), hosts = routeAllowedHosts(provider, this.hosts);
+      return entry.state === 'direct' ? [] : entry.state === 'ready'
+        ? [{ hosts, state: 'ready', port: entry.port, username: entry.credentials.username, password: entry.credentials.password }]
+        : [{ hosts, state: entry.state }];
+    });
+  }
+
+  private queueTable(): void {
+    if (this.tableQueued || this.closing) return;
+    this.tableQueued = true;
+    void this.serial(async () => {
+      this.tableQueued = false;
+      if (this.closing) return;
+      if (!this.dispatcher) await this.startDispatcher(); else await this.pushTable();
+      this.changed();
+    });
+  }
+
+  // After each engine step: the runs' effects, the providers' identities,
+  // the table and anyone waiting for a route.
+  private drained(): void {
+    this.runs.settled();
+    for (const provider of ROUTE_PROVIDERS) {
+      const answer = this.query({ kind: 'service', service: provider });
+      const pools = (this.engine.settings?.instances ?? []).filter(instance => instance.service === provider)
+        .map(instance => [instance.instanceId, instance.routes.map(route => [route.choice, route.config])]);
+      const identity = JSON.stringify([answer.kind === 'use' ? answer.candidate.configuration : answer.kind, pools]);
+      if (identity !== this.identities[provider]) { this.identities[provider] = identity; this.generations[provider]++; }
+    }
+    this.queueTable();
+    this.changed();
+  }
 
   private async startDispatcher(): Promise<boolean> {
     if (this.closing || this.dispatcher) return !!this.dispatcher;
@@ -168,20 +459,16 @@ export class RouteManager {
     });
   }
 
-  private table() {
-    return [...this.routes].map(([provider, route]) => route.state === 'ready' && route.process?.port && route.credentials
-      ? { hosts: routeAllowedHosts(provider, this.hosts), state: 'ready', port: route.process.port,
-        username: route.credentials.username, password: route.credentials.password }
-      : { hosts: routeAllowedHosts(provider, this.hosts), state: route.state === 'starting' ? 'starting' : 'failed' });
-  }
-
   // Sends the table and, once it is acknowledged, closes the session's
   // connections, so none opened under the previous table is reused.
   private async pushTable(target = this.dispatcher): Promise<boolean> {
     if (!target) return false;
-    const revision = ++this.revision;
-    if (await target.apply(revision, { revision, routes: this.table() })) {
-      if (target === this.dispatcher) { await this.target.closeAllConnections().catch(() => {}); await this.closeAttached(); }
+    const states = Object.fromEntries(ROUTE_PROVIDERS.map(provider => [provider, this.entry(provider).state])) as Record<RouteProvider, Entry['state']>;
+    const routes = this.table(), revision = ++this.revision;
+    if (await target.apply(revision, { revision, routes })) {
+      const moved = ROUTE_PROVIDERS.some(provider => this.pushed[provider] !== states[provider]) || JSON.stringify(routes) !== this.lastTable;
+      this.pushed = states; this.lastTable = JSON.stringify(routes);
+      if (target === this.dispatcher && moved) { await this.target.closeAllConnections().catch(() => {}); await this.closeAttached(); }
       return true;
     }
     // A dispatcher that cannot take its table is not trusted with traffic.
@@ -189,199 +476,258 @@ export class RouteManager {
     void target.stop();
     return false;
   }
+  private lastTable?: string;
 
-  // Brings the sidecars and the table in line with the assignments.
-  private async reconcile(): Promise<void> {
-    for (const provider of ROUTE_PROVIDERS) {
-      const wanted = this.assignments[provider], current = this.routes.get(provider);
-      // A held route stays until playback releases it; only the same route
-      // may be retried meanwhile.
-      if (this.postponed(provider)) continue;
-      if (wanted === 'system') {
-        if (!current) continue;
-        this.routes.delete(provider);
-        await this.pushTable(); this.changed();
-        await current.process?.stop();
-        continue;
+  // ---- Walks
+
+  // A provider with configured routes but no route yet walks them, so its
+  // accounts, catalogs and runtime files have a route; so does one whose
+  // route's process died while no playback holds it.
+  private ensure(service: RouteProvider): void {
+    if (this.closing || !this.instances || [...this.walks].some(walk => walk.service === service && walk.waiters.size > 0)) return;
+    const first = this.instances.find(instance => instance.service === service && instance.routes.length > 0);
+    if (!first) return;
+    const answer = this.query({ kind: 'service', service });
+    if (answer.kind === 'refuse') return;
+    if (answer.kind === 'use') {
+      const configuration = answer.candidate.configuration, transport = this.transports.get(configuration);
+      if (configuration === SYSTEM || transport && transport.state !== 'failed' || this.held(service)) return;
+    }
+    const walk: Walk = { owner: '', service, scopes: [], waiters: new Map(), cancelled: false, background: true };
+    void this.walk(walk, first.id).then(() => this.closeWalk(walk));
+  }
+
+  private ensureAll() { for (const service of ROUTE_PROVIDERS) this.ensure(service); }
+
+  // Whether a playback run holds the provider's route.
+  private held(service: RouteProvider): boolean {
+    const engine = this.engine, selection = engine.selections.find(entry => entry.service === service);
+    return !!selection && engine.runs.some(run => !run.released && run.owners.some(owner =>
+      owner.pool.service === service && owner.candidate.configuration === selection.candidate.configuration));
+  }
+
+  private walk(walk: Walk, instanceId: string): Promise<ScopeOutcome | undefined> {
+    if (walk.cancelled || this.closing) return Promise.resolve(undefined);
+    this.walks.add(walk);
+    const scope = this.nextId++;
+    walk.scopes.push({ instanceId, scope });
+    const outcome = new Promise<ScopeOutcome>(resolve => walk.waiters.set(scope, resolve));
+    this.post({ kind: 'scopeOpened', scope, instanceId, service: walk.service, deadlineMs: null, skip: [] },
+      { kind: 'scopeWalk', scope, mode: { kind: 'readOnly' }, read: { kind: 'unchanged' } });
+    return outcome;
+  }
+
+  private closeWalk(walk: Walk): void {
+    if (!this.walks.delete(walk) && walk.cancelled) return;
+    walk.cancelled = true;
+    this.post(...walk.scopes.map(({ scope }) => ({ kind: 'scopeClosed' as const, scope })));
+    for (const resolve of walk.waiters.values()) resolve({ kind: 'failed', rejection: { reason: 'cancelled', transport: null }, exhausted: false, route: null });
+    walk.waiters.clear();
+    this.changed();
+  }
+
+  // Watch's startup (R2): each selected instance's routes are walked in
+  // order, one instance at a time, with each status line for the picker. A
+  // provider that a playing viewer holds keeps its route (D5). Resolves to
+  // the startup's scopes, kept for its run under `key`, or undefined once
+  // cancelled.
+  async startup(key: string, instances: readonly { instanceId: string; service: RouteProvider }[],
+    progress: (instanceId: string, status: RouteStartupStatus, final: boolean) => void, signal: AbortSignal): Promise<RunScope[] | undefined> {
+    await this.serial(async () => {});
+    if (this.closing || signal.aborted || this.startups.has(key)) return undefined;
+    const walks: Walk[] = [], scopes: RunScope[] = [];
+    const cancel = () => { for (const walk of walks) this.closeWalk(walk); };
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      for (const { instanceId, service } of instances) {
+        // This walk supersedes main's own walk for the provider.
+        for (const other of [...this.walks]) if (other.background && other.service === service) this.closeWalk(other);
+        const walk: Walk = { owner: key, service, scopes: [], waiters: new Map(), cancelled: false, background: false,
+          progress: (status, final) => progress(instanceId, status, final) };
+        walks.push(walk);
+        const outcome = await this.walk(walk, instanceId);
+        if (!outcome || signal.aborted || walk.cancelled) return undefined;
+        scopes.push(...walk.scopes);
       }
-      if (current && current.assignment === wanted && (current.state !== 'failed' || !current.routeId)) continue;
-      const routeId = validRouteId(wanted) ? wanted : undefined;
-      // Refuse first, then replace the route. An unknown route stays
-      // "starting" until the page reports it; a conflict is "failed".
-      const next: ProviderRoute = { assignment: wanted, routeId, state: routeId || wanted === 'pending' ? 'starting' : 'failed' };
-      this.routes.set(provider, next);
-      await this.pushTable(); this.changed();
-      await current?.process?.stop();
-      if (!routeId) continue;
-      const profile = await this.profile(routeId);
-      if (!profile.ok || !this.offered.includes(profile.value.kind) || this.closing) {
-        next.state = 'failed'; await this.pushTable(); this.changed(); continue;
-      }
-      const credentials = freshCredentials();
-      let process: RouteProcess | undefined;
-      const path = this.native.includes(profile.value.kind) ? this.paths.nativeSidecar?.() : this.paths.sidecar();
-      process = await RouteProcess.start(path, { kind: profile.value.kind, profile: profile.value.configuration,
-        ...credentials, allowedHosts: routeAllowedHosts(provider, this.hosts) }, () => this.sidecarEnded(provider, process));
-      if (process && !process.exited && !this.closing) { next.process = process; next.credentials = credentials; next.state = 'ready'; }
-      else { await process?.stop(); next.state = 'failed'; }
-      await this.pushTable(); this.changed();
+      this.startups.set(key, { walks, scopes });
+      return scopes;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      if (this.startups.get(key)?.walks !== walks) cancel();
     }
   }
 
-  // A sidecar that exits makes its provider fail closed until it is retried.
-  private sidecarEnded(provider: RouteProvider, process: RouteProcess | undefined) {
-    const route = this.routes.get(provider);
-    if (!process || route?.process !== process || route.state !== 'ready') return;
-    route.state = 'failed'; route.credentials = undefined;
-    this.changed();
-    void this.serial(() => this.pushTable());
+  // ---- Playback
+
+  // A window's playback run, from its startup's scopes. Its effects and its
+  // feeds' route lines go to `sink`. Returns the run, or undefined.
+  play(owner: string, startup: string, feeds: RouteFeedSlot[], sink: (run: number) => RunSink): number | undefined {
+    const started = this.startups.get(startup);
+    this.startups.delete(startup);
+    if (this.closing || !started || !startup.startsWith(owner)) { for (const walk of started?.walks ?? []) this.closeWalk(walk); return undefined; }
+    const run = this.nextId++;
+    this.runOwners.set(run, owner);
+    this.runs.start(run, feeds, started.scopes, sink(run));
+    // The run now owns its routes; its startup scopes have served.
+    for (const walk of started.walks) this.closeWalk(walk);
+    return run;
   }
 
-  // The page's current assignments. A failed route, or a missing
-  // dispatcher, is retried.
-  assign(next: RouteAssignments): Promise<void> {
-    return this.serial(async () => {
-      if (this.closing) return;
-      const changed = ROUTE_PROVIDERS.filter(provider => this.assignments[provider] !== next[provider]);
-      for (const provider of changed) this.generations[provider]++;
-      this.assignments = { abema: next.abema, twitch: next.twitch };
-      if (changed.length) this.changed();
-      await this.settle();
+  event(owner: string, run: number, event: RunEvent): boolean {
+    if (this.runOwners.get(run) !== owner) return false;
+    this.runs.event(run, event);
+    return true;
+  }
+
+  stopPlayback(owner: string, run: number): void {
+    if (this.runOwners.get(run) !== owner) return;
+    this.runOwners.delete(run);
+    this.runs.stop(run);
+    this.ensureAll();
+  }
+
+  // Everything a window owns ends with it: its runs, its startups and its
+  // bindings (navigation, renderer loss, destroy).
+  release(prefix: string): void {
+    for (const [run, owner] of [...this.runOwners]) if (owner === prefix) this.stopPlayback(owner, run);
+    for (const [key, started] of [...this.startups]) if (key.startsWith(prefix)) { this.startups.delete(key); for (const walk of started.walks) this.closeWalk(walk); }
+    for (const walk of [...this.walks]) if (!walk.background && walk.owner.startsWith(prefix)) this.closeWalk(walk);
+    for (const [binding, owner] of [...this.bindingOwners]) if (owner === prefix) this.unbind(owner, binding);
+  }
+
+  // ---- Waiting for a provider's route, and bindings
+
+  // Waits until the provider's traffic has a route that carries it: true on
+  // System network or once its saved route's sidecar is ready and the
+  // dispatcher has it; false while it is refused, or once its walk failed.
+  async ready(provider: RouteProvider): Promise<boolean> {
+    await this.serial(async () => {});
+    this.ensure(provider);
+    const state = (): 'ready' | 'failed' | 'waiting' => {
+      if (this.closing) return 'failed';
+      // A walk may still move the provider's route.
+      const entry = this.entry(provider), walking = [...this.walks].some(walk => walk.service === provider && walk.waiters.size > 0);
+      if (walking) return 'waiting';
+      // No dispatcher, and none to come: only the System network works.
+      if (!this.dispatcher && !this.proxied && entry.state !== 'direct') return 'failed';
+      if (entry.state === 'direct' && (this.pushed[provider] === 'direct' || !this.proxied)) return 'ready';
+      if (entry.state === 'ready' && this.pushed[provider] === 'ready' && this.dispatcher) return 'ready';
+      if (entry.state === 'starting' && this.query({ kind: 'service', service: provider }).kind === 'use') return 'waiting';
+      if (entry.state === 'ready' || entry.state === 'direct') return 'waiting';
+      return 'failed';
+    };
+    const first = state();
+    if (first !== 'waiting') return first === 'ready';
+    return new Promise(resolve => {
+      const done = (value: boolean) => { clearTimeout(timer); this.listeners.delete(check); resolve(value); };
+      const check = () => { const current = state(); if (current !== 'waiting') done(current === 'ready'); };
+      const timer = setTimeout(() => done(false), READY_WAIT_MS);
+      this.listeners.add(check);
     });
   }
 
-  private async settle(): Promise<void> {
-    await this.reconcile();
-    if (!this.dispatcher) await this.startDispatcher();
+  // Each provider's current route ('system' or a saved route's id) and its
+  // name, once it carries the provider.
+  current(): Record<RouteProvider, { route: string; name: FailureRoute } | null> {
+    const named = (provider: RouteProvider) => {
+      const answer = this.query({ kind: 'service', service: provider }), entry = this.entry(provider);
+      if (answer.kind !== 'use' || entry.state !== 'direct' && entry.state !== 'ready') return null;
+      const choice = answer.candidate.choice;
+      return { route: choice.kind === 'systemNetwork' ? 'system' : choice.routeId, name: answer.candidate.name };
+    };
+    return { abema: named('abema'), twitch: named('twitch') };
   }
 
-  // Saved routes changed: a provider whose route was removed fails closed,
-  // once no playback holds it.
-  refresh(): Promise<void> { return this.serial(() => this.removed()); }
-
-  private async removed(): Promise<void> {
-    for (const [provider, route] of this.routes) {
-      if (this.held(provider) !== undefined || !route.routeId || route.state === 'failed' || (await this.profile(route.routeId)).ok) continue;
-      this.generations[provider]++;
-      const process = route.process;
-      route.state = 'failed'; route.process = undefined; route.credentials = undefined;
-      await this.pushTable(); this.changed();
-      await process?.stop();
-    }
-  }
-
-  // The route a provider's traffic uses now; undefined while it is refused
-  // as unknown or conflicting. Before the page first reports its routes,
-  // nothing is applied.
-  private applied(provider: RouteProvider): RouteTarget | undefined {
-    const route = this.routes.get(provider);
-    if (route) return route.routeId;
-    return this.assignments[provider] === 'system' || this.held(provider) === 'system' ? 'system' : undefined;
-  }
-
-  // The route playback holds for this provider, if any.
-  private held(provider: RouteProvider): RouteTarget | undefined {
-    for (const held of this.holds.values()) { const route = held.get(provider); if (route !== undefined) return route; }
+  // An account or catalog operation's binding (R4), pinned to the
+  // instance's candidate for the provider's current route. Any change to the
+  // instance's routes refuses it for good; the next operation binds again.
+  async bind(owner: string, instanceId: string, provider: RouteProvider): Promise<number | undefined> {
+    if (this.serviceOf(instanceId) !== provider || !await this.ready(provider) || this.closing) return undefined;
+    const answer = this.query({ kind: 'service', service: provider });
+    const instance = this.engine.settings?.instances.find(entry => entry.instanceId === instanceId && entry.service === provider);
+    if (answer.kind !== 'use' || !instance) return undefined;
+    const candidate = this.core.routePool(instance).candidates.find(entry => entry.configuration === answer.candidate.configuration && entry.available);
+    if (!candidate) return undefined;
+    const binding = this.nextId++;
+    this.bindingOwners.set(binding, owner);
+    this.post({ kind: 'bindingOpened', binding, instanceId, service: provider, expected: candidate.proof },
+      { kind: 'bindingChecked', binding, read: { kind: 'unchanged' }, remainActive: true });
+    if (this.admitted(binding, provider)) return binding;
+    this.unbind(owner, binding);
     return undefined;
   }
 
-  // Whether a hold keeps a provider on a route other than its assignment.
-  private postponed(provider: RouteProvider): boolean {
-    const held = this.held(provider);
-    return held !== undefined && held !== this.assignments[provider];
+  private admitted(binding: number, provider: RouteProvider): boolean {
+    const answer = this.query({ kind: 'binding', binding }), service = this.query({ kind: 'service', service: provider });
+    const entry = this.entry(provider);
+    return answer.kind === 'use' && service.kind === 'use' && service.candidate.configuration === answer.candidate.configuration &&
+      (entry.state === 'direct' && (this.pushed[provider] === 'direct' || !this.proxied) || entry.state === 'ready' && this.pushed[provider] === 'ready');
   }
 
-  // Playback starts using this provider's current route. Refused unless the
-  // provider uses exactly this route now. Until released, the provider keeps
-  // it: assignment changes and the route's deletion wait.
-  hold(owner: string, provider: RouteProvider, route: RouteTarget): Promise<boolean> {
-    return this.serial(async () => {
-      if (this.closing || this.applied(provider) !== route) return false;
-      const held = this.holds.get(owner);
-      if (held?.has(provider)) return held.get(provider) === route;
-      if ([...this.holds.values()].reduce((count, entry) => count + entry.size, 0) >= HOLD_LIMIT) return false;
-      this.holds.set(owner, (held ?? new Map()).set(provider, route));
-      return true;
-    });
-  }
-
-  // Playback stopped using this owner's route for one provider, or for all.
-  // Once nothing holds a provider, its waiting changes apply.
-  release(owner: string, provider?: RouteProvider): Promise<void> {
-    return this.serial(async () => {
-      const held = this.holds.get(owner);
-      if (!held) return;
-      if (provider) held.delete(provider); else held.clear();
-      if (!held.size) this.holds.delete(owner);
-      if (this.closing) return;
-      await this.reconcile(); await this.removed();
-      this.changed();
-    });
-  }
-
-  // Every owner whose name starts with this prefix, such as one window's.
-  releaseAll(prefix: string): Promise<void> {
-    return Promise.all([...this.holds.keys()].filter(owner => owner.startsWith(prefix)).map(owner => this.release(owner))).then(() => {});
-  }
-
-  // Waits, after any assignment already sent, until the provider's traffic
-  // uses this route: a saved route once it is ready, or the system network.
-  // While playback holds another route, the assigned one waits for its
-  // release without a time limit, as a starting route waits; a held route
-  // stays ready for its playback after the assignment moves away.
-  async ready(provider: RouteProvider, target: RouteTarget): Promise<boolean> {
+  // Each request of a bound operation checks its binding first.
+  async check(owner: string, binding: number): Promise<boolean> {
+    const provider = this.engine.bindings.find(entry => entry.binding === binding)?.service;
+    if (this.bindingOwners.get(binding) !== owner || !provider) return false;
     await this.serial(async () => {});
-    if (this.assignments[provider] !== target && this.held(provider) !== target) return false;
-    if (target !== 'system' && !this.postponed(provider) && (this.routes.get(provider)?.state === 'failed' || !this.dispatcher))
-      await this.serial(async () => { if (!this.closing) await this.settle(); });
-    const state = (): ProviderRoute['state'] | 'held' => {
-      if (this.closing) return 'failed';
-      if (this.assignments[provider] === target && this.postponed(provider)) return 'held';
-      if (this.assignments[provider] !== target && this.held(provider) !== target) return 'failed';
-      const route = this.routes.get(provider);
-      if (target === 'system') return route ? 'failed' : 'ready';
-      return route?.routeId === target && this.dispatcher ? route.state : 'failed';
-    };
-    const first = state();
-    if (first === 'ready' || first === 'failed') return first === 'ready';
-    return new Promise(resolve => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const done = (value: boolean) => { clearTimeout(timer); this.listeners.delete(check); resolve(value); };
-      const check = () => {
-        const current = state();
-        if (current === 'ready' || current === 'failed') done(current === 'ready');
-        else if (current === 'held') { clearTimeout(timer); timer = undefined; }
-        else timer ??= setTimeout(() => done(false), READY_WAIT_MS);
-      };
-      this.listeners.add(check);
-      check();
-    });
+    this.post({ kind: 'bindingChecked', binding, read: { kind: 'unchanged' }, remainActive: true });
+    if (this.admitted(binding, provider)) return true;
+    // A refused binding stays refused; a route that is only starting again
+    // (a dispatcher restart) is waited for.
+    if (this.query({ kind: 'binding', binding }).kind !== 'use' || !await this.ready(provider)) return false;
+    return this.admitted(binding, provider);
   }
 
-  // Waits, after any assignment already sent, until the provider's current
-  // route carries its traffic: true on the system network or once its route
-  // is ready; false while it is unknown, conflicting or failed. While
-  // playback holds another route, it waits for that route's release.
-  async settled(provider: RouteProvider): Promise<boolean> {
-    await this.serial(async () => {});
-    const assignment = this.assignments[provider];
-    return assignment === 'system' || validRouteId(assignment) ? this.ready(provider, assignment) : false;
+  unbind(owner: string, binding: number): void {
+    if (this.bindingOwners.get(binding) !== owner) return;
+    this.bindingOwners.delete(binding);
+    this.post({ kind: 'bindingClosed', binding });
   }
 
-  // The provider's current route identity: its assignment ('system', a saved
-  // route id, 'conflict' or 'pending') and how many times it has changed.
-  identity(provider: RouteProvider): string { return `${this.assignments[provider]}#${this.generations[provider]}`; }
+  // ---- Main's own users: ABEMA's sign-in windows and runtime files
+
+  // The provider's route identity: whether it has a route, and how many
+  // times its route or its instances' routes have changed.
+  identity(provider: RouteProvider): string {
+    const answer = this.query({ kind: 'service', service: provider });
+    return `${answer.kind === 'use' ? 'route' : answer.kind === 'refuse' ? 'conflict' : 'pending'}#${this.generations[provider]}`;
+  }
+
+  // Waits until the provider's current route carries its traffic.
+  settled(provider: RouteProvider): Promise<boolean> { return this.ready(provider); }
+
+  // ---- Transport evidence (D6)
+
+  // A request for a provider's host failed: Chromium's network error
+  // (core chromiumTransportEvidence) is that provider's latest transport
+  // evidence. The dispatcher's refusal of a failed route, and a failure of
+  // the route's own tunnel, reach Chromium as a failed tunnel.
+  observeError(url: string, error: string): void {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return; }
+    const provider = routeProviderOf(parsed.hostname, this.hosts), evidence = provider && this.core.chromiumTransportEvidence(error);
+    if (provider && evidence && !evidence.localCancellation) this.evidence.set(provider, { evidence, at: this.host.now() });
+  }
+
+  private latestEvidence(provider: RouteProvider): RouteFeedTransport | undefined {
+    const latest = this.evidence.get(provider), age = latest && this.host.now() - latest.at;
+    return latest && age !== undefined && age <= EVIDENCE_MS ? { evidence: latest.evidence, ageMs: age } : undefined;
+  }
+
+  // ---- Request guard and lifecycle
 
   // Runs on every route state change, until the returned function is called.
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
 
-  get active(): boolean { return !!this.dispatcher || [...this.routes.values()].some(route => route.process && !route.process.exited); }
+  get active(): boolean { return !!this.dispatcher || [...this.transports.values()].some(transport => transport.process && !transport.process.exited); }
 
   async stopAll(): Promise<void> {
     this.closing = true;
+    this.runs.stopAll();
+    for (const controller of this.attempts.values()) controller.abort();
+    this.host.close();
     this.changed();
     await this.serial(async () => {
-      const processes = [this.dispatcher, ...[...this.routes.values()].map(route => route.process)];
+      const processes = [this.dispatcher, ...[...this.transports.values()].map(transport => transport.process)];
       await Promise.all(processes.map(process => process?.stop()));
     });
   }
@@ -389,32 +735,26 @@ export class RouteManager {
   // Last resort at process exit: route processes also stop on stdin EOF.
   killAll(): void {
     this.dispatcher?.kill();
-    for (const route of this.routes.values()) route.process?.kill();
+    for (const transport of this.transports.values()) transport.process?.kill();
   }
 
-  // Cancels a request for a provider that is not on the system network unless
-  // its route is ready and the dispatcher carries it. Names under a provider's
-  // patterns count as that provider's, even when the grammar refuses them.
+  // Cancels a request for a provider unless its route carries it now: the
+  // System network, or a ready route the dispatcher has. Names under a
+  // provider's patterns count as that provider's, even when the grammar
+  // refuses them. Refusing a provider because its route failed is that
+  // provider's transport evidence, as the dispatcher's refusal is (D6).
   blocks(url: string): boolean {
     let parsed: URL;
     try { parsed = new URL(url); } catch { return false; }
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) return false;
     const provider = routeProviderOf(parsed.hostname, this.hosts);
     if (!provider) return false;
-    // What the provider uses now, which a playback hold may keep after its
-    // assignment has moved: direct only on the system network.
-    const route = this.routes.get(provider);
-    if (!route) return this.applied(provider) !== 'system';
-    return !this.dispatcher || route.state !== 'ready';
-  }
-
-  // Whether a URL's provider has a route change waiting for playback to
-  // release its held route: traffic chosen for the new route must wait.
-  moving(url: string): boolean {
-    let parsed: URL;
-    try { parsed = new URL(url); } catch { return false; }
-    const provider = routeProviderOf(parsed.hostname, this.hosts);
-    return provider !== undefined && this.postponed(provider);
+    const entry = this.entry(provider);
+    if (entry.state === 'direct') return this.proxied && this.pushed[provider] !== 'direct';
+    const blocked = !this.dispatcher || entry.state !== 'ready' || this.pushed[provider] !== 'ready';
+    if (blocked && entry.state === 'failed' && this.query({ kind: 'service', service: provider }).kind === 'use')
+      this.evidence.set(provider, { evidence: ROUTE_REFUSED, at: this.host.now() });
+    return blocked;
   }
 
   // Whether a URL's host is one of this provider's, which its route carries.

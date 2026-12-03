@@ -11,6 +11,8 @@ export interface RouteSummary { id: string; name: string; kind: AppRouteKind; en
 // as the sidecar's stdin line.
 export interface RouteProfile { kind: AppRouteKind; configuration: string }
 interface Entry { id: string; name: string; kind: AppRouteKind; configuration: string }
+// Main-process only, like RouteProfile.
+export type SavedRoute = Entry;
 
 // The OS-backed string encryption the store needs. Electron's safeStorage
 // provides it; tests substitute their own.
@@ -112,6 +114,11 @@ export class RouteStore {
       if (!previous.some(entry => entry.id === id)) fail('MISSING');
       return this.write(previous.filter(entry => entry.id !== id));
     });
+  }
+  // For the route engine in this process only: every saved route with its
+  // private configuration, in saved order.
+  inventory(): Promise<RouteResult<SavedRoute[]>> {
+    return this.run(async () => (await this.read()).map(entry => ({ ...entry })));
   }
   // For the route sessions in this process only.
   profile(id: string): Promise<RouteResult<RouteProfile>> {

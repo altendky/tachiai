@@ -1,0 +1,101 @@
+{
+  "function": "abema_renewal_retry_apply",
+  "description": "Foreground renewal retries (AbemaRenewalRetryLoop; AbemaRenewalRetryLoopTest, AbemaRenewalTimerTest).",
+  "cases": [
+    {
+      "name": "no loop answers ordinarily",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"decide","nowMs":1000,"deadlineMs":90000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"ordinary"}]}
+    },
+    {
+      "name": "a temporary failure waits for its first backoff",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":2999,"deadlineMs":91000}]},
+      "expected": {"state":{"retries":0,"failedMs":1000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"wait"}]}
+    },
+    {
+      "name": "at the first backoff it relaunches",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":3000,"deadlineMs":91000}]},
+      "expected": {"state":{"retries":0,"failedMs":1000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"relaunch","attempt":1,"reason":"temporaryFailure"}]}
+    },
+    {
+      "name": "three relaunches at 2, 5 and 15 seconds, then ordinary",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":0,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":2000,"deadlineMs":90000},{"kind":"launched"},{"kind":"completed","nowMs":10000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":14999,"deadlineMs":100000},{"kind":"decide","nowMs":15000,"deadlineMs":100000},{"kind":"launched"},{"kind":"completed","nowMs":20000,"success":false,"reason":"cancelled"},{"kind":"decide","nowMs":35000,"deadlineMs":110000},{"kind":"launched"},{"kind":"completed","nowMs":40000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":80000,"deadlineMs":200000}]},
+      "expected": {"state":{"retries":3,"failedMs":40000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"relaunch","attempt":1,"reason":"temporaryFailure"},{"kind":"done"},{"kind":"done"},{"kind":"wait"},{"kind":"relaunch","attempt":2,"reason":"temporaryFailure"},{"kind":"done"},{"kind":"done"},{"kind":"relaunch","attempt":3,"reason":"cancelled"},{"kind":"done"},{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "a relaunch that would leave less than the minimum attempt stops",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":1500,"deadlineMs":22999}]},
+      "expected": {"state":{"retries":0,"failedMs":1000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"stop"}]}
+    },
+    {
+      "name": "exactly the minimum attempt still relaunches",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":3000,"deadlineMs":23000}]},
+      "expected": {"state":{"retries":0,"failedMs":1000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"relaunch","attempt":1,"reason":"temporaryFailure"}]}
+    },
+    {
+      "name": "waiting with too little remaining stops",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":1500,"deadlineMs":22000}]},
+      "expected": {"state":{"retries":0,"failedMs":1000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"stop"}]}
+    },
+    {
+      "name": "a failure older than the window is forgotten",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":91000,"deadlineMs":500000},{"kind":"decide","nowMs":91001,"deadlineMs":500000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"},{"kind":"ordinary"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "an earlier clock forgets the loop",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":999,"deadlineMs":90000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "an unreadable clock forgets the loop",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":null,"deadlineMs":90000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "success forgets the loop",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":{"retries":1,"failedMs":1000,"reason":"temporaryFailure"},"events":[{"kind":"completed","nowMs":2000,"success":true,"reason":"temporaryFailure"},{"kind":"decide","nowMs":10000,"deadlineMs":90000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "a completion without a clock forgets the loop",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":{"retries":1,"failedMs":1000,"reason":"temporaryFailure"},"events":[{"kind":"completed","nowMs":null,"success":false,"reason":"temporaryFailure"}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"}]}
+    },
+    {
+      "name": "a negative completion time forgets the loop",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":-1,"success":false,"reason":"temporaryFailure"}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"}]}
+    },
+    {
+      "name": "a failure that is not retried is remembered without a reason and answers ordinarily",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"completed","nowMs":1000,"success":false,"reason":null},{"kind":"decide","nowMs":5000,"deadlineMs":90000}]},
+      "expected": {"state":{"retries":0,"failedMs":1000,"reason":null},"outcomes":[{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "a later failure in the same loop keeps its relaunch count",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":{"retries":2,"failedMs":null,"reason":null},"events":[{"kind":"completed","nowMs":50000,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":64999,"deadlineMs":200000},{"kind":"decide","nowMs":65000,"deadlineMs":200000}]},
+      "expected": {"state":{"retries":2,"failedMs":50000,"reason":"temporaryFailure"},"outcomes":[{"kind":"done"},{"kind":"wait"},{"kind":"relaunch","attempt":3,"reason":"temporaryFailure"}]}
+    },
+    {
+      "name": "launching without a loop changes nothing",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":null,"events":[{"kind":"launched"}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"}]}
+    },
+    {
+      "name": "a launched loop has no failure to retry",
+      "input": {"config":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"state":{"retries":0,"failedMs":1000,"reason":"cancelled"},"events":[{"kind":"launched"},{"kind":"decide","nowMs":10000,"deadlineMs":90000}]},
+      "expected": {"state":{"retries":1,"failedMs":null,"reason":null},"outcomes":[{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "a configured single backoff",
+      "input": {"config":{"backoffMs":[100],"minimumAttemptMs":0,"windowMs":1000},"state":null,"events":[{"kind":"completed","nowMs":0,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":100,"deadlineMs":90000},{"kind":"launched"},{"kind":"completed","nowMs":200,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":10000,"deadlineMs":90000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"},{"kind":"relaunch","attempt":1,"reason":"temporaryFailure"},{"kind":"done"},{"kind":"done"},{"kind":"ordinary"}]}
+    },
+    {
+      "name": "a configured window",
+      "input": {"config":{"backoffMs":[100],"minimumAttemptMs":0,"windowMs":1000},"state":null,"events":[{"kind":"completed","nowMs":0,"success":false,"reason":"temporaryFailure"},{"kind":"decide","nowMs":1000,"deadlineMs":90000}]},
+      "expected": {"state":null,"outcomes":[{"kind":"done"},{"kind":"ordinary"}]}
+    }
+  ]
+}

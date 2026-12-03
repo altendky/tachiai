@@ -1,0 +1,51 @@
+{
+  "function": "twitch_validation_proof",
+  "description": "Whether a validation proof can be used (TwitchCatalogMaintenanceCoordinator.positiveLocked, TwitchCatalogSession).",
+  "cases": [
+    {
+      "name": "a fresh hourly proof",
+      "input": {"validatedMs":1000,"deadlineMs":3601000,"nowMs":2000},
+      "expected": "current"
+    },
+    {
+      "name": "at its deadline it has expired",
+      "input": {"validatedMs":1000,"deadlineMs":3601000,"nowMs":3601000},
+      "expected": "expired"
+    },
+    {
+      "name": "one millisecond before its deadline",
+      "input": {"validatedMs":1000,"deadlineMs":3601000,"nowMs":3600999},
+      "expected": "current"
+    },
+    {
+      "name": "validated in the future",
+      "input": {"validatedMs":3000,"deadlineMs":3603000,"nowMs":2000},
+      "expected": "invalid"
+    },
+    {
+      "name": "validated before zero",
+      "input": {"validatedMs":-1,"deadlineMs":3599999,"nowMs":0},
+      "expected": "invalid"
+    },
+    {
+      "name": "a deadline at the validation",
+      "input": {"validatedMs":1000,"deadlineMs":1000,"nowMs":1000},
+      "expected": "invalid"
+    },
+    {
+      "name": "a deadline past the validation interval",
+      "input": {"validatedMs":1000,"deadlineMs":3601001,"nowMs":2000},
+      "expected": "invalid"
+    },
+    {
+      "name": "a provider deadline sooner than the interval",
+      "input": {"validatedMs":1000,"deadlineMs":61000,"nowMs":30000},
+      "expected": "current"
+    },
+    {
+      "name": "validated just now",
+      "input": {"validatedMs":5000,"deadlineMs":6000,"nowMs":5000},
+      "expected": "current"
+    }
+  ]
+}

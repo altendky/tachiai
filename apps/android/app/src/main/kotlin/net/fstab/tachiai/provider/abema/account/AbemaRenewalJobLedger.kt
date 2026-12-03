@@ -5,6 +5,13 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.UUID
+import net.fstab.tachiai.core.AbemaRenewalAttempt
+import net.fstab.tachiai.core.AbemaRenewalReconciled
+import net.fstab.tachiai.core.abemaRenewalConsume
+import net.fstab.tachiai.core.abemaRenewalDueTimes as coreDueTimes
+import net.fstab.tachiai.core.abemaRenewalDueWallMs as coreDueWallMs
+import net.fstab.tachiai.core.abemaRenewalReconcile
+import net.fstab.tachiai.core.abemaRenewalSettle
 import net.fstab.tachiai.presentation.MAX_PROVIDER_INSTANCES
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
@@ -92,22 +99,25 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
             if (prior != null) commit(current - prior)
             return null
         }
-        if (prior != null && prior.generation == generation) {
-            // An untouched entry from before early renewal moves to the early due time.
-            val due = abemaRenewalDueWallMs(generation)
-            if (prior.disposition != AbemaRenewalJobDisposition.DUE || prior.attempts != 0 || prior.dueWallMs <= due) return prior
-            val id = scheduleId()
-            check(current.none { it.key.schedule == id })
-            val moved = prior.copy(key = prior.key.copy(schedule = id), dueWallMs = due)
-            commit(current - prior + moved)
-            return moved
+        // An untouched entry from before early renewal moves to the early due time.
+        val plan = when (val decision = abemaRenewalReconcile(prior?.plan(), generation.core())) {
+            AbemaRenewalReconciled.Removed, AbemaRenewalReconciled.Kept -> return prior // Removed: handled above.
+            is AbemaRenewalReconciled.Rescheduled -> {
+                val moved = checkNotNull(prior)
+                val id = scheduleId()
+                check(current.none { it.key.schedule == id })
+                val next = moved.withPlan(decision.plan, moved.key.copy(schedule = id))
+                commit(current - moved + next)
+                return next
+            }
+            is AbemaRenewalReconciled.Started -> decision.plan
         }
         check(current.size < MAX_PROVIDER_INSTANCES || prior != null)
         val jobId = prior?.key?.jobId ?: JOB_IDS.first { id -> current.none { it.key.jobId == id } }
         val id = scheduleId()
         check(current.none { it.key.schedule == id })
-        val next = AbemaRenewalJobEntry(AbemaRenewalJobKey(instance, id, jobId), generation,
-            abemaRenewalDueWallMs(generation), 0, AbemaRenewalJobDisposition.DUE)
+        val next = AbemaRenewalJobEntry(AbemaRenewalJobKey(instance, id, jobId), plan.generation.android(),
+            plan.dueWallMs, plan.attempts, plan.disposition.android(), plan.earlyAttempts)
         commit(current.filterNot { it.key.instance == instance } + next)
         return next
     }
@@ -116,13 +126,10 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
     fun consume(key: AbemaRenewalJobKey, generation: AbemaRenewalGeneration, wallMs: Long): AbemaRenewalJobAttempt? {
         val current = snapshot()
         val entry = current.singleOrNull { it.key == key } ?: return null
-        if (!entry.pending || entry.generation != generation || wallMs < entry.dueWallMs) return null
-        val early = wallMs < generation.expiresWallMs
-        if (if (early) entry.earlyAttempts >= ABEMA_RENEWAL_EARLY_STEPS_MS.size else entry.attempts >= 3) return null
-        val next = if (early) entry.copy(earlyAttempts = entry.earlyAttempts + 1, disposition = AbemaRenewalJobDisposition.RUNNING)
-            else entry.copy(attempts = entry.attempts + 1, disposition = AbemaRenewalJobDisposition.RUNNING)
+        val consumed = abemaRenewalConsume(entry.plan(), generation.core(), wallMs) ?: return null
+        val next = entry.withPlan(consumed.plan)
         commit(current - entry + next)
-        return AbemaRenewalJobAttempt(key, if (early) next.earlyAttempts else next.attempts, early)
+        return AbemaRenewalJobAttempt(key, consumed.attempt.number, consumed.attempt.early)
     }
 
     // Every actual scheduling call publishes a fresh invocation key first.
@@ -152,34 +159,18 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
             AbemaRenewalJobDisposition.RETRY))
         require(!retrySafe || disposition == AbemaRenewalJobDisposition.DEFERRED_FAILURE)
         val current = snapshot()
-        val entry = current.singleOrNull { it.key == attempt.key &&
-            (if (attempt.early) it.earlyAttempts else it.attempts) == attempt.number &&
-            it.disposition == AbemaRenewalJobDisposition.RUNNING } ?: return null
-        val fallback = attempt.early && wallMs < entry.generation.expiresWallMs &&
-            disposition !in setOf(AbemaRenewalJobDisposition.COMPLETED, AbemaRenewalJobDisposition.DEFERRED_CLEANUP,
-                AbemaRenewalJobDisposition.DEFERRED_STORAGE)
-        val next = if (fallback) {
-            // An early attempt that did not renew (for example, the provider
-            // still issued the current grant) tries the next early step, then
-            // natural expiry.
+        // An early attempt that did not renew (for example, the provider
+        // still issued the current grant) tries the next early step, then
+        // natural expiry; expired retry-safe failures wait, then exhaust.
+        val (entry, settled) = current.firstNotNullOfOrNull { candidate ->
+            if (candidate.key != attempt.key) null
+            else abemaRenewalSettle(candidate.plan(), AbemaRenewalAttempt(attempt.number, attempt.early),
+                disposition.core(), wallMs, retrySafe)?.let { candidate to it }
+        } ?: return null
+        val next = if (!settled.reschedule) entry.withPlan(settled.plan) else {
             val id = scheduleId()
             check(current.none { it.key.schedule == id })
-            val later = if (entry.earlyAttempts >= ABEMA_RENEWAL_EARLY_STEPS_MS.size) null
-                else abemaRenewalEarlyDueTimes(entry.generation).firstOrNull { it > wallMs && it > entry.dueWallMs }
-            entry.copy(key = entry.key.copy(schedule = id), dueWallMs = later ?: entry.generation.expiresWallMs,
-                disposition = AbemaRenewalJobDisposition.RETRY)
-        } else if (!retrySafe) entry.copy(disposition = disposition)
-        else if (entry.attempts >= 3) entry.copy(disposition = AbemaRenewalJobDisposition.EXHAUSTED)
-        else {
-            val wait = if (entry.attempts == 1) 120_000L else 600_000L
-            if (wallMs < entry.generation.acceptedWallMs || maxOf(wallMs, entry.dueWallMs) > Long.MAX_VALUE - wait)
-                entry.copy(disposition = AbemaRenewalJobDisposition.DEFERRED_FAILURE)
-            else {
-                val id = scheduleId()
-                check(current.none { it.key.schedule == id })
-                entry.copy(key = entry.key.copy(schedule = id), dueWallMs = maxOf(wallMs, entry.dueWallMs) + wait,
-                    disposition = AbemaRenewalJobDisposition.RETRY)
-            }
+            entry.withPlan(settled.plan, entry.key.copy(schedule = id))
         }
         commit(current - entry + next)
         return next
@@ -209,11 +200,8 @@ internal class AbemaRenewalJobLedger(private val storage: AbemaRenewalJobStorage
 
 // Early attempt times before natural expiry, earliest first. None is before
 // half the accepted lifetime, so a short-lived grant cannot chain renewals.
-internal fun abemaRenewalEarlyDueTimes(generation: AbemaRenewalGeneration): List<Long> {
-    val half = generation.acceptedWallMs + (generation.expiresWallMs - generation.acceptedWallMs) / 2
-    return ABEMA_RENEWAL_EARLY_STEPS_MS.map { maxOf(half, generation.expiresWallMs - it) }.distinct()
-}
-internal fun abemaRenewalDueWallMs(generation: AbemaRenewalGeneration): Long = abemaRenewalEarlyDueTimes(generation).first()
+internal fun abemaRenewalEarlyDueTimes(generation: AbemaRenewalGeneration): List<Long> = coreDueTimes(generation.core())
+internal fun abemaRenewalDueWallMs(generation: AbemaRenewalGeneration): Long = coreDueWallMs(generation.core())
 
 // Read-only validation for bounded inventory observations too. No file access,
 // recovery transition or authority is acquired by decoding public metadata.

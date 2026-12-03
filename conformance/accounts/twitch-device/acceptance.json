@@ -1,0 +1,26 @@
+{
+  "function": "twitch_device_acceptance",
+  "description": "A granted token's deadlines (requestTwitchCatalogAuthorization; TwitchCatalogDeviceFlowTest).",
+  "cases": [
+    {
+      "name": "a token lifetime longer than the budget",
+      "input": {"pollStartedMs":1000,"tokenLifetimeMs":14400000},
+      "expected": {"tokenDeadlineMs":14401000,"acceptanceDeadlineMs":31000}
+    },
+    {
+      "name": "a token expiring within the budget",
+      "input": {"pollStartedMs":1000,"tokenLifetimeMs":1000},
+      "expected": {"tokenDeadlineMs":2000,"acceptanceDeadlineMs":2000}
+    },
+    {
+      "name": "no stated lifetime is bounded by the budget alone",
+      "input": {"pollStartedMs":1000,"tokenLifetimeMs":null},
+      "expected": {"tokenDeadlineMs":null,"acceptanceDeadlineMs":31000}
+    },
+    {
+      "name": "the longest stated lifetime",
+      "input": {"pollStartedMs":0,"tokenLifetimeMs":2147483647000},
+      "expected": {"tokenDeadlineMs":2147483647000,"acceptanceDeadlineMs":30000}
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
+import net.fstab.tachiai.core.abemaRenewalLeadReached as leadReached
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.abema.AbemaCatalogRouteOwner
 import net.fstab.tachiai.platform.network.AndroidNetworkEgress
@@ -224,7 +225,7 @@ internal object AndroidAbemaRenewalReadiness {
                     record.acceptedWallMs).expiresAtMs != record.grant.expiresAtMs)
                 return AbemaRenewalReservation.NoWork(failed().status)
             // Only the job and timer (leadMs > 0) can use the debug trigger's admission (#689).
-            if (wall < record.grant.expiresAtMs - leadMs.coerceIn(0L, ABEMA_RENEWAL_LEAD_MS) &&
+            if (!leadReached(record.grant.expiresAtMs, wall, leadMs) &&
                     !(leadMs > 0L && AbemaRenewalForcedAdmission.admits(record))) {
                 invalidateTarget()
                 return AbemaRenewalReservation.NoWork(AbemaRenewalReadinessCoordinator.Status.READY)

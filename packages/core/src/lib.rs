@@ -16,10 +16,12 @@ uniffi::setup_scaffolding!();
 #[cfg(feature = "wasm")]
 mod wasm;
 
+mod accounts;
 mod catalog;
 mod feed;
 mod timing;
 
+pub use accounts::*;
 pub use catalog::*;
 pub use feed::*;
 pub use timing::*;

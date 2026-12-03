@@ -1,0 +1,36 @@
+{
+  "function": "abema_renewal_due_times",
+  "description": "Early renewal times, earliest first (abemaRenewalEarlyDueTimes; AbemaRenewalJobLedgerTest).",
+  "cases": [
+    {
+      "name": "a four-hour grant is due 15, 10 and 5 minutes before expiry",
+      "input": {"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000}},
+      "expected": [13500000,13800000,14100000]
+    },
+    {
+      "name": "a short grant's early times are never before half its lifetime",
+      "input": {"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": [5500]
+    },
+    {
+      "name": "a 24-minute grant starts at half its lifetime, then 10 and 5 minutes before",
+      "input": {"generation":{"generation":3,"acceptedWallMs":0,"expiresWallMs":1440000}},
+      "expected": [720000,840000,1140000]
+    },
+    {
+      "name": "a 12-minute grant's two earliest times meet at half its lifetime",
+      "input": {"generation":{"generation":4,"acceptedWallMs":60000,"expiresWallMs":780000}},
+      "expected": [420000,480000]
+    },
+    {
+      "name": "the next generation",
+      "input": {"generation":{"generation":2,"acceptedWallMs":11000,"expiresWallMs":20000}},
+      "expected": [15500]
+    },
+    {
+      "name": "a grant accepted at its expiry has one time",
+      "input": {"generation":{"generation":5,"acceptedWallMs":50000,"expiresWallMs":50001}},
+      "expected": [50000]
+    }
+  ]
+}

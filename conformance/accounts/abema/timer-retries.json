@@ -1,0 +1,66 @@
+{
+  "function": "abema_renewal_timer_retries",
+  "description": "Which timer attempt results are retried (AbemaRenewalTimerRun; AbemaRenewalTimerTest).",
+  "cases": [
+    {
+      "name": "ready is not retried",
+      "input": {"result":"ready"},
+      "expected": false
+    },
+    {
+      "name": "launch is not retried",
+      "input": {"result":"launch"},
+      "expected": false
+    },
+    {
+      "name": "wait is not retried",
+      "input": {"result":"wait"},
+      "expected": false
+    },
+    {
+      "name": "failure is not retried",
+      "input": {"result":"failure"},
+      "expected": false
+    },
+    {
+      "name": "temporaryFailure is retried",
+      "input": {"result":"temporaryFailure"},
+      "expected": true
+    },
+    {
+      "name": "interactionRequired is not retried",
+      "input": {"result":"interactionRequired"},
+      "expected": false
+    },
+    {
+      "name": "storageFailure is not retried",
+      "input": {"result":"storageFailure"},
+      "expected": false
+    },
+    {
+      "name": "cleanupUnconfirmed is not retried",
+      "input": {"result":"cleanupUnconfirmed"},
+      "expected": false
+    },
+    {
+      "name": "stale is not retried",
+      "input": {"result":"stale"},
+      "expected": false
+    },
+    {
+      "name": "stopped is retried",
+      "input": {"result":"stopped"},
+      "expected": true
+    },
+    {
+      "name": "timedOut is retried",
+      "input": {"result":"timedOut"},
+      "expected": true
+    },
+    {
+      "name": "error is not retried",
+      "input": {"result":"error"},
+      "expected": false
+    }
+  ]
+}

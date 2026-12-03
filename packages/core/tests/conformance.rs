@@ -187,6 +187,38 @@ functions! {
     viewer_media_skip_ms(key);
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);
+    // Account schedules (#991 phase 3).
+    abema_joined_renewal_outcome(completion);
+    abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_due_times(generation);
+    abema_renewal_due_wall_ms(generation);
+    abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_policy();
+    abema_renewal_reconcile(plan, generation);
+    abema_renewal_retry_apply(config, state, events);
+    abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
+    abema_renewal_settle(plan, attempt, disposition, wall_ms, retry_safe);
+    abema_renewal_timer_retries(result);
+    abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
+    abema_renewal_verdict(outcome, attempt_current, transport_retryable);
+    twitch_account_policy();
+    twitch_admission_deadline_ms(began_ms);
+    twitch_auth_failure_reconnects(failure);
+    twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
+    twitch_device_challenge(expires_in, interval);
+    twitch_device_deadline_ms(requested_at_ms, expires_ms);
+    twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
+    twitch_device_poll(status, error, message);
+    twitch_device_wait(deadline_ms, now_ms, interval_ms);
+    twitch_lifetime_shape(field);
+    twitch_maintenance_due_ms(validated_ms, deadline_ms);
+    twitch_maintenance_retry_at_ms(now_ms);
+    twitch_token_response(response);
+    twitch_validation_deadline_ms(started_ms, provider_deadline_ms);
+    twitch_validation_plan(saved_at_wall_ms, expires_at_wall_ms, now_wall_ms, unauthorized, allow_refresh);
+    twitch_validation_proof(validated_ms, deadline_ms, now_ms);
+    twitch_validation_response(response);
+    twitch_validation_status(status, allow_refresh);
 }
 
 fn camel_case(snake: &str) -> String {

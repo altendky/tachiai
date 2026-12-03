@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import net.fstab.tachiai.core.startupRejectionRetryable
 import net.fstab.tachiai.presentation.MAX_PROVIDER_ROUTES
 import net.fstab.tachiai.presentation.SourceRouteChoice
 
@@ -25,8 +26,8 @@ internal fun ProviderRoutePoolSnapshot.attemptedRoute(progress: ProviderStartupP
 
 internal data class ProviderStartupRejection(val reason: ProviderStartupFailure,
     val transport: ProviderTransportEvidence? = null) {
-    val retryable get() = reason == ProviderStartupFailure.CONFIGURATION_UNAVAILABLE ||
-        reason == ProviderStartupFailure.TRANSPORT && transport?.retryableAvailability == true
+    // Whether a walk may try the next route: the shared core's rule (R3).
+    val retryable get() = startupRejectionRetryable(toCore())
 }
 
 // cancel only signals. Closing and joining resources belongs to the calling

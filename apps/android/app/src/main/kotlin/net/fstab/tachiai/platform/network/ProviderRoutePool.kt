@@ -1,6 +1,8 @@
 package net.fstab.tachiai.platform.network
 
 import java.util.Collections
+import net.fstab.tachiai.core.InstanceRoutes
+import net.fstab.tachiai.core.routePool
 import net.fstab.tachiai.presentation.*
 
 internal enum class ProviderRoutePoolFailure { CHOICE_REQUIRED, PROFILE_MISSING, SNAPSHOT_CHANGED, OWNER_MISMATCH }
@@ -108,19 +110,17 @@ internal fun captureProviderRoutePool(
 
 // Only proof construction is shared with the explicitly opted-in single-file
 // SYSTEM snapshot. Callers own validation/reconciliation, not this pure builder.
+// The proofs, identities and availability are the shared core's (R1).
 internal fun providerRoutePoolSnapshot(instance: ProviderInstance, profiles: Map<String, ConnectionProfile>,
     profileKeys: Map<String, String>): ProviderRoutePoolSnapshot {
-    val prefix = "${instance.id}|${instance.service.name}"
-    val poolProof = routeDigest("provider-route-pool-v1|$prefix|" + instance.setup.routes.joinToString(";") { choice ->
-        "${choiceIdentity(choice)}|${choice.connectionId?.let(profileKeys::getValue) ?: "SYSTEM"}"
-    })
-    val candidates = instance.setup.routes.map { choice ->
-        val profile = choice.connectionId?.let(profiles::get)
-        val configuration = choice.connectionId?.let(profileKeys::getValue) ?: "SYSTEM"
-        ProviderRouteCandidate(choice, profile,
-            available = choice.mode == SourceRouteMode.SYSTEM || profile != null,
-            proof = routeDigest("provider-route-candidate-v1|$poolProof|${choiceIdentity(choice)}|$configuration"),
-            routeIdentity = routeDigest("provider-route-cleanup-v1|$prefix|$configuration"))
+    val routes = instance.setup.routes
+    val pool = routePool(InstanceRoutes(instance.id, instance.service.toRouteService(), routes.map { choice ->
+        val id = choice.connectionId
+        configuredRoute(choice, id?.let(profileKeys::getValue), id != null && profiles.containsKey(id))
+    }))
+    val candidates = routes.zip(pool.candidates) { choice, candidate ->
+        ProviderRouteCandidate(choice, choice.connectionId?.let(profiles::get), candidate.available, candidate.proof,
+            candidate.identity)
     }
-    return ProviderRoutePoolSnapshot(instance, candidates, poolProof)
+    return ProviderRoutePoolSnapshot(instance, candidates, pool.proof)
 }

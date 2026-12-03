@@ -19,10 +19,18 @@ import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js
 import './pair-style.css';
 
 
+// The route engine's pane text for a feed (by its source id) during a route
+// switch. Its Status line comes through routeName, and its brief notice
+// ("Now using Tokyo 2") through announce.
+export interface SharedViewerRoutes {
+  pane(id: string | undefined): string | undefined;
+}
 export interface SharedViewerOptions extends PairBootstrap {
   picker?: boolean;
-  // A selected feed's current route name for Status (#732); none omits its line.
+  // A selected feed's current route for Status (#732): its name, or the route
+  // engine's line while it is tried or switched; none omits its line.
   routeName?(sourceId: string): string | undefined;
+  routes?: SharedViewerRoutes;
   onStopped?(cleanupConfirmed: boolean, failed: boolean): void;
 }
 export interface SharedViewer {
@@ -30,6 +38,9 @@ export interface SharedViewer {
   readonly ready: Promise<void>;
   watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
+  // An owner announcement (Android's announce), such as "Now using Tokyo 2":
+  // a brief notice that stays first while it is shown.
+  announce(message: string): void;
   dispose(): void;
 }
 let corePromise: Promise<TimingCore> | undefined;
@@ -293,7 +304,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       // Android's feed message and recovery action (#971); both name their feed.
       const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
-        notAiringCheckedAt: state.notAiringCheckedAt[side] }, Date.now());
+        notAiringCheckedAt: state.notAiringCheckedAt[side], route: bootstrap.routes?.pane(state.selected[side]) }, Date.now());
       if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);
       // A replay seeking to its remembered position (#655 part 2).
       const resuming = state.resuming[side] !== undefined && view.hidden && !view.action;
@@ -974,6 +985,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (result === 'unavailable' || result === 'invalid') throw new Error('Viewer unavailable.');
     },
     stop: sources,
+    announce(message) {
+      if (!disposed && pair.observe().mode === 'viewer') showNotice(notices.hold(message, performance.now()));
+    },
     dispose() {
       if (disposed) return;
       if (!stopped) throw new Error('Viewer still owns playback.');

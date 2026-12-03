@@ -10,7 +10,12 @@ import { abemaAppRuntimeAvailable } from './abema-app-runtime';
 import { abemaAppResourceScope } from './abema-app-scope';
 import { prepareAbemaAppLive, prepareAbemaAppReplay } from './abema-app-guest';
 import { AbemaProviderFrame } from './abema-provider-frame';
-import { PlaybackFailureError } from './playback-failure';
+import { failureObservation, PlaybackFailureError, type PlaybackFailure } from './playback-failure';
+import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './app-route-run';
+import { PageAppRoutes } from './app-route-page';
+import { routeNoticeText, routeStatusLineText } from './app-route-text';
+import type { PlayerSession, TimingCore } from './player';
+import type { Side } from './pair';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
 import type { QualityDefaults, QualityStore } from './quality-store';
 import type { ReplayPositionStore } from './replay-position-record';
@@ -32,24 +37,50 @@ export interface AppPlaybackAccounts {
   retain?(instanceId: string): () => void;
 }
 
-// Imported routes the app can run itself (the desktop app). A browser has
-// none, so only the system network is available there.
-export interface AppPlaybackRoutes {
-  usable(routeId: string): boolean;
-  ready(service: AppService, routeId: string): Promise<boolean>;
-  subscribe(changed: () => void): () => void;
-  // Playback holds each provider's route from Watch until its feeds stop, so
-  // route changes wait for the next Watch (DesktopAppRoutes.hold).
-  hold?(session: string, service: AppService, route: string): Promise<boolean>;
-  release?(session: string, service?: AppService): void;
-  // Saved routes' display names, for the viewer's Status route lines.
-  summaries?(): Promise<readonly { id: string; name: string }[]>;
+// A playing feed's player, through which the route engine can stop it: a
+// failure the engine puts on the feed (its route failed, a switch retires
+// it, or its provider or stream was removed) replaces the player's own and
+// ends its requests. Each attempt first waits until its provider's route
+// carries its traffic.
+class RoutedSession implements PlayerSession {
+  private imposed?: PlaybackFailure;
+  constructor(private readonly inner: PlayerSession, private readonly ready: () => Promise<boolean>,
+    private readonly changed: () => void, private readonly abort: () => void) {}
+  get surface() { return this.inner.surface; }
+  async load() { await this.ready(); return this.imposed ? 'failed' : this.inner.load(); }
+  observe() { const value = this.inner.observe(); return this.imposed ? { ...value, state: 'failed' as const } : value; }
+  failure() { return this.imposed ?? this.inner.failure?.(); }
+  // The engine's failure is the feed's one observation; otherwise the
+  // player's own, in order, for the core's failure latch.
+  failureObservations() {
+    if (this.imposed) return [failureObservation(this.imposed)];
+    const observed = this.inner.failureObservations?.();
+    if (observed) return observed;
+    const failure = this.inner.failure?.();
+    return failure ? [failureObservation(failure)] : [];
+  }
+  // A later engine failure replaces an earlier one (a switch's retirement,
+  // then its exhaustion).
+  impose(failure: PlaybackFailure) { const first = !this.imposed; this.imposed = failure; if (first) this.abort(); this.changed(); }
+  play() { return this.inner.play(); }
+  pause() { this.inner.pause(); }
+  seekRelative(...args: Parameters<PlayerSession['seekRelative']>) { return this.inner.seekRelative(...args); }
+  setGain(volume: number, muted: boolean) { this.inner.setGain(volume, muted); }
+  setQuality(id?: number) { return this.inner.setQuality(id); }
+  relativePlan(delta: bigint) { return this.inner.relativePlan(delta); }
+  setQualityPreferences(...args: Parameters<PlayerSession['setQualityPreferences']>) { return this.inner.setQualityPreferences(...args); }
+  dispose() { return this.inner.dispose(); }
 }
 
-const stoppable = (ready: Promise<boolean>, signal?: AbortSignal) => !signal ? ready : new Promise<boolean>(resolve => {
-  if (signal.aborted) { resolve(false); return; }
-  signal.addEventListener('abort', () => resolve(false), { once: true }); void ready.then(resolve, () => resolve(false));
-});
+// One selected feed's route bookkeeping: A is the engine's feed 0 and B feed 1.
+interface FeedRoute {
+  side: Side; feed: number; feedId: string; source: AppConfiguredSource;
+  attempt: number; imposed?: number; reported?: { attempt: number; state: 'ready' | 'failed' };
+  // The next attempt only shows the engine's failure; it is not the user's Retry.
+  showing?: boolean;
+  session?: RoutedSession; controller: AbortController; playingSince?: number; lastPlaying?: number; sustained: boolean;
+}
+const SUSTAINED_MS = 60000;
 
 export class BrowserAppPlayback implements AppPlayback {
   private viewer?: AppViewer;
@@ -60,19 +91,22 @@ export class BrowserAppPlayback implements AppPlayback {
   private abemaProbe?: Promise<void>;
   private abemaRetry?: ReturnType<typeof setTimeout>;
   private readonly page = new AbortController();
-  private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined) => void;
+  private configurationChanged?: (sources: readonly AppConfiguredSource[] | undefined, instances?: readonly string[]) => void;
   private readonly listeners = new Set<() => void>();
   // Remembered pair offsets (#897) and replay positions (#655 part 2): the
-  // desktop app's stores, or the browser's.
-  constructor(private readonly accounts: AppPlaybackAccounts, private readonly routes?: AppPlaybackRoutes,
+  // desktop app's stores, or the browser's. The shared route engine: in
+  // desktop main, or on this page in a browser.
+  constructor(private readonly accounts: AppPlaybackAccounts, readonly routes: AppRoutes = new PageAppRoutes(),
     private readonly offsets?: PairOffsetStore, private readonly positions?: ReplayPositionStore) {
     window.addEventListener('pagehide', () => { this.page.abort(); clearTimeout(this.abemaRetry); }, { once: true });
   }
   private changed = () => { for (const listener of this.listeners) listener(); };
-  configChanged(sources: readonly AppConfiguredSource[] | undefined) {
+  // instances: the setup's provider instances, so a removed stream is told
+  // from a removed provider, which the route engine reports itself.
+  configChanged(sources: readonly AppConfiguredSource[] | undefined, instances?: readonly string[]) {
     this.abemaConfigured = sources?.some(source => source.service === 'abema') === true;
     this.probeAbema();
-    this.configurationChanged?.(sources);
+    this.configurationChanged?.(sources, instances);
   }
   // The runtime is checked once ABEMA is configured, after its route is
   // reported: the desktop app fetches the pinned files then, through that
@@ -88,8 +122,8 @@ export class BrowserAppPlayback implements AppPlayback {
     });
   }
   subscribe(changed: () => void) {
-    this.listeners.add(changed); const off = this.accounts.subscribe(changed), offRoutes = this.routes?.subscribe(changed);
-    return () => { this.listeners.delete(changed); off(); offRoutes?.(); };
+    this.listeners.add(changed); const off = this.accounts.subscribe(changed), offRoutes = this.routes.subscribe(changed);
+    return () => { this.listeners.delete(changed); off(); offRoutes(); };
   }
   // Android's recovery category once players could not confirm cleanup.
   recovery(): string | undefined {
@@ -125,20 +159,30 @@ export class BrowserAppPlayback implements AppPlayback {
     };
     // One feed may play alone, as on Android (#888); the empty slot gets no
     // player, preparation or route.
-    const a = chosen('A'), b = chosen('B'), feeds = [a, b].filter(feed => feed !== undefined);
+    const a = chosen('A'), chosenB = chosen('B');
+    // Each feed has its own viewer identity, so the route engine can tell A
+    // from B; the same item on both sides keeps its quality defaults.
+    const b = chosenB && a && chosenB.id === a.id ? { ...chosenB, id: `${chosenB.base.instanceId}:${crypto.randomUUID()}` } : chosenB;
+    const feeds = [a, b].filter(feed => feed !== undefined);
     if (!feeds.length || selection.A && (!a || !this.available(a.source)) || selection.B && (!b || !this.available(b.source))) throw Error('Selected stream unavailable.');
-    // A desktop route carries all of its provider's hosts for the whole app,
-    // so both feeds of one provider must use the same first route.
-    const plan = new Map<AppService, string>();
-    for (const { source } of feeds) {
-      const route = source.routes[0], prior = plan.get(source.service);
-      if (prior !== undefined && prior !== route) { startup?.progress({ phase: 'routes-differ', service: source.service }); throw Error('Selected stream unavailable.'); }
-      plan.set(source.service, route);
-    }
+    // Android's startup (ProviderRouteStartup): each selected instance's
+    // routes are walked in order by the shared route engine, with its status
+    // lines on the picker. A walk that finds no working route still opens
+    // the viewer, where the feed names its route (#955); nothing falls back
+    // to the System network unless it is configured.
+    const slots = ([['A', a], ['B', b]] as const).flatMap(([side, feed]) => feed ? [{ side, feed: side === 'A' ? 0 : 1, ...feed }] : []);
+    const instances = slots.filter((slot, index) => slots.findIndex(other => other.source.instanceId === slot.source.instanceId) === index)
+      .map(({ source }) => ({ instanceId: source.instanceId, service: source.service }));
+    const begun = await this.routes.startup(instances, (status, final) => startup?.progress({ status, final }), startup?.signal);
+    if (!begun || startup?.signal.aborted) { begun?.cancel(); throw Error(startup?.signal.aborted ? 'Playback stopped.' : 'Selected stream unavailable.'); }
+    const run: AppRouteRun | undefined = await begun.play(slots.map(({ feed, source }) => ({ feed, instanceId: source.instanceId, service: source.service })));
+    if (!run) throw Error('Selected stream unavailable.');
     const catalogue = new Map(sources.map(source => [appSourceId(source), structuredClone(source)]));
     for (const feed of feeds) catalogue.set(feed.id, structuredClone(feed.source));
     const lifetime = new AbortController(), subscriptions: Array<() => void> = [];
-    const feedOwners = new Map(feeds.map(feed => [feed.id, new AbortController()]));
+    const routed = new Map<string, FeedRoute>(slots.map(slot => [slot.id, { side: slot.side, feed: slot.feed, feedId: slot.id, source: slot.source,
+      attempt: 0, controller: new AbortController(), sustained: false }]));
+    const byFeed = (feed: number) => [...routed.values()].find(entry => entry.feed === feed);
     const retiredByAccount = new Set<string>();
     // An episode keeps its collection item's quality defaults.
     const bases = new Map(feeds.filter(feed => feed.id !== appSourceId(feed.base)).map(feed => [feed.id, appSourceId(feed.base)]));
@@ -156,33 +200,32 @@ export class BrowserAppPlayback implements AppPlayback {
     const releases = [...accountOwners.keys()].map(id => this.accounts.retain?.(id));
     this.active = true;
     const current = () => !lifetime.signal.aborted;
-    this.configurationChanged = updated => {
+    // Settings changed during playback (R12): the route engine moves a feed
+    // whose route was edited or removed, and stops one whose provider was
+    // removed. A removed stream, or a stream now naming another resource,
+    // stops its feed here; an unreadable setup cannot grant IO.
+    this.configurationChanged = (updated, providers) => {
       for (const { id, base } of feeds) {
-        const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(base));
-        // Native public deletion does not revoke an already-running session.
-        // A changed captured route/resource or unreadable setup cannot grant IO.
-        if (updated === undefined || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(base.routes) ||
-            JSON.stringify(replacement.resource) !== JSON.stringify(base.resource))) feedOwners.get(id)!.abort();
+        const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(base)), entry = routed.get(id)!;
+        if (updated === undefined) { entry.controller.abort(); continue; }
+        if (replacement && JSON.stringify(replacement.resource) === JSON.stringify(base.resource)) continue;
+        if (providers && !providers.includes(base.instanceId)) continue;
+        run.event({ kind: 'streamRemoved', feed: entry.feed });
       }
     };
-    const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); };
+    const retire = async () => { lifetime.abort(); this.configurationChanged = undefined; for (const off of subscriptions.splice(0)) off(); run.stop(); };
     let entered = false;
-    // Status names each feed's route (#732): its configured display name, or
-    // System network. Playback keeps its first route until the viewer stops.
-    const routeNames = new Map<string, string>();
-    for (const { id, source } of feeds) if (source.routes[0] === 'system') routeNames.set(id, 'System network');
-    if (feeds.some(({ source }) => source.routes[0] !== 'system')) void this.routes?.summaries?.().then(saved => {
-      for (const { id, source } of feeds) {
-        const name = saved.find(route => route.id === source.routes[0])?.name;
-        if (name !== undefined) routeNames.set(id, name);
-      }
-    }, () => {});
+    // The viewer's timing core, for the core's waiting rules.
+    let timing: TimingCore | undefined;
+    const engineView = (id: string | undefined) => { const entry = id === undefined ? undefined : routed.get(id); return entry && run.view(entry.feed); };
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
       sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
         label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
       qualityStore: store,
-      routeName: id => routeNames.get(id),
+      // Status names each feed's route (#732): the route engine's line, which
+      // follows the feed through its startup walk and any switch.
+      routeName: id => { const status = engineView(id)?.status; return status ? routeStatusLineText(status) : undefined; },
       ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {
         const feed = (id: string): PairOffsetFeed => {
           const source = catalogue.get(id);
@@ -201,21 +244,36 @@ export class BrowserAppPlayback implements AppPlayback {
       } } } : {}),
       // An account that is missing or no longer current fails its own feed.
       lifecycle: { canWatch: () => current(), retire },
+      // Each feed's pane during a route switch.
+      routes: { pane: id => { const pane = engineView(id)?.pane; return pane ? routeNoticeText(pane) : undefined; } },
       factory: (publicSource, core, changed) => {
-        const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId);
-        if (publicSource.kind !== 'provider' || !source || !current()) throw Error('Selected stream unavailable.');
+        timing = core;
+        const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId), entry = routed.get(publicSource.id);
+        if (publicSource.kind !== 'provider' || !source || !entry || !current()) throw Error('Selected stream unavailable.');
+        entry.attempt++; entry.playingSince = undefined; entry.sustained = false; entry.session = undefined;
+        // The engine's failure for this feed stands until it retries it; the
+        // user's Retry after every route failed walks them again.
+        const imposed = run.failure(entry.feed), showing = entry.showing;
+        entry.showing = false;
+        if (imposed) {
+          entry.imposed = entry.attempt;
+          if (imposed.reason !== 'routesExhausted' || showing) throw new PlaybackFailureError('Selected stream unavailable.', engineFailure(imposed));
+          run.event({ kind: 'userRetry', feed: entry.feed });
+          throw new PlaybackFailureError('Selected stream unavailable.', engineFailure({ ...imposed, reason: 'routeSwitching', routes: [] }));
+        }
         if (source.service === 'twitch' && !account) throw new PlaybackFailureError('Selected stream unavailable.', { stage: 'account', phase: 'setup', reason: 'login-missing' });
-        const feedOwner = feedOwners.get(publicSource.id); if (!feedOwner) throw Error('Selected stream unavailable.');
+        const feedOwner = entry.controller = new AbortController();
         const owned = () => current() && !feedOwner.signal.aborted && (source.service !== 'twitch' || account?.current() === true);
         const signal = AbortSignal.any([lifetime.signal, feedOwner.signal]);
+        const routedSession = (inner: PlayerSession) => entry.session = new RoutedSession(inner, () => this.routes.ready(source.service), changed, () => feedOwner.abort());
         if (source.service === 'abema') {
           const scope = abemaAppResourceScope(publicSource.id, source.resource);
-          return new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
+          return routedSession(new AbemaProviderFrame(publicSource, core, changed, requestSignal => {
             const options = { signal: AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]) };
             return scope.mode === 'live' ? prepareAbemaAppLive(scope, options) : prepareAbemaAppReplay(scope, options);
-          }, { scope, signal, current: owned });
+          }, { scope, signal, current: owned }));
         }
-        return new TwitchProviderPlayer(publicSource, core, changed, {
+        return routedSession(new TwitchProviderPlayer(publicSource, core, changed, {
           resource: { kind: source.resource.intent === 'VIDEO' ? 'replay' : 'live', identity: source.resource.identity },
           signal, current: owned,
           retirement: (): TwitchFeedRetirement | undefined => {
@@ -227,50 +285,79 @@ export class BrowserAppPlayback implements AppPlayback {
           // invalidation retires the presentation. No diagnostic viewing cutoff.
           remainingMs: () => owned() ? 30000 : 0,
           freshSource: (requestSignal, progress) => prepareTwitchAppSource(account!, source.resource, AbortSignal.any([signal, ...(requestSignal ? [requestSignal] : [])]), progress),
-        });
+        }));
       },
       onEnter: () => { entered = true; header.hidden = true; startup?.entered(); },
       onExit: result => { header.hidden = false; this.failedCleanup ||= !result.cleanupConfirmed; startup?.exited(); },
     });
     for (const [instanceId, account] of accountOwners) subscriptions.push(account.onInvalidated(() => {
-      for (const { id, source } of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(id); feedOwners.get(id)!.abort(); }
+      for (const { id, source } of feeds) if (source.instanceId === instanceId) { retiredByAccount.add(id); routed.get(id)!.controller.abort(); }
     }));
-    // In the desktop app playback holds each provider's route, as an Android
-    // playback run owns its route session: a route change or deletion waits
-    // until the provider's feeds have all stopped, and none falls back to
-    // System network meanwhile.
-    const session = crypto.randomUUID(), routes = this.routes, held = new Set<AppService>();
-    const releaseRoute = (service: AppService) => { if (held.delete(service)) routes?.release?.(session, service); };
-    for (const service of plan.keys()) {
-      const owners = feeds.filter(feed => feed.source.service === service).map(feed => feedOwners.get(feed.id)!);
-      for (const owner of owners) owner.signal.addEventListener('abort', () => { if (owners.every(other => other.signal.aborted)) releaseRoute(service); }, { once: true });
-    }
-    try {
-      // Each provider's imported route carries its traffic before any feed,
-      // held for this playback. Only its first route is tried; Stop during
-      // startup ends the wait.
-      for (const [service, route] of plan) {
-        const step = { service, route, count: feeds.find(feed => feed.source.service === service)!.source.routes.length };
-        startup?.progress({ ...step, phase: 'trying' });
-        if (routes?.hold) {
-          if (!await stoppable(routes.hold(session, service, route), startup?.signal)) {
-            if (startup?.signal.aborted) throw Error('Playback stopped.');
-            startup?.progress({ ...step, phase: 'failed' }); throw Error('Selected stream unavailable.');
+    // The engine's effects on this viewer's feeds.
+    const impose = (entry: FeedRoute, failure: PlaybackFailure) => {
+      entry.imposed = entry.attempt;
+      if (entry.session) entry.session.impose(failure);
+      // A feed without a player shows the engine's failure on its next attempt.
+      else { entry.showing = true; viewer.retry(entry.side); }
+    };
+    subscriptions.push(run.subscribe(effects => {
+      for (const effect of effects) switch (effect.kind) {
+        case 'failFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) impose(entry, engineFailure(effect.failure)); } break;
+        case 'retireFeeds':
+          for (const feed of effect.feeds) {
+            const entry = byFeed(feed); if (!entry) continue;
+            entry.imposed = entry.attempt; entry.session?.impose({ stage: 'unknown', phase: 'setup', reason: 'route-switching' });
           }
-          held.add(service);
-        }
-        const ready = route === 'system' || routes?.usable(route) === true && await stoppable(routes.ready(service, route), startup?.signal);
-        if (startup?.signal.aborted) throw Error('Playback stopped.');
-        if (!ready) { startup?.progress({ ...step, phase: 'failed' }); throw Error('Selected stream unavailable.'); }
-        startup?.progress({ ...step, phase: 'selected' });
+          // Each retired feed's requests ended with its attempt's signal.
+          run.event({ kind: 'feedsRetired', switch: effect.switch, confirmed: true });
+          break;
+        case 'retryFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) viewer.retry(entry.side); } break;
+        // "Now using Tokyo 2" once a moved feed plays again, as Android's announce.
+        case 'notice': if (effect.notice.kind === 'nowUsing') viewer.announce(routeNoticeText(effect.notice)); break;
+        case 'stopViewer': void viewer.stop().catch(() => {}); break;
       }
+      viewer.refresh();
+    }));
+    subscriptions.push(run.onViews(() => viewer.refresh()));
+    // What each feed does, for the engine: ready, failed (with the retry
+    // burst's "recently played" evidence), a minute of sustained playback,
+    // and the viewer's pause.
+    let paused = false;
+    const observe = () => {
+      const state = viewer.observe();
+      if (!current() || state?.mode !== 'viewer') return;
+      if (paused !== !state.desiredPlaying) { paused = !state.desiredPlaying; run.event({ kind: 'paused', paused }); }
+      const now = performance.now();
+      for (const entry of routed.values()) {
+        const feed = state.feeds[entry.side], failure = state.feedFailures[entry.side];
+        if (state.selected[entry.side] !== entry.feedId || entry.attempt === 0 || state.retrying[entry.side]) continue;
+        if (feed?.state === 'ready') {
+          if (entry.reported?.attempt !== entry.attempt) { entry.reported = { attempt: entry.attempt, state: 'ready' }; run.event({ kind: 'feedReady', feed: entry.feed }); }
+          if (feed.paused) entry.playingSince = undefined;
+          else {
+            entry.lastPlaying = now; entry.playingSince ??= now;
+            if (!entry.sustained && now - entry.playingSince >= SUSTAINED_MS) { entry.sustained = true; run.event({ kind: 'feedHealthy', feed: entry.feed, sustained: true }); }
+          }
+        } else if ((feed?.state === 'failed' || !feed && failure) && failure && entry.imposed !== entry.attempt &&
+            !(entry.reported?.attempt === entry.attempt && entry.reported.state === 'failed')) {
+          entry.reported = { attempt: entry.attempt, state: 'failed' };
+          run.event({ kind: 'feedFailed', feed: entry.feed, failure: coreFailure(failure),
+            waiting: timing?.feedWaitingSignal(failure, entry.source.resource.intent === 'CHANNEL') != null,
+            retryable: current(), live: entry.source.resource.intent !== 'VIDEO', playedAgoMs: entry.lastPlaying === undefined ? null : Math.round(now - entry.lastPlaying) });
+          entry.lastPlaying = undefined; entry.playingSince = undefined;
+        }
+      }
+    };
+    const observer = setInterval(observe, 250);
+    subscriptions.push(() => clearInterval(observer));
+    try {
       if (startup?.signal.aborted) throw Error('Playback stopped.');
+      // The engine may stop the viewer as its run starts.
+      if (run.stopRequested) throw Error('Selected stream unavailable.');
       await viewer.watch({ A: a?.id, B: b?.id });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
-      // The whole session, including a hold whose answer was lost.
-      if (routes?.hold) { held.clear(); routes.release?.(session); }
       if (entered) header.hidden = false;
       await store.close().catch(() => {}); this.active = false; this.changed();
     }

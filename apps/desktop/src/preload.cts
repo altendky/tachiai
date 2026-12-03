@@ -7,8 +7,12 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 if (window.top === window && location.origin === 'tachiai://app' && location.pathname === '/harness/app.html') {
   const listeners = new Set<() => void>(), accountListeners = new Set<() => void>(), twitchListeners = new Set<(instanceId: string) => void>();
+  const engineListeners = new Set<(kind: 'progress' | 'run', value: unknown) => void>();
   ipcRenderer.on('tachiai:routes:changed', () => {
     for (const listener of listeners) { try { listener(); } catch {} }
+  });
+  for (const kind of ['progress', 'run'] as const) ipcRenderer.on(`tachiai:routes:${kind}`, (_event, value: unknown) => {
+    for (const listener of engineListeners) { try { listener(kind, value); } catch {} }
   });
   ipcRenderer.on('tachiai:abema-account:changed', () => {
     for (const listener of accountListeners) { try { listener(); } catch {} }
@@ -22,13 +26,28 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       list: () => ipcRenderer.invoke('tachiai:routes:list'),
       add: (name: unknown, configuration: unknown) => ipcRenderer.invoke('tachiai:routes:add', name, configuration),
       remove: (id: unknown) => ipcRenderer.invoke('tachiai:routes:remove', id),
-      assign: (assignments: unknown) => ipcRenderer.invoke('tachiai:routes:assign', assignments),
-      ready: (provider: unknown, routeId: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider, routeId),
       kinds: () => ipcRenderer.invoke('tachiai:routes:kinds'),
-      // Playback holds a provider's current route until it releases it.
-      hold: (session: unknown, provider: unknown, route: unknown) => ipcRenderer.invoke('tachiai:routes:hold', session, provider, route),
-      release: (session: unknown, provider?: unknown) => provider === undefined
-        ? ipcRenderer.invoke('tachiai:routes:release', session) : ipcRenderer.invoke('tachiai:routes:release', session, provider),
+      // The route engine in main (route-manager.ts): the page's provider
+      // instances and their ordered routes, a provider's route and its
+      // bindings, Watch's startup walk, and a playback run's events.
+      settings: (instances: unknown) => ipcRenderer.invoke('tachiai:routes:settings', instances),
+      ready: (provider: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider),
+      current: () => ipcRenderer.invoke('tachiai:routes:current'),
+      bind: (instanceId: unknown, provider: unknown) => ipcRenderer.invoke('tachiai:routes:bind', instanceId, provider),
+      check: (binding: unknown) => ipcRenderer.invoke('tachiai:routes:check', binding),
+      unbind: (binding: unknown) => ipcRenderer.invoke('tachiai:routes:unbind', binding),
+      startup: (token: unknown, instances: unknown) => ipcRenderer.invoke('tachiai:routes:startup', token, instances),
+      cancel: (token: unknown) => ipcRenderer.invoke('tachiai:routes:cancel', token),
+      play: (token: unknown, feeds: unknown) => ipcRenderer.invoke('tachiai:routes:play', token, feeds),
+      event: (run: unknown, event: unknown) => ipcRenderer.invoke('tachiai:routes:event', run, event),
+      stop: (run: unknown) => ipcRenderer.invoke('tachiai:routes:stop', run),
+      // Startup status lines, and each run's effects and feeds' route lines.
+      listen: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = (kind: 'progress' | 'run', value: unknown) => { (listener as (kind: string, value: unknown) => void)(kind, value); };
+        engineListeners.add(call);
+        return () => { engineListeners.delete(call); };
+      },
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };

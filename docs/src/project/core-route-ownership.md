@@ -12,7 +12,9 @@ granularity flag. It supersedes the hand-written hold in
 parts of [#971](https://github.com/altendky/tachiai/issues/971) and
 [#970](https://github.com/altendky/tachiai/issues/970).
 
-Nothing here is implemented yet. The rules are Android's, ported exactly, as
+The engine is implemented in the core, and the web and desktop apps run it
+([route engine on web and desktop](implementation-differences.md#route-engine-on-web-and-desktop));
+Android's adapter is in progress. The rules are Android's, ported exactly, as
 principle 8 of #991 requires, except where the
 [decisions of 2026-12-03](#decisions-2026-12-03) change them: configuration
 changes during playback, desktop's walk, grouping of shared routes and route
@@ -824,8 +826,6 @@ setups disagree, and takes the common startup walk and automatic route recovery
   and following configuration changes as in
   [R12](#r12-configuration-change-during-playback).
 
-Until desktop adopts the engine it still uses the setups' first routes only.
-
 ## Platform differences and how the engine resolves them
 
 | Area | Android | Desktop | Plain web | With the engine |
@@ -1079,12 +1079,25 @@ playing route.
 
 ### D6. Chromium transport evidence
 
-Desktop's mapping from Chromium network errors to `TransportEvidence` is decided
-during desktop implementation, with the `chromium-transport` vector suite.
-Chromium connects to the local dispatcher, so upstream failures may surface as
-the dispatcher's CONNECT answer or its refusal of a failed route rather than as
-Chromium's own errors; the dispatcher may need to report evidence itself.
-Candidates:
+Desktop's mapping from Chromium network errors to `TransportEvidence` is
+`chromium_transport_evidence`, pinned by the `chromium-transport` vector suite.
+Chromium connects to the local dispatcher, so upstream failures surface as the
+dispatcher's CONNECT answer rather than as Chromium's own errors. Settled
+during the desktop adapter's work, with the Electron routing fixture:
+
+- The dispatcher's refusal of a route that is starting or failed (503), and a
+  route's refusal of a tunnel to a provider host (502 through the dispatcher),
+  both reach Chromium as `ERR_TUNNEL_CONNECTION_FAILED`: `Connect`, retryable.
+- Main's own refusal of a provider whose route failed (its request guard
+  cancels the request, which Chromium reports as blocked by the client) is
+  recorded by main as `ROUTE_REFUSED`, the same `Connect` evidence; the
+  dispatcher needs no separate report.
+- A startup attempt reads the route's sidecar's CONNECT answer directly
+  (main asks it for a tunnel to a provider host): an established tunnel
+  admits the route, any other answer or a closed connection is `Connect`,
+  and no answer within the attempt's limit is a `Timeout` in `Connect`.
+
+The table, from the candidates:
 
 | Evidence ([R3](#r3-retryable-classification)) | Candidate `net::` errors |
 | --- | --- |

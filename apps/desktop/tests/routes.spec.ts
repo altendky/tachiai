@@ -560,10 +560,14 @@ test.describe('desktop routes', () => {
       const added = await bridge(page, 'add', 'Fixture', `http://fixture_user:${SECRET}@127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       await setup(page, null, [id]);
+      // Main has this setup only once the page has read and reported it; until
+      // then the previous setup (ABEMA and Twitch on the System network)
+      // answers, so wait for ABEMA to be on its route rather than for a ready
+      // answer the previous setup also gives.
+      await expect.poll(() => bridge(page, 'current')).toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
       expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       // A provider without configured routes has none.
       expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: false });
-      expect(await bridge(page, 'current')).toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
       // The walk asked the route for a tunnel to ABEMA.
       expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1']);
       expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
@@ -629,7 +633,9 @@ test.describe('desktop routes', () => {
       const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
       const id = added.value[0].id;
       await setup(page, [id]);
-      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      // As above: wait for main to have this setup, with Twitch on its route.
+      await expect.poll(async () => (await bridge(page, 'current') as any).twitch).toEqual({ route: id, name: { kind: 'imported', title: 'Fixture' } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       proxy.answer.status = 502;
       const twitch = 'https://owned-twitch.localhost/route-check', seen = proxy.seen.length;

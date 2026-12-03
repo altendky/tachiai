@@ -102,7 +102,10 @@ build retains their notices (`packages/core-ffi/collect-licenses.py`).
 The core's release build is optimized for size in one codegen unit
 (`[profile.release.package.tachiai-core]`): its exported types'
 (de)serialization is most of the WebAssembly module the viewer loads, and none
-of it is hot.
+of it is hot. The browser build also drops the module's name section
+(`wasm-bindgen --remove-name-section`), which held most of its bytes, so the
+pages download only code and data; the Node build for desktop main keeps the
+names for its stack traces.
 
 ## Bindings from one definition
 

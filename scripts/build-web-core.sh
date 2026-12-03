@@ -8,8 +8,10 @@ cargo build --locked --release -p tachiai-core-web --target wasm32-unknown-unkno
 cargo build --locked --release -p tachiai-core-exports
 task_wasm="$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/tachiai_core_web.wasm"
 mkdir -p build/core/web build/core/node
-# Browsers: an ES module initialized with the wasm's URL or bytes.
-wasm-bindgen "$task_wasm" --target web --out-dir build/core/web --out-name tachiai_core_web
+# Browsers: an ES module initialized with the wasm's URL or bytes. The name
+# section (function names for stack traces) is most of the file, so pages get
+# it without; the Node build below keeps it for desktop main's traces.
+wasm-bindgen "$task_wasm" --target web --remove-name-section --out-dir build/core/web --out-name tachiai_core_web
 # Node, including Electron's main process: the same wasm as a CommonJS module
 # that loads its binary synchronously from a plain path beside it, which also
 # works inside an asar archive. The marker keeps it CommonJS inside ES-module

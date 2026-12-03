@@ -8,6 +8,12 @@ internal data class ViewerRetryIntentDecision(val restoreOffset: Boolean, val sk
 internal class ViewerRetryIntentPolicy {
     private var offsetRestoreSuppressed = false
     fun backToLiveDispatched() { offsetRestoreSuppressed = true }
+    // A replay paired with a live feed resumed its saved position, which takes
+    // precedence over the saved offset (user, 2026-12-02).
+    fun replayResumeKept() { offsetRestoreSuppressed = true }
+    // Start over moved a replay paired with a live feed alone, so the pair no
+    // longer holds the offset, as after Back to live (user, 2026-12-02).
+    fun replayStartedOver() { offsetRestoreSuppressed = true }
     fun offsetToggleRequested(enabled: Boolean) { if (!enabled) offsetRestoreSuppressed = true }
     fun settledOffsetPreference(enabled: Boolean) { offsetRestoreSuppressed = !enabled }
 

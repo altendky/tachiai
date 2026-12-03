@@ -36,12 +36,13 @@ internal fun replayPositionKey(resource: CatalogResource): String {
         .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
 }
 
-// Positions are remembered only in a replay view, where every selected feed is
-// a replay: the view with the position row and skips. A replay paired with a
-// live feed is positioned relative to it through Timing instead.
+// Each replay feed remembers its own position, alone, paired with another
+// replay or paired with a live feed (user, 2026-12-02). A live feed is never
+// remembered; it plays live.
 internal fun replayPositionKeys(selection: ConfiguredPlaybackSelection): List<String?> =
-    if (selection.feeds.any { it.kind != PrototypePlaybackKind.REPLAY }) listOf(null, null)
-    else selection.slots.map { feed -> feed?.let { replayPositionKey(it.resource) } }
+    selection.slots.map { feed ->
+        feed?.takeIf { it.kind == PrototypePlaybackKind.REPLAY }?.let { replayPositionKey(it.resource) }
+    }
 
 // A retry resumes this session's last position. Otherwise a feed that has not
 // prepared yet in this session resumes its saved position.
@@ -65,6 +66,15 @@ internal fun pairOffsetResumeBaselineMs(resumed: Boolean, a: NativeTimingSnapsho
     return (displacement(a) - displacement(b)).takeIf { it in -MAX_PAIR_OFFSET_MS..MAX_PAIR_OFFSET_MS }
 }
 
+// Whether a saved pair offset is restored at startup after this session
+// resumed a feed. A replay paired with a live feed keeps its resumed position
+// (user, 2026-12-02): restoring the offset there would move the replay away
+// from it, since the live feed plays live. The saved offset is kept, not
+// applied, and an explicit Timing change or toggle applies it as usual. A
+// pair of replays restores only the remaining difference.
+internal fun pairOffsetRestoresAfterResume(resumed: Boolean, selection: ConfiguredPlaybackSelection?): Boolean =
+    !resumed || selection == null || selection.feeds.all { it.kind == PrototypePlaybackKind.REPLAY }
+
 internal data class ReplayResumed(val positionMs: Long, val durationMs: Long)
 
 // "Resumed at 2:14:05." or, in a pair, "Resumed A at 2:14:05, B at 2:14:17."
@@ -81,6 +91,12 @@ internal fun replayResumeNotice(resumed: Map<NativeMixedSide, ReplayResumed>, pa
 // Start over (in More) moves every feed back by one shared amount, as far as
 // the earliest feed's start, so a pair keeps its offset (#655).
 internal const val START_OVER_MS = -Long.MAX_VALUE
+
+// In a view pairing a replay with a live feed, Start over moves only the
+// replay back to 0:00 and the live feed stays where it is (user, 2026-12-02).
+internal fun startOverMovesOnlyReplays(selection: ConfiguredPlaybackSelection?): Boolean =
+    selection != null && selection.feeds.any { it.kind == PrototypePlaybackKind.REPLAY } &&
+        selection.feeds.any { it.kind != PrototypePlaybackKind.REPLAY }
 
 internal fun startOverNotice(plan: NativePairSkipPlan, targetMs: Long?, durationMs: Long, pair: Boolean): String? =
     when (plan.outcome) {

@@ -307,6 +307,14 @@ internal class PrototypePlaybackController(
         return seekSingle(::nativeLivePlan)
     }
 
+    // Start over with a live feed (user, 2026-12-02): only replays move back
+    // to their start; a live feed stays where it is.
+    fun startOverReplays(): NativePairSkipPlan {
+        if (closed) return NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE)
+        pair?.let { return it.startOverReplays() }
+        return seekSingle(::nativeReplayStartPlan)
+    }
+
     private fun seekSingle(planner: (Map<NativeMixedSide, NativeTimingSnapshot?>) -> NativePairSkipPlan): NativePairSkipPlan {
         val selected = members().singleOrNull()
         val side = if (selected == null) null else if (a === selected) NativeMixedSide.A else NativeMixedSide.B

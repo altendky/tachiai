@@ -465,6 +465,48 @@ class NativePairSkipTest {
         assertEquals(listOf(294_000L, 170_000L), together.targets.map { it.targetMs })
     }
 
+    // Start over in a replay-and-live view (user, 2026-12-02): only the replay
+    // moves, to 0:00; the live feed is not moved, so the offset is not kept.
+    @Test fun startOverWithALiveFeedMovesOnlyTheReplayToItsStart() {
+        val plan = nativeReplayStartPlan(mapOf(A to live(100_000), B to replay(245_000)))
+        assertEquals(NativeSeekOutcome.REQUESTED, plan.outcome)
+        assertEquals(listOf(NativeSkipTarget(B, 245_000, 0)), plan.targets)
+        assertEquals(-245_000L, plan.movementMs)
+        assertFalse(plan.keepsOffset)
+        val atStart = nativeReplayStartPlan(mapOf(A to replay(0), B to live(100_000)))
+        assertEquals(NativeSeekOutcome.NO_CHANGE, atStart.outcome)
+        assertEquals(A, atStart.limitedBy)
+        assertTrue(atStart.targets.isEmpty())
+        // As with any pair move, either feed can refuse it and then none moves.
+        val ad = nativeReplayStartPlan(mapOf(A to live(100_000).copy(playingAd = true), B to replay(245_000)))
+        assertEquals(NativeSeekOutcome.AD_BLOCKED, ad.outcome)
+        assertEquals(A, ad.blockedBy)
+        val unready = nativeReplayStartPlan(mapOf(A to live(100_000).copy(state = 2), B to replay(245_000)))
+        assertEquals(NativeSeekOutcome.UNAVAILABLE, unready.outcome)
+        assertEquals(A, unready.blockedBy)
+        val fixed = nativeReplayStartPlan(mapOf(A to live(100_000), B to replay(245_000).copy(seekable = false)))
+        assertEquals(NativeSeekOutcome.UNSUPPORTED, fixed.outcome)
+        assertEquals(B, fixed.blockedBy)
+    }
+
+    @Test fun startOverWithALiveFeedHoldsBothAndSeeksOnlyTheReplay() {
+        val replayFeed = Member(replay(245_000))
+        val liveFeed = Member(live(100_000))
+        val pair = NativeMixedPair(replayFeed, liveFeed, { true }, {}, { 0L })
+        assertTrue(pair.requestedAdjustmentValid)
+        val plan = pair.startOverReplays()
+        assertEquals(NativeSeekOutcome.REQUESTED, plan.outcome)
+        assertEquals(listOf(0L), replayFeed.seeks)
+        assertTrue(liveFeed.seeks.isEmpty())
+        // The feeds no longer hold the requested offset.
+        assertFalse(pair.requestedAdjustmentValid)
+        pair.poll()
+        assertFalse(pair.busy)
+        assertTrue(replayFeed.sample.playWhenReady && liveFeed.sample.playWhenReady)
+        assertEquals(100_000L, liveFeed.sample.positionMs)
+        assertNull(pair.lastTimingSettlement) // Pair offset history is untouched.
+    }
+
     @Test fun aFeedOutsideItsWindowGetsAClearReasonElsewhere() {
         // Ordinary skips can't bring it back: they name it.
         for (delta in listOf(10_000L, -10_000L)) {

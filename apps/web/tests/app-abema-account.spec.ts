@@ -172,7 +172,7 @@ test('desktop adds the account\'s My List beside Channels; its entries page on a
   await find.getByRole('button', { name: 'Add Saved episode', exact: true }).click();
   const configured = page.locator('.settings-section').filter({ has: page.getByRole('heading', { name: 'Configured streams', exact: true }) });
   await expect(configured.getByText('Saved episode', { exact: true })).toBeVisible();
-  await expect(find.getByRole('button', { name: 'Add Saved episode', exact: true })).toHaveText('✓');
+  await expect(find.getByRole('button', { name: 'Add Saved episode', exact: true })).toHaveAttribute('aria-description', 'Already added');
   // Help without a missing list says nothing about it.
   await find.getByRole('button', { name: 'Find streams info', exact: true }).click();
   await expect(page.getByText(/^My List:/)).toHaveCount(0);

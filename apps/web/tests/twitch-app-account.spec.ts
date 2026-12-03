@@ -6,8 +6,8 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
     const { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
     const { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
     const { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } = await import('/harness/src/twitch-proof.ts');
-    const clock = { wall: 1800000000000, mono: 1000 }, counts = { device: 0, token: 0, validate: 0, revoke: 0, api: 0 };
-    const gates: Record<string, () => void> = {}, revoked: string[] = [], authorization: boolean[] = [];
+    const clock = { wall: 1800000000000, mono: 1000 }, counts = { device: 0, token: 0, validate: 0, revoke: 0, api: 0, refresh: 0 };
+    const gates: Record<string, () => void> = {}, revoked: string[] = [], authorization: boolean[] = [], refreshForms: string[][] = [], apiTokens: string[] = [];
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const transport: typeof fetch = async (raw, init = {}) => {
       const url = new URL(String(raw));
@@ -15,6 +15,15 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
       if (url.pathname === '/oauth2/device') {
         counts.device++; return json({ device_code: 'SYNTHETIC_DEVICE', user_code: 'OWNED1234', verification_uri: flags.uri ?? 'https://www.twitch.tv/activate',
           ...(flags.fullUri === undefined ? {} : { verification_uri_complete: flags.fullUri }), expires_in: flags.challengeExpiry ?? 300, interval: 1 });
+      }
+      if (url.pathname === '/oauth2/token' && new URLSearchParams(String(init.body)).get('grant_type') === 'refresh_token') {
+        const form = new URLSearchParams(String(init.body)); counts.refresh++; refreshForms.push([...form.keys()]);
+        if (form.get('client_id') !== TWITCH_PROOF_CLIENT || form.get('refresh_token') !== (flags.refreshFrom ?? 'SYNTHETIC_REFRESH')) return json({ status: 400, message: 'Invalid refresh token' }, 400);
+        if (flags.holdRefresh) await new Promise<void>(resolve => { gates.refresh = resolve; });
+        if (flags.refreshFailure) throw Error('PRIVATE_SYNTHETIC_TRANSPORT');
+        if (flags.refreshStatus) return json({ status: flags.refreshStatus, message: 'Invalid refresh token' }, flags.refreshStatus as number);
+        return json({ access_token: 'SYNTHETIC_RENEWED', refresh_token: 'SYNTHETIC_ROTATED', token_type: 'bearer', scope: [TWITCH_PROOF_SCOPE],
+          ...(flags.omitRefreshExpiry ? {} : { expires_in: flags.refreshExpiry ?? 3600 }) });
       }
       if (url.pathname === '/oauth2/token') {
         counts.token++;
@@ -28,15 +37,20 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
         counts.validate++; authorization.push(new Headers(init.headers).get('authorization') === 'OAuth ' + (flags.accessToken ?? 'SYNTHETIC_ACCESS'));
         if (flags.holdValidate) await new Promise<void>(resolve => { gates.validate = resolve; });
         if (flags.validationFailure) throw Error('PRIVATE_SYNTHETIC_CORS');
-        return json({ client_id: flags.client ?? TWITCH_PROOF_CLIENT, user_id: flags.user ?? '12345', login: 'owned_account', scopes: flags.scopes ?? [TWITCH_PROOF_SCOPE],
-          ...(flags.omitValidationExpiry ? {} : { expires_in: flags.validationExpiry ?? 3600 }) }, flags.validationStatus as number ?? 200);
+        const presented = new Headers(init.headers).get('authorization')?.slice('OAuth '.length) ?? '';
+        if ((flags.rejected as string[] | undefined)?.includes(presented)) return json({ status: 401, message: 'invalid access token' }, 401);
+        const renewed = presented === 'SYNTHETIC_RENEWED';
+        return json({ client_id: flags.client ?? TWITCH_PROOF_CLIENT, user_id: renewed && flags.renewedUser || (flags.user ?? '12345'), login: 'owned_account', scopes: flags.scopes ?? [TWITCH_PROOF_SCOPE],
+          ...(flags.omitValidationExpiry ? {} : { expires_in: renewed && flags.renewedValidationExpiry !== undefined ? flags.renewedValidationExpiry : flags.validationExpiry ?? 3600 }) },
+          flags.validationStatus as number ?? 200);
       }
       if (url.pathname === '/oauth2/revoke') {
         counts.revoke++; const body = new URLSearchParams(String(init.body)); revoked.push(body.get('token')!);
         return new Response(null, { status: flags.revokeFailure ? 403 : 200 });
       }
       if (url.origin === 'https://api.twitch.tv' || url.origin === 'https://gql.twitch.tv') {
-        counts.api++; const headers = new Headers(init.headers);
+        counts.api++; const headers = new Headers(init.headers), presented = headers.get('authorization')?.replace(/^(Bearer|OAuth) /, '') ?? ''; apiTokens.push(presented);
+        if ((flags.apiRejected as string[] | undefined)?.includes(presented)) return json({ status: 401, message: 'Invalid OAuth token' }, 401);
         authorization.push(headers.get('authorization') === (url.origin === 'https://api.twitch.tv' ? 'Bearer ' : 'OAuth ') + 'SYNTHETIC_ACCESS');
         authorization.push(headers.get('client-id') === (url.origin === 'https://api.twitch.tv' ? TWITCH_PROOF_CLIENT : ''));
         if (flags.holdApi) await new Promise<void>(resolve => { gates.api = resolve; });
@@ -50,7 +64,7 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
     const id = crypto.randomUUID(), store = new TwitchAppAccountStore();
     const options = { store, fetch: transport, now: () => clock.mono, wallNow: () => clock.wall };
     const account = new TwitchAppAccount(id, options);
-    (window as any).accountTest = { account, id, store, options, clock, counts, flags, gates, revoked, authorization, invalidations: 0, peers: [] };
+    (window as any).accountTest = { account, id, store, options, clock, counts, flags, gates, revoked, authorization, refreshForms, apiTokens, invalidations: 0, peers: [] };
     account.onInvalidated(() => { (window as any).accountTest.invalidations++; });
   }, flags);
 }
@@ -139,17 +153,173 @@ test('a record saved with the former local retention deadline stays usable after
   expect(result).toEqual({ restored: 'connected', current: true, legacy: false, revoked: 0 });
 });
 
-test('zero validation cannot erase an earlier provider expiry and delayed timers cannot admit expired commands', async ({ page }) => {
+test('zero validation cannot erase an earlier provider expiry, and its passing refreshes the pair on the next use', async ({ page }) => {
   await fixture(page, { tokenExpiry: 10, validationExpiry: 0 }); await connect(page);
   const result = await page.evaluate(async () => {
     const f = (window as any).accountTest, stored = await f.store.read(f.id);
     f.clock.wall += 11000; f.clock.mono += 11000;
-    const before = f.counts.api; let refused = false;
-    try { await f.account.request('https://api.twitch.tv/helix/users?login=owned_account'); } catch { refused = true; }
-    return { cap: stored.grant.providerExpiresAtMs - stored.grant.savedAtMs, current: f.account.current(), refused,
-      noApi: before === f.counts.api, saved: !!(await f.store.read(f.id)).grant, reason: f.account.observe().reason, invalidations: f.invalidations };
+    const lapsed = { current: f.account.current(), canRefresh: f.account.canRefresh(), user: f.account.userId(), observed: f.account.observe(), invalidations: f.invalidations };
+    const before = f.counts.api, response = await f.account.request('https://api.twitch.tv/helix/users?login=owned_account'), saved = await f.store.read(f.id);
+    return { cap: stored.grant.providerExpiresAtMs - stored.grant.savedAtMs, lapsed, status: response.status, api: f.counts.api - before,
+      usedRenewed: f.apiTokens.at(-1) === 'SYNTHETIC_RENEWED', neverOldAfterExpiry: f.apiTokens.slice(before).every((token: string) => token === 'SYNTHETIC_RENEWED'),
+      renewed: saved.grant.accessToken === 'SYNTHETIC_RENEWED' && saved.grant.refreshToken === 'SYNTHETIC_ROTATED', marker: Object.keys(saved.grant).includes('refreshing'),
+      bound: saved.grant.providerExpiresAtMs - saved.grant.savedAtMs, refresh: f.counts.refresh, form: f.refreshForms[0], observed: f.account.observe(), invalidations: f.invalidations };
   });
-  expect(result).toMatchObject({ cap: 10000, current: false, refused: true, noApi: true, saved: true, reason: 'expired', invalidations: 1 });
+  expect(result).toMatchObject({ cap: 10000, lapsed: { current: false, canRefresh: true, user: '12345', observed: { connected: false, hasSavedGrant: true, state: 'failed' }, invalidations: 1 },
+    status: 200, api: 1, usedRenewed: true, neverOldAfterExpiry: true, renewed: true, marker: false, bound: 3600000, refresh: 1,
+    form: ['client_id', 'grant_type', 'refresh_token'], observed: { connected: true, state: 'connected' }, invalidations: 1 });
+  expect(result.lapsed.observed).not.toHaveProperty('reason');
+  expect(result.observed).not.toHaveProperty('reason');
+});
+
+// User decision 2026-12-02: "let the provider limit such things. and let's refresh when we can".
+test('Twitch rejecting the access token on validation or Helix use refreshes the pair once', async ({ page }) => {
+  await fixture(page); await connect(page);
+  const validation = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.flags.rejected = ['SYNTHETIC_ACCESS'];
+    const checked = await f.account.check(), saved = await f.store.read(f.id);
+    return { checked, refresh: f.counts.refresh, renewed: saved.grant.accessToken === 'SYNTHETIC_RENEWED', current: f.account.current(), revoke: f.counts.revoke };
+  });
+  expect(validation).toEqual({ checked: 'connected', refresh: 1, renewed: true, current: true, revoke: 0 });
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  await fixture(page); await connect(page);
+  const helix = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.flags.apiRejected = ['SYNTHETIC_ACCESS'];
+    const response = await f.account.request('https://api.twitch.tv/helix/users?id=12345');
+    const retried = f.apiTokens.length === 2 && f.apiTokens[0] === 'SYNTHETIC_ACCESS' && f.apiTokens[1] === 'SYNTHETIC_RENEWED';
+    f.flags.apiRejected = ['SYNTHETIC_RENEWED']; f.flags.refreshFrom = 'SYNTHETIC_ROTATED';
+    const again = await f.account.request('https://api.twitch.tv/helix/users?id=12345');
+    return { status: response.status, retried, again: again.status, refresh: f.counts.refresh, api: f.counts.api, current: f.account.current() };
+  });
+  // The second refresh rotates again; its repeated request's 401 is returned to the caller.
+  expect(helix).toEqual({ status: 200, retried: true, again: 401, refresh: 2, api: 4, current: true });
+});
+
+test('concurrent users share one refresh of the same pair', async ({ page }) => {
+  // Queued requests on one controller: the second uses the first one's result.
+  await fixture(page, { tokenExpiry: 10, holdRefresh: true }); await connect(page);
+  await page.evaluate(() => {
+    const f = (window as any).accountTest; f.clock.wall += 11000; f.clock.mono += 11000;
+    f.first = f.account.request('https://api.twitch.tv/helix/users?id=12345').then((r: Response) => r.status);
+    f.queued = f.account.request('https://api.twitch.tv/helix/videos?id=12345').then((r: Response) => r.status);
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.refresh)).toBe('function');
+  const queued = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.gates.refresh();
+    return { first: await f.first, queued: await f.queued, refresh: f.counts.refresh, renewed: f.apiTokens.every((token: string) => token === 'SYNTHETIC_RENEWED') };
+  });
+  expect(queued).toEqual({ first: 200, queued: 200, refresh: 1, renewed: true });
+  await page.evaluate(() => (window as any).accountTest.account.dispose());
+  // Separate controllers, as in other tabs: one shares the flight, a later one
+  // finds the in-flight marker and waits for its result instead of failing.
+  await fixture(page, { tokenExpiry: 10, holdRefresh: true }); await connect(page);
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'),
+      { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
+    f.clock.wall += 11000; f.clock.mono += 11000;
+    const peer = new TwitchAppAccount(f.id, { ...f.options, store: new TwitchAppAccountStore() }); f.peers.push(peer);
+    f.checks = [f.account.check(), peer.check()];
+  });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.refresh)).toBe('function');
+  const controllers = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts'),
+      { TwitchAppAccountStore } = await import('/harness/src/twitch-app-account-store.ts');
+    const late = new TwitchAppAccount(f.id, { ...f.options, store: new TwitchAppAccountStore() }); f.peers.push(late);
+    const lateCheck = late.check(); await new Promise(resolve => setTimeout(resolve, 50)); f.gates.refresh();
+    return { outcomes: [...await Promise.all(f.checks), await lateCheck], refresh: f.counts.refresh,
+      renewed: (await f.store.read(f.id)).grant.accessToken === 'SYNTHETIC_RENEWED' };
+  });
+  expect(controllers).toEqual({ outcomes: ['connected', 'connected', 'connected'], refresh: 1, renewed: true });
+});
+
+test('a rejected, lost, late or mismatched refresh requires reconnecting and never resends the old refresh token', async ({ page }) => {
+  for (const change of [{ refreshStatus: 400 }, { refreshStatus: 401 }, { refreshFailure: true }, { refreshStatus: 503 }, { renewedUser: '99999' }, { late: true }]) {
+    await fixture(page, { ...change, holdRefresh: 'late' in change }); await connect(page);
+    if ('late' in change) {
+      await page.evaluate(() => { const f = (window as any).accountTest; f.flags.rejected = ['SYNTHETIC_ACCESS']; f.checking = f.account.check(); });
+      await expect.poll(() => page.evaluate(() => typeof (window as any).accountTest.gates.refresh)).toBe('function');
+      await page.evaluate(() => { const f = (window as any).accountTest; f.clock.mono += 30000; f.gates.refresh(); });
+    }
+    const result = await page.evaluate(async () => {
+      const f = (window as any).accountTest; f.flags.rejected = ['SYNTHETIC_ACCESS'];
+      const checked = await (f.checking ?? f.account.check()), observed = f.account.observe(), saved = await f.store.read(f.id);
+      const peer = new (await import('/harness/src/twitch-app-account.ts')).TwitchAppAccount(f.id, f.options); f.peers.push(peer);
+      const validations = f.counts.validate, again = await f.account.check(), restoredPeer = await peer.restore();
+      return { checked, observed, marker: saved.grant.refreshing === true, again, restoredPeer, refresh: f.counts.refresh, noValidation: f.counts.validate === validations,
+        canRefresh: f.account.canRefresh(), current: f.account.current() };
+    });
+    expect(result).toMatchObject({ checked: 'failed', observed: { connected: false, hasSavedGrant: true, state: 'failed', reason: 'expired' }, marker: true,
+      again: 'failed', restoredPeer: 'failed', refresh: 1, noValidation: true, canRefresh: false, current: false });
+    // Reconnecting replaces the marker with a fresh pair and revokes the old access token.
+    const reconnected = await page.evaluate(async () => {
+      const f = (window as any).accountTest; f.flags = Object.assign(f.flags, { accessToken: 'SYNTHETIC_NEW', rejected: [], renewedUser: undefined });
+      const reconnect = await f.account.reconnect(); f.clock.mono += 1000; f.clock.wall += 1000;
+      const poll = await f.account.poll(), saved = await f.store.read(f.id);
+      return { reconnect, poll, current: f.account.current(), fresh: saved.grant.accessToken === 'SYNTHETIC_NEW' && !Object.keys(saved.grant).includes('refreshing'),
+        revokedOld: f.revoked.includes('SYNTHETIC_ACCESS') };
+    });
+    expect(reconnected).toEqual({ reconnect: 'challenge', poll: 'authorized', current: true, fresh: true, revokedOld: true });
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+});
+
+test('temporary validation answers keep the saved pair without refreshing it', async ({ page }) => {
+  for (const status of [429, 500, 503]) {
+    await fixture(page); await connect(page);
+    const result = await page.evaluate(async status => {
+      const f = (window as any).accountTest, before = await f.store.read(f.id); f.flags.validationStatus = status;
+      const failed = await f.account.check(), observation = f.account.observe(), after = await f.store.read(f.id);
+      f.flags.validationStatus = 200; const retry = await f.account.check();
+      return { failed, observation, unchanged: before.revision === after.revision, refresh: f.counts.refresh, retry, current: f.account.current() };
+    }, status);
+    expect(result).toMatchObject({ failed: 'failed', observation: { connected: false, hasSavedGrant: true, reason: 'network' }, unchanged: true, refresh: 0, retry: 'connected', current: true });
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+  // A Forget racing nothing: a store failure before the marker also keeps the pair.
+  await fixture(page, { tokenExpiry: 10 }); await connect(page);
+  const unreadable = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    f.clock.wall += 11000; f.clock.mono += 11000; await f.account.dispose(); let reads = 0;
+    const failing = { read: (id: string) => ++reads === 2 ? Promise.reject(Error('Owned storage')) : f.store.read(id),
+      replace: f.store.replace.bind(f.store), clear: f.store.clear.bind(f.store), subscribe: f.store.subscribe.bind(f.store) };
+    f.account = new TwitchAppAccount(f.id, { ...f.options, store: failing });
+    const first = await f.account.check(), saved = await f.store.read(f.id), second = await f.account.check();
+    return { first, kept: saved.grant.accessToken === 'SYNTHETIC_ACCESS' && !Object.keys(saved.grant).includes('refreshing'), second, refresh: f.counts.refresh };
+  });
+  expect(unreadable).toEqual({ first: 'failed', kept: true, second: 'connected', refresh: 1 });
+});
+
+test('a refreshed pair carries only its own provider expiry and zero or omitted means unbounded', async ({ page }) => {
+  for (const flags of [{ refreshExpiry: 0, renewedValidationExpiry: 0 }, { omitRefreshExpiry: true, renewedValidationExpiry: 0 }, { refreshExpiry: 7200, renewedValidationExpiry: 0 }]) {
+    await fixture(page, { tokenExpiry: 10, ...flags }); await connect(page);
+    const result = await page.evaluate(async () => {
+      const f = (window as any).accountTest; f.clock.wall += 11000; f.clock.mono += 11000;
+      const checked = await f.account.check(), saved = await f.store.read(f.id);
+      f.clock.wall += 30 * 24 * 60 * 60 * 1000; f.clock.mono += 30 * 24 * 60 * 60 * 1000;
+      return { checked, bound: saved.grant.providerExpiresAtMs === null ? null : saved.grant.providerExpiresAtMs - saved.grant.savedAtMs,
+        anchored: saved.grant.savedAtMs === f.clock.wall - 30 * 24 * 60 * 60 * 1000, currentLater: f.account.current(), refresh: f.counts.refresh };
+    });
+    expect(result).toEqual(flags.refreshExpiry === 7200 ? { checked: 'connected', bound: 7200000, anchored: true, currentLater: false, refresh: 1 } :
+      { checked: 'connected', bound: null, anchored: true, currentLater: true, refresh: 1 });
+    await page.evaluate(() => (window as any).accountTest.account.dispose());
+  }
+});
+
+test('refresh and its failures put no credential into console output, observations or errors', async ({ page }) => {
+  const output: string[] = [];
+  page.on('console', message => output.push(message.text())); page.on('pageerror', error => output.push(String(error)));
+  await fixture(page, { tokenExpiry: 10 }); await connect(page);
+  const texts = await page.evaluate(async () => {
+    const f = (window as any).accountTest, texts: string[] = [];
+    f.clock.wall += 11000; f.clock.mono += 11000;
+    await f.account.request('https://api.twitch.tv/helix/users?id=12345'); texts.push(JSON.stringify(f.account.observe()));
+    f.flags.rejected = ['SYNTHETIC_RENEWED']; f.flags.refreshFrom = 'SYNTHETIC_ROTATED'; f.flags.refreshStatus = 400;
+    try { await f.account.request('https://api.twitch.tv/helix/users?id=12345'); } catch (error) { texts.push(String(error), (error as Error).message); }
+    texts.push(JSON.stringify(f.account.observe()));
+    return texts;
+  });
+  expect(texts.length).toBe(4);
+  expect([...texts, ...output].join('\n')).not.toMatch(/SYNTHETIC_|PRIVATE_SYNTHETIC|refresh_token=/);
 });
 
 test('temporary validation failure retains the exact stored record for Retry without falsely connected status', async ({ page }) => {

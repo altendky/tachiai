@@ -1,5 +1,5 @@
 const refused = () => Error('ABEMA response refused.');
-export function abemaAppJson(text: string, maximum = 512 * 1024): unknown {
+export function abemaAppJson(text: string, maximum = 512 * 1024, limit = 32000): unknown {
   if (typeof text !== 'string' || new TextEncoder().encode(text).length > maximum) throw refused();
   let cursor = 0, nodes = 0;
   const space = () => { while (cursor < text.length && /[\x20\t\r\n]/.test(text[cursor])) cursor++; };
@@ -21,7 +21,7 @@ export function abemaAppJson(text: string, maximum = 512 * 1024): unknown {
     throw refused();
   };
   const visit = (depth: number): void => {
-    space(); if (++nodes > 32000 || depth > 36) throw refused();
+    space(); if (++nodes > limit || depth > 36) throw refused();
     if (text[cursor] === '"') { string(); return; }
     if (text[cursor] === '{' || text[cursor] === '[') {
       const object = text[cursor++] === '{', end = object ? '}' : ']', keys = new Set<string>(); let count = 0;

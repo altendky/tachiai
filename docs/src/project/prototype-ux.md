@@ -153,10 +153,10 @@ three-dot menu. Tap a row to configure it. Dropping a drag saves the order; the
 handle's menu also supports moving earlier or later. Delete asks for confirmation
 and removes that instance and its streams from the configured setup, preserving
 shared routes and other instances. All instances may be removed; an explicitly
-empty registry stays empty, and adding again creates a fresh identity. Removal
-does not yet stop an already-running session; under the
-[settings-change rule](#automatic-route-recovery) decided on 2026-12-03 it will
-stop that session's feeds with "This provider was removed." Removal does not
+empty registry stays empty, and adding again creates a fresh identity. Under the
+[settings-change rule](#automatic-route-recovery) decided on 2026-12-03,
+removal stops an already-running session's feeds with "This provider was
+removed." on web and desktop; Android does not yet stop them. Removal does not
 erase the instance's other orphaned encrypted records, but it clears its saved
 ABEMA or Twitch account through that provider's Forget path ([#893](https://github.com/altendky/tachiai/issues/893),
 [#924](https://github.com/altendky/tachiai/issues/924)). Missing identities
@@ -1303,8 +1303,9 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   continues past it. Opening a new viewer still runs startup selection in
   configured order.
 - **Settings changed during playback.** Decided on 2026-12-03, with the
-  wording approved by the user ("Use these"); not yet implemented
-  ([core route ownership engine](core-route-ownership.md#r12-configuration-change-during-playback)).
+  wording approved by the user ("Use these"); implemented on web and desktop
+  through the shared [core route ownership engine](core-route-ownership.md#r12-configuration-change-during-playback),
+  not yet on Android.
   Route changes move the feeds at once, without the retry burst, under the
   rules above:
   - **Route edited** (the profile in use changed): the edited route is tried

@@ -28,6 +28,9 @@ export interface TwitchAppGrant {
   validatedAtMs: number;
   // Only Twitch bounds a grant's lifetime; null when it states none (2026-12-02).
   providerExpiresAtMs: number | null;
+  // Durable marker written before a single-use refresh request. A record left
+  // with it (lost response, closed page, rejected refresh) needs reconnecting.
+  refreshing?: true;
 }
 export interface TwitchAppStoredAccount { schema: 1; instanceId: string; revision: string; grant: TwitchAppGrant | null }
 export interface TwitchAppAccountStorage {
@@ -41,9 +44,10 @@ const grantKeys = ['clientId', 'userId', 'login', 'scopes', 'accessToken', 'refr
 // Records saved before 2026-12-02 also carry Tachiai's former seven-day local
 // retention deadline. It no longer bounds access and is dropped when read.
 const legacyGrantKeys = [...grantKeys, 'retentionUntilMs'];
+const refreshingGrantKeys = [...grantKeys, 'refreshing'];
 export function validateTwitchAppGrant(value: unknown): TwitchAppGrant {
-  const legacy = accountRecord(value, legacyGrantKeys);
-  if (!legacy && !accountRecord(value, grantKeys) || legacy && !integer(value.retentionUntilMs) ||
+  const legacy = accountRecord(value, legacyGrantKeys), refreshing = accountRecord(value, refreshingGrantKeys);
+  if (!legacy && !refreshing && !accountRecord(value, grantKeys) || legacy && !integer(value.retentionUntilMs) || refreshing && value.refreshing !== true ||
     value.clientId !== TWITCH_PROOF_CLIENT || !validTwitchAppUser(value.userId) ||
     value.login !== null && !validTwitchAppLogin(value.login) || !validTwitchAppAccess(value.accessToken) || !validTwitchAppRefresh(value.refreshToken) ||
     value.retiringAccessToken !== null && (!validTwitchAppAccess(value.retiringAccessToken) || value.retiringAccessToken === value.accessToken) ||

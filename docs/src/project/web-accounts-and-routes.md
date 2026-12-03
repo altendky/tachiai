@@ -9,9 +9,10 @@ or installed local service is selected. The private-server versus multi-user
 backend question is withdrawn; it is not a prerequisite for app implementation.
 
 The app's public IndexedDB setup follows this direction. Twitch authorization
-uses a separate browser-local, instance-bound store with expiry checks and
-disconnect/revocation behavior. Automatic grant refresh and ABEMA account
-connection remain unimplemented in the web app. The desktop (Electron) app
+uses a separate browser-local, instance-bound store with expiry checks,
+[automatic grant refresh](twitch-catalog-authorization.md#web-and-desktop-refresh--2026-12-02)
+and disconnect/revocation behavior. ABEMA account connection remains
+unimplemented in the web app. The desktop (Electron) app
 now connects ABEMA accounts by observing ABEMA's own sign-in in a separate
 main-process window ([#882](https://github.com/altendky/tachiai/issues/882),
 [desktop README](../../../apps/desktop/README.md)); that observation is not

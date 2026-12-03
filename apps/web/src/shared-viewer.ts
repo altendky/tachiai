@@ -288,7 +288,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`mute-${side}`).hidden = !selected;
       for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !selected;
       // Android's feed message and recovery action (#971); both name their feed.
-      const view = feedPane({ ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
+      const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
         notAiringCheckedAt: state.notAiringCheckedAt[side] }, Date.now());
       if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);

@@ -91,6 +91,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           relativePlan: delta => owner.relativePlan(delta), seekRelative: (delta, full, dispatched) => owner.seekRelative(delta, full, dispatched),
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
           failure: () => owner.failure?.(),
+          ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),
           dispose: () => closing ??= Promise.resolve().then(() => owner.dispose()).then(() => { lease.owners.delete(owner); }),
         };
       };

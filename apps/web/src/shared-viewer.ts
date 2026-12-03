@@ -1,12 +1,13 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type TimingCore } from './player';
+import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type Side } from './pair';
 import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } from './quality';
 import { controlDockWidth, reservingPanel, viewerLayout, type ViewerLayout } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetAction, pairOffsetView } from './pair-offset';
-import { PLAYBACK_NOTICE_TEXT } from './playback-failure';
+import { feedPane } from './feed-pane';
 import './pair-style.css';
 
 
@@ -70,6 +71,22 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     repeatOwner = undefined;
   };
   const resetPointers = () => { stopRepeat(); for (const reset of resetGestures) reset(); };
+  // The viewer keeps the screen on while it is open, also while every feed
+  // waits for its show (#587), where the browser allows a screen wake lock.
+  // The browser releases it when the page is hidden; a refusal is not retried
+  // until the page is shown again.
+  let wakeLock: WakeLockSentinel | undefined, wakeRequested = false, wakeRefused = false, wakeWanted = false;
+  const keepAwake = (wanted: boolean) => {
+    wakeWanted = wanted;
+    if (!wanted) { const lock = wakeLock; wakeLock = undefined; void lock?.release().catch(() => {}); return; }
+    if (wakeLock && !wakeLock.released || wakeRequested || wakeRefused || document.visibilityState !== 'visible' ||
+        typeof navigator.wakeLock?.request !== 'function') return;
+    wakeRequested = true;
+    navigator.wakeLock.request('screen').then(lock => {
+      wakeRequested = false;
+      if (wakeWanted && !disposed) wakeLock = lock; else void lock.release().catch(() => {});
+    }, () => { wakeRequested = false; wakeRefused = true; });
+  };
 
   const layout = () => {
     if (!pair) return;
@@ -118,6 +135,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (renderedPlaying && !state.desiredPlaying) controls = true;
     renderedPlaying = state.desiredPlaying;
     navigation?.update({ mode: state.mode, presentation: pair.revision, controls, panel, menu });
+    keepAwake(state.mode === 'viewer');
     element('picker').hidden = bootstrap.picker === false || state.mode !== 'sources';
     element('viewer').hidden = state.mode !== 'viewer';
     if (bootstrap.picker !== false) {
@@ -156,14 +174,18 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !shown;
       const label = fixtures.find((source) => source.id === state.selected[side])?.label ?? side;
       element(`chip-${side}`).textContent = `${side} · ${label}`;
-      const message = element(`message-${side}`);
-      const failed = feed?.state === 'failed' || state.results[side] === 'failed';
-      message.hidden = !failed && feed?.state === 'ready';
-      const notice = failed ? state.failures[side]?.notice : undefined;
-      message.querySelector('span')!.textContent = failed ? notice ? PLAYBACK_NOTICE_TEXT[notice] : 'Playback failed.' :
-        state.retrying[side] ? 'Retrying this feed…' : 'Preparing this feed…';
-      element(`retry-${side}`).hidden = !failed;
-      element<HTMLButtonElement>(`retry-${side}`).disabled = state.busy || state.retrying[side];
+      // Android's feed message and recovery action (#971); the action names its feed.
+      const view = feedPane({ ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
+        retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
+        notAiringCheckedAt: state.notAiringCheckedAt[side] }, Date.now());
+      element(`message-${side}`).hidden = view.hidden;
+      element(`message-${side}`).querySelector('span')!.textContent = view.text;
+      const recovery = element<HTMLButtonElement>(`retry-${side}`);
+      recovery.hidden = !view.action;
+      recovery.textContent = view.action?.label ?? '';
+      if (view.action) recovery.setAttribute('aria-label', `${side} · ${label} · ${view.action.label}`);
+      else recovery.removeAttribute('aria-label');
+      recovery.disabled = !view.action?.enabled;
       const muted = side === 'A' ? state.mix.muteA : state.mix.muteB;
       element(`mute-${side}`).textContent = `${muted ? 'Unmute' : 'Mute'} ${side}`;
       element(`mute-${side}`).setAttribute('aria-pressed', String(muted));
@@ -229,6 +251,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     try {
       renderPresentation();
       const state = pair.observe();
+      mediaKeys.sync(state);
       if (state.qualityStore === 'ready') readyResolve();
       else if (state.qualityStore === 'failed') readyReject(new Error('Quality defaults unavailable.'));
     } catch (error) {
@@ -323,7 +346,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     generated.push(row); element('source-list').append(row);
   }
   for (const side of SIDES) {
-    element(`retry-${side}`).onclick = () => { reveal(); void pair.retry(side); };
+    element(`retry-${side}`).onclick = () => { reveal(); void pair.recover(side); };
     element(`mute-${side}`).onclick = () => {
       const mix = pair.observe().mix;
       pair.setMix(side === 'A' ? { muteA: !mix.muteA } : { muteB: !mix.muteB }); reveal();
@@ -340,6 +363,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   element('sources').onclick = () => { void navigation?.sources(); };
   if (bootstrap.picker !== false) element('back').onclick = () => { void back(); };
   element('transport').onclick = () => { if (pair.observe().desiredPlaying) pair.pause(); else void pair.play(); reveal(); };
+  // Media keys use the same transport (viewer-media-keys.ts).
+  const mediaKeys = viewerMediaKeys(pair);
   element('audio').onclick = () => toggle('audio');
   element('timing').onclick = () => toggle('timing');
   element('more').onclick = () => { stopRepeat(); menu = !menu; reveal(); };
@@ -440,7 +465,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   window.addEventListener('pageshow', () => { navigation?.resume(); }, { signal: events.signal });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') retirePage();
-    else navigation?.resume();
+    else { wakeRefused = false; navigation?.resume(); if (!disposed) keepAwake(pair.observe().mode === 'viewer'); }
   }, { signal: events.signal });
   const resize = new ResizeObserver(layout);
   resize.observe(element('viewer')); resize.observe(element('panel-body')); resize.observe(element('dock').querySelector('nav')!);
@@ -472,10 +497,11 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     dispose() {
       if (disposed) return;
       if (!stopped) throw new Error('Viewer still owns playback.');
-      disposed = true; resetPointers(); clearIdle(); events.abort(); resize.disconnect(); navigation?.dispose();
+      disposed = true; keepAwake(false); resetPointers(); clearIdle(); events.abort(); resize.disconnect(); navigation?.dispose();
       pair.release();
       for (const [value, previous] of touched) for (const [key, handler] of previous) Reflect.set(value, key, handler);
       for (const value of generated) value.remove();
+      mediaKeys.dispose();
       element('viewer').hidden = true;
     },
   };

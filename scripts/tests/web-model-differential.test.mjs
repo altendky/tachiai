@@ -11,9 +11,13 @@
 // when the actual disagreements differ from the register in either direction,
 // so a new difference or a removed one is noticed. Suites without a legacy
 // TypeScript equivalent are listed in the register's `skipped`.
+//
+// Link parsing on web and desktop now calls the model itself (through the
+// Node build here), so those adapters check the TypeScript wrappers: their
+// projections and refusals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
+import { createRequire, register } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -27,11 +31,14 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, catalog, config, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
-  pairStore] = await Promise.all([web('app-public-links'), web('twitch-app-catalog'), web('app-config'), web('quality'),
+const [links, config, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
+  pairStore] = await Promise.all([web('app-public-links'), web('app-config'), web('quality'),
   web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
   desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
 const qualityStore = await web('app-quality-store');
+// The page loads the model's browser build; Node runs its Node build.
+const model = createRequire(import.meta.url)(join(root, 'build/core/node/tachiai_model_web.js'));
+(await web('app-model-loader')).provideAppModel(model);
 
 // --- vector values -------------------------------------------------------
 
@@ -148,14 +155,14 @@ const validResponse = { status: 200, body: JSON.stringify({ client_id: 'ue6666qo
 const adapters = {
   parse_abema_link: {
     legacy: async ({ input }) => {
-      const entry = await attempt(() => links.localPublicLink('abema', input) ?? REFUSED);
+      const entry = await attempt(async () => (await links.localPublicLink('abema', input)) ?? REFUSED);
       return typeof entry === 'string' ? entry : { resource: { ...entry.resource, intent: lowerIntent(entry.resource.intent) }, title: entry.title };
     },
     expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : { resource: plainResource(value.resource), title: value.title }; },
   },
   parse_twitch_input: {
     legacy: async ({ input }) => {
-      const value = await attempt(() => catalog.twitchPublicInput(input));
+      const value = await attempt(() => links.twitchPublicInput(model, input) ?? REFUSED);
       if (typeof value === 'string') return value;
       return { kind: { broadcaster: 'broadcasterId', login: 'login', video: 'videoId' }[value.kind], value: value.identity };
     },
@@ -165,7 +172,7 @@ const adapters = {
   'parse_twitch_input [local import]': {
     function: 'parse_twitch_input',
     legacy: async ({ input }) => {
-      const entry = await attempt(() => links.localPublicLink('twitch', input) ?? REFUSED);
+      const entry = await attempt(async () => (await links.localPublicLink('twitch', input)) ?? REFUSED);
       return typeof entry === 'string' ? entry : { video: entry.resource.identity };
     },
     expected: expected => { const value = ok(expected); return value !== REFUSED && value.kind === 'videoId' ? { video: value.id } : REFUSED; },

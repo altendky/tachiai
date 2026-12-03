@@ -261,20 +261,24 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     const field = node('label', undefined, 'name-field'), input = node('input'), feedback = node('p');
     field.append(node('span', 'Provider URL or channel'), input); input.type = 'text'; input.maxLength = 2048; input.autocomplete = 'off';
     const preview = node('div'), actions = node('div', undefined, 'dialog-actions');
-    let resolved: ReturnType<typeof localPublicLink>, saving = false, committing = false;
+    let resolved: Awaited<ReturnType<typeof localPublicLink>>, saving = false, committing = false;
     const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); }, { signal: lifetime.signal });
     const submit = button('Add', () => {
       if (saving) return;
       if (!resolved) {
-        if (provider.service === 'abema' && !localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
-          feedback.textContent = 'Enter a supported public ABEMA URL.'; return;
-        }
         const metadata = (accounts?.canDiscover?.(provider) ?? accounts?.observe(provider)?.connected) && accounts?.lookup;
-        saving = true; submit.disabled = true; input.disabled = true; feedback.textContent = 'Resolving stream…';
+        saving = true; submit.disabled = true; input.disabled = true;
         void (async () => {
           try {
-            resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : localPublicLink(provider.service, input.value);
+            // The link parsers are the shared model's, loaded on first use.
+            if (provider.service === 'abema' && !await localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
+              if (lifetime.signal.aborted) return;
+              input.disabled = false; feedback.textContent = 'Enter a supported public ABEMA URL.'; return;
+            }
+            if (lifetime.signal.aborted) return;
+            feedback.textContent = 'Resolving stream…';
+            resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw Error('Invalid link');
             preview.append(node('strong', resolved.title), node('p', `${resolved.resource.intent === 'COLLECTION' ? 'Show / series · choose an item before playback' : resolved.resource.intent === 'CHANNEL' ? 'Ongoing channel' : resolved.resource.intent === 'BROADCAST' ? 'Specific broadcast' : 'On-demand video'} · Availability unknown`));

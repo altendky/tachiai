@@ -554,6 +554,15 @@ import preview, whose configuration it already holds, with the browser's
 WebCrypto X25519, as the browser's own route store does for its summaries.
 Android derives it with its Kotlin X25519 implementation.
 
+Public links (ABEMA and Twitch) on the web and desktop are parsed by the
+shared data model (`packages/model`) rather than a TypeScript port. The page
+loads the model's own WebAssembly module, `tachiai_model_web`, on first use
+(adding or looking up a link), never with the viewer, which loads only the
+playback core. Before a string reaches the model, the page refuses one that is
+not well-formed UTF-16, which the binding would otherwise alter. Android still
+runs its Kotlin parsers, which the model reproduces except for the decided
+rules ([core data model](core-data-model.md#decisions-2026-12-03)).
+
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's
 guest legacy channel path and its slot checks (`native-bootstrap.js`), split

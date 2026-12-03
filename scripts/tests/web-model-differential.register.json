@@ -2,42 +2,6 @@
  "description": "Known disagreements between the model's conformance vectors and the existing web/desktop TypeScript (scripts/tests/web-model-differential.test.mjs). Each reason cites the design's drift item or decision (docs core-data-model.md); the adopted rule is the design's.",
  "disagreements": [
   {
-   "case": "links-abema/parse-abema-link.json :: trailing tab (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-abema/parse-abema-link.json :: trailing line feed (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-abema/parse-abema-link.json :: trailing CRLF (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-abema/parse-abema-link.json :: empty userinfo",
-   "reason": "Drift 16: WHATWG URL drops an empty userinfo, so the web accepts https://@host/...; the shared rule (Android) refuses it."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: trailing tab (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab or LF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: trailing line feed (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab or LF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: uppercase scheme (Q2)",
-   "reason": "Q2 (drift 15): the web's connected Twitch parser requires lowercase https://; the shared rule accepts any scheme case."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: empty userinfo",
-   "reason": "Drift 16: WHATWG URL drops an empty userinfo, so the web accepts https://@host/...; the shared rule (Android) refuses it."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: unparsable URL",
-   "reason": "Drift 17: the web's connected parser throws an uncaught TypeError from new URL(); the shared parser returns InvalidInput."
-  },
-  {
    "case": "migrate-desktop-grants/migrate-from-desktop-abema-grant.json :: duplicate key (JSON.parse kept the last)",
    "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key; the model refuses duplicates. Not a numbered drift item."
   },

@@ -51,10 +51,12 @@ test('Twitch live accepts a next-page cursor beside its one stream and refuses a
 
 test('Twitch resource parsing and explicit live refusal never dispatch an alternate source', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { twitchPublicInput, TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    const { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    const { twitchPublicInput } = await import('/harness/src/app-public-links.ts'), { loadAppModel } = await import('/harness/src/app-model-loader.ts');
+    const model = await loadAppModel();
     const { prepareTwitchAppSource } = await import('/harness/src/twitch-app-source.ts');
     const invalid = ['https://www.twitch.tv/videos/123?token=secret', 'https://user:password@twitch.tv/sample', 'https://twitch.tv/a/../sample', 'https://twitch.tv/%73ample', 'https://twitch.tv/directory', '0'];
-    const rejected = invalid.map(value => { try { twitchPublicInput(value); return false; } catch { return true; } });
+    const rejected = invalid.map(value => twitchPublicInput(model, value) === undefined);
     const requests: string[] = [];
     const account = { request: async (raw: string) => {
       const url = new URL(raw); requests.push(url.pathname);

@@ -1,4 +1,6 @@
 import type { AppResource, AppStream } from './app-config';
+import { loadAppModel } from './app-model-loader';
+import { twitchPublicInput } from './app-public-links';
 
 export interface TwitchAccountRequests {
   request(url: string, options?: { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }): Promise<Response>;
@@ -31,25 +33,6 @@ export async function twitchAppJson(response: Response): Promise<Record<string, 
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 
-const reserved = new Set(['directory', 'videos', 'settings', 'downloads', 'login', 'signup', 'subscriptions', 'inventory', 'wallet', 'search', 'p', 'jobs', 'turbo', 'prime', 'friends', 'messages', 'moderator', 'broadcast', 'creatorcamp']);
-export function twitchPublicInput(input: string): { kind: 'login' | 'broadcaster' | 'video'; identity: string } {
-  if (input.length < 1 || input.length > 2048 || /[\p{Cc}\p{Cf}]/u.test(input)) throw refused();
-  const value = input.trim();
-  if (/^[1-9][0-9]{0,31}$/.test(value)) return { kind: 'broadcaster', identity: value };
-  if (/^[0-9]+$/.test(value)) throw refused();
-  if (login(value.toLowerCase())) return { kind: 'login', identity: value.toLowerCase() };
-  if (!value.startsWith('https://') || /[%?#\\]/.test(value)) throw refused();
-  const url = new URL(value);
-  if (!['twitch.tv', 'www.twitch.tv'].includes(url.hostname) || url.port || url.username || url.password) throw refused();
-  const path = value.slice(value.indexOf('/', 8));
-  if (path !== url.pathname) throw refused();
-  const video = /^\/videos\/([1-9][0-9]{0,31})\/?$/.exec(path);
-  if (video) return { kind: 'video', identity: video[1] };
-  const channel = /^\/([A-Za-z0-9_]{1,64})\/?$/.exec(path)?.[1].toLowerCase();
-  if (!channel || reserved.has(channel)) throw refused();
-  return { kind: 'login', identity: channel };
-}
-
 export class TwitchAppCatalog {
   constructor(private readonly account: TwitchAccountRequests) {}
   private async get(path: string, fields: Record<string, string>, signal?: AbortSignal) {
@@ -69,7 +52,9 @@ export class TwitchAppCatalog {
     return { id: user.id, login: user.login, title: user.display_name };
   }
   async lookup(input: string, signal?: AbortSignal): Promise<Entry> {
-    const parsed = twitchPublicInput(input);
+    // The model's parser (Android's): a broadcaster ID, a login, or a channel or video link.
+    const parsed = twitchPublicInput(await loadAppModel(), input);
+    if (!parsed) throw refused();
     if (parsed.kind !== 'video') {
       const user = await this.user(parsed.kind, parsed.identity, signal);
       return { resource: { kind: 'broadcaster', identity: user.id, intent: 'CHANNEL' }, title: user.title, availability: 'UNKNOWN' };

@@ -172,6 +172,35 @@ test('public links preview before Add, persist only normalized resources and rej
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
 });
 
+// The shared model's link parsers (decision Q2): surrounding white space,
+// including a pasted trailing tab or newline, and any scheme case are
+// accepted; an empty userinfo is refused (Android).
+test('public links accept surrounding white space and any scheme case but refuse empty userinfo', async ({ page }) => {
+  // The model's module loads on first use, not with the app page.
+  const modelLoaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('tachiai_model_web')));
+  expect(await modelLoaded()).toBe(false);
+  await openProvider(page);
+  await page.getByRole('button', { name: 'Add link', exact: true }).click();
+  const field = page.getByRole('textbox', { name: 'Provider URL or channel', exact: true });
+  await field.fill('https://@abema.tv/video/episode/394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Enter a supported public ABEMA URL.');
+  expect(await modelLoaded()).toBe(true);
+  await field.fill('HTTPS://abema.tv/video/episode/394-72_s10_p9999\t');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('ABEMA episode · 394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect((await setup(page)).providers[0].streams[2].resource).toEqual({ kind: 'episode', identity: '394-72_s10_p9999', intent: 'VIDEO' });
+  // A text field drops line breaks itself, so a pasted newline is checked at the parser.
+  expect(await page.evaluate(async () => {
+    const { localPublicLink } = await import('/harness/src/app-public-links.ts');
+    return [await localPublicLink('abema', 'https://abema.tv/channels/news\n'), await localPublicLink('twitch', 'Https://www.twitch.tv/videos/123\r\n'),
+      await localPublicLink('abema', 'https://abema.tv/channels/news\u0000'), await localPublicLink('abema', 'https://abema.tv/channels/\ud800')]
+      .map(entry => entry?.resource ?? null);
+  })).toEqual([{ kind: 'channel', identity: 'news', intent: 'CHANNEL' }, { kind: 'video', identity: '123', intent: 'VIDEO' }, null, null]);
+});
+
 test('provider pointer drag commits the preview once on release', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   const from = await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).boundingBox();

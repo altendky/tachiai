@@ -304,3 +304,29 @@ export const APPROVAL_TEXT = {
   region: 'ABEMA rejected this route’s region. Return to Tachiai.',
   returning: 'Returning the protected ABEMA account connection…',
 } as const;
+
+// The sign-in window: wide enough for ABEMA's desktop site, at most 90% of
+// the display's work area each way (never below its minimum), centred on it.
+export const APPROVAL_WINDOW = { width: 1280, height: 900, minWidth: 360, minHeight: 480, workAreaShare: 0.9 } as const;
+export interface ApprovalRectangle { x: number; y: number; width: number; height: number }
+export function approvalWindowBounds(workArea: ApprovalRectangle): ApprovalRectangle {
+  const side = (preferred: number, minimum: number, available: number) =>
+    Math.max(minimum, Math.min(preferred, Math.floor(available * APPROVAL_WINDOW.workAreaShare)));
+  const width = side(APPROVAL_WINDOW.width, APPROVAL_WINDOW.minWidth, workArea.width);
+  const height = side(APPROVAL_WINDOW.height, APPROVAL_WINDOW.minHeight, workArea.height);
+  // A work area smaller than the minimum keeps the window's top left (its bar) on it.
+  const x = workArea.x + Math.max(0, Math.round((workArea.width - width) / 2));
+  const y = workArea.y + Math.max(0, Math.round((workArea.height - height) / 2));
+  return { x, y, width, height };
+}
+
+// The sign-in window's bar, sized to its content as Android's heading and
+// unlimited status line are: the height its page reports (CSS pixels, times
+// its zoom), at least its 48 DIP heading and at most half the window, so
+// ABEMA's page keeps the rest. Anything but a finite number keeps the heading.
+export const APPROVAL_BAR_MIN_HEIGHT = 48;
+export function approvalBarHeight(reported: unknown, zoom: number, windowHeight: number): number {
+  const maximum = Math.max(APPROVAL_BAR_MIN_HEIGHT, Math.floor(windowHeight / 2));
+  if (typeof reported !== 'number' || !Number.isFinite(reported) || !Number.isFinite(zoom) || zoom <= 0) return APPROVAL_BAR_MIN_HEIGHT;
+  return Math.min(maximum, Math.max(APPROVAL_BAR_MIN_HEIGHT, Math.ceil(reported * zoom)));
+}

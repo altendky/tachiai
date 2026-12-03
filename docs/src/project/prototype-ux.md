@@ -1127,9 +1127,11 @@ physical-device performance result is claimed here.
 
 ### Relative timing and event marks
 
-The native viewer's Timing panel has two direct-action rows, **Advance A** and
-**Advance B**, each with 0.1 s, 0.25 s, 0.5 s, 1 s and 5 s buttons followed by
-**Mark**.
+The native viewer's Timing panel has two direct-action rows, one per feed. Each
+row is labeled **Advance** with its feed's label, for example "Advance ABEMA ·
+Sumo" ([Android source](https://github.com/altendky/tachiai/blob/2f8197483af9a63b7ec5998c3c91fc001913a8bd/apps/android/app/src/main/kotlin/net/fstab/tachiai/feature/presentation/NativePairViewer.kt#L1155-L1157);
+the web uses the same labels), and has 0.1 s, 0.25 s, 0.5 s, 1 s and 5 s
+buttons followed by **Mark**.
 A press immediately requests that feed's relative advance; there is no shared
 step selector. Descriptions name both sources and the duration, and directional
 focus follows the rows. All steps are disabled while an adjustment is busy or
@@ -1568,9 +1570,10 @@ implemented as follows and is not yet validated on a device:
     it moves forward from its frozen frame by the excess, and that net change is
     applied and saved as one change. A step that would need the feed past its
     live point is refused, and the build continues.
-  - Advance A adds to a build holding B, and Advance B to one holding A. While
-    building, TalkBack describes each step as "Building delay; adds to the
-    delay" or "Building delay; reduces the delay".
+  - The first feed's Advance row adds to a build holding the second feed, and
+    the second feed's row to one holding the first. While building, TalkBack
+    describes each step as "Building delay; adds to the delay" or "Building
+    delay; reduces the delay".
   - Mark is unavailable while building, as during any timing adjustment. A
     saved-offset restore and the offset toggle only start while the pair is
     idle, so neither can arrive during a build.

@@ -244,7 +244,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                             }
                         }
                     }
-                    if (items.isEmpty()) Text("No configured streams. Add items in Providers → Manage streams.",
+                    if (items.isEmpty()) Text("No configured streams. Add items in Providers.",
                         Modifier.padding(start = 24.dp), style = MaterialTheme.typography.bodySmall)
                     items.forEach { source ->
                         val feedChoice = source.choice
@@ -261,7 +261,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                                 }.map { (slot, choice) -> "${slot.name}: ${catalogTitle(choice.episode, choice.title, textSource)}" }.ifEmpty { listOf("Collection · choose an episode") }.forEach {
                                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 } else if (source.entry.resource.intent == CatalogIntent.COLLECTION)
-                                    Text("Collection · choose a stream in Manage streams", style = MaterialTheme.typography.bodySmall)
+                                    Text("Collection · choose a stream in Providers", style = MaterialTheme.typography.bodySmall)
                                 else if (source.entry.availability != CatalogAvailability.UNKNOWN)
                                     Text(source.entry.availability.name.lowercase().replace('_', ' '), style = MaterialTheme.typography.bodySmall)
                             }

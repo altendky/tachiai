@@ -6,6 +6,7 @@
   - [Shared Rust core](project/shared-rust-core.md)
   - [Core data model](project/core-data-model.md)
   - [Core route ownership engine](project/core-route-ownership.md)
+  - [Shared text catalog](project/shared-text-catalog.md)
   - [Provider integrations](project/provider-integrations.md)
   - [ABEMA catalog and account access](project/abema-catalog-access.md)
   - [Language assistance for provider account pages](project/provider-page-language-assistance.md)

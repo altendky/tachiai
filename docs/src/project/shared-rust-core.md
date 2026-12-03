@@ -11,11 +11,11 @@ feeds, and the web viewer for its feed failures and waiting. The third is the
 [timing engine](#timing): Advance, building delay, skip/Live/Start over, the
 pair offset session and remembered replay positions. The fourth is
 [catalog paging](#catalog-paging), which Android's and the web's Find streams
-use. The fifth is the [route ownership engine](#route-ownership), which no
-platform calls yet. The [picker](#picker) holds A/B selection and episode
-resolution for Android's source picker. The core does not own players,
-accounts, route transports, networking, secrets, persistence or a user
-interface.
+use. The fifth is the [route ownership engine](#route-ownership), which
+Android, web and desktop use. The [picker](#picker) holds A/B selection and
+episode resolution for the Android and web source pickers. The core does not
+own players, accounts, route transports, networking, secrets, persistence or a
+user interface.
 
 The [account schedules](#account-schedules) engine decides when Android renews
 ABEMA grants and validates or refreshes Twitch grants, and how Twitch device
@@ -680,12 +680,13 @@ second, rounding half up (Android with `String.format("%.1f")`).
 ported from Android's selection with its tests turned into vectors under
 `conformance/picker`:
 
-| Area | Exports | Android adapter |
-| --- | --- | --- |
-| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) |
-| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` |
-| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) |
+| Area | Exports | Android adapter | Web and desktop adapter (`app-picker.ts`) |
+| --- | --- | --- | --- |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply`; `AppConfigStore` writes |
+| Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | `pickerLegacyTwitchLive` in `AppConfigStore` |
+| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
+| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) | `PICKER_SELECTION_TEXT`, `pickerStatusLines` |
 
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
@@ -722,8 +723,24 @@ in. The vectors' `text` pins Android's English for each reason
 (`PickerTextConformanceTest` in `:app`). The identity grammars catalog
 adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
 Kotlin until the phase 2 resource identity moves in. Swapping the primary
-feed is the viewer's layout, not a picker rule, and stays native. The web
-picker still has its own rules; its switch follows separately.
+feed is the viewer's layout, not a picker rule, and stays native.
+
+The web picker, which the desktop app reuses, takes the same rules from the
+browser module, loaded with the setup: nothing is listed until both are
+ready. Its public setup keeps the A/B choices, so every setup write passes
+them through `SetupRead`, as each read does. Each stream's provider is its
+instance's service. The web plays every ABEMA path; episode choice needs the
+episode lister. Watch hands the ready feeds' streams and chosen episodes to
+playback, which checks each feed's path with `picker_playback` again. The
+web's English is checked against the vectors in `app-picker.spec.ts`. Reading
+a saved setup drops the former built-in Twitch live entries, which name a
+login, and saves that once; the picker's `SetupRead` then empties a feed that
+chose one. Each platform's store does the dropping. The rule is
+`picker_legacy_twitch_live`, with `configured_legacy_id` (Java's
+`UUID.nameUUIDFromBytes` through the RustCrypto `md-5` crate) giving each
+entry's id under its own instance. The web's `AppConfigStore` uses them;
+Android's `ConfiguredSourceStore` keeps its Kotlin `legacyTwitchLiveSource`
+and `configuredLegacyId`, which the vectors pin (JVM-computed ids).
 
 ## Account schedules
 

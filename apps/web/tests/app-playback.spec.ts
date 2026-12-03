@@ -476,19 +476,18 @@ test('the failure serializer copies only closed fields and values', async ({ pag
   });
 });
 
-test('ABEMA admits configured episodes, live channels and broadcast slots; its runtime and routes are checked after Watch', async ({ page, baseURL }) => {
+test('ABEMA admits configured episodes, live channels and broadcast slots by the shared core\'s rules', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
   const result = await page.evaluate(async () => {
-    const { BrowserAppPlayback } = await import('/harness/src/app-playback.ts');
-    const playback = new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} });
-    const source = (kind: string, identity: string, intent: string) => ({ instanceId: 'owned-instance', id: 'owned-item', service: 'abema',
-      providerName: 'ABEMA', title: 'Owned', routes: ['system'], resource: { kind, identity, intent }, availability: 'UNKNOWN' }) as any;
-    const sources = [source('episode', '394-72_s10_p8529', 'VIDEO'), source('channel', 'abema-news', 'CHANNEL'), source('slot', 'abema-news/SLOT_1', 'BROADCAST'),
-      source('slot', 'abema-news', 'BROADCAST'), source('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), source('slot', 'abema-news/../x', 'BROADCAST'),
-      source('channel', 'abema-news', 'BROADCAST'), source('channel', '-x', 'CHANNEL'), source('series', 'x', 'COLLECTION')];
-    return { supported: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }) };
+    const { loadPickerCore, pickerPlayable } = await import('/harness/src/app-picker.ts'), core = await loadPickerCore();
+    const resource = (kind: string, identity: string, intent: string) => ({ kind, identity, intent }) as any;
+    const resources = [resource('episode', '394-72_s10_p8529', 'VIDEO'), resource('channel', 'abema-news', 'CHANNEL'), resource('slot', 'abema-news/SLOT_1', 'BROADCAST'),
+      resource('slot', 'abema-news', 'BROADCAST'), resource('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), resource('slot', 'abema-news/../x', 'BROADCAST'),
+      resource('channel', 'abema-news', 'BROADCAST'), resource('channel', '-x', 'CHANNEL'), resource('series', 'x', 'COLLECTION')];
+    // A path names its provider: the same identity under Twitch plays nothing.
+    return { abema: resources.map(value => pickerPlayable(core, 'abema', value)), twitch: pickerPlayable(core, 'twitch', resources[1]) };
   });
-  expect(result).toEqual({ supported: [true, true, true, false, false, false, false, false, false], routed: true });
+  expect(result).toEqual({ abema: [true, true, true, false, false, false, false, false, false], twitch: false });
 });

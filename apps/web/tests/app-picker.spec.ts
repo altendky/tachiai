@@ -1,8 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 import { saveStreams, SAVED_STREAMS, withSavedStreams } from './app-saved-streams';
+import { PICKER_SELECTION_TEXT, pickerStatusLines, type PickerSelectionFailure, type PickerStatus } from '../src/app-picker';
+import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
 
 // The picker's selection, Watch gating, startup and recovery states match
-// Android's PrototypeSourcePicker and PrototypeActivity (#967).
+// Android's PrototypeSourcePicker and PrototypeActivity (#967). Its rules are
+// the shared core's (#991).
 const origin = 'http://127.0.0.1:4204';
 const setup = (page: Page) => page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
 const status = (page: Page) => page.locator('#app-picker-status');
@@ -23,7 +27,7 @@ async function bootFake(page: Page, options: { change?: string; desktopRestart?:
     ${options.desktopRestart ? 'window.tachiaiDesktop = { recovery: { restart: async () => { fake.restarts++; return { ok: false }; } } };' : ''}
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.change(config => { ${withSavedStreams('config')} ${options.change ?? ''} return config; });
-    void bootApp({ available: source => source.resource.kind !== 'clip', recovery: () => fake.recovery,
+    void bootApp({ recovery: () => fake.recovery,
       watch: (selection, sources, startup) => new Promise((resolve, reject) => {
         fake.watches++; fake.selection = selection; fake.startup = startup; fake.resolve = resolve; fake.reject = reject;
         startup.signal.addEventListener('abort', () => { fake.aborted = true; reject(Error('Stopped')); });
@@ -33,6 +37,79 @@ async function bootFake(page: Page, options: { change?: string; desktopRestart?:
   await expect(page.locator('#app-source-list input')).toHaveCount(options.inputs ?? 12);
 }
 const drive = (page: Page, run: string) => page.evaluate(run);
+
+test('the web renders every picker text vector exactly', async () => {
+  const suites = await loadSuites(fileURLToPath(new URL('../../../conformance/picker', import.meta.url))) as
+    { file: string; function: string; cases: { name: string; expected: any; text: string | null }[] }[];
+  const cases = (name: string) => suites.find(suite => suite.function === name)!.cases;
+  const selected = cases('picker_selection'), statuses = cases('picker_status');
+  expect(selected.length).toBeGreaterThan(100); expect(statuses.length).toBeGreaterThan(5);
+  for (const testCase of selected) expect(testCase.expected.kind === 'failed' ?
+    PICKER_SELECTION_TEXT[testCase.expected.reason as PickerSelectionFailure] : null, testCase.name).toBe(testCase.text);
+  for (const testCase of statuses) expect(pickerStatusLines(testCase.expected as PickerStatus).join('\n') || null, testCase.name).toBe(testCase.text);
+  // Every reason has its text in the vectors.
+  expect(new Set(selected.flatMap(testCase => testCase.expected.kind === 'failed' ? [testCase.expected.reason] : [])))
+    .toEqual(new Set(Object.keys(PICKER_SELECTION_TEXT)));
+});
+
+test('a saved Twitch login channel cannot play, as on Android; an offline one is unavailable first', async ({ page }) => {
+  // A login channel that is not a built-in entry stays listed, as on Android.
+  await bootFake(page, { inputs: 14, change: `config.providers[1].streams.push({ id: '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c', title: 'Twitch · Izgonnabemei · Live',
+    resource: { kind: 'channel', identity: 'izgonnabemei', intent: 'CHANNEL' }, availability: 'UNKNOWN' });` });
+  const login = page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).last();
+  await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+  await login.check();
+  await expect(selection(page)).toHaveText('Playback for a selected item is not supported yet. It stays configured.'); await expect(watch(page)).toBeDisabled();
+  await page.evaluate(async () => {
+    const { AppConfigStore } = await import('/harness/src/app-config.ts');
+    await new AppConfigStore().change(config => { config.providers[1].streams.at(-1)!.availability = 'OFFLINE'; return config; });
+  });
+  await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(14);
+  await expect(selection(page)).toHaveText('A selected item is not available now. It stays configured for later.'); await expect(watch(page)).toBeDisabled();
+});
+
+test('reading the setup drops built-in Twitch live entries once, emptying a choice of one, as Android does', async ({ page }) => {
+  const other = '12345678-1234-4234-8234-123456789abc';
+  await page.goto('app.html'); await saveStreams(page);
+  // A setup saved before this rule: the built-in Izgonnabemei (feed B) and
+  // Chillhop entries, and a second instance's own built-in entry.
+  // Android's configuredLegacyId for each (conformance/picker/configured-legacy-id.json).
+  const legacy = { izgonnabemei: '2c20ce41-4509-3e0e-9fb0-70b587271f95', chillhop: '34dea2b1-eefd-3337-a9d1-b9171cd0cdae',
+    other: 'e260206e-6ed7-3c86-9ef6-3ad206a2593b' };
+  await page.evaluate(({ legacy, other }) => new Promise<void>(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('setup', 'readwrite'), store = tx.objectStore('setup'), read = store.get('config');
+      read.onsuccess = () => {
+        const value = read.result, twitch = value.providers[1];
+        const login = (id: string, title: string, identity: string) => ({ id, title, resource: { kind: 'channel', identity, intent: 'CHANNEL' }, availability: 'UNKNOWN' });
+        twitch.streams = [login(legacy.izgonnabemei, 'Twitch · Izgonnabemei · Live', 'izgonnabemei'), login(legacy.chillhop, 'Twitch · Chillhop Radio · Live', 'chillhopradio'),
+          ...twitch.streams.slice(3)];
+        value.providers.push({ id: other, service: 'twitch', defaultName: 'Twitch 2', customName: null, routes: ['system'],
+          streams: [login(legacy.other, 'Twitch · Virtual Japan · Live', 'virtualjapan')] });
+        value.assignments.B = { itemId: legacy.izgonnabemei, instanceId: twitch.id };
+        store.put(value, 'config');
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+  }), { legacy, other });
+  await page.reload();
+  // Only the ABEMA streams and the remaining Twitch replay are listed; nothing is reported.
+  await expect(page.locator('#app-source-list input')).toHaveCount(6);
+  await expect(page.locator('#app-source-list')).not.toContainText('Izgonnabemei');
+  await expect(page.getByText('No configured streams. Add items in Providers.', { exact: true })).toHaveCount(1);
+  await expect(selection(page)).toHaveText(''); await expect(status(page)).toBeHidden(); await expect(page.locator('#app-error')).toBeHidden();
+  await expect(watch(page)).toBeEnabled();
+  // The record was rewritten without them, with feed B emptied and feed A kept.
+  const saved = await page.evaluate(() => new Promise<any>(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const read = open.result.transaction('setup').objectStore('setup').get('config');
+      read.onsuccess = () => { open.result.close(); resolve(read.result); };
+    };
+  }));
+  expect(saved.providers.map((provider: any) => provider.streams.map((stream: any) => stream.id)))
+    .toEqual([SAVED_STREAMS.abema.map(stream => stream.id), [SAVED_STREAMS.twitch[3].id], []]);
+  expect(saved.assignments).toEqual({ A: { itemId: SAVED_STREAMS.abema[0].id, instanceId: '00000000-0000-0000-0000-000000000001' }, B: null });
+});
 
 test('a removed A/B choice empties its slot and is saved, so Watch is never blocked by it', async ({ page }) => {
   await page.goto('app.html'); await saveStreams(page); await page.reload();

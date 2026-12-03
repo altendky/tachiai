@@ -123,19 +123,49 @@ they join a held device, or else start one bound to the job's `Network` that an
 ordinary lease retires rather than adopts (#275 stage 5). This is internal as
 well.
 
-Replay skip and scrub (#655 part 1) are Android-only so far: a pair skip holds
-both Media3 players, seeks both by one amount checked with the shared Rust
-relative-seek rule and resumes them, and the TV session's playback state still
-reports no position. The controlled web fixture keeps only joint Play/Pause and
-has no replay position row, skips or scrub bar; it would need the same rules
-before offering them. Its layout formula already takes the measured bar heights.
-Live skip and scrub (#660) are Android-only as well: a live target is bounded by
-the Media3 window, from its oldest point to the live point at the window's
-resolved target live offset (the default position when none is reported), and
-settled on the window's content clock. The web fixture has no live transport
-or Live control. Remembered replay positions and Start over (#655 part 2) are Android-only too:
-the web fixture does not save or resume positions. So are scrub previews (#673),
-which need the scrub bar the web fixture lacks.
+Replay and live skip and scrub (#655, #660), Live, Back to live, Start over and
+remembered replay positions run on both Android and the web viewer
+([#956](https://github.com/altendky/tachiai/issues/956)), with the shared
+core's plans, refusals, positions, steps, keys, taps and saver. The mechanisms
+differ:
+
+- **Seeks.** Android seeks each Media3 player to the planned window position.
+  The web seeks each feed by its planned movement (`seekRelative`) in the same
+  turn as the plan, and waits for the browser's `seeked` within the relative
+  step's tolerance; a refused seek rolls the moved feed back and pauses both.
+- **Live point.** Android's live point is the window's resolved target live
+  offset (the default position when none is reported), with Media3's
+  continuous live offset. A browser live window has neither, so the web's live
+  point is its seek range end, and Back to live moves that feed alone to it
+  with the core's Live plan instead of the player's default-position command.
+  The web therefore offers Back to live only for a live feed it can seek.
+- **Which feeds can skip.** A feed the web cannot seek has no transport: that
+  includes replays, where Android always seeks. The app's ABEMA and Twitch
+  players do not seek on the web yet (provider seeking awaits advertisement
+  and timeline verification, [Twitch](web-twitch-proof.md)), so only owned
+  media shows the transport there.
+- **Readiness.** A browser feed is ready to hold, skip or save once its media
+  can play and is not seeking, as for pair offsets. The web reports no
+  advertisement (#973).
+- **Resume.** Android seeks a reloaded replay before it prepares. The web
+  seeks once the replay's media is ready, after the player's own start seek,
+  and judges loading progress from the media element's buffered range with the
+  core's stall and time limits; a feed without one (a provider frame) can only
+  arrive or time out.
+- **Storage.** The desktop app keeps remembered positions in the main process,
+  encrypted with Electron `safeStorage` behind a bridge that reads only the
+  asked items, as pair offsets are kept; the browser app in its own IndexedDB
+  database, encrypted with AES-GCM and an origin-local nonextractable key. As
+  on Android, an unreadable record reads as empty and the next save replaces it.
+- **Input.** Desktop keys play the TV remote's part: Left/Right while the
+  overlay is hidden skip and flash the position, Enter reveals on Play/Pause,
+  and the scrub bar takes Left/Right with the core's steps, Enter, Escape (as
+  Back) and Up/Down. Media fast-forward/rewind keys and the system's seek
+  forward/backward skip 10 s. The phone double tap is offered for touch input;
+  a mouse click toggles the controls at once.
+
+Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
+sprite or Twitch storyboard source, and no provider replay it can scrub.
 
 ## Other implementations
 
@@ -599,8 +629,9 @@ window's page, renderer or window ends. Electron refuses the page's Screen
 Wake Lock. Media keys and the system's media controls play and pause the pair
 through its transport by `navigator.mediaSession` handlers in the app page, as
 Android TV's foreground media session routes them to the pair; Stop does
-nothing on either, and seeking does nothing until the web viewer can skip
-([#956](https://github.com/altendky/tachiai/issues/956)). Chromium routes a key to the topmost frame that has both
+nothing on either, seek forward and backward skip 10 s through the viewer's
+skip ([#956](https://github.com/altendky/tachiai/issues/956)), and a seek to a
+position does nothing, since a pair has no shared timeline. Chromium routes a key to the topmost frame that has both
 playing media and handlers, so by that rule, while only ABEMA's frames play,
 Chromium pauses or resumes their videos itself; this has not been tried with
 hardware keys.

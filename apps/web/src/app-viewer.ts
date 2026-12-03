@@ -1,6 +1,6 @@
 import { desktopKeepAwake } from './app-keep-awake-desktop';
 import { mountSharedViewer, type SharedViewer, type SharedViewerRoutes } from './shared-viewer';
-import type { PairLifecycle, PairObservation, Side } from './pair';
+import type { PairLifecycle, PairObservation, ReplayPositions, Side } from './pair';
 import type { PlayerFactory, PlayerSession, Source } from './player';
 import type { QualityStore } from './quality-store';
 import type { PairOffsets } from './pair-offset';
@@ -12,6 +12,8 @@ export interface AppViewerOptions {
   qualityStore: QualityStore;
   lifecycle: PairLifecycle;
   pairOffsets?: PairOffsets;
+  // Remembered replay positions (#655 part 2).
+  replayPositions?: ReplayPositions;
   // A selected feed's current route for Status (#732).
   routeName?(sourceId: string): string | undefined;
   // The route engine's pane text for each feed during a route switch.

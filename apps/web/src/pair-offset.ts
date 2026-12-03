@@ -116,15 +116,17 @@ export class PairOffsetSession {
   }
   bound(token: object): boolean { return this.token === token; }
 
-  // The first binding's applied offset is zero; a later one is unknown.
-  bind(token: object): void {
-    if (this.token === token) return;
+  // The first binding's applied offset is zero, or a resumed pair's
+  // displacement (null: unknown); a later one is unknown. True for the first.
+  bind(token: object, baselineMs: number | null = 0): boolean {
+    if (this.token === token) return false;
     const first = !this.boundOnce;
     this.token = token; this.boundOnce = true;
     this.command = undefined; this.enabledTarget = null; this.enabledApplied = false;
     this.restartAttempted = false;
-    this.applied = first ? 0 : null;
+    this.applied = first ? baselineMs : null;
     if (!first) { this.startupAttempted = true; this.message = 'Offset baseline changed; saved preference retained.'; }
+    return first;
   }
   invalidate(token: object, reason = 'Offset baseline is unavailable; saved preference retained.'): void {
     if (this.token !== token) return;
@@ -352,12 +354,24 @@ export class PairOffsetRun {
   retryRequested(): void { this.baselineLost = true; this.skip = this.suppressed; }
   get restartWanted(): boolean { return this.baselineLost && !this.skip; }
   // A new pair of feeds: after a retry its baseline is unknown until restored.
-  bind(token: object): void {
+  // A resumed pair starts from its resumed displacement (#655 part 2); when
+  // `restores` is false (a replay resumed beside a live feed, 2026-12-02) the
+  // saved offset is neither restored at startup nor by a later retry, until
+  // a Timing change or toggle applies and saves it.
+  bind(token: object, baselineMs: number | null = 0, restores = true): void {
     const session = this.session;
     if (!session) return;
-    session.bind(token);
+    if (session.bind(token, baselineMs) && !restores) { this.skip = this.suppressed = true; }
     if (this.baselineLost) session.invalidate(token, 'Waiting to restore the previous offset after feed recovery.');
     if (this.skip) session.skipStartup();
+  }
+  // Back to live, Live returning each feed to its own live point, or Start
+  // over moving only a replay (#660, 2026-12-02): the pair no longer holds its
+  // applied offset, and nothing restores the saved one in this viewer session.
+  baselineDropped(token: object | undefined, reason?: string): void {
+    this.skip = this.suppressed = this.baselineLost = true;
+    this.estimate.clear(); this.session?.skipStartup();
+    if (token) this.session?.invalidate(token, reason);
   }
 
   // Only settled manual and toggle changes publish a save request.

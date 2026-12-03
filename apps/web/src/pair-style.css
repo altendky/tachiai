@@ -24,6 +24,9 @@ video { object-fit: contain; pointer-events: none; }
 .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5rem; background: #17191dc0; }
 /* A provider notice keeps one sentence per line. */
 .message span { white-space: pre-line; text-align: center; }
+/* A route switch's brief notice ("Now using Tokyo 2"), above both feeds. */
+.route-notice { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; padding: .3rem .6rem;
+  background: #17191de0; color: #e8ecee; pointer-events: none; }
 #dock { position: relative; padding: .4rem; background: #25282c; max-height: 50dvh; overflow: auto; }
 #dock nav, #dock section > div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 #dock section > p { margin: .4rem; }

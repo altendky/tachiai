@@ -8,11 +8,20 @@ import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetAction, pairOffsetView } from './pair-offset';
 import { feedPane } from './feed-pane';
+import { routeStatusLines } from './app-route-text';
 import './pair-style.css';
 
 
+// The route engine's view of each feed (by its source id): its route line in
+// Status and its pane during a route switch; and the brief notice once a
+// moved feed plays again ("Now using Tokyo 2").
+export interface SharedViewerRoutes {
+  view(id: string | undefined): { status?: string; pane?: string };
+  notice(): string | undefined;
+}
 export interface SharedViewerOptions extends PairBootstrap {
   picker?: boolean;
+  routes?: SharedViewerRoutes;
   onStopped?(cleanupConfirmed: boolean, failed: boolean): void;
 }
 export interface SharedViewer {
@@ -177,7 +186,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       // Android's feed message and recovery action (#971); the action names its feed.
       const view = feedPane({ ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
-        notAiringCheckedAt: state.notAiringCheckedAt[side] }, Date.now());
+        notAiringCheckedAt: state.notAiringCheckedAt[side], route: bootstrap.routes?.view(state.selected[side]).pane }, Date.now());
       element(`message-${side}`).hidden = view.hidden;
       element(`message-${side}`).querySelector('span')!.textContent = view.text;
       const recovery = element<HTMLButtonElement>(`retry-${side}`);
@@ -227,6 +236,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     }
     element('adjustment').textContent = `${state.adjustmentValid ? 'Requested adjustment' : 'Timing anchor invalid after recovery'}: ${state.requestedAdjustmentMs} ms · not measured synchronization.`;
     renderOffset(state);
+    renderRoutes(state);
     element('observations').textContent = JSON.stringify(state, null, 2);
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
       state.qualityStore === 'failed' ? 'Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry.' :
@@ -244,6 +254,27 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (!controls || panel || menu || !state.desiredPlaying || state.mode !== 'viewer') clearIdle();
     else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; hide(); }, 4000);
     layout();
+  };
+
+  // Status's per-feed route lines and the viewer's brief route notice, in
+  // elements added beside the viewer's own while routes are reported.
+  const routeElement = (id: string, tag: string, parent: () => HTMLElement, before?: () => HTMLElement) => {
+    let value = document.getElementById(id);
+    if (!value) {
+      value = document.createElement(tag); value.id = id; generated.push(value);
+      if (before) parent().insertBefore(value, before()); else parent().append(value);
+    }
+    return value;
+  };
+  const routeLines = (state: ReturnType<PairFixture['observe']>) => !bootstrap.routes ? '' : routeStatusLines(SIDES
+    .filter(side => state.selected[side] !== undefined).map(side => [side, bootstrap.routes!.view(state.selected[side]).status]));
+  const renderRoutes = (state: ReturnType<PairFixture['observe']>) => {
+    if (!bootstrap.routes) return;
+    const lines = routeElement('route-status', 'pre', () => element('status-panel'), () => element('observations'));
+    lines.textContent = routeLines(state); lines.hidden = !lines.textContent;
+    const notice = routeElement('route-notice', 'p', () => element('stage'));
+    notice.setAttribute('role', 'status'); notice.className = 'route-notice';
+    notice.textContent = state.mode === 'viewer' ? bootstrap.routes.notice() ?? '' : ''; notice.hidden = !notice.textContent;
   };
 
   const render = () => {
@@ -377,7 +408,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Copies exactly what the Status panel shows, which already excludes URLs
   // and tokens. TV implementations have no Copy button (#908).
   element('status-copy').onclick = () => {
-    void navigator.clipboard?.writeText(element('observations').textContent ?? '').catch(() => {});
+    const lines = pair ? routeLines(pair.observe()) : '';
+    void navigator.clipboard?.writeText((lines ? lines + '\n' : '') + (element('observations').textContent ?? '')).catch(() => {});
     reveal();
   };
   element('centre').onclick = () => { pair.setMix({ balance: 50 }); reveal(); };

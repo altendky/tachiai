@@ -1,6 +1,6 @@
 import { desktopKeepAwake } from './app-keep-awake-desktop';
-import { mountSharedViewer, type SharedViewer } from './shared-viewer';
-import type { PairLifecycle, Side } from './pair';
+import { mountSharedViewer, type SharedViewer, type SharedViewerRoutes } from './shared-viewer';
+import type { PairLifecycle, PairObservation, Side } from './pair';
 import type { PlayerFactory, PlayerSession, Source } from './player';
 import type { QualityStore } from './quality-store';
 import type { PairOffsets } from './pair-offset';
@@ -12,6 +12,8 @@ export interface AppViewerOptions {
   qualityStore: QualityStore;
   lifecycle: PairLifecycle;
   pairOffsets?: PairOffsets;
+  // The route engine's lines for each feed and its brief notice.
+  routes?: SharedViewerRoutes;
   onEnter?(): void;
   onExit?(result: AppViewerExit): void;
 }
@@ -20,6 +22,11 @@ export interface AppViewer {
   // An undefined side has no feed: one selected feed plays alone (#888).
   watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
+  // The open viewer's state, a fresh attempt of one feed (its retry when it
+  // failed), and a render after the route engine's lines changed.
+  observe(): PairObservation | undefined;
+  retry(side: Side): void;
+  refresh(): void;
 }
 
 // A failed owner remains reachable for this document and cannot be replaced by
@@ -63,9 +70,13 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
     return lease.closed;
   };
 
+  const mounted = () => current && !current.settled ? current.mount : undefined;
   return {
     get blocked() { return quarantined; },
     stop,
+    observe: () => mounted()?.pair.observe(),
+    retry: side => { void mounted()?.pair.retry(side).catch(() => {}); },
+    refresh: () => { mounted()?.pair.refresh(); },
     watch(selection) {
       if (current || quarantined) return Promise.reject(unavailable());
       const selected = Object.freeze({ A: selection.A, B: selection.B });

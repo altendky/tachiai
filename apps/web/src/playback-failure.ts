@@ -1,7 +1,7 @@
 import type { TwitchAppAccountReason } from './twitch-app-account';
 import type { MediaCheckpoint, MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
 import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
-import { feedFailureReason, scheduledStart, type FeedFailure, type FeedFailureReason } from './feed-failure';
+import { feedFailureReason, scheduledStart, type FeedFailure, type FeedFailureReason, type FeedFailureRoute } from './feed-failure';
 
 // A closed list must name every member of its type, so a new provider value
 // cannot reach the Status panel without being admitted here first.
@@ -33,8 +33,9 @@ const REFUSALS = closed<MediaRefusal>()(['policy', 'fetch-rejected', 'fetch-time
 const REQUEST_KINDS = closed<NonNullable<TwitchMediaDiagnostic['requestKind']>>()(['manifest', 'segment', 'other']);
 const METHODS = closed<NonNullable<TwitchMediaDiagnostic['method']>>()(['GET', 'HEAD', 'OTHER']);
 
-// Only closed values, bounded numbers and booleans. Never URLs, tokens,
-// identities, provider response text or error messages.
+// Only closed values, bounded numbers, booleans and the user's own route
+// display names. Never URLs, tokens, identities, provider response text or
+// error messages.
 export interface PlaybackFailure {
   stage: PlaybackFailureStage;
   phase?: PlaybackFailurePhase;
@@ -48,6 +49,10 @@ export interface PlaybackFailure {
   accountReason?: PlaybackAccountReason;
   livePermission?: TwitchLivePermission;
   media?: TwitchMediaDiagnostic;
+  // The route engine's: the routes a route failure names, and whether the
+  // provider startup selected no route.
+  routes?: FeedFailureRoute[];
+  startup?: boolean;
 }
 
 // Carries a classification beside an unchanged fail-closed error message.
@@ -106,6 +111,16 @@ export function playbackFailureView(value: unknown): PlaybackFailure | undefined
       result.media = { checkpoint, ...(refusal ? { refusal } : {}), ...(requestKind ? { requestKind } : {}),
         ...(method ? { method } : {}), ...(sdkCategory ? { sdkCategory } : {}), ...(sdkCode ? { sdkCode } : {}) };
     }
+    const routes = field(value, 'routes');
+    if (Array.isArray(routes) && routes.length <= 8) {
+      const named = routes.flatMap((route: unknown): FeedFailureRoute[] => {
+        if (!route || typeof route !== 'object') return [];
+        const kind = field(route, 'kind'), title = field(route, 'title');
+        return kind === 'systemNetwork' ? [{ kind }] : kind === 'imported' && typeof title === 'string' && title.length <= 48 ? [{ kind, title }] : [];
+      });
+      if (named.length === routes.length && named.length) result.routes = named;
+    }
+    if (field(value, 'startup') === true) result.startup = true;
     return result;
   } catch { return { stage: 'unknown' }; }
 }
@@ -121,5 +136,7 @@ export function feedFailureOf(failure: PlaybackFailure | undefined): FeedFailure
   const status = (reason === 'http-rejected' || reason === 'media-not-found') && failure.httpStatus !== undefined &&
     failure.httpStatus >= 300 ? failure.httpStatus : undefined;
   return { reason, ...(status === undefined ? {} : { httpStatus: status }),
-    ...(reason === 'not-live-yet' && failure.scheduledStartMs !== undefined ? { scheduledStartMs: failure.scheduledStartMs } : {}) };
+    ...(reason === 'not-live-yet' && failure.scheduledStartMs !== undefined ? { scheduledStartMs: failure.scheduledStartMs } : {}),
+    ...(failure.routes && (reason === 'route-failed' && failure.routes.length === 1 || reason === 'routes-exhausted') ? { routes: failure.routes } : {}),
+    ...(failure.startup ? { startup: true } : {}) };
 }

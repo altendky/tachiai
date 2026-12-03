@@ -8,7 +8,7 @@ export type FeedFailureReason = 'login-missing' | 'login-expired' | 'login-unava
   'route-switching' | 'routes-exhausted' | 'media-blocked' | 'media-approval-required' | 'unsupported-media' |
   'license-failed' | 'preparation-timeout' | 'preparation-failed' | 'channel-not-airing' | 'channel-not-open' |
   'not-live-yet' | 'player-failed' | 'replay-ended' | 'broadcast-ended' | 'playback-limit' | 'live-position-failed' |
-  'live-window-expired' | 'original-player-not-paused' | 'cleanup-failed' | 'stopped';
+  'live-window-expired' | 'original-player-not-paused' | 'cleanup-failed' | 'stopped' | 'provider-removed' | 'stream-removed';
 
 // Android's exact texts, in its order. One sentence per line where Android
 // breaks them, to stay readable beside a floating feed.
@@ -48,6 +48,9 @@ export const FEED_FAILURE_TEXT: Readonly<Record<FeedFailureReason, string>> = {
   'original-player-not-paused': 'The original provider player could not be paused.',
   'cleanup-failed': 'Playback could not be safely stopped. Close and reopen Tachiai.',
   'stopped': 'Playback stopped.',
+  // A settings change during playback (user decision 2026-12-03).
+  'provider-removed': 'This provider was removed.',
+  'stream-removed': 'This stream was removed.',
 };
 export const feedFailureReason = (value: unknown): FeedFailureReason | undefined =>
   typeof value === 'string' && Object.hasOwn(FEED_FAILURE_TEXT, value) ? value as FeedFailureReason : undefined;
@@ -57,6 +60,10 @@ export const MAX_SCHEDULED_START_MS = 99_999_999_999_000;
 export const scheduledStart = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_SCHEDULED_START_MS ? value : undefined;
 
+// A route a route failure names: the System network, or a saved route by the
+// user's own display name.
+export type FeedFailureRoute = { kind: 'systemNetwork' } | { kind: 'imported'; title: string };
+
 // playerCode is Android's player error code. The web never reports one: its
 // SDK's codes mean different things, so they stay in the Status panel only.
 export interface FeedFailure {
@@ -65,10 +72,29 @@ export interface FeedFailure {
   readonly playerCode?: number;
   // A provider's scheduled start for a show that isn't live yet (#587).
   readonly scheduledStartMs?: number;
+  // route-failed's one route, or routes-exhausted's configured routes in
+  // order (the route engine's), named in the text.
+  readonly routes?: readonly FeedFailureRoute[];
+  // A provider startup that selected no route: no recovery action.
+  readonly startup?: boolean;
+}
+
+const NO_SYSTEM_NETWORK_FALLBACK = 'Tachiai doesn\'t fall back to the System network.';
+const routeTitle = (route: FeedFailureRoute) => route.kind === 'systemNetwork' ? 'System network' : route.title;
+
+// Android's feedFailureText: a route failure names its route (#955), and
+// exhaustion names the configured routes (#271).
+function reasonText(failure: FeedFailure): string {
+  const routes = failure.routes ?? [];
+  if (failure.reason === 'route-failed' && routes.length === 1) return routes[0].kind === 'systemNetwork'
+    ? 'The System network connection could not be prepared.' : `The route ${routes[0].title} could not be prepared. ${NO_SYSTEM_NETWORK_FALLBACK}`;
+  if (failure.reason === 'routes-exhausted' && routes.length) return `No configured route is working (${routes.map(routeTitle).join(', ')}).` +
+    (routes.some(route => route.kind === 'systemNetwork') ? '' : ` ${NO_SYSTEM_NETWORK_FALLBACK}`);
+  return FEED_FAILURE_TEXT[failure.reason];
 }
 
 export function feedFailureMessage(failure: FeedFailure): string {
-  let text = FEED_FAILURE_TEXT[failure.reason];
+  let text = reasonText(failure);
   if (failure.httpStatus !== undefined) text += ` HTTP ${failure.httpStatus}.`;
   if (failure.playerCode !== undefined) text += ` Player error ${failure.playerCode}.`;
   return text;
@@ -86,7 +112,7 @@ export type FeedRecoveryAction = 'Go live' | 'Retry' | 'Check connection' | 'Pla
 // admission; refusal, policy, licensing and unsafe cleanup offer no action.
 export function feedRecoveryAction(failure: FeedFailure): FeedRecoveryAction | undefined {
   const status = failure.httpStatus;
-  if (status === 401 || status === 403) return undefined;
+  if (status === 401 || status === 403 || failure.startup) return undefined;
   switch (failure.reason) {
     case 'abema-account-unavailable': return 'Check connection';
     case 'replay-ended': return 'Play again';

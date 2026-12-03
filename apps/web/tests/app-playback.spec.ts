@@ -158,7 +158,12 @@ test('unknown public setup suspends background account validation and new admiss
   expect(result).toEqual({ checks: 0, forgot: 0, disposed: 1, refused: true, admitted: false });
 });
 
-test('the desktop app routes each provider by its first route and waits for it before a watch; a browser keeps refusing imported routes', async ({ page, baseURL }) => {
+// The desktop app's route engine runs in main (route-manager.ts); this page
+// reports its instances' routes, shows the startup walk's status lines, opens
+// the viewer, and carries out the run's effects: route lines in Status, the
+// pane during a route switch, the switch's retire and retry, the notice once
+// a moved feed plays, and a removed provider's failure.
+test('the desktop app walks its routes in main, then carries out the run\'s route effects in the viewer', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('https://usher.ttvnw.net/**', async route => {
@@ -173,19 +178,35 @@ test('the desktop app routes each provider by its first route and waits for it b
     import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
     import { DesktopAppRoutes } from '/harness/src/app-route-desktop.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
-    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
-    const calls = window.ownedDesktopRoutes = { events: [], route };
-    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820', publicKey: null },
-      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Native only', kind: 'openvpn', endpoint: '192.0.2.10:1194', publicKey: null }] }),
-      add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
-      assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
-      ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {},
-      hold: async (session, provider, id) => { calls.events.push('hold ' + provider + ' ' + (id === route)); calls.session = session; return { ok: true }; },
-      release: async (...args) => { calls.events.push('release ' + (args[0] === calls.session) + (args.length > 1 ? ' ' + args[1] : '')); return { ok: true }; },
-        kinds: async () => ['http-connect', 'socks5', 'wireguard'] };
+    const route = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b', japan = { kind: 'imported', title: 'Japan' };
+    const calls = window.ownedDesktopRoutes = { events: [], route, listeners: new Set() };
+    const emit = calls.emit = (kind, value) => { for (const listener of calls.listeners) listener(kind, value); };
+    const bridge = { list: async () => ({ ok: true, value: [{ id: route, name: 'Japan', kind: 'wireguard', endpoint: '192.0.2.1:51820', publicKey: null }] }),
+      add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }), kinds: async () => ['http-connect', 'socks5', 'wireguard'],
+      settings: async value => { calls.events.push('settings ' + JSON.stringify(value.filter(item => item.service === 'twitch').map(item => item.routes))); return { ok: true }; },
+      ready: async provider => { calls.events.push('ready ' + provider); return { ok: true }; },
+      current: async () => ({ abema: null, twitch: { route, name: japan } }),
+      bind: async () => ({ ok: true, binding: 1 }), check: async () => ({ ok: true }), unbind: async () => ({ ok: true }),
+      startup: async (token, instances) => {
+        calls.events.push('startup ' + instances.map(item => item.service).join());
+        for (const status of [{ kind: 'trying', ordinal: 1, count: 1, route: japan }, { kind: 'using', route: japan }])
+          emit('progress', { startup: token, instanceId: instances[0].instanceId, status, final: status.kind === 'using' });
+        return { ok: true, progress: [] };
+      },
+      cancel: async () => { calls.events.push('cancel'); return { ok: true }; },
+      play: async (token, feeds) => {
+        calls.events.push('play ' + feeds.map(feed => feed.feed).join());
+        // The run's first route lines may arrive before its number.
+        emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null })) });
+        return { ok: true, run: 5 };
+      },
+      event: async (run, event) => { calls.events.push('event ' + run + ' ' + event.kind + (event.feed === undefined ? '' : ' ' + event.feed) + (event.switch === undefined ? '' : ' ' + event.switch)); return { ok: true }; },
+      stop: async run => { calls.events.push('stop ' + run); return { ok: true }; },
+      listen: listener => { calls.listeners.add(listener); return () => calls.listeners.delete(listener); },
+      subscribe: () => () => {} };
     const account = { current: () => true, onInvalidated: () => () => {},
       async request(raw) {
-        const url = new URL(raw); calls.events.push('account');
+        const url = new URL(raw);
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
           signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
         if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
@@ -193,69 +214,86 @@ test('the desktop app routes each provider by its first route and waits for it b
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
     const store = new AppConfigStore();
-    const config = await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     const routes = new DesktopAppRoutes(bridge);
-    await routes.summaries();
-    routes.assign(config.providers);
-    // Instances of one provider that disagree refuse its traffic.
-    routes.assign([...config.providers, { ...config.providers[1], id: crypto.randomUUID(), routes: ['system'] }]);
-    routes.assign(config.providers);
-    calls.source = { ...config.providers[1].streams[2], instanceId: config.providers[1].id, service: 'twitch', providerName: 'Twitch', routes: [route] };
-    calls.browser = new BrowserAppPlayback(accounts);
-    calls.desktop = new BrowserAppPlayback(accounts, routes);
-    calls.app = new BrowserAppPlayback(accounts, routes);
-    // Deleting the routed Twitch instance reports Twitch on System network.
-    calls.unrouted = () => { routes.assign(config.providers.map(provider => provider.service === 'twitch' ? { ...provider, routes: ['system'] } : provider));
-      calls.app.configChanged([calls.source]); };
-    void bootApp(calls.app);
+    void bootApp(new BrowserAppPlayback(accounts, routes), undefined, routes);
   ` }));
   await page.goto('app.html');
-  await page.waitForFunction(() => (window as any).ownedDesktopRoutes?.desktop);
-  // Routes are checked after Watch, in its startup (Android's route startup
-  // status): a route this app cannot run fails there, before any request.
-  expect(await page.evaluate(async () => { const { browser, desktop, source } = (window as any).ownedDesktopRoutes;
-    const run = async (playback: any, routes: string[]) => {
-      const steps: string[] = [], configured = { ...source, routes };
-      try {
-        await playback.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: null }, [configured],
-          { signal: new AbortController().signal, progress: (step: any) => steps.push(step.phase + ' ' + step.count), entered() {}, exited() {} });
-        return steps;
-      } catch { return [...steps, 'refused']; }
-    };
-    return { supported: [browser.available(source), desktop.available(source)], browser: await run(browser, source.routes),
-      openvpn: await run(desktop, ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', 'system']), unknown: await run(desktop, ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60']) }; }))
-    .toEqual({ supported: [true, true], browser: ['trying 1', 'failed 1', 'refused'], openvpn: ['trying 2', 'failed 2', 'refused'], unknown: ['trying 1', 'failed 1', 'refused'] });
-  // One provider's feeds must share its first route: the route carries all its hosts.
-  expect(await page.evaluate(async () => { const { desktop, source } = (window as any).ownedDesktopRoutes;
-    const other = { ...source, id: crypto.randomUUID(), routes: ['system'] };
-    try { await desktop.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: { itemId: other.id, instanceId: other.instanceId } }, [source, other]); return 'started'; }
-    catch { return 'refused'; } })).toBe('refused');
-  // The refused attempts above each released their own session; only what
-  // follows this Watch matters below.
-  const watched: number = await page.evaluate(() => (window as any).ownedDesktopRoutes.events.length);
-  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  const events = (): Promise<string[]> => page.evaluate(() => (window as any).ownedDesktopRoutes.events);
+  const emit = (kind: string, value: unknown) => page.evaluate(({ kind, value }) => (window as any).ownedDesktopRoutes.emit(kind, value), { kind, value });
+  const japan = { kind: 'imported', title: 'Japan' }, tokyo = { kind: 'imported', title: 'Tokyo 2' };
+  await expect(page.locator('#watch')).toBeEnabled();
+  // The page reports its instances' full ordered routes, not first routes.
+  expect(await events()).toContain(`settings [["${await page.evaluate(() => (window as any).ownedDesktopRoutes.route)}"]]`);
+  await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  // Playback holds Twitch's route, so a route change waits for the next Watch:
-  // the feeds keep playing, and main keeps them on their route.
-  await page.evaluate(() => (window as any).ownedDesktopRoutes.unrouted());
-  const playing = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.currentTime));
-  const before = await playing();
-  await expect.poll(async () => { const now = await playing(); return now.length === 2 && now.every((time, index) => time > before[index] + .3); }, { timeout: 15000 }).toBe(true);
-  expect((await page.evaluate(() => (window as any).ownedDesktopRoutes.events)).slice(watched).filter((event: string) => event.startsWith('release'))).toEqual([]);
+  const started = await events();
+  expect(started.filter(event => /^(startup|play|ready|event)/.test(event)).slice(0, 4)).toEqual(['startup twitch', 'play 0,1', 'ready twitch', 'ready twitch']);
+  // Each attempt waits for main to carry its provider's route before media.
+  expect(started.indexOf('ready twitch')).toBeLessThan(started.indexOf('media'));
+  await expect.poll(async () => (await events()).filter(event => /^event 5 feedReady/.test(event)).sort()).toEqual(['event 5 feedReady 0', 'event 5 feedReady 1']);
+  // Status names each feed's route.
+  if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#more').click(); await page.locator('#status').click();
+  await expect(page.locator('#route-status')).toHaveText('A route: Japan\nB route: Japan');
+
+  // A route switch retires both feeds; their panes follow the switch with
+  // Retry disabled, and Status the route being tried.
+  await emit('run', { run: 5, effects: [{ kind: 'retireFeeds', switch: 7, feeds: [0, 1] }],
+    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'trying', route: tokyo }, pane: { kind: 'trying', from: japan, trying: tokyo } })) });
+  for (const side of ['A', 'B']) {
+    await expect(page.locator(`#message-${side} span`)).toHaveText('Japan isn\'t responding. Trying Tokyo 2…');
+    await expect(page.locator(`#retry-${side}`)).toBeDisabled();
+  }
+  await expect(page.locator('#route-status')).toHaveText('A route: trying Tokyo 2…\nB route: trying Tokyo 2…');
+  await expect.poll(async () => (await events()).includes('event 5 feedsRetired 7')).toBe(true);
+  // The switch's retry plays both feeds again, then the notice names the route.
+  const ready = (await events()).filter(event => /^event 5 feedReady/.test(event)).length;
+  await emit('run', { run: 5, effects: [{ kind: 'retryFeeds', feeds: [0, 1], retry: 'routeSwitched' }] });
+  await expect.poll(async () => (await events()).filter(event => /^event 5 feedReady/.test(event)).length, { timeout: 15000 }).toBe(ready + 2);
+  await emit('run', { run: 5, effects: [{ kind: 'notice', notice: { kind: 'nowUsing', route: tokyo } }],
+    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'route', route: tokyo }, pane: null })) });
+  await expect(page.locator('#route-notice')).toHaveText('Now using Tokyo 2');
+  await expect(page.locator('#route-status')).toHaveText('A route: Tokyo 2\nB route: Tokyo 2');
+
+  // A removed provider stops its feed with no action; the other plays on.
+  await emit('run', { run: 5, effects: [{ kind: 'failFeeds', feeds: [1], failure: { reason: 'providerRemoved', httpStatus: null, player: null,
+    transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null } }] });
+  await expect(page.locator('#message-B span')).toHaveText('This provider was removed.');
+  await expect(page.locator('#retry-B')).toBeHidden();
+  // The engine's own failure is not reported back as the feed's.
+  expect((await events()).filter(event => event.startsWith('event 5 feedFailed'))).toEqual([]);
+  // Closing the viewer ends the run.
   if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => (window as any).ownedDesktopRoutes.events.at(-1))).toBe('release true');
-  const events: string[] = await page.evaluate(() => (window as any).ownedDesktopRoutes.events);
-  const route = await page.evaluate(() => (window as any).ownedDesktopRoutes.route);
-  expect(events.filter(event => event.startsWith('assign'))).toEqual([
-    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`,
-    'assign {"abema":"system","twitch":"system"}']);
-  expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
-  expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
-  // The hold comes before the route is awaited, and closing the viewer releases it.
-  expect(events.slice(watched).filter(event => /^(hold|release)/.test(event))).toEqual(['hold twitch true', 'release true']);
-  expect(events.indexOf('hold twitch true')).toBeLessThan(events.indexOf('ready twitch true'));
+  await expect.poll(async () => (await events()).at(-1)).toBe('stop 5');
+});
+
+// The plain web build runs the route engine on its page: a saved route is a
+// kind this build cannot run, so it is skipped (D4), and with no System
+// network configured the viewer opens with the route's failure (#955), never
+// falling back to the System network.
+test('a browser skips saved routes and opens the viewer with the route that could not be prepared', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const calls = window.ownedBrowserRoutes = { requests: 0 };
+    const account = { current: () => true, onInvalidated: () => () => {}, async request() { calls.requests++; throw Error('No requests expected'); } };
+    const store = new AppConfigStore();
+    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+      provider.routes = ['6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b']; config.assignments.A = { instanceId: provider.id, itemId: stream.id }; config.assignments.B = null; return config; });
+    void bootApp(new BrowserAppPlayback({ get: () => account, subscribe: () => () => {} }));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect(page.locator('#message-A span')).toHaveText('The route Saved route unavailable could not be prepared. Tachiai doesn\'t fall back to the System network.');
+  // A startup that selected no route offers no action.
+  await expect(page.locator('#retry-A')).toBeHidden();
+  expect(await page.evaluate(() => (window as any).ownedBrowserRoutes.requests)).toBe(0);
 });
 
 // Provider text and source values a failure must never carry into the Status panel.

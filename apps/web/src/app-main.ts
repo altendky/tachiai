@@ -8,17 +8,18 @@ import { formatCatalogDuration, PickerCollectionEpisodes } from './app-collectio
 import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, catalogAccessExplanation } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
-import { desktopAppRoutes } from './app-route-desktop';
+import type { AppRoutes } from './app-route-run';
+import { routeStartupStatusText } from './app-route-text';
+import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { ABEMA_ACCOUNT_HELP, abemaCompactStatus, abemaProgressMessage, abemaStatusMessage, desktopAbemaAccounts, type AbemaAccountView,
   type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
-// One route step of Watch's startup, for Android's route startup status
-// (providerStartupStatus): the provider's first route is tried, of count
-// configured. routes-differ: one provider's feeds use different routes.
-export type AppWatchProgress = { phase: 'trying' | 'selected' | 'failed'; service: AppService; route: string; count: number } |
-  { phase: 'routes-differ'; service: AppService };
+// One status line of Watch's startup walk (the route engine's
+// route_startup_status, Android's providerStartupStatus); final once that
+// instance's walk has ended.
+export interface AppWatchProgress { status: RouteStartupStatus; final: boolean }
 // From Watch until the viewer covers the picker (Android's startingPlayback).
 // Stop aborts the signal; exited reports the viewer closed while its cleanup
 // still runs.
@@ -39,7 +40,10 @@ export interface AppPlayback {
   // Android's recovery category once playback cleanup was not confirmed.
   recovery?(): string | undefined;
   subscribe?(changed: () => void): () => void;
-  configChanged?(sources: readonly AppConfiguredSource[] | undefined): void;
+  // instances: the setup's provider instance ids.
+  configChanged?(sources: readonly AppConfiguredSource[] | undefined, instances?: readonly string[]): void;
+  // The route engine its feeds use, when bootApp is not given one.
+  readonly routes?: AppRoutes;
 }
 // Android's picker texts (PrototypeSourcePicker.kt, PrototypeActivity.kt).
 const SETUP_UNREADABLE = 'Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.';
@@ -105,7 +109,9 @@ async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: numbe
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
 let started = false;
-export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): Promise<void> {
+// appRoutes: the shared route engine, in desktop main or on this page, which
+// hears every change to the providers' routes.
+export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, appRoutes: AppRoutes | undefined = playback?.routes): Promise<void> {
   if (started) throw Error('App already started.'); started = true;
   const store = new AppConfigStore(), owner = crypto.randomUUID();
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
@@ -180,7 +186,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   const notice = () => { element('app-error').textContent = error; element('app-error').hidden = !error; };
   const perform = async (update: (current: AppConfig) => AppConfig): Promise<boolean> => {
     writes++; error = ''; render();
-    try { config = await store.change(update); await desktopAppRoutes()?.assign(config.providers); accounts?.sync(config.providers); playback?.configChanged?.(configuredSources(config)); return true; }
+    try { config = await store.change(update); await appRoutes?.settings(config.providers, id => routes.label(id)); accounts?.sync(config.providers);
+      playback?.configChanged?.(configuredSources(config), config.providers.map(provider => provider.id)); return true; }
     catch { error = 'Changes could not be saved. Your previous setup is kept. Try the action again.'; return false; }
     finally { writes--; render(); }
   };
@@ -191,8 +198,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   }), () => render()) : undefined;
   const read = async () => {
     const version = ++readVersion;
-    try { const value = await store.read(); if (version === readVersion) await desktopAppRoutes()?.assign(value.providers);
-      if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers); playback?.configChanged?.(configuredSources(value)); render();
+    try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
+      if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers);
+        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id)); render();
         // A removed choice leaves its slot empty, saved, so Watch never stays blocked (resolvedIn).
         if (!draft && resolvedChanged(value)) chooseAssignments(current => current); } }
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
@@ -734,11 +742,6 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     }
     return undefined;
   };
-  // Android's providerStartupStatus, for the steps this app takes.
-  const startupText = (step: AppWatchProgress) => step.phase === 'routes-differ' ? step.service === 'abema' ?
-    'Selected ABEMA instances need available, identical routes. Their WebView proxy is shared.' : 'Playback could not start. Review the selected provider connection.' :
-    step.phase === 'trying' ? `Trying 1 of ${step.count} · ${routeLabel(step.route)}` : step.phase === 'selected' ? `Using ${routeLabel(step.route)}` :
-      step.count > 1 ? 'Connection stopped' : 'All configured routes failed';
   // Android's "Stop playback?" while Watch still starts (#772); Keep watching
   // is focused and dismissing the dialog keeps it starting.
   const stopStarting = () => { starting?.abort(); starting = undefined; playMessage = ''; if (stopDialog && dialog.open) dialog.close(); render(); };
@@ -911,7 +914,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       signal: controller.signal,
       progress: step => {
         if (starting !== controller) return;
-        playMessage = startupText(step); if (step.phase === 'failed' || step.phase === 'routes-differ') final = playMessage; render();
+        playMessage = routeStartupStatusText(step.status); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
       },
       entered: () => {
         if (starting === controller) starting = undefined;

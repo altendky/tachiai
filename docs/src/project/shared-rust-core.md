@@ -7,8 +7,9 @@ It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module, and by the web interface's owned-media seek
 commands. The second is the [feed-failure engine](#feed-failures), which
 Android uses for its feed failures, waiting, automatic feed recovery and ended
-feeds. The core does not own players, accounts, routes, networking, secrets,
-persistence or a user interface.
+feeds. The third is the [route ownership engine](#route-ownership), which no
+platform calls yet. The core does not own players, accounts, route transports,
+networking, secrets, persistence or a user interface.
 
 ## Direction
 
@@ -80,7 +81,9 @@ initial `0.1` API, not a promise of stable Rust/native ABI or saved-data format.
 `serde` (with `derive`) is a normal dependency of `tachiai-core`. The data
 models of phase 2 need one canonical serialized form shared by storage
 migration, sync and the conformance vectors, and the web binding marshals
-through serde, so the earlier "dependency-free" goal no longer applies. The
+through serde, so the earlier "dependency-free" goal no longer applies.
+`sha2` computes route proofs byte for byte with Android's
+([D7](https://github.com/altendky/tachiai/pull/993)). The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -261,6 +264,194 @@ that detection, and the route recovery itself, belong to the route engine.
 The web interface still uses its own port (`feed-failure.ts`,
 `feed-waiting.ts`); the JavaScript runner already executes these vectors
 through the browser and Node modules, ready for web to switch.
+
+## Route ownership
+
+`packages/core/src/routes` is the route ownership engine of #991 phase 3, as
+designed in `core-route-ownership.md`
+([#993](https://github.com/altendky/tachiai/pull/993)): which configured route
+each provider operation uses, the startup walk, fail-closed bindings, playback
+holds, automatic route recovery (#271) and configuration changes during
+playback. It is step 2 of that design's migration plan; Android and desktop
+adopt it in the next changes ([below](#adapter-changes)).
+
+| Area | Exports | Android today |
+| --- | --- | --- |
+| Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
+| Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
+| Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | `FeedRouteRecovery.kt` |
+| Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `feedRouteLabel`, `routeSwitchMessage` |
+| The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `ProviderRouteStartup`, `ProviderRouteAdmission`, `ProviderInstanceRoutePlan`, `PrototypeActivity`'s switch |
+| Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
+
+### Engine
+
+The engine follows the feed engine's convention: the host keeps a
+`RouteEngineState` value and calls
+`route_engine_apply(capabilities, state, steps)` (`None` for a new engine),
+where each step is `{ nowMs, event, queries }` and each result lists the
+effects to carry out in order and the answers to the queries.
+`route_for(state, query)` answers a query alone; `route_engine_run` starts
+from a new engine and is the vectors' form. The engine never reads a clock or
+branches on a platform: `RoutingCapabilities` (granularity and the shared
+effective route per service) are the only switches.
+
+| Platform | ABEMA | Twitch |
+| --- | --- | --- |
+| Android | `perInstance`, shared effective route | `perInstance` |
+| Desktop | `perService` | `perService` |
+| Plain web | `perInstance`, every saved route `runnable: false` | the same |
+
+The design's sketch is refined where the bindings or the walk require it:
+
+- Ids are host-unique numbers. Scopes, bindings, runs and feeds are the
+  host's (nonnegative); attempt, switch and exhausted-record ids come from the
+  engine's counter, and a switch's own startup walks use negative scope ids.
+- `ScopeOpened` names the service, `ScopeWalk` carries the owner read for its
+  first gate, and `ScopeGate` may gate a `TryRoute` before the host runs it. A
+  scope for an instance missing from the settings is revoked at once (Android
+  cannot construct one).
+- `FailFeeds` carries the feed engine's `FeedFailure`, built with
+  `provider_startup_feed_failure` and `RoutesExhausted`'s named routes, so
+  failure text stays `feed_failure_message`'s. There is no separate exhausted
+  notice; `Notice` is only "Now using"; the pane and status line come from
+  `route_for(Feed)`.
+- `FeedFailed` covers every feed stop: a run releases its holds when every
+  feed has failed, none has a recovery action (`feed_recovery_action`) and none
+  is waiting. `PlaybackPaused` holds back switches (R7, R12); a removed
+  provider or stream still stops at once. `ProfileDeleted` is a snapshot with
+  that profile missing.
+- Recovery passes and the multi-instance walk compare configurations (the
+  group key without the service, which the pass key carries), so the same
+  rules apply across instances (D3).
+- A clock that goes backwards stops an active switch (`Cancelled`) and drops
+  queued ones rather than extending their deadlines.
+
+Vectors are in `conformance/routes` (the repository's vector root, rather than
+the design's `packages/core/tests/vectors/routes`):
+
+| Suite | Cases | Derived from |
+| --- | --- | --- |
+| `pool.json`, `pool-resolve.json` | 14, 11 | `ProviderRoutePoolTest` |
+| `transport-retryable.json`, `startup-rejection-retryable.json` | 72, 36 | `ProviderTransportFailureTest`, `ProviderRouteStartupTest` |
+| `startup.json` | 53 | `ProviderRouteStartupTest` (walk and classification; lease, receipt and threading cases stay Kotlin) |
+| `binding.json` | 17 | `ProviderRouteAdmissionTest`, with cancellation as a cancelled read and races as event orders |
+| `plan.json` | 13 | `ProviderInstanceRoutePlanTest` and `prepareRoutes` |
+| `transport-feed-failure.json`, `switch-wanted.json`, `switch-group.json`, `walk-order.json`, `recovery-pass.json` | 39, 7, 8, 7, 6 | `FeedRouteRecoveryTest` |
+| `recovery.json` | 28 | New: `PrototypeActivity`'s switch orchestration, which has no Kotlin tests |
+| `holds.json` | 4 | PR #980's hold cases, now Android's whole-run release; changes during playback are in `config-change.json` |
+| `config-change.json` | 26 | New (R12, D5) |
+| `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
+| `chromium-transport.json` | 27 | New (D6 candidates) |
+| `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
+
+`RouteTextConformanceTest` (`:app`) renders the message suites with Android's
+existing text; the approved R12 wordings ("The route {name} changed.
+Reconnecting…", "The route {name} was removed. Trying {next}…") have no
+Android text until the Android adapter adds them.
+
+### Differential check
+
+`RouteEngineDifferentialTest` (`:app`) runs the pool, retryability, recovery
+and startup vectors against today's Kotlin classes (`providerRoutePoolSnapshot`,
+`ProviderRoutePoolSnapshot`, `ProviderTransportEvidence`,
+`ProviderStartupRejection`, `FeedRouteRecovery.kt`, `FeedRouteWalk` and
+`ProviderRouteStartup`, driven step by step) and requires the Kotlin results to
+equal the core's expected values, including every proof and identity. Cases it
+skips, each named in the test:
+
+- D4: a route kind the build cannot run (Android runs every kind);
+- a scope for an instance that is not configured (Android's capture throws
+  before a scope exists);
+- an unconfirmed cleanup replacing an earlier stop (Android reaches it only
+  through its native lease receipts).
+
+`FeedAutoRecoveryState` is already the feed engine's adapter, so it has no
+independent Kotlin behaviour to compare. Binding, plan, recovery orchestration
+and configuration-change vectors have no Kotlin class with the same inputs;
+they are checked by the Rust, Kotlin-binding and JavaScript runners.
+
+The engine differs from Android on purpose, with approval:
+
+| Change | Android today | Engine |
+| --- | --- | --- |
+| D3 group shared routes | A switch moves one instance's feeds (identity includes the instance); a later instance's walk can never match | Feeds of every instance on the same configuration move together; later instances are limited to the first one's configuration |
+| R12 configuration change | A switch's pool change stops with `Revoked`; owner-bound requests fail closed for good | An unchanged route is re-pinned; an edited route reconnects first; a removed route walks the current list; a removed provider or stream stops its feeds; a change during a walk restarts it |
+| D4 unrunnable kinds | Not applicable | Skipped like a missing profile |
+| D2, D5 `PerService` | Not applicable (desktop) | Walk limited to routes every setup configures; a held selection is reused; disagreeing setups refuse a new walk |
+
+### Adapter changes
+
+The Android change (the design's step 3) keeps every existing Kotlin entry
+point and test, in this order, checking each step on `tachiai-dev` with the
+debug route fault trigger and the `routeSwitch` diagnostics:
+
+1. `providerRoutePoolSnapshot` takes its proofs and identities from
+   `route_pool`; `retryableAvailability` and `ProviderStartupRejection.retryable`
+   call the core. `ProviderRoutePoolTest` and `ProviderTransportFailureTest`
+   stay unchanged.
+2. `FeedRouteRecovery.kt` delegates to the recovery functions;
+   `feedRouteLabel` and `routeSwitchMessage` render `RouteStatusLine` and
+   `RouteNotice`, adding the two R12 wordings to the Android text table and
+   `RouteTextConformanceTest`.
+3. One engine per process behind a Kotlin facade that holds one lock only
+   while `route_engine_apply` or `route_for` runs and carries out effects
+   after releasing it. `ProviderRouteStartup.runReadOnly` keeps its lease
+   receipts, `CancelAttempts` signalling and cleanup confirmation, and loops
+   `ScopeWalk` → run each `TryRoute` inline → `AttemptResult` (with the owner
+   read from `ProviderRouteOwnerReads`) until `ScopeResult`; its deadline
+   alarm delivers `Tick`; lease cleanup failures and the quarantine gate send
+   `ScopeCleanupUnconfirmed`.
+4. `ProviderRouteAdmission` becomes `BindingOpened`/`BindingChecked`/
+   `route_for(Binding)`; `ProviderInstanceRoutePlan` becomes
+   `PlaybackStarted`'s plan (R5).
+5. `PrototypeActivity`'s switch fields (`routeSwitch`,
+   `pendingRouteSwitches`, `routeTries`, `exhaustedRoutes`, `routeWalk`) move
+   into the engine: `failFeed` sends `FeedFailed` with the feed engine's
+   decision (`allowRecovery` false while paused or held sends
+   `PlaybackPaused`), `processRouteNotices` sends `FeedReady` and
+   `FeedHealthy`, and each effect maps to today's code (`RetireFeeds` →
+   `retireForRouteSwitch` and `cachedCleanup`, `StopRoute`/`StartRoute` →
+   `RouteSessionRegistry`, `AwaitScopeCleanup` →
+   `ProviderStartupScopeCleanup.awaitReady`, `ApplySharedRoute` →
+   `webRoute.install`, `RetryFeeds` → `routeSwitched`/`requestFeedRetry`,
+   `StopViewer` → `stopToPicker`, `Diagnostic` → the `routeSwitch` log line).
+6. As separate, visible changes: group keys (D3), then R12. R12 needs the
+   viewer to observe the setup during playback (store change notifications
+   sent as `SettingsObserved`), `StreamRemoved` from the configured stream
+   lists, the `PROVIDER_REMOVED` and `STREAM_REMOVED` feed reasons already in
+   the feed engine, and `AbemaEpisodePlaybackOwnership` following the run's
+   owner instead of refusing after any pool change.
+
+The desktop change (step 4) loads the Node build in Electron main and runs the
+engine inside `RouteManager`'s serial queue with `perService` capabilities:
+
+1. The renderer sends full ordered route lists per instance (configuration
+   keys derived in main from the saved profiles, as Android derives them)
+   instead of `assign`'s first-route summary; `route_for(Service)` replaces
+   the `'system'`/route id/`'conflict'` assignment and drives the dispatcher
+   table, `blocks(url)` and `carries` after every step.
+2. Provider attempts run in the renderer: main forwards `TryRoute` to the
+   window that opened the scope and returns a validated `AttemptResult`.
+   `StartRoute`/`StopRoute` start and stop sidecars; `RouteStarted` and
+   `RouteStopped` are queued back as events; `ScheduleWake` becomes a
+   `setTimeout` that queues `Tick`.
+3. PR #980's `holds`, `postponed`, `moving` and `hold`/`release` IPC are
+   replaced by `PlaybackStarted`, `FeedFailed`, `FeedReady`, `PlaybackStopped`
+   (on navigation, renderer loss and destroy) and the R12 rules.
+4. Chromium errors and dispatcher refusals map through
+   `chromium_transport_evidence`, settled against observed errors (D6); the
+   shared pane, notice and status text come from the same structured values.
+   [Implementation differences](implementation-differences.md#desktop-application)
+   is updated.
+
+The plain web runs the engine on its page with every saved route
+`runnable: false`, replacing the `routes[0] === 'system'` checks with bindings
+and scope results.
+
+The WebAssembly module grew from 675,836 to 1,548,099 bytes with this engine,
+mostly serde conversion of the engine's state and event types; the workspace
+builds it without size optimization.
 
 ## Behavior and platform boundary
 

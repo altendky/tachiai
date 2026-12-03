@@ -84,6 +84,15 @@ logging dependency. It is a separate crate for organization, so that
 kept separate to keep `tachiai-core` dependency-free: #991 Phase 1 may add
 `serde` to the core for wasm marshalling.
 
+The model depends on `tachiai-core` for the items both need, which Android
+and the web already call through the core (#1014): the playback kind, the
+pair-offset preference, correspondence, timeline evidence and identity, and
+the pair-offset and replay-position key derivations. The model checks
+configured feeds and records and uses them (`pair_offset_feeds_identity`,
+`replay_position_resource_key`); it defines none of them again. The core does
+not depend on the model, so the viewer's module never carries it, and the
+model's WebAssembly module is built without the core's exports.
+
 ```text
 packages/model/src/
   lib.rs
@@ -93,7 +102,7 @@ packages/model/src/
   secret.rs            Secret, reveal functions
   error.rs             ModelError, FieldPath, Reason
   token.rs             lowercase enum tokens and Unsupported values
-  resource.rs          ProviderId, ResourceKind, Identity, Intent, Resource, PlaybackKind
+  resource.rs          ProviderId, ResourceKind, Identity, Intent, Resource (PlaybackKind is the core's)
   link/{abema,twitch}.rs   public-link parsing
   provider.rs          Service, ProviderInstance, RouteRef, RoutePool, ProviderRegistry
   stream.rs            Availability, ConfiguredStream, StreamList
@@ -1036,7 +1045,7 @@ pub fn utf16_len(value: &str) -> usize;
 // resource.rs
 pub enum Intent { Channel, Broadcast, Video, Collection, Unsupported(Token) }
 pub struct Resource { pub kind: ResourceKind, pub identity: Identity, pub intent: Intent }
-pub enum PlaybackKind { Live, Replay }
+pub use tachiai_core::PlaybackKind; // { Live, Replay }
 pub fn playback_kind(resource: &Resource) -> Option<PlaybackKind>;
 
 // provider.rs
@@ -1083,8 +1092,10 @@ impl RouteInventory {
 }
 
 // keys and local records
-pub fn pair_offset_identity(a: &FeedKeyInput, b: &FeedKeyInput) -> PairOffsetIdentity; // key + reversed
-pub fn replay_position_key(provider: &ProviderId, resource: &Resource) -> ReplayKey;
+// Checked configured feeds, keyed by the core's pair_offset_identity and
+// replay_position_key; PairOffsetIdentity (digest + reversed) is the core's.
+pub fn pair_offset_feeds_identity(a: PairOffsetFeed, b: PairOffsetFeed) -> Result<PairOffsetIdentity, RecordError>;
+pub fn replay_position_resource_key(provider: String, resource: Resource) -> Result<String, RecordError>;
 impl PairOffsets { pub fn put(&self, key: PairOffsetKey, record: PairOffsetRecord) -> Result<Self, ModelError>; }
 impl ReplayPositions { pub fn record(&self, key: ReplayKey, position_ms: u64) -> Self; pub fn forget(&self, key: &ReplayKey) -> Self; }
 

@@ -1,14 +1,17 @@
-//! Remembered pair offsets: keys, records and the `tachiai-pair-offsets`
-//! document.
+//! Remembered pair offsets: the `tachiai-pair-offsets` document and the
+//! validated key of a configured pair.
 //!
 //! Follows Android (`A/presentation/PairOffsetPreference.kt`,
 //! `A/feature/connections/PairOffsetStore.kt`) and the web
 //! (`W/pair-offset.ts`, `W/pair-offset-record.ts`), which agree on the record
-//! shape. Keys are byte-exact with both, so existing records stay reachable;
-//! the playback kind follows Android (a `broadcast` feed is `REPLAY`). The
-//! web derived `LIVE` for broadcasts (drift 18): [`pair_offset_legacy_web_identity`]
-//! gives that key and [`pair_offsets_adopt_legacy_key`] moves a record found
-//! only under it.
+//! shape. The preference, its correspondence and timeline evidence, the
+//! identity and the key derivation are the core's (`tachiai_core`), which
+//! Android and the web call; the model validates configured feeds and records
+//! and uses them. Keys are byte-exact with both platforms, so existing records
+//! stay reachable; the playback kind follows Android (a `broadcast` feed is
+//! `REPLAY`). The web derived `LIVE` for broadcasts (drift 18):
+//! [`pair_offset_legacy_web_identity`] gives that key and
+//! [`pair_offsets_adopt_legacy_key`] moves a record found only under it.
 //!
 //! Records are stored in canonical orientation; [`PairOffsetIdentity`]
 //! orients them for the A/B assignment on lookup and put.
@@ -18,12 +21,17 @@ use crate::error::{DocumentError, ModelError, Reason, RecordError, field, index}
 use crate::export;
 use crate::id::is_uuid;
 use crate::json::{ExtraField, Json, ObjectReader, ObjectWriter};
-use crate::keys::{fields, is_key, sha256_hex};
+use crate::keys::is_key;
 use crate::limits::{MAX_MS, MAX_PAIR_OFFSET_MS, MAX_PAIR_OFFSET_RECORDS};
 use crate::resource::{Intent, PlaybackKind, Resource, is_kind, playback_kind_of};
+use tachiai_core::{CatalogIdentity, PairFeedIdentity, pair_offset_identity};
+pub use tachiai_core::{
+    HlsTimelineSample, PairOffsetCorrespondence, PairOffsetIdentity, PairOffsetPreference,
+    TimelineEvidence,
+};
 
 /// Timeline samples kept per HLS timeline.
-pub const MAX_PAIR_OFFSET_TIMELINE_SAMPLES: usize = 8;
+pub const MAX_PAIR_OFFSET_TIMELINE_SAMPLES: usize = tachiai_core::MAX_TIMELINE_SAMPLES as usize;
 
 pub const PAIR_OFFSETS: DocumentType = DocumentType {
     format: "tachiai-pair-offsets",
@@ -34,8 +42,6 @@ pub const PAIR_OFFSETS: DocumentType = DocumentType {
 /// The next power of two above the largest valid document (64 records, each
 /// with two full HLS timelines at the largest values), unknown fields aside.
 pub const MAX_PAIR_OFFSETS_DOCUMENT_BYTES: usize = 256 * 1024;
-
-const KEY_DOMAIN: &[u8] = b"tachiai:pair-offset:v1";
 
 /// One feed of a pair, as its key identifies it: the provider instance and
 /// the played resource (never titles, stream IDs, routes or accounts).
@@ -48,64 +54,6 @@ pub struct PairOffsetFeed {
     pub provider: String,
     /// The played resource: an episode or broadcast, not its collection.
     pub resource: Resource,
-}
-
-/// A pair's record key and whether the A/B assignment is reversed relative
-/// to the stored orientation.
-#[export]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PairOffsetIdentity {
-    pub key: String,
-    pub reversed: bool,
-}
-
-/// One HLS media-segment sample.
-#[export]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PairOffsetHlsSample {
-    pub sequence: i64,
-    pub start_time_ms: i64,
-    pub duration_ms: i64,
-    pub discontinuity: i64,
-}
-
-/// Bounded manifest evidence for a marked event's timeline.
-#[export]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PairOffsetTimeline {
-    Dash {
-        availability_start_time_ms: i64,
-        period_start_ms: i64,
-    },
-    Hls {
-        samples: Vec<PairOffsetHlsSample>,
-    },
-    Replay {
-        duration_ms: i64,
-    },
-}
-
-/// A marked event's own clocks in each feed.
-#[export]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PairOffsetCorrespondence {
-    pub a_ms: i64,
-    pub b_ms: i64,
-    pub a_live: bool,
-    pub b_live: bool,
-    pub a_timeline: Option<PairOffsetTimeline>,
-    pub b_timeline: Option<PairOffsetTimeline>,
-    pub residual_ms: i64,
-}
-
-/// A saved offset, in the orientation of the pair it was looked up for.
-#[export]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PairOffsetPreference {
-    /// A relative to B, within ±86 400 000.
-    pub offset_ms: i64,
-    pub enabled: bool,
-    pub correspondence: Option<PairOffsetCorrespondence>,
 }
 
 /// One stored record, in canonical orientation.
@@ -139,7 +87,13 @@ enum KindRule {
     LegacyWeb,
 }
 
-fn feed_blob(feed: &PairOffsetFeed, rule: KindRule, path: &str) -> Result<Vec<u8>, ModelError> {
+/// A validated feed as the core's key input: the intent and playback kind
+/// as Android's uppercase enum names.
+fn feed_identity(
+    feed: &PairOffsetFeed,
+    rule: KindRule,
+    path: &str,
+) -> Result<PairFeedIdentity, ModelError> {
     if !is_uuid(&feed.instance) {
         return Err(ModelError::new(field(path, "instance"), Reason::Pattern));
     }
@@ -150,19 +104,21 @@ fn feed_blob(feed: &PairOffsetFeed, rule: KindRule, path: &str) -> Result<Vec<u8
     feed.resource.check(&resource_path)?;
     let unsupported = || ModelError::new(field(&resource_path, "intent"), Reason::Unsupported);
     let intent = feed.resource.intent.legacy_name().ok_or_else(unsupported)?;
-    let kind = match rule {
+    let playback = match rule {
         KindRule::Android => playback_kind_of(&feed.resource).ok_or_else(unsupported)?,
         KindRule::LegacyWeb if feed.resource.intent == Intent::Video => PlaybackKind::Replay,
         KindRule::LegacyWeb => PlaybackKind::Live,
     };
-    Ok(fields(&[
-        feed.instance.as_bytes(),
-        feed.provider.as_bytes(),
-        feed.resource.kind.as_bytes(),
-        feed.resource.identity.as_bytes(),
-        intent.as_bytes(),
-        kind.legacy_name().as_bytes(),
-    ]))
+    Ok(PairFeedIdentity {
+        instance_id: feed.instance.clone(),
+        resource: CatalogIdentity {
+            provider_id: feed.provider.clone(),
+            kind: feed.resource.kind.clone(),
+            identity: feed.resource.identity.clone(),
+            intent: intent.to_owned(),
+        },
+        playback,
+    })
 }
 
 fn identity_for(
@@ -170,23 +126,17 @@ fn identity_for(
     b: &PairOffsetFeed,
     rule: KindRule,
 ) -> Result<PairOffsetIdentity, ModelError> {
-    let first = feed_blob(a, rule, "a")?;
-    let second = feed_blob(b, rule, "b")?;
-    // Unsigned byte order; identical feeds keep the A/B orientation.
-    let reversed = first > second;
-    let (low, high) = if reversed {
-        (&second, &first)
-    } else {
-        (&first, &second)
-    };
-    let key = sha256_hex(&fields(&[KEY_DOMAIN, low, high]));
-    Ok(PairOffsetIdentity { key, reversed })
+    Ok(pair_offset_identity(
+        feed_identity(a, rule, "a")?,
+        feed_identity(b, rule, "b")?,
+    ))
 }
 
-/// The pair's key and orientation (Android's `PairOffsetIdentity`). Swapping
-/// A and B gives the same key with `reversed` flipped.
+/// The key and orientation of a configured pair, after checking both feeds:
+/// the core's [`pair_offset_identity`] with Android's playback kinds.
+/// Swapping A and B gives the same key with `reversed` flipped.
 #[export]
-pub fn pair_offset_identity(
+pub fn pair_offset_feeds_identity(
     a: PairOffsetFeed,
     b: PairOffsetFeed,
 ) -> Result<PairOffsetIdentity, RecordError> {
@@ -219,9 +169,9 @@ fn check_range(value: i64, min: i64, path: &str) -> Result<(), ModelError> {
     }
 }
 
-fn check_timeline(timeline: &PairOffsetTimeline, path: &str) -> Result<(), ModelError> {
+fn check_timeline(timeline: &TimelineEvidence, path: &str) -> Result<(), ModelError> {
     match timeline {
-        PairOffsetTimeline::Dash {
+        TimelineEvidence::Dash {
             availability_start_time_ms,
             period_start_ms,
         } => {
@@ -238,7 +188,7 @@ fn check_timeline(timeline: &PairOffsetTimeline, path: &str) -> Result<(), Model
                 ));
             }
         }
-        PairOffsetTimeline::Hls { samples } => {
+        TimelineEvidence::Hls { samples } => {
             let samples_path = field(path, "samples");
             if samples.is_empty() {
                 return Err(ModelError::new(samples_path, Reason::Empty));
@@ -275,7 +225,7 @@ fn check_timeline(timeline: &PairOffsetTimeline, path: &str) -> Result<(), Model
                 }
             }
         }
-        PairOffsetTimeline::Replay { duration_ms } => {
+        TimelineEvidence::Replay { duration_ms } => {
             check_range(*duration_ms, 1, &field(path, "durationMs"))?;
         }
     }
@@ -421,7 +371,7 @@ impl PairOffsets {
     pub fn lookup(&self, identity: &PairOffsetIdentity) -> Option<PairOffsetPreference> {
         self.records
             .iter()
-            .find(|record| record.key == identity.key)
+            .find(|record| record.key == identity.digest)
             .map(|record| orient(record.preference(), identity.reversed))
     }
 
@@ -433,8 +383,8 @@ impl PairOffsets {
         preference: PairOffsetPreference,
     ) -> Result<Self, ModelError> {
         self.check()?;
-        if !is_key(&identity.key) {
-            return Err(ModelError::new("identity.key", Reason::Pattern));
+        if !is_key(&identity.digest) {
+            return Err(ModelError::new("identity.digest", Reason::Pattern));
         }
         check_preference(&preference, "preference")?;
         let canonical = orient(preference, identity.reversed);
@@ -443,7 +393,7 @@ impl PairOffsets {
         match next
             .records
             .iter_mut()
-            .find(|record| record.key == identity.key)
+            .find(|record| record.key == identity.digest)
         {
             Some(record) => {
                 record.offset_ms = canonical.offset_ms;
@@ -460,7 +410,7 @@ impl PairOffsets {
                 ));
             }
             None => next.records.push(PairOffsetRecord {
-                key: identity.key.clone(),
+                key: identity.digest.clone(),
                 offset_ms: canonical.offset_ms,
                 enabled: canonical.enabled,
                 correspondence: canonical.correspondence,
@@ -472,7 +422,7 @@ impl PairOffsets {
 
     pub fn forget(&self, identity: &PairOffsetIdentity) -> Self {
         let mut next = self.clone();
-        next.records.retain(|record| record.key != identity.key);
+        next.records.retain(|record| record.key != identity.digest);
         next
     }
 
@@ -483,13 +433,13 @@ impl PairOffsets {
         legacy: &PairOffsetIdentity,
     ) -> Result<Self, ModelError> {
         self.check()?;
-        if self.lookup(identity).is_some() || identity.key == legacy.key {
+        if self.lookup(identity).is_some() || identity.digest == legacy.digest {
             return Ok(self.clone());
         }
         let Some(position) = self
             .records
             .iter()
-            .position(|record| record.key == legacy.key)
+            .position(|record| record.key == legacy.digest)
         else {
             return Ok(self.clone());
         };
@@ -498,7 +448,7 @@ impl PairOffsets {
         let display = orient(record.preference(), legacy.reversed);
         let canonical = orient(display, identity.reversed);
         next.records.push(PairOffsetRecord {
-            key: identity.key.clone(),
+            key: identity.digest.clone(),
             offset_ms: canonical.offset_ms,
             enabled: canonical.enabled,
             correspondence: canonical.correspondence,
@@ -517,11 +467,11 @@ fn read_timeline(
     path: &str,
     extra: &mut Vec<ExtraField>,
     relative: &str,
-) -> Result<PairOffsetTimeline, ModelError> {
+) -> Result<TimelineEvidence, ModelError> {
     let mut reader = ObjectReader::new(value, path)?;
     let kind = reader.string("kind")?;
     let timeline = match kind.as_str() {
-        "dash" => PairOffsetTimeline::Dash {
+        "dash" => TimelineEvidence::Dash {
             availability_start_time_ms: reader.ms("availabilityStartTimeMs")?,
             period_start_ms: reader.ms("periodStartMs")?,
         },
@@ -540,7 +490,7 @@ fn read_timeline(
             for (position, item) in items.into_iter().enumerate() {
                 let sample_path = index(&samples_path, position);
                 let mut sample = ObjectReader::new(item, &sample_path)?;
-                samples.push(PairOffsetHlsSample {
+                samples.push(HlsTimelineSample {
                     sequence: sample.ms("sequence")?,
                     start_time_ms: sample.ms("startTimeMs")?,
                     duration_ms: sample.ms("durationMs")?,
@@ -548,9 +498,9 @@ fn read_timeline(
                 });
                 sample.finish(extra, &index(&field(relative, "samples"), position))?;
             }
-            PairOffsetTimeline::Hls { samples }
+            TimelineEvidence::Hls { samples }
         }
-        "replay" => PairOffsetTimeline::Replay {
+        "replay" => TimelineEvidence::Replay {
             duration_ms: reader.ms("durationMs")?,
         },
         _ => return Err(reader.error("kind", Reason::Pattern)),
@@ -618,20 +568,20 @@ fn read_record(value: Json, path: &str) -> Result<PairOffsetRecord, ModelError> 
 }
 
 fn write_timeline(
-    timeline: &PairOffsetTimeline,
+    timeline: &TimelineEvidence,
     extra: &[ExtraField],
     relative: &str,
     path: &str,
 ) -> Result<Json, ModelError> {
     let writer = match timeline {
-        PairOffsetTimeline::Dash {
+        TimelineEvidence::Dash {
             availability_start_time_ms,
             period_start_ms,
         } => ObjectWriter::new()
             .string("kind", "dash")
             .int("availabilityStartTimeMs", *availability_start_time_ms)
             .int("periodStartMs", *period_start_ms),
-        PairOffsetTimeline::Hls { samples } => {
+        TimelineEvidence::Hls { samples } => {
             let mut items = Vec::with_capacity(samples.len());
             for (position, sample) in samples.iter().enumerate() {
                 items.push(
@@ -651,7 +601,7 @@ fn write_timeline(
                 .string("kind", "hls")
                 .field("samples", Json::Array(items))
         }
-        PairOffsetTimeline::Replay { duration_ms } => ObjectWriter::new()
+        TimelineEvidence::Replay { duration_ms } => ObjectWriter::new()
             .string("kind", "replay")
             .int("durationMs", *duration_ms),
     };
@@ -665,7 +615,7 @@ fn write_record(record: &PairOffsetRecord, path: &str) -> Result<Json, ModelErro
         Some(value) => {
             let corr_path = field(path, "correspondence");
             let timeline =
-                |timeline: &Option<PairOffsetTimeline>, name: &str| -> Result<Json, ModelError> {
+                |timeline: &Option<TimelineEvidence>, name: &str| -> Result<Json, ModelError> {
                     match timeline {
                         None => Ok(Json::Null),
                         Some(timeline) => write_timeline(
@@ -753,9 +703,9 @@ mod tests {
     use crate::json;
 
     fn largest() -> PairOffsets {
-        let timeline = PairOffsetTimeline::Hls {
+        let timeline = TimelineEvidence::Hls {
             samples: (0..8)
-                .map(|position| PairOffsetHlsSample {
+                .map(|position| HlsTimelineSample {
                     sequence: MAX_MS - 8 + position,
                     start_time_ms: MAX_MS / 2,
                     duration_ms: MAX_MS / 2,

@@ -713,6 +713,7 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_json",
  "sha2",
+ "tachiai-core",
  "tachiai-core-macros",
  "tsify",
  "uniffi",

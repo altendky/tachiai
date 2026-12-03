@@ -262,10 +262,10 @@ const adapters = {
     },
     expected: expected => !('error' in expected),
   },
-  pair_offset_identity: {
+  pair_offset_feeds_identity: {
     legacy: async ({ a, b }) => attempt(async () => {
       const identity = await pairOffset.PairOffsetIdentity.forPair(webFeed(a), webFeed(b));
-      return { key: identity.key, reversed: identity.toCanonical(1) === -1 };
+      return { digest: identity.key, reversed: identity.toCanonical(1) === -1 };
     }),
     expected: expected => ok(expected),
   },
@@ -273,7 +273,7 @@ const adapters = {
     function: 'pair_offset_legacy_web_identity',
     legacy: async ({ a, b }) => attempt(async () => {
       const identity = await pairOffset.PairOffsetIdentity.forPair(webFeed(a), webFeed(b));
-      return { key: identity.key, reversed: identity.toCanonical(1) === -1 };
+      return { digest: identity.key, reversed: identity.toCanonical(1) === -1 };
     }),
     expected: expected => ok(expected),
   },

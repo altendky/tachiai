@@ -24,8 +24,6 @@ migrate-android-routes/migrate-from-android-route-inventory.json	lone surrogate 
 migrate-android-setup/migrate-from-android-provider-instances.json	lone surrogate in a name	Risk 'Text conversions'/drift 3: Java readUTF keeps a lone surrogate; the shared decoder refuses it
 migrate-android-setup/migrate-from-android-stream-list.json	start beyond the shared bound (drift 43)	Drift 43: Android's stored entry checks only scheduledStartMs >= 0
 migrate-android-setup/migrate-from-android-viewer-selection.json	undecodable episode dropped	Design (viewer-selection migration): an undecodable episode is dropped and its slot kept; Android reports INVALID_RECORD for the whole record
-pair-offset-key/pair-offset-identity.json	ABEMA episode with a legacy Twitch channel (web golden)	Android has no playable feed for a legacy Twitch channel resource (ConfiguredSources.kt:130-135), so it never derives this key; the model keys any resource (web golden value)
-pair-offset-key/pair-offset-identity.json	legacy Twitch channel with an ABEMA episode (web golden)	Android has no playable feed for a legacy Twitch channel resource, so it never derives this key; the model keys any resource (web golden value)
 quality/quality-preference-problem.json	unsupported codec kept	M6: a well-formed unknown codec is kept as unsupported; Android has only its closed codec set (OTHER is refused)
 stream-list/stream-list-problem.json	scheduled start beyond the bound	Drift 43: Android's stored entry checks only scheduledStartMs >= 0
 text-settings/source-language-from-tag.json	region subtag	Design (text settings): other well-formed BCP 47 tags are unsupported and preserved; Android stores only its offered languages

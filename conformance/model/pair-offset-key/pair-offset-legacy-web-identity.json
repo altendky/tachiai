@@ -30,7 +30,7 @@
       },
       "expected": {
         "ok": {
-          "key": "71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1",
+          "digest": "71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1",
           "reversed": true
         }
       }
@@ -63,7 +63,7 @@
       },
       "expected": {
         "ok": {
-          "key": "71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1",
+          "digest": "71554f546516362ea5a78a30a97615703547761b81b1fad4c329077f2d0337b1",
           "reversed": false
         }
       }
@@ -96,7 +96,7 @@
       },
       "expected": {
         "ok": {
-          "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
           "reversed": false
         }
       }
@@ -129,7 +129,7 @@
       },
       "expected": {
         "ok": {
-          "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+          "digest": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
           "reversed": false
         }
       }
@@ -162,7 +162,7 @@
       },
       "expected": {
         "ok": {
-          "key": "e197cfe5070443de201afae5c60dd0a90b85e90f670475b41722afccb5bf2da9",
+          "digest": "e197cfe5070443de201afae5c60dd0a90b85e90f670475b41722afccb5bf2da9",
           "reversed": true
         }
       }

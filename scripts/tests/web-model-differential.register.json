@@ -74,35 +74,35 @@
    "reason": "Q7 (drift 11): the web checks stream-ID uniqueness per provider; the shared rule requires it across the setup."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: Twitch broadcaster with an ABEMA broadcast slot (JVM)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: Twitch broadcaster with an ABEMA broadcast slot (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: ABEMA channel with its broadcast slot (JVM)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA channel with its broadcast slot (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: a collection has no playback kind",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: a collection has no playback kind",
    "reason": "Drift 18 area: the web keys any non-VIDEO feed as LIVE, collections included; the shared rule gives a collection no playback kind and refuses to key it."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: an unsupported intent cannot be keyed",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an unsupported intent cannot be keyed",
    "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: an uppercase instance ID",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an uppercase instance ID",
    "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: an uppercase provider",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an uppercase provider",
    "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
   },
   {
-   "case": "pair-offset-key/pair-offset-identity.json :: a non-ASCII identity (the web keyed it; Android's resources refuse it)",
+   "case": "pair-offset-key/pair-offset-feeds-identity.json :: a non-ASCII identity (the web keyed it; Android's resources refuse it)",
    "reason": "Input validation: PairOffsetIdentity.forPair keyed a non-ASCII identity; the shared resource rule (Android) refuses it."
   },
   {

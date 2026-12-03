@@ -1,0 +1,296 @@
+{
+  "function": "pair_offset_feeds_identity",
+  "description": "A configured pair's key after the model checks both feeds: the core's pair_offset_identity (whose vectors hold the key derivation cases) with Android's playback kinds, so a broadcast slot is REPLAY. Expected keys were recomputed with the JDK's DataOutputStream/MessageDigest exactly as PairOffsetIdentity.forSelection does. Feeds Android could not configure are refused.",
+  "cases": [
+    {
+      "name": "ABEMA broadcast slot plays as replay (JVM)",
+      "input": {
+        "a": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/CQ2AnExAX8s7LU",
+            "intent": {
+              "kind": "broadcast"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "f55d174eebd5dfe1375d9950adc8c8fefbe76d2be84b50996672176df6b5de05",
+          "reversed": true
+        }
+      }
+    },
+    {
+      "name": "Twitch broadcaster with an ABEMA broadcast slot (JVM)",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/CQ2AnExAX8s7LU",
+            "intent": {
+              "kind": "broadcast"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "f55d174eebd5dfe1375d9950adc8c8fefbe76d2be84b50996672176df6b5de05",
+          "reversed": false
+        }
+      }
+    },
+    {
+      "name": "ABEMA channel with its broadcast slot (JVM)",
+      "input": {
+        "a": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-sumo",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/CQ2AnExAX8s7LU",
+            "intent": {
+              "kind": "broadcast"
+            }
+          }
+        }
+      },
+      "expected": {
+        "ok": {
+          "digest": "f42a64dfada8d4c0cb0d8a70a5b7db1565155e3fea5597032715de5102f47234",
+          "reversed": true
+        }
+      }
+    },
+    {
+      "name": "a collection has no playback kind",
+      "input": {
+        "a": {
+          "instance": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+          "provider": "abema",
+          "resource": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.resource.intent",
+            "reason": {
+              "kind": "unsupported"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an unsupported intent cannot be keyed",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abc",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "12345",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "clip",
+            "identity": "x",
+            "intent": {
+              "kind": "unsupported",
+              "token": "clip"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "b.resource.intent",
+            "reason": {
+              "kind": "unsupported"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an uppercase instance ID",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789ABC",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "1",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.instance",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an uppercase provider",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abc",
+          "provider": "Twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "1",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.provider",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a non-ASCII identity (the web keyed it; Android's resources refuse it)",
+      "input": {
+        "a": {
+          "instance": "12345678-1234-1234-1234-123456789abc",
+          "provider": "twitch",
+          "resource": {
+            "kind": "channel",
+            "identity": "相撲",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        },
+        "b": {
+          "instance": "12345678-1234-1234-1234-123456789abd",
+          "provider": "twitch",
+          "resource": {
+            "kind": "broadcaster",
+            "identity": "67890",
+            "intent": {
+              "kind": "channel"
+            }
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "a.resource.identity",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

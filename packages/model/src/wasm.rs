@@ -9,7 +9,13 @@
 //!   `detail` is the error's canonical value (errors never hold input values).
 
 use serde::{Serialize, de::DeserializeOwned};
+use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
+
+// The core's types that model records and functions use. Their declarations
+// and functions are `tachiai_core_web`'s, generated beside this module.
+#[wasm_bindgen(typescript_custom_section)]
+const CORE_TYPES: &str = r#"import type { HlsTimelineSample, PairOffsetCorrespondence, PairOffsetIdentity, PairOffsetPreference, PlaybackKind, TimelineEvidence } from "./tachiai_core_web";"#;
 
 pub fn argument<T: DeserializeOwned>(
     value: JsValue,

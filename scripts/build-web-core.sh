@@ -5,8 +5,12 @@ task_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$task_root"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$task_root/build/core/target}"
 # Two modules: the playback core, which the viewer loads, and the data model,
-# loaded only where it is needed.
-cargo build --locked --release -p tachiai-core-web -p tachiai-model-web --target wasm32-unknown-unknown
+# loaded only where it is needed. Built separately: built together, Cargo
+# would enable the core's wasm exports in the model's build too, and the
+# model module, which uses a few core types and functions, would carry all of
+# them.
+cargo build --locked --release -p tachiai-core-web --target wasm32-unknown-unknown
+cargo build --locked --release -p tachiai-model-web --target wasm32-unknown-unknown
 cargo build --locked --release -p tachiai-core-exports
 mkdir -p build/core/web build/core/node
 for task_module in tachiai_core_web tachiai_model_web; do

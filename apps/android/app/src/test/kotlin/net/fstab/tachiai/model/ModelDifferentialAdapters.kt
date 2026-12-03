@@ -460,15 +460,15 @@ internal object ModelDifferentialAdapters {
         "route-openconnect/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
         // Pair-offset key: Android's PairOffsetIdentity.forSelection over configured playback feeds
         // (playback kind by Android's rule); `reversed` observed through toCanonical. Errors collapse to refused.
-        "pair-offset-key/pair-offset-identity.json" to { input, expected ->
+        "pair-offset-key/pair-offset-feeds-identity.json" to { input, expected ->
             val actual = outcome {
                 val identity = PairOffsetIdentity.forSelection(ConfiguredPlaybackSelection(playbackFeed(input.getJSONObject("a")),
                     playbackFeed(input.getJSONObject("b"))))
-                mapOf("key" to identity.key, "reversed" to (identity.toCanonical(1L) == -1L))
+                mapOf("digest" to identity.key, "reversed" to (identity.toCanonical(1L) == -1L))
             }
             Compared(actual, refusedOrOk(expected))
         },
-        "replay-position-key/replay-position-key.json" to { input, expected ->
+        "replay-position-key/replay-position-resource-key.json" to { input, expected ->
             Compared(outcome { replayPositionKey(resource(input.string("provider"), input.getJSONObject("resource"))) }, refusedOrOk(expected))
         },
         // Quality: valid/invalid through NativeQualityRequest's checks (an unsupported codec is OTHER).

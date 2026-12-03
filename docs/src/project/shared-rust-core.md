@@ -69,11 +69,11 @@ into the core. The principles for everything that moves in:
 | Item | Purpose | Consumer |
 | --- | --- | --- |
 | `packages/core` / `tachiai-core` | Domain library: typed snapshots, plans and functions, each with one `#[export]` definition. Depends on `serde`; `uniffi` and `wasm` features add the bindings | Other Rust applications and the binding libraries |
-| `packages/model` / `tachiai-model` | Typed setup and account records with one canonical JSON form, validation, public-link parsing, route profiles, grants and legacy migrations ([design](core-data-model.md)); its own UniFFI namespace | The binding libraries and `tachiai-sync` |
+| `packages/model` / `tachiai-model` | Typed setup and account records with one canonical JSON form, validation, public-link parsing, route profiles, grants and legacy migrations ([design](core-data-model.md)); its own UniFFI namespace. Depends on `tachiai-core` for the playback kind, the pair-offset preference and identity and the key derivations, which it does not redefine | The binding libraries and `tachiai-sync` |
 | `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
 | `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
 | `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
-| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model | Web and desktop setup code, as it moves to the model |
+| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code, as it moves to the model |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
@@ -178,7 +178,9 @@ types, plus three kinds of top-level value that phase 2 needed:
   `net.fstab.tachiai.model` and the Swift module `TachiaiModel`. Each crate is
   also its own JavaScript module (`tachiai_core_web`, `tachiai_model_web`).
   Exported function and type names must be unique across crates, as
-  `exports.json` lists them by name.
+  `exports.json` lists them by name. An item both crates need is defined
+  once, in the core, and the model uses it (UniFFI generates the model's
+  Kotlin and Swift with the core's types).
 
 Generics, `self`, `HashMap`, references other than opaque parameters, and
 opaque values inside records, options or lists are refused at compile time

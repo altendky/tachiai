@@ -8,6 +8,8 @@ use crate::error::{ModelError, Reason, field};
 use crate::export;
 use crate::id::is_token;
 use crate::json::{Json, ObjectReader, ObjectWriter};
+/// Live or replay playback of a feed: the core's type.
+pub use tachiai_core::PlaybackKind;
 
 /// A provider service. A well-formed unknown token is kept as `Unsupported`:
 /// the record is shown as unsupported, never dropped or rewritten.
@@ -112,24 +114,6 @@ pub struct Resource {
     /// `[A-Za-z0-9][A-Za-z0-9._/-]{0,255}`.
     pub identity: String,
     pub intent: Intent,
-}
-
-/// Live or replay playback of a feed.
-#[export]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PlaybackKind {
-    Live,
-    Replay,
-}
-
-impl PlaybackKind {
-    /// Android's uppercase enum name, used only inside hash-key inputs.
-    pub fn legacy_name(self) -> &'static str {
-        match self {
-            PlaybackKind::Live => "LIVE",
-            PlaybackKind::Replay => "REPLAY",
-        }
-    }
 }
 
 /// `[a-z][a-z0-9_-]{0,31}`: a provider ID or resource kind.

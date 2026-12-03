@@ -103,9 +103,14 @@ test('wide Fit toggles and panel/hide/resize retain real players, transport, mix
 });
 
 test('narrow landscape avoids bottom controls with fit off and drag uses the unobscured normalized range', async ({ page }) => {
-  await open(page, 560, 420);
+  // Narrow landscape (under 640 wide) with room for the floating feed to travel
+  // between the top bar and the bottom sheet (#656). At 560×420 that travel
+  // was a few pixels, or none with the CI runner's fonts, where a zero range
+  // places the feed at the top, as Android's FloatingPosition.fromPixels does.
+  await open(page, 600, 540);
   await page.getByRole('button', { name: 'Timing', exact: true }).click(); await page.locator('#fit-video').click();
   let b = await boxes(page); expect(b.side).toBe('bottom'); expect(b.stage.height).toBe(b.viewer.height); expect(b.b.bottom).toBeLessThanOrEqual(b.dock.y + 1);
+  expect(b.dock.y - b.top.bottom - b.b.height).toBeGreaterThan(16);
   const start = { x: b.b.x + b.b.width / 2, y: b.b.y + b.b.height / 2 };
   await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(b.viewer.width - 5, b.viewer.bottom - 5, { steps: 4 }); await page.mouse.up();
   b = await boxes(page); expect(b.b.right).toBeLessThanOrEqual(b.viewer.right + 1); expect(b.b.bottom).toBeLessThanOrEqual(b.dock.y + 1);

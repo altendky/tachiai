@@ -234,12 +234,12 @@ test('a feed that jumps on its own is restored once it has held its new place fo
   for (const [moved, held] of [[2_900, 20_000], [5_000, 1_600]]) {
     const brief = new GuardRun();
     let offset = 0;
-    const ba = () => playing(10_000 + brief.now + offset), bb = () => playing(4_000 + brief.now);
-    expect(brief.tick(3_000, ba, bb)).toBeUndefined();
+    const briefA = () => playing(10_000 + brief.now + offset), briefB = () => playing(4_000 + brief.now);
+    expect(brief.tick(3_000, briefA, briefB)).toBeUndefined();
     offset = moved;
-    expect(brief.tick(held, ba, bb)).toBeUndefined();
+    expect(brief.tick(held, briefA, briefB)).toBeUndefined();
     offset = 0;
-    expect(brief.tick(20_000, ba, bb)).toBeUndefined();
+    expect(brief.tick(20_000, briefA, briefB)).toBeUndefined();
   }
   // A frozen position (a feed that stalled while "playing") is never steady.
   const stalled = new GuardRun();

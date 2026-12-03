@@ -163,6 +163,9 @@ test('providers go only through the route the engine chose, fail closed otherwis
     assert.notEqual(manager.identity('abema'), identity);
     assert.ok(manager.identity('abema').startsWith('route#'));
     assert.deepEqual(manager.current().abema, { route: ROUTE, name: { kind: 'imported', title: 'Tokyo 1' } });
+    // Main's own walk is the provider's latest walk.
+    assert.deepEqual({ ...manager.walkStatuses().abema, progress: undefined },
+      { instanceId: ABEMA, status: { kind: 'using', route: { kind: 'imported', title: 'Tokyo 1' } }, progress: undefined });
     assert.equal(await ended(direct), true);
     assert.ok(closes > before);
     assert.ok(attached.closes > attachedBefore);
@@ -283,6 +286,10 @@ test('the startup walk tries the next route when one fails, and reports each sta
       [{ kind: 'trying', ordinal: 2, count: 2, route: { kind: 'imported', title: 'Tokyo 2' } }, false],
       [{ kind: 'using', route: { kind: 'imported', title: 'Tokyo 2' } }, true]]);
     assert.ok(dead.seen.includes('CONNECT owned-twitch.localhost:443 HTTP/1.1'));
+    // A page's Connection hears the provider's latest walk and its instance.
+    const walked = manager.walkStatuses();
+    assert.equal(walked.abema, null);
+    assert.deepEqual({ instanceId: walked.twitch.instanceId, status: walked.twitch.status }, { instanceId: TWITCH, status: statuses.at(-1).status });
     assert.equal(await manager.ready('twitch'), true);
     const { auth, port } = await dispatcherAuth(manager, proxies);
     const before = dead.seen.length;
@@ -299,6 +306,8 @@ test('the startup walk tries the next route when one fails, and reports each sta
     const failed = progressOf();
     const none = await manager.startup('7/again', [{ instanceId: TWITCH, service: 'twitch' }], failed.progress, new AbortController().signal);
     assert.equal(failed.statuses.at(-1).status.kind, 'allFailed');
+    assert.ok(manager.walkStatuses().twitch.progress > walked.twitch.progress);
+    assert.deepEqual(manager.walkStatuses().twitch.status, { kind: 'allFailed' });
     const { log, sink } = viewer(manager);
     const run = manager.play('7/', '7/again', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
     assert.ok(none && run);
@@ -501,5 +510,51 @@ test('a removed System network stops carrying its provider at once, even while a
   } finally {
     await manager.stopAll();
     route.close();
+  }
+});
+
+// A page's provider read that failed gets its request's network error as
+// transport evidence (D6), never its URL. Route-unavailability evidence walks
+// on from the instance's next route, as Android's walk does; after the last
+// route the walk is exhausted.
+test('a failed read\'s network error is its evidence, and an unavailable route walks on to the next, then exhausts', { skip: !built && 'npm run build:sidecar first' }, async () => {
+  const first = await upstream(), second = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', first.port), saved(OTHER, 'Tokyo 2', second.port)]);
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [ROUTE, OTHER] }]);
+    assert.equal(await manager.ready('twitch'), true);
+    assert.equal(manager.current().twitch.route, ROUTE);
+
+    // Each provider's own errors since the read began; none waits briefly, then is null.
+    const since = Date.now();
+    manager.observeError('https://owned-twitch.localhost/oauth2/validate?token=x', 'net::ERR_NAME_NOT_RESOLVED');
+    manager.observeError('https://example.com/', 'net::ERR_CONNECTION_REFUSED');
+    assert.deepEqual(await manager.readEvidence('twitch', since), { failure: 'dns', phase: 'dns', localCancellation: false });
+    assert.equal(await manager.readEvidence('abema', since), null);
+    assert.equal(await manager.readEvidence('twitch', Date.now() + 1000), null);
+    // An error heard just after the page's question still answers it.
+    const later = Date.now(), waiting = manager.readEvidence('twitch', later);
+    setTimeout(() => manager.observeError('https://owned-twitch.localhost/x', 'net::ERR_CONNECTION_REFUSED'), 50);
+    assert.deepEqual(await waiting, { failure: 'connect', phase: 'connect', localCancellation: false });
+
+    // Only the route that carries the provider, for an instance of it.
+    assert.equal(manager.advance(TWITCH, 'twitch', 2), false);
+    assert.equal(manager.advance(ABEMA, 'twitch', 1), false);
+    // Route 1 of 2 was unavailable: the walk tries route 2 and uses it.
+    const before = manager.walkStatuses().twitch.progress;
+    assert.equal(manager.advance(TWITCH, 'twitch', 1), true);
+    await until(() => manager.current().twitch?.route === OTHER);
+    assert.equal(manager.walkStatuses().twitch.instanceId, TWITCH);
+    assert.ok(manager.walkStatuses().twitch.progress > before);
+    assert.deepEqual(manager.walkStatuses().twitch.status, { kind: 'using', route: { kind: 'imported', title: 'Tokyo 2' } });
+    assert.ok(second.seen.includes('CONNECT owned-twitch.localhost:443 HTTP/1.1'));
+    // The last route was unavailable: every configured route failed.
+    assert.equal(manager.advance(TWITCH, 'twitch', 2), true);
+    await until(() => manager.walkStatuses().twitch.status.kind === 'allFailed');
+  } finally {
+    await manager.stopAll();
+    first.close(); second.close();
   }
 });

@@ -10,11 +10,12 @@ const MAX_ADMITTED = 512;
 // answers outside 2xx (it no longer sees an Origin) is answered as allowed.
 const PREFLIGHT_ALLOWED = 'HTTP/1.1 204 No Content';
 
-// Installs the session's only header listeners; Electron allows one per event.
-// `admit` decides each request. An admitted request loses its Origin, and its
-// response (or its preflight's) gets exact grants for the app origin.
+// Installs the session's only header, completion and error listeners;
+// Electron allows one per event, so `failed` hears every request's network
+// error. `admit` decides each request. An admitted request loses its Origin,
+// and its response (or its preflight's) gets exact grants for the app origin.
 export function installProviderCors(session: Session, origin: string, urls: readonly string[],
-  admit: (request: ProviderRequest) => CorsAdmission | undefined): void {
+  admit: (request: ProviderRequest) => CorsAdmission | undefined, failed?: (details: { url: string; error: string }) => void): void {
   const admitted = new Map<number, CorsAdmission>();
   const filter = { urls: [...urls] };
   session.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
@@ -37,5 +38,5 @@ export function installProviderCors(session: Session, origin: string, urls: read
   });
   const release = (details: { id: number }) => { admitted.delete(details.id); };
   session.webRequest.onCompleted(filter, release);
-  session.webRequest.onErrorOccurred(filter, release);
+  session.webRequest.onErrorOccurred(details => { release(details); failed?.(details); });
 }

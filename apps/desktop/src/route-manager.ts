@@ -18,6 +18,10 @@ const PROBE_LIMIT_MS = 15000;
 // How long a request failure stays the provider's latest transport evidence;
 // the engine itself only uses evidence up to 5 s old.
 const EVIDENCE_MS = 60000;
+// How long a page's read waits for its failed request's network error, which
+// main may hear just after the page, and how many errors each provider keeps.
+const READ_EVIDENCE_WAIT_MS = 500;
+const READ_EVIDENCE_KEPT = 16;
 
 // The part of an Electron session the manager drives.
 export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
@@ -95,6 +99,14 @@ export class RouteManager {
   private readonly runOwners = new Map<number, string>();
   private readonly bindingOwners = new Map<number, string>();
   private readonly evidence = new Map<RouteProvider, { evidence: RouteTransportEvidence; at: number }>();
+  // Each provider's recent request failures with transport evidence, by wall
+  // clock, for a page's failed read, and the reads waiting for one.
+  private readonly failures: Record<RouteProvider, { evidence: RouteTransportEvidence; at: number }[]> = { abema: [], twitch: [] };
+  private readonly failureWaiters = new Set<() => void>();
+  // Each provider's latest walk status line, the instance it walked and its
+  // place in the sequence of every walk's progress.
+  private readonly walked: Partial<Record<RouteProvider, { instanceId: string; status: RouteStartupStatus; progress: number }>> = {};
+  private walkProgress = 0;
   private nextId = 1;
   // Each provider's route and route lists, and how often they have changed,
   // so an ABEMA sign-in can tell that its route moved or its instances'
@@ -221,10 +233,12 @@ export class RouteManager {
     if (this.runs.handle(effect)) return;
     switch (effect.kind) {
       case 'progress': {
-        const walk = this.walkOf(effect.scope);
-        if (!walk?.progress || walk.cancelled) return;
+        const walk = this.walkOf(effect.scope), instanceId = walk?.scopes.find(entry => entry.scope === effect.scope)?.instanceId;
+        if (!walk || walk.cancelled || !instanceId) return;
         const status = this.core.routeStartupStatus(effect.progress);
-        walk.progress(status, TERMINAL.has(status.kind));
+        walk.progress?.(status, TERMINAL.has(status.kind));
+        this.walked[walk.service] = { instanceId, status, progress: ++this.walkProgress };
+        this.changed();
         return;
       }
       case 'tryRoute': this.attempt(effect.scope, effect.attempt, effect.instanceId, effect.candidate.configuration, effect.deadlineMs); return;
@@ -528,13 +542,13 @@ export class RouteManager {
       owner.pool.service === service && owner.candidate.configuration === selection.candidate.configuration));
   }
 
-  private walk(walk: Walk, instanceId: string): Promise<ScopeOutcome | undefined> {
+  private walk(walk: Walk, instanceId: string, skip: string[] = []): Promise<ScopeOutcome | undefined> {
     if (walk.cancelled || this.closing) return Promise.resolve(undefined);
     this.walks.add(walk);
     const scope = this.nextId++;
     walk.scopes.push({ instanceId, scope });
     const outcome = new Promise<ScopeOutcome>(resolve => walk.waiters.set(scope, resolve));
-    this.post({ kind: 'scopeOpened', scope, instanceId, service: walk.service, deadlineMs: null, skip: [] },
+    this.post({ kind: 'scopeOpened', scope, instanceId, service: walk.service, deadlineMs: null, skip },
       { kind: 'scopeWalk', scope, mode: { kind: 'readOnly' }, read: { kind: 'unchanged' } });
     return outcome;
   }
@@ -662,6 +676,13 @@ export class RouteManager {
     return { abema: named('abema'), twitch: named('twitch') };
   }
 
+  // Each provider's latest walk (main's own, or a Watch startup's): its
+  // status line and the instance it walked. A page's Connection shows it
+  // while no route carries the provider.
+  walkStatuses(): Record<RouteProvider, { instanceId: string; status: RouteStartupStatus; progress: number } | null> {
+    return { abema: this.walked.abema ?? null, twitch: this.walked.twitch ?? null };
+  }
+
   // An account or catalog operation's binding (R4), pinned to the
   // instance's candidate for the provider's current route. Any change to the
   // instance's routes refuses it for good; the next operation binds again.
@@ -732,7 +753,50 @@ export class RouteManager {
     let parsed: URL;
     try { parsed = new URL(url); } catch { return; }
     const provider = routeProviderOf(parsed.hostname, this.hosts), evidence = provider && this.core.chromiumTransportEvidence(error);
-    if (provider && evidence && !evidence.localCancellation) this.evidence.set(provider, { evidence, at: this.host.now() });
+    if (provider && evidence && !evidence.localCancellation) this.observed(provider, evidence);
+  }
+
+  private observed(provider: RouteProvider, evidence: RouteTransportEvidence): void {
+    this.evidence.set(provider, { evidence, at: this.host.now() });
+    const kept = this.failures[provider];
+    kept.push({ evidence, at: Date.now() });
+    if (kept.length > READ_EVIDENCE_KEPT) kept.splice(0, kept.length - READ_EVIDENCE_KEPT);
+    for (const waiter of [...this.failureWaiters]) waiter();
+  }
+
+  // A page's provider read failed: the network error of the provider's
+  // latest request that failed since the read began (`since`, wall clock),
+  // as transport evidence, or none. Only the evidence leaves main, never a URL.
+  async readEvidence(provider: RouteProvider, since: number): Promise<RouteTransportEvidence | null> {
+    const found = () => this.failures[provider].filter(entry => entry.at >= since).at(-1)?.evidence ?? null;
+    const now = found();
+    if (now || this.closing) return now;
+    return new Promise(resolve => {
+      const done = () => { clearTimeout(timer); this.failureWaiters.delete(check); resolve(found()); };
+      const check = () => { if (found()) done(); };
+      const timer = setTimeout(done, READ_EVIDENCE_WAIT_MS);
+      this.failureWaiters.add(check);
+    });
+  }
+
+  // A page's read over the provider's route (route `ordinal` of the
+  // instance's routes) failed with evidence that the route was unavailable:
+  // as Android's walk does, main walks on from the next of the instance's
+  // routes, skipping that route and those before it. Exhausted when none is
+  // left. False when that route no longer carries the provider or a Watch
+  // walks it now.
+  advance(instanceId: string, provider: RouteProvider, ordinal: number): boolean {
+    if (this.closing || this.serviceOf(instanceId) !== provider) return false;
+    if ([...this.walks].some(walk => walk.service === provider && !walk.background && walk.waiters.size > 0)) return false;
+    const instance = this.engine.settings?.instances.find(entry => entry.instanceId === instanceId && entry.service === provider);
+    const answer = this.serviceAnswer(provider);
+    if (!instance || answer.kind !== 'use') return false;
+    const candidates = this.core.routePool(instance).candidates;
+    if (candidates[ordinal - 1]?.configuration !== answer.candidate.configuration) return false;
+    for (const other of [...this.walks]) if (other.background && other.service === provider) this.closeWalk(other);
+    const walk: Walk = { owner: '', service: provider, scopes: [], waiters: new Map(), cancelled: false, background: true };
+    void this.walk(walk, instanceId, candidates.slice(0, ordinal).map(candidate => candidate.identity)).then(() => this.closeWalk(walk));
+    return true;
   }
 
   private latestEvidence(provider: RouteProvider): RouteFeedTransport | undefined {
@@ -780,7 +844,7 @@ export class RouteManager {
     if (entry.state === 'direct') return this.proxied && this.pushed[provider] !== 'direct';
     const blocked = !this.dispatcher || entry.state !== 'ready' || this.pushed[provider] !== carried(entry);
     if (blocked && entry.state === 'failed' && this.serviceAnswer(provider).kind === 'use')
-      this.evidence.set(provider, { evidence: ROUTE_REFUSED, at: this.host.now() });
+      this.observed(provider, ROUTE_REFUSED);
     return blocked;
   }
 

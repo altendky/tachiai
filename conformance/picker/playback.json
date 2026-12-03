@@ -1,0 +1,167 @@
+{
+  "function": "picker_playback",
+  "description": "The provider path a configured stream's identity plays through (ConfiguredPrototypeSelectionTest, ConfiguredBroadcasterSelectionTest).",
+  "cases": [
+    {
+      "name": "an ABEMA episode",
+      "input": {
+        "resource": {"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"}
+      },
+      "expected": "abemaEpisode"
+    },
+    {
+      "name": "a 128-character ABEMA episode",
+      "input": {
+        "resource": {"provider":"abema","kind":"episode","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","intent":"VIDEO"}
+      },
+      "expected": "abemaEpisode"
+    },
+    {
+      "name": "a 129-character ABEMA episode",
+      "input": {
+        "resource": {"provider":"abema","kind":"episode","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","intent":"VIDEO"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA episode starting with an underscore",
+      "input": {
+        "resource": {"provider":"abema","kind":"episode","identity":"_394","intent":"VIDEO"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA channel",
+      "input": {
+        "resource": {"provider":"abema","kind":"channel","identity":"abema-news","intent":"CHANNEL"}
+      },
+      "expected": "abemaChannel"
+    },
+    {
+      "name": "a 64-character ABEMA channel",
+      "input": {
+        "resource": {"provider":"abema","kind":"channel","identity":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","intent":"CHANNEL"}
+      },
+      "expected": "abemaChannel"
+    },
+    {
+      "name": "a 65-character ABEMA channel",
+      "input": {
+        "resource": {"provider":"abema","kind":"channel","identity":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","intent":"CHANNEL"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an exact ABEMA broadcast",
+      "input": {
+        "resource": {"provider":"abema","kind":"slot","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"}
+      },
+      "expected": "abemaSlot"
+    },
+    {
+      "name": "the shortest ABEMA broadcast",
+      "input": {
+        "resource": {"provider":"abema","kind":"slot","identity":"a/b","intent":"BROADCAST"}
+      },
+      "expected": "abemaSlot"
+    },
+    {
+      "name": "an ABEMA broadcast without its channel",
+      "input": {
+        "resource": {"provider":"abema","kind":"slot","identity":"CQ2AnExAX8s7LT","intent":"BROADCAST"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA broadcast with a dot",
+      "input": {
+        "resource": {"provider":"abema","kind":"slot","identity":"sumo/.slot","intent":"BROADCAST"}
+      },
+      "expected": null
+    },
+    {
+      "name": "a Twitch video",
+      "input": {
+        "resource": {"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"}
+      },
+      "expected": "twitchVideo"
+    },
+    {
+      "name": "a 20-digit Twitch video",
+      "input": {
+        "resource": {"provider":"twitch","kind":"video","identity":"99999999999999999999","intent":"VIDEO"}
+      },
+      "expected": "twitchVideo"
+    },
+    {
+      "name": "a 21-digit Twitch video",
+      "input": {
+        "resource": {"provider":"twitch","kind":"video","identity":"111111111111111111111","intent":"VIDEO"}
+      },
+      "expected": null
+    },
+    {
+      "name": "a Twitch video with a leading zero",
+      "input": {
+        "resource": {"provider":"twitch","kind":"video","identity":"01","intent":"VIDEO"}
+      },
+      "expected": null
+    },
+    {
+      "name": "a Twitch broadcaster",
+      "input": {
+        "resource": {"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"}
+      },
+      "expected": "twitchBroadcaster"
+    },
+    {
+      "name": "a 33-digit Twitch broadcaster",
+      "input": {
+        "resource": {"provider":"twitch","kind":"broadcaster","identity":"111111111111111111111111111111111","intent":"CHANNEL"}
+      },
+      "expected": null
+    },
+    {
+      "name": "a Twitch broadcaster named by login",
+      "input": {
+        "resource": {"provider":"twitch","kind":"broadcaster","identity":"izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": null
+    },
+    {
+      "name": "a legacy Twitch login channel",
+      "input": {
+        "resource": {"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA series",
+      "input": {
+        "resource": {"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA episode under the Twitch provider",
+      "input": {
+        "resource": {"provider":"twitch","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an ABEMA episode as a broadcast",
+      "input": {
+        "resource": {"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"BROADCAST"}
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown provider",
+      "input": {
+        "resource": {"provider":"youtube","kind":"video","identity":"123","intent":"VIDEO"}
+      },
+      "expected": null
+    }
+  ]
+}

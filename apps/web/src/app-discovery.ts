@@ -15,7 +15,8 @@ const button = (title: string, run: () => void) => { const value = node('button'
 // and Availability unknown apply.
 const intentDetails = { CHANNEL: 'Ongoing channel', BROADCAST: 'Specific broadcast', VIDEO: 'On-demand video',
   COLLECTION: 'Show / series · choose an item before playback' } as const;
-const availabilityDetails = { UNKNOWN: 'Availability unknown' } as const;
+const availabilityDetails = { UNKNOWN: 'Availability unknown', UPCOMING: 'Upcoming', LIVE: 'Live', OFFLINE: 'Offline', AVAILABLE: 'Available',
+  EXPIRED: 'Expired', UNAVAILABLE: 'Unavailable' } as const;
 export const entryDetails = (entry: Entry) => `${intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}`;
 // Android's stream_plus and stream_check drawables.
 const icon = (path: string) => {

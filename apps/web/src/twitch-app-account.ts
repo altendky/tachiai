@@ -52,7 +52,14 @@ function activation(raw: unknown, userCode: string): string {
 export function admittedTwitchAppApi(url: URL, method: string): boolean {
   if (admittedTwitchApi(url, method)) return true;
   if (url.origin !== 'https://api.twitch.tv' || url.port || url.username || url.password || url.hash || method !== 'GET' || url.href.length > 8192) return false;
-  const keys = [...url.searchParams.keys()], id = (key: string) => url.searchParams.getAll(key).length === 1 && validTwitchAppUser(url.searchParams.get(key));
+  const keys = [...new Set(url.searchParams.keys())], id = (key: string) => url.searchParams.getAll(key).length === 1 && validTwitchAppUser(url.searchParams.get(key));
+  // Only Android's streams read for several broadcasters repeats a key: up to
+  // twenty distinct user IDs, one page of followed channels.
+  const users = url.searchParams.getAll('user_id');
+  if (url.pathname === '/helix/streams' && users.length > 1)
+    return keys.every(key => ['user_id', 'first', 'after'].includes(key)) && users.length <= 20 && new Set(users).size === users.length &&
+      users.every(validTwitchAppUser) && ['first', 'after'].every(key => url.searchParams.getAll(key).length <= 1) && url.searchParams.get('first') === '20' &&
+      (!url.searchParams.has('after') || /^[\x21-\x7e]{1,2048}$/.test(url.searchParams.get('after')!));
   if (keys.some(key => url.searchParams.getAll(key).length !== 1)) return false;
   const only = (allowed: string[]) => keys.every(key => allowed.includes(key));
   const cursor = () => !url.searchParams.has('after') || /^[\x21-\x7e]{1,2048}$/.test(url.searchParams.get('after')!);

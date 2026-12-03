@@ -7,6 +7,12 @@ type Entry = Omit<AppStream, 'id'>;
 export type TwitchAppQuery = { collection: 'live' | 'following' } | { search: string } | { parent: AppResource };
 export interface TwitchAppPage { entries: Entry[]; cursor?: string }
 const refused = () => Error('Twitch resource unavailable.');
+// Why a live channel has no playable stream, as Android's catalog begin():
+// no such broadcaster, or one that isn't live now (#587). The message is the
+// same fail-closed text.
+export class TwitchLiveUnavailable extends Error {
+  constructor(readonly kind: 'missing' | 'offline') { super('Twitch resource unavailable.'); this.name = 'TwitchLiveUnavailable'; }
+}
 const id = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]{0,31}$/.test(value);
 const login = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value);
 const text = (value: unknown, maximum = 160): value is string => typeof value === 'string' && value === value.trim() && value.length > 0 && value.length <= maximum && !/[\p{Cc}\p{Cf}]/u.test(value);
@@ -56,6 +62,8 @@ export class TwitchAppCatalog {
     if (!(kind === 'login' ? login(identity) : id(identity))) throw refused();
     const { rows } = await this.get('users', { [kind === 'login' ? 'login' : 'id']: identity }, signal);
     const user = rows[0];
+    // An exact lookup with no user row: the broadcaster doesn't exist.
+    if (!rows.length) throw new TwitchLiveUnavailable('missing');
     if (rows.length !== 1 || !id(user.id) || !login(user.login) || !text(user.display_name) ||
         (kind === 'login' ? user.login !== identity : user.id !== identity)) throw refused();
     return { id: user.id, login: user.login, title: user.display_name };
@@ -121,6 +129,8 @@ export class TwitchAppCatalog {
     // still checked, and exactly one live stream for this user is required.
     const page = pagination === undefined ? {} : record(pagination);
     if (Object.keys(page).some(key => key !== 'cursor') || page.cursor !== undefined && !text(page.cursor, 2048)) throw refused();
+    // An empty page proves the channel offline only without a further page.
+    if (!rows.length && page.cursor === undefined) throw new TwitchLiveUnavailable('offline');
     if (rows.length !== 1 || stream.user_id !== user.id || stream.user_login !== user.login || stream.type !== 'live') throw refused();
     return user;
   }

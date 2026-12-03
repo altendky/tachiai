@@ -95,10 +95,13 @@ test('a Twitch feed without a connected account opens the viewer and fails there
   ` }));
   await page.goto('app.html');
   await expect(watch(page)).toBeEnabled(); await watch(page).click();
-  await expect(page.locator('#retry-B')).toBeVisible({ timeout: 15000 });
+  // Android's sign-in failure: its message and no recovery action.
+  await expect(page.locator('#message-B')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#message-B span')).toHaveText('No saved Twitch login is available. Connect in Providers → Twitch.');
+  await expect(page.locator('#retry-B')).toBeHidden();
   if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#more').click(); await page.locator('#status').click();
-  expect(JSON.parse((await page.locator('#observations').textContent())!).failures.B).toEqual({ stage: 'account', phase: 'setup' });
+  expect(JSON.parse((await page.locator('#observations').textContent())!).failures.B).toEqual({ stage: 'account', phase: 'setup', reason: 'login-missing' });
 });
 
 test('while Watch starts the picker shows its status, and Back asks before stopping it', async ({ page }) => {

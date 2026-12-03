@@ -165,7 +165,7 @@ export class BrowserAppPlayback implements AppPlayback {
     let entered = false;
     const header = document.querySelector<HTMLElement>('.app-header')!;
     const viewer = this.viewer = createAppViewer({
-      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const,
+      sources: [...catalogue.entries()].map(([id, source]) => ({ id, kind: 'provider' as const, channel: source.resource.intent === 'CHANNEL',
         label: `${source.providerName}${source.providerName.toLowerCase().includes(serviceTitle(source.service).toLowerCase()) ? '' : ' · ' + serviceTitle(source.service)} · ${streamTitle(source, source.service)}` })),
       qualityStore: store,
       ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {
@@ -182,7 +182,7 @@ export class BrowserAppPlayback implements AppPlayback {
       factory: (publicSource, core, changed) => {
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId);
         if (publicSource.kind !== 'provider' || !source || !current()) throw Error('Selected stream unavailable.');
-        if (source.service === 'twitch' && !account) throw new PlaybackFailureError('Selected stream unavailable.', { stage: 'account', phase: 'setup' });
+        if (source.service === 'twitch' && !account) throw new PlaybackFailureError('Selected stream unavailable.', { stage: 'account', phase: 'setup', reason: 'login-missing' });
         const feedOwner = feedOwners.get(publicSource.id); if (!feedOwner) throw Error('Selected stream unavailable.');
         const owned = () => current() && !feedOwner.signal.aborted && (source.service !== 'twitch' || account?.current() === true);
         const signal = AbortSignal.any([lifetime.signal, feedOwner.signal]);

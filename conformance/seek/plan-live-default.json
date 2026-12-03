@@ -1,0 +1,328 @@
+{
+  "function": "plan_live_default",
+  "description": "Live default-position planning with its separate player capability.",
+  "cases": [
+    {
+      "name": "default seek needs its own capability, not a known position (None)",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 50000
+      }
+    },
+    {
+      "name": "default seek needs its own capability, not a known position (-5000)",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 50000
+      }
+    },
+    {
+      "name": "default seek needs its own capability, not a known position (65000)",
+      "input": {
+        "context": {
+          "positionMs": 65000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 50000
+      }
+    },
+    {
+      "name": "replay is unsupported",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "missing default capability is unsupported",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "absent snapshot is unavailable",
+      "input": {
+        "context": null
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "default -9007199254740991 is clamped to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": -9007199254740991,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "default 9007199254740991 is clamped to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 9007199254740991,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "unchanged bounded default at 0 is noChange",
+      "input": {
+        "context": {
+          "positionMs": 0,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": -1,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "noChange",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "unchanged bounded default at 60000 is noChange",
+      "input": {
+        "context": {
+          "positionMs": 60000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 60001,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "noChange",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "unknown default is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown duration is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "zero duration is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 0,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "negative duration is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": -1,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "nonlive precedes missing clocks and an advertisement",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": true
+        }
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "missing capability precedes missing clocks and an advertisement",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": true
+        }
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "missing clocks precede an advertisement",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": true
+        }
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "an advertisement blocks a known default",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": true
+        }
+      },
+      "expected": {
+        "kind": "adBlocked"
+      }
+    }
+  ]
+}

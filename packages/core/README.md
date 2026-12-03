@@ -7,11 +7,18 @@ binding; another Rust application can depend on this package directly. See
 [`examples/seek.rs`](examples/seek.rs) for an independent consumer using only the
 public API.
 
-The library has no dependencies, I/O, player implementation, foreign-function
-interface or session ownership. It accepts no provider credentials, resource
-URLs or Android/Media3 types. Applications retain platform playback,
-authentication, route, lifecycle, capability-observation and admission checks.
-It does not claim iOS or browser playback compatibility.
+The library has no I/O, player implementation or session ownership. Its only
+default dependency is `serde`, which gives every exported type one canonical
+serialized form. It accepts no provider credentials, resource URLs or
+Android/Media3 types. Applications retain platform playback, authentication,
+route, lifecycle, capability-observation and admission checks. It does not
+claim iOS or browser playback compatibility.
+
+Each exported item carries `#[export]` (`packages/core-macros`). The optional
+`uniffi` and `wasm` features turn those same definitions into the Kotlin/Swift
+and TypeScript bindings; `packages/core-ffi` and `packages/core-web` only link
+them. See [the shared Rust core](../../docs/src/project/shared-rust-core.md)
+for adding a type or function and its conformance vectors.
 
 ## Contract
 

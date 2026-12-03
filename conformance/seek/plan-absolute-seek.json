@@ -1,0 +1,367 @@
+{
+  "function": "plan_absolute_seek",
+  "description": "Absolute window-relative seek planning and its refusal precedence.",
+  "cases": [
+    {
+      "name": "target -1 is bounded inclusively to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": -1
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "target 0 is bounded inclusively to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 0
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "target 60000 is bounded inclusively to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 60000
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "target 60001 is bounded inclusively to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 60001
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "target 25000 is bounded inclusively to the window",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 25000
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 25000
+      }
+    },
+    {
+      "name": "unchanged bounded position 0 is noChange even when clamped",
+      "input": {
+        "context": {
+          "positionMs": 0,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": -1
+      },
+      "expected": {
+        "kind": "noChange",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "unchanged bounded position 60000 is noChange even when clamped",
+      "input": {
+        "context": {
+          "positionMs": 60000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 60001
+      },
+      "expected": {
+        "kind": "noChange",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "absent snapshot is unavailable",
+      "input": {
+        "context": null,
+        "targetMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown position is unavailable, never zero",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown duration is unavailable, never zero",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "zero duration is unavailable, never zero",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 0,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "negative duration is unavailable, never zero",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": -1,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown position precedes an advertisement and missing capability",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "targetMs": 0
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown duration precedes an advertisement and missing capability",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "targetMs": 0
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "zero duration precedes an advertisement and missing capability",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 0,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "targetMs": 0
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "an advertisement precedes missing seek capability",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "targetMs": 0
+      },
+      "expected": {
+        "kind": "adBlocked"
+      }
+    },
+    {
+      "name": "missing seek capability is unsupported",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 0
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "safe-integer limits are representable",
+      "input": {
+        "context": {
+          "positionMs": 0,
+          "durationMs": 9007199254740991,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": 9007199254740991
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 9007199254740991
+      }
+    },
+    {
+      "name": "most negative safe target clamps to the start",
+      "input": {
+        "context": {
+          "positionMs": 5,
+          "durationMs": 9007199254740991,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "targetMs": -9007199254740991
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 0
+      }
+    }
+  ]
+}

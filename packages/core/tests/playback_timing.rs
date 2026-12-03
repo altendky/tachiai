@@ -20,15 +20,15 @@ fn sample() -> SeekContext {
 fn relative_directions_mean_later_and_earlier_media() {
     let context = sample();
     assert_eq!(
-        plan_relative_seek(Some(&context), 5_000),
+        plan_relative_seek(Some(context), 5_000),
         SeekPlan::Requested { target_ms: 25_000 }
     );
     assert_eq!(
-        plan_relative_seek(Some(&context), -5_000),
+        plan_relative_seek(Some(context), -5_000),
         SeekPlan::Requested { target_ms: 15_000 }
     );
     assert_eq!(
-        plan_relative_seek(Some(&context), 0),
+        plan_relative_seek(Some(context), 0),
         SeekPlan::NoChange { target_ms: 20_000 }
     );
 }
@@ -42,14 +42,14 @@ fn seeks_clamp_inclusively_to_the_observed_window() {
         (60_000, SeekPlan::Requested { target_ms: 60_000 }),
         (60_001, SeekPlan::Clamped { target_ms: 60_000 }),
     ] {
-        assert_eq!(plan_absolute_seek(Some(&context), requested), expected);
+        assert_eq!(plan_absolute_seek(Some(context), requested), expected);
     }
     assert_eq!(
-        plan_relative_seek(Some(&context), -30_000),
+        plan_relative_seek(Some(context), -30_000),
         SeekPlan::Clamped { target_ms: 0 }
     );
     assert_eq!(
-        plan_relative_seek(Some(&context), 100_000),
+        plan_relative_seek(Some(context), 100_000),
         SeekPlan::Clamped { target_ms: 60_000 }
     );
 }
@@ -65,8 +65,8 @@ fn no_change_takes_precedence_over_clamped() {
         let expected = SeekPlan::NoChange {
             target_ms: position,
         };
-        assert_eq!(plan_absolute_seek(Some(&context), request), expected);
-        assert_eq!(plan_live_default(Some(&context)), expected);
+        assert_eq!(plan_absolute_seek(Some(context), request), expected);
+        assert_eq!(plan_live_default(Some(context)), expected);
     }
 }
 
@@ -94,11 +94,11 @@ fn unavailable_clocks_are_never_treated_as_zero() {
         },
     ] {
         assert_eq!(
-            plan_absolute_seek(Some(&context), 5_000),
+            plan_absolute_seek(Some(context), 5_000),
             SeekPlan::Unavailable
         );
         assert_eq!(
-            plan_relative_seek(Some(&context), 5_000),
+            plan_relative_seek(Some(context), 5_000),
             SeekPlan::Unavailable
         );
     }
@@ -125,15 +125,15 @@ fn absolute_failure_precedence_preserves_unavailable_then_ad_then_capability() {
             ..ad_without_capability
         },
     ] {
-        assert_eq!(plan_absolute_seek(Some(&context), 0), SeekPlan::Unavailable);
-        assert_eq!(plan_relative_seek(Some(&context), 1), SeekPlan::Unavailable);
+        assert_eq!(plan_absolute_seek(Some(context), 0), SeekPlan::Unavailable);
+        assert_eq!(plan_relative_seek(Some(context), 1), SeekPlan::Unavailable);
     }
     assert_eq!(
-        plan_absolute_seek(Some(&ad_without_capability), 0),
+        plan_absolute_seek(Some(ad_without_capability), 0),
         SeekPlan::AdBlocked
     );
     assert_eq!(
-        plan_relative_seek(Some(&ad_without_capability), 1),
+        plan_relative_seek(Some(ad_without_capability), 1),
         SeekPlan::AdBlocked
     );
     let unsupported = SeekContext {
@@ -141,11 +141,11 @@ fn absolute_failure_precedence_preserves_unavailable_then_ad_then_capability() {
         ..ad_without_capability
     };
     assert_eq!(
-        plan_absolute_seek(Some(&unsupported), 0),
+        plan_absolute_seek(Some(unsupported), 0),
         SeekPlan::Unsupported
     );
     assert_eq!(
-        plan_relative_seek(Some(&unsupported), 1),
+        plan_relative_seek(Some(unsupported), 1),
         SeekPlan::Unsupported
     );
 }
@@ -154,11 +154,11 @@ fn absolute_failure_precedence_preserves_unavailable_then_ad_then_capability() {
 fn relative_overflow_saturates_instead_of_wrapping_direction() {
     let context = sample();
     assert_eq!(
-        plan_relative_seek(Some(&context), i64::MAX),
+        plan_relative_seek(Some(context), i64::MAX),
         SeekPlan::Clamped { target_ms: 60_000 }
     );
     assert_eq!(
-        plan_relative_seek(Some(&context), i64::MIN),
+        plan_relative_seek(Some(context), i64::MIN),
         SeekPlan::Clamped { target_ms: 0 }
     );
     let minimum_position = SeekContext {
@@ -166,7 +166,7 @@ fn relative_overflow_saturates_instead_of_wrapping_direction() {
         ..context
     };
     assert_eq!(
-        plan_relative_seek(Some(&minimum_position), -1),
+        plan_relative_seek(Some(minimum_position), -1),
         SeekPlan::OutsideWindow
     );
     let maximum_position = SeekContext {
@@ -175,7 +175,7 @@ fn relative_overflow_saturates_instead_of_wrapping_direction() {
         ..context
     };
     assert_eq!(
-        plan_relative_seek(Some(&maximum_position), 1),
+        plan_relative_seek(Some(maximum_position), 1),
         SeekPlan::NoChange {
             target_ms: i64::MAX
         }
@@ -190,7 +190,7 @@ fn stale_points_never_reverse_relative_direction() {
             ..sample()
         };
         assert_eq!(
-            plan_relative_seek(Some(&context), delta),
+            plan_relative_seek(Some(context), delta),
             SeekPlan::OutsideWindow
         );
     }
@@ -203,11 +203,11 @@ fn moving_toward_the_window_from_a_stale_point_remains_possible() {
         ..sample()
     };
     assert_eq!(
-        plan_relative_seek(Some(&before), 1),
+        plan_relative_seek(Some(before), 1),
         SeekPlan::Clamped { target_ms: 0 }
     );
     assert_eq!(
-        plan_relative_seek(Some(&before), 5_000),
+        plan_relative_seek(Some(before), 5_000),
         SeekPlan::Requested { target_ms: 0 }
     );
     let after = SeekContext {
@@ -215,11 +215,11 @@ fn moving_toward_the_window_from_a_stale_point_remains_possible() {
         ..sample()
     };
     assert_eq!(
-        plan_relative_seek(Some(&after), -1),
+        plan_relative_seek(Some(after), -1),
         SeekPlan::Clamped { target_ms: 60_000 }
     );
     assert_eq!(
-        plan_relative_seek(Some(&after), -5_000),
+        plan_relative_seek(Some(after), -5_000),
         SeekPlan::Requested { target_ms: 60_000 }
     );
 }
@@ -231,7 +231,7 @@ fn ad_refusal_precedes_stale_relative_direction_checks() {
         playing_ad: true,
         ..sample()
     };
-    assert_eq!(plan_relative_seek(Some(&context), -1), SeekPlan::AdBlocked);
+    assert_eq!(plan_relative_seek(Some(context), -1), SeekPlan::AdBlocked);
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn live_default_has_a_separate_capability_and_can_recover_unknown_or_stale_posit
             ..sample()
         };
         assert_eq!(
-            plan_live_default(Some(&context)),
+            plan_live_default(Some(context)),
             SeekPlan::Requested { target_ms: 50_000 }
         );
     }
@@ -251,12 +251,12 @@ fn live_default_has_a_separate_capability_and_can_recover_unknown_or_stale_posit
         live: false,
         ..sample()
     };
-    assert_eq!(plan_live_default(Some(&replay)), SeekPlan::Unsupported);
+    assert_eq!(plan_live_default(Some(replay)), SeekPlan::Unsupported);
     let unsupported = SeekContext {
         can_seek_default: false,
         ..sample()
     };
-    assert_eq!(plan_live_default(Some(&unsupported)), SeekPlan::Unsupported);
+    assert_eq!(plan_live_default(Some(unsupported)), SeekPlan::Unsupported);
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn live_default_clamps_its_observed_target_without_inventing_a_window() {
             ..sample()
         };
         assert_eq!(
-            plan_live_default(Some(&context)),
+            plan_live_default(Some(context)),
             SeekPlan::Clamped { target_ms: bounded }
         );
     }
@@ -289,7 +289,7 @@ fn live_default_clamps_its_observed_target_without_inventing_a_window() {
             ..sample()
         },
     ] {
-        assert_eq!(plan_live_default(Some(&context)), SeekPlan::Unavailable);
+        assert_eq!(plan_live_default(Some(context)), SeekPlan::Unavailable);
     }
 }
 
@@ -312,29 +312,29 @@ fn live_default_failure_precedence_is_capability_then_clocks_then_ad() {
             ..missing_ad_context
         },
     ] {
-        assert_eq!(plan_live_default(Some(&context)), SeekPlan::Unsupported);
+        assert_eq!(plan_live_default(Some(context)), SeekPlan::Unsupported);
     }
     assert_eq!(
-        plan_live_default(Some(&missing_ad_context)),
+        plan_live_default(Some(missing_ad_context)),
         SeekPlan::Unavailable
     );
     let ad = SeekContext {
         playing_ad: true,
         ..sample()
     };
-    assert_eq!(plan_live_default(Some(&ad)), SeekPlan::AdBlocked);
+    assert_eq!(plan_live_default(Some(ad)), SeekPlan::AdBlocked);
 }
 
 #[test]
 fn stable_content_clock_requires_known_origin_and_checked_nonnegative_sum() {
     let context = sample();
-    assert_eq!(content_time_ms(&context), Some(1_020_000));
+    assert_eq!(content_time_ms(context), Some(1_020_000));
     let slid = SeekContext {
         window_start_ms: Some(1_005_000),
         position_ms: Some(15_000),
         ..context
     };
-    assert_eq!(content_time_ms(&slid), content_time_ms(&context));
+    assert_eq!(content_time_ms(slid), content_time_ms(context));
     for invalid in [
         SeekContext {
             window_start_ms: None,
@@ -357,7 +357,7 @@ fn stable_content_clock_requires_known_origin_and_checked_nonnegative_sum() {
             ..context
         },
     ] {
-        assert_eq!(content_time_ms(&invalid), None);
+        assert_eq!(content_time_ms(invalid), None);
     }
 }
 
@@ -367,17 +367,17 @@ fn negative_window_position_can_still_have_a_valid_content_clock() {
         position_ms: Some(-5_000),
         ..sample()
     };
-    assert_eq!(content_time_ms(&context), Some(995_000));
+    assert_eq!(content_time_ms(context), Some(995_000));
     let zero = SeekContext {
         position_ms: Some(-1_000_000),
         ..context
     };
-    assert_eq!(content_time_ms(&zero), Some(0));
+    assert_eq!(content_time_ms(zero), Some(0));
     let negative = SeekContext {
         position_ms: Some(-1_000_001),
         ..context
     };
-    assert_eq!(content_time_ms(&negative), None);
+    assert_eq!(content_time_ms(negative), None);
 }
 
 #[test]
@@ -390,7 +390,7 @@ fn content_clock_does_not_imply_seekability_live_state_or_admission() {
         playing_ad: true,
         ..sample()
     };
-    assert_eq!(content_time_ms(&context), Some(1_020_000));
+    assert_eq!(content_time_ms(context), Some(1_020_000));
 }
 
 #[test]
@@ -400,10 +400,10 @@ fn content_clock_accepts_the_exact_signed_maximum() {
         window_start_ms: Some(i64::MAX),
         ..sample()
     };
-    assert_eq!(content_time_ms(&context), Some(i64::MAX));
+    assert_eq!(content_time_ms(context), Some(i64::MAX));
     let overflow = SeekContext {
         position_ms: Some(1),
         ..context
     };
-    assert_eq!(content_time_ms(&overflow), None);
+    assert_eq!(content_time_ms(overflow), None);
 }

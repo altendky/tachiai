@@ -4,38 +4,207 @@ The Cargo workspace separates reusable product rules from application hosts.
 The first extracted behavior is playback timing: absolute and relative seek
 planning, live-default recovery planning and checked content-clock arithmetic.
 It is used by the Android application's existing HLS and DASH hosts through a
-separate Android library module. It does not own players, accounts, routes,
-networking, secrets, persistence or a user interface.
+separate Android library module, and by the web interface's owned-media seek
+commands. It does not own players, accounts, routes, networking, secrets,
+persistence or a user interface.
 
-Event-mark offset measurement compares each feed's progress from its own marked
-event clock: `(current A - marked A) - (current B - marked B)`. A positive result
-means A is ahead. The four clocks must be nonnegative; arithmetic overflow makes
-the measurement unavailable. Unrelated feed clock origins are never compared.
-The host owns ephemeral marks and validates their source/clock continuity;
-pauses and seeks remain part of measured progress. A measurement does not seek
-either player or establish acoustic synchronization.
+## Direction
+
+On 2026-12-03 the user decided to grow the core so that behavior is defined
+once and each platform keeps only its native UI and effects
+([#991](https://github.com/altendky/tachiai/issues/991)). Phase 1, the binding
+infrastructure described here, makes adding a shared type or function cheap and
+safe; later phases move data models, decision engines and a shared text catalog
+into the core. The principles for everything that moves in:
+
+1. **Decisions and data in the core; effects stay native.** Players, DRM,
+   WebViews, sockets, route processes, storage, keystore/`safeStorage`,
+   lifecycle, rendering and input remain platform code. Platforms send events
+   in and carry out the returned effects.
+2. **Typed data models** with one canonical serialized form (the serde form
+   below). Each platform keeps its own storage location and encryption.
+3. **Secrets are redacting typed values** inside the core: no `Debug`/`Display`
+   output, never inside error values, zeroized where possible. The core never
+   logs, persists or sends them; encryption and storage stay native. Protected
+   media and DRM keys never reach app code. Generated Kotlin data classes and
+   Swift structs print every field (`toString`, `description`), so a secret
+   must not be a plain field of an exported record; phase 2 defines how secret
+   values cross the bindings.
+4. **Normalized inputs.** Platform specifics such as Media3 states and player
+   codes, Shaka errors and Electron details are mapped to neutral categories
+   before they reach the core.
+5. **Structured messages.** The core returns a reason plus data (for example
+   `{ kind, routeNames, atMs }`), never user-visible English. Text comes from
+   one shared string catalog generated for each platform; local time
+   formatting stays native.
+6. **Approved differences are capability flags** passed in by the host, never
+   per-platform branches inside the core.
+7. **Conformance vectors**: shared input/expected JSON files run by the Rust
+   tests and by the Kotlin and TypeScript suites through each binding.
+8. **Common UX still applies.** Moving logic changes no approval rule. Where
+   the platforms disagree today, the shared rule is Android's; any new visible
+   difference still needs user approval.
 
 ## Packages and consumers
 
 | Item | Purpose | Consumer |
 | --- | --- | --- |
-| `packages/core` / `tachiai-core` | Dependency-free domain library with typed snapshots and plans | Other Rust applications or binding facades |
-| `packages/core-ffi` | Thin UniFFI record/enum conversion and native exports | Generated Kotlin and Swift bindings |
-| `packages/core-web` | Thin wasm-bindgen facade with typed JavaScript results | Browser applications and other JavaScript consumers |
-| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); depends only on `serde` and `serde_json`, so `tachiai-core` stays dependency-free | Platform sync adapters, through bindings added with them |
-| `tools/core-bindgen` | Generator pinned to the native runtime version | Local builds and CI |
+| `packages/core` / `tachiai-core` | Domain library: typed snapshots, plans and functions, each with one `#[export]` definition. Depends on `serde`; `uniffi` and `wasm` features add the bindings | Other Rust applications and the binding libraries |
+| `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` only |
+| `packages/core-ffi` | Links `tachiai-core` with its `uniffi` feature into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
+| `packages/core-web` | Links `tachiai-core` with its `wasm` feature into one WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
+| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); phase 2 of #991 aligns it with the core's types | Platform sync adapters, through bindings added with them |
+| `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
+| `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
+| `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
+| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | Not called by product code yet |
 
-The core has no Android, Media3, JVM, UniFFI or JavaScript dependency. Native and
-web facades delegate decisions rather than duplicating them. The Rust consumer
-example and web example/smoke test illustrate use without Tachiai's Android app.
-The generated Android library has its own namespace and no dependency on the
-app's activities, Compose UI, saved configuration or provider code.
+The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
+wasm-bindgen and tsify are optional and only enabled by the binding libraries.
+There are no hand-written binding mirrors: the binding libraries contain no
+code beyond re-exporting the core. The Rust consumer example and the
+JavaScript tests illustrate use without Tachiai's Android app. The generated
+Android library has its own namespace and no dependency on the app's
+activities, Compose UI, saved configuration or provider code.
 
 Generated bindings and libraries are one versioned unit. UniFFI's generated
 compatibility checks remain enabled; there is no duplicate Kotlin algorithm or
 silent fallback if the native library is missing or incompatible. This is an
 initial `0.1` API, not a promise of stable Rust/native ABI or saved-data format.
+
+### Dependencies
+
+`serde` (with `derive`) is a normal dependency of `tachiai-core`. The data
+models of phase 2 need one canonical serialized form shared by storage
+migration, sync and the conformance vectors, and the web binding marshals
+through serde, so the earlier "dependency-free" goal no longer applies. The
+core still has no I/O, networking, platform or binding dependency in its
+default build. New core dependencies are pinned exactly (`=x.y.z`), at least
+two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
+build retains their notices (`packages/core-ffi/collect-licenses.py`).
+
+## Bindings from one definition
+
+Each exported struct, enum and function in `tachiai-core` carries
+`#[export]` (from `tachiai-core-macros`). The attribute adds:
+
+- **Always:** `serde` derives in the canonical form: struct fields in
+  camelCase; fieldless enums as camelCase strings; enums with data as objects
+  tagged by `kind` (`{ "kind": "clamped", "targetMs": 0 }`), with camelCase
+  fields. Absent values (`None`) are `null`.
+- **Feature `uniffi`:** `uniffi::Record`/`uniffi::Enum` derives and
+  `uniffi::export`, built with macro scaffolding
+  ([#800](https://github.com/altendky/tachiai/issues/800)). `uniffi.toml` in
+  `packages/core` keeps the Kotlin package `net.fstab.tachiai.core`, the Swift
+  module `TachiaiCore` and the library name `tachiai_core_ffi`.
+- **Feature `wasm`:** `tsify` TypeScript declarations for each type and, for
+  each function, a wasm-bindgen export named in camelCase whose parameters and
+  result are plain JavaScript values converted with `serde-wasm-bindgen`. The
+  declarations give the real types, so `planAbsoluteSeek(context:
+  SeekContext | null | undefined, targetMs: number): SeekPlan` and `SeekPlan`
+  is a discriminated union. Results are plain objects: there is nothing to
+  `free()`.
+
+| Rust | Kotlin | Swift | TypeScript / JSON |
+| --- | --- | --- | --- |
+| `i64` (and other integers) | `Long` (`Int`, …) | `Int64` (…) | `number` |
+| `bool`, `String`, `f64` | `Boolean`, `String`, `Double` | `Bool`, `String`, `Double` | `boolean`, `string`, `number` |
+| `Option<T>` | `T?` | `T?` | `T \| null` (arguments may also be `undefined`) |
+| `Vec<T>` | `List<T>` | `[T]` | `T[]` |
+| `#[export] struct` | `data class` | `struct` | `interface` |
+| `#[export] enum` (fieldless) | `enum class` | `enum` | string union |
+| `#[export] enum` (with data) | `sealed class` | `enum` with associated values | union tagged by `kind` |
+
+Integers cross into JavaScript as `number`. Every clock in Tachiai is
+milliseconds well inside the safe-integer range, so the bindings refuse rather
+than round: an argument that is not a safe integer (`Number.isSafeInteger`,
+or an in-range `bigint`) throws `TypeError`, and a result outside the range
+throws `RangeError`. Any argument of the wrong shape throws `TypeError` naming
+the function and parameter; messages never quote the rejected value. Kotlin
+and Swift keep the full signed 64-bit range.
+
+`#[export]` accepts owned values only: the types above and other `#[export]`
+types. References, generics, `self`, `HashMap`, `Result` and objects with
+methods are refused at compile time until a phase needs them; add each to the
+attribute together with its mapping in all three bindings and the runners.
+
+### Adding a type or function
+
+1. Define it in `packages/core/src` with `#[export]` and documentation (the
+   doc comments become Kotlin KDoc, Swift docs and TSDoc):
+
+   ```rust
+   #[export]
+   #[derive(Debug, Clone, PartialEq, Eq)]
+   pub struct FeedWindow {
+       pub start_ms: i64,
+       pub end_ms: Option<i64>,
+   }
+
+   /// Whether `at_ms` falls inside the window; an open window has no end.
+   #[export]
+   pub fn window_contains(window: FeedWindow, at_ms: i64) -> bool {
+       at_ms >= window.start_ms && window.end_ms.is_none_or(|end| at_ms <= end)
+   }
+   ```
+
+2. Add a vector suite, for example `conformance/feed/window-contains.json`
+   (format below), and one line naming the function and its parameters in the
+   `functions!` table of `packages/core/tests/conformance.rs`:
+   `window_contains(window, at_ms);`.
+3. Run `mise run core`. The bindings now offer `windowContains(window, atMs)`
+   in Kotlin (`net.fstab.tachiai.core`), Swift (`TachiaiCore`) and TypeScript
+   (`window: FeedWindow`, a plain object), and every runner executes the new
+   vectors. The Kotlin and TypeScript runners need no per-function code.
+4. Call it from the platforms, after normalizing their inputs.
+
+### Export checks
+
+`tools/core-exports` lists the `#[export]` items by parsing the core's Rust
+source, writes `build/core/exports.json` and fails the build when an item is
+missing from the generated Kotlin, Swift or TypeScript declarations, when the
+TypeScript module exports something without `#[export]`, or when an exported
+function has no vector suite. The list does not come from UniFFI or
+wasm-bindgen metadata, so bindings that silently lose their exports, as in
+[#800](https://github.com/altendky/tachiai/issues/800), fail. The Kotlin test
+(`:core`) and the Node test (`packages/core-web/tests`) also check from
+`exports.json` that every function is callable with the listed parameter names
+and every type is loadable.
+
+## Conformance vectors
+
+Vectors are JSON files anywhere under `conformance/`, one function per file:
+
+```json
+{
+  "function": "plan_relative_seek",
+  "description": "What the suite covers.",
+  "cases": [
+    {
+      "name": "delta 5000 from 20000",
+      "input": { "context": { "positionMs": 20000, "durationMs": 60000, "...": "every field" }, "deltaMs": 5000 },
+      "expected": { "kind": "requested", "targetMs": 25000 }
+    }
+  ]
+}
+```
+
+- `function` is the Rust name. `input` holds the named arguments (camelCase);
+  `expected` is the result in the canonical form.
+- Inputs must be canonical: every field present and `null` for `None`. The
+  Rust runner re-serializes each argument and rejects anything else, so a
+  misspelled key cannot silently become `None` on one platform. Unknown suite
+  or case fields, duplicate case names and empty suites fail.
+- Every integer must be a JavaScript safe integer. Behavior at the signed
+  64-bit limits stays in the Rust tests (`packages/core/tests`).
+- Case names say what the case shows; the runners report the file and name of
+  each failure.
+
+Runners: `packages/core/tests/conformance.rs` (Rust), `ConformanceVectors`
+in `apps/android/core/src/test` (Kotlin, through the JNA host library and
+generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
+(the browser and Node modules under Node).
 
 ## Behavior and platform boundary
 
@@ -44,6 +213,14 @@ Signed window-relative positions can be stale or outside a moving live window.
 Unknown values are absent, not Android unset-time constants. Plans are typed
 variants: requested, clamped, unchanged, unavailable, unsupported, advertisement
 blocked or outside the window. Only target-bearing variants carry a target.
+
+Event-mark offset measurement compares each feed's progress from its own marked
+event clock: `(current A - marked A) - (current B - marked B)`. A positive result
+means A is ahead. The four clocks must be nonnegative; arithmetic overflow makes
+the measurement unavailable. Unrelated feed clock origins are never compared.
+The host owns ephemeral marks and validates their source/clock continuity;
+pauses and seeks remain part of measured progress. A measurement does not seek
+either player or establish acoustic synchronization.
 
 A host still decides whether it may dispatch, executes the actual operation,
 observes completion and applies existing lifetime/ownership checks. In
@@ -68,6 +245,8 @@ asked for compatibility-driven choices to be explicit.
 | Preserve current seek outcome precedence | Keep user-visible planning/refusal behavior comparable during phone acceptance | A fresh design could report clamping separately from an unchanged action, or choose a different reason when several refusals apply |
 | Require a known current position for an absolute seek | Preserve the existing Android rule, including its unchanged-position check | A fresh design could permit a bounded absolute seek with an unknown current position, returning a requested/clamped plan without checking for no change |
 | Preserve signed stale-window arithmetic | Existing recovery logic can observe a position outside the new live window; overflow and direction reversal must remain safe | A different host could normalize observations differently, but must not discard moving-window information without reviewing recovery semantics |
+| Keep the generated Kotlin API (names, types, nullability) when moving to `#[export]` | Android callers needed no change; plans still arrive as `SeekPlan` sealed classes | Nothing: the generated shape follows from the Rust definition |
+| Keep the web interface's internal `bigint` seek deltas and targets | Limit the binding migration to its one caller (`player-commands.ts`), which converts at the boundary | A later web cleanup can use `number` milliseconds throughout. Deltas beyond the safe-integer range are now refused at planning (`invalid`) rather than at dispatch, which already refused them |
 | Keep API 26 and ARM64/x86-64 in Android packaging | Match current Android native support and in-place installation | These are Android build choices, not limitations on the Rust domain model |
 | Keep current application ID, signer and stored records | Preserve the phone's configured providers, grants and routes | The Rust core neither reads nor defines those records; a different application can use its own storage and identity |
 
@@ -97,10 +276,19 @@ mise run core
 cargo run --locked -p tachiai-core --example seek
 ```
 
-The core check runs formatting, Clippy, Rust tests, native binding generation,
-Wasm compilation and the JavaScript smoke test. Generated outputs are under
-ignored `build/core/`: native host/Android libraries, Kotlin/Swift sources and
-the web module. The compiler and generators are pinned; Cargo.lock is committed.
+The core check runs formatting, Clippy, the Rust tests and conformance vectors
+(with the binding features and as a plain library), native binding generation,
+Wasm compilation for the browser and Node, the export checks and the JavaScript
+binding tests (`node --test packages/core-web/tests/*.test.mjs`). Generated
+outputs are under ignored `build/core/`: native host/Android libraries,
+Kotlin/Swift sources, the browser (`web/`) and Node (`node/`) modules and
+`exports.json`. The compiler and generators are pinned; Cargo.lock is committed.
+
+The Node module is CommonJS and loads its wasm from a plain path beside it, so
+it also works inside Electron's app archive. `apps/desktop` packages it there
+(`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls it from
+main-process code; run `bash scripts/build-web-core.sh` before building the
+desktop app. CI builds it once in the web job and hands it to the desktop jobs.
 
 Before building Android, provision its targets in the selected toolchain
 (before mounting that toolchain read-only in a build container):
@@ -120,7 +308,9 @@ cd apps/android
 
 The Android module also prepares its native inputs before compilation. JVM
 tests load the host Rust library through the generated production bindings;
-they do not substitute a second implementation. Provider-free instrumentation
+they do not substitute a second implementation. `:core:testDebugUnitTest` runs
+the export reachability check and the conformance vectors through the Kotlin
+binding. Provider-free instrumentation
 tests exercise the same Android timing facade with the packaged device library.
 Continue the [Android signing and deployment procedure](android-development.md).
 

@@ -1,0 +1,16 @@
+[package]
+name = "tachiai-core-exports"
+description = "Checks that every tachiai-core export reaches each generated binding"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde_json = "=1.0.152"
+syn = { version = "=2.0.119", features = ["full", "parsing"] }
+
+[lints]
+workspace = true

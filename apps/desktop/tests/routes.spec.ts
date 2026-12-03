@@ -107,7 +107,7 @@ test.describe('desktop routes', () => {
   test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-routes-')); });
   test.afterEach(async () => { await rm(userData, { recursive: true, force: true, maxRetries: 5 }); });
 
-  test('the routes, pair offsets, updates and recovery bridges exist only in the app top frame', async () => {
+  test('the routes, pair offsets, Twitch account, updates and recovery bridges exist only in the app top frame', async () => {
     const app = await launch(userData);
     try {
       const page = await ready(app);
@@ -139,9 +139,9 @@ test.describe('desktop routes', () => {
       const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
       expect(await child.evaluate(() => ({ own: typeof (window as any).tachiaiDesktop,
         reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes, () => (top as any).tachiaiDesktop.updates,
-          () => (top as any).tachiaiDesktop.pairOffsets, () => (top as any).tachiaiDesktop.recovery].map(read => {
+          () => (top as any).tachiaiDesktop.pairOffsets, () => (top as any).tachiaiDesktop.twitchAccount, () => (top as any).tachiaiDesktop.recovery].map(read => {
           try { return typeof read(); } catch { return 'blocked'; }
-        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked', 'blocked'] });
+        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked'] });
       const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
         webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
         proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));
@@ -213,6 +213,78 @@ test.describe('desktop routes', () => {
       const page = await ready(app);
       expect(await offsets(page, 'read', key)).toEqual({ ok: false, category: 'STORAGE' });
       expect(await offsets(page, 'save', key, { offsetMs: 0, enabled: true })).toEqual({ ok: false, category: 'STORAGE' });
+    } finally { await app.close(); }
+  });
+
+  test('Twitch grants are kept encrypted in main, and former IndexedDB records move there once', async () => {
+    const LEGACY = 'tachiai-twitch-accounts', moved = '11111111-2222-4333-8444-555555555555', broken = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+    const saved = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff', revision = '01234567-89ab-4cde-8f01-23456789abcd';
+    const grant = (access: string) => ({ clientId: 'ue6666qo983tsx6so1t0vnawi233wa', userId: '12345', login: 'owned_account', scopes: ['user:read:follows'],
+      accessToken: access, refreshToken: `${access}_REFRESH`, retiringAccessToken: null, savedAtMs: 1800000000000, validatedAtMs: 1800000000000,
+      providerExpiresAtMs: null });
+    const twitch = (page: Page, method: string, ...args: unknown[]) => page.evaluate(async ({ method, args }) => {
+      try { return await (window as any).tachiaiDesktop.twitchAccount[method](...args); } catch { return 'refused'; }
+    }, { method, args });
+    const databases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map(database => database.name));
+    // Writes records into the former browser store, as earlier desktop builds did.
+    const seed = (page: Page, records: [string, unknown][]) => page.evaluate(({ name, records }) => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open(name, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('accounts');
+      open.onerror = () => reject(Error('Owned fixture'));
+      open.onsuccess = () => {
+        const tx = open.result.transaction('accounts', 'readwrite');
+        for (const [key, value] of records) tx.objectStore('accounts').put(value, key);
+        tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(Error('Owned fixture'));
+      };
+    }), { name: LEGACY, records });
+    const legacyRecord = { schema: 1, instanceId: moved, revision, grant: { ...grant('PRIVATE_LEGACY_ACCESS'), retentionUntilMs: 1800600000000 } };
+    const onDisk = async (id: string) => (await readFile(join(userData, 'twitch-accounts', `${id}.bin`))).toString('latin1');
+    for (const step of ['save', 'migrate'] as const) {
+      const app = await launch(userData);
+      try {
+        const page = await ready(app);
+        if (step === 'save') {
+          expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.twitchAccount).sort()))
+            .toEqual(['clear', 'migrate', 'read', 'replace', 'subscribe']);
+          // The app's accounts use main's store: the browser database is never opened.
+          expect(await databases(page)).not.toContain(LEGACY);
+          const created = await twitch(page, 'replace', saved, null, grant('PRIVATE_SAVED_ACCESS')) as any;
+          expect(created).toEqual({ ok: true, value: { schema: 1, instanceId: saved, revision: expect.stringMatching(/^[0-9a-f-]{36}$/), grant: grant('PRIVATE_SAVED_ACCESS') } });
+          expect(await twitch(page, 'replace', saved, null, grant('PRIVATE_OTHER_ACCESS'))).toEqual({ ok: true, value: null });
+          expect(await twitch(page, 'replace', '../route-profiles', null, grant('PRIVATE_OTHER_ACCESS'))).toBe('refused');
+          expect(await twitch(page, 'replace', saved, created.value.revision, { ...grant('PRIVATE_OTHER_ACCESS'), clientId: 'other' })).toBe('refused');
+          expect(await twitch(page, 'read', saved)).toEqual(created);
+          const stored = await onDisk(saved);
+          expect(stored).not.toContain('PRIVATE_SAVED_ACCESS'); expect(stored).not.toContain('owned_account');
+          expect(await databases(page)).not.toContain(LEGACY);
+          await seed(page, [[moved, legacyRecord], [broken, { schema: 1, instanceId: broken, revision, grant: { malformed: true } }]]);
+        } else {
+          // Moved at startup, then the database is deleted.
+          await expect.poll(() => databases(page)).not.toContain(LEGACY);
+          const { retentionUntilMs: _, ...current } = legacyRecord.grant;
+          expect(await twitch(page, 'read', moved)).toEqual({ ok: true, value: { ...legacyRecord, grant: current } });
+          expect(await onDisk(moved)).not.toContain('PRIVATE_LEGACY_ACCESS');
+          // An unreadable record is not moved.
+          expect(await twitch(page, 'read', broken)).toEqual({ ok: true, value: null });
+          expect((await twitch(page, 'read', saved) as any).value.grant).toEqual(grant('PRIVATE_SAVED_ACCESS'));
+          const cleared = await twitch(page, 'clear', saved) as any;
+          expect(cleared).toEqual({ ok: true, value: { previous: expect.objectContaining({ instanceId: saved }), unknown: false } });
+          expect((await twitch(page, 'read', saved) as any).value.grant).toBeNull();
+          expect(await onDisk(saved)).not.toContain('PRIVATE_SAVED_ACCESS');
+        }
+      } finally { await app.close(); }
+    }
+    // Without OS secret storage nothing moves or is read: the former record stays where it was.
+    test.skip(process.platform !== 'linux', 'macOS and Windows always have OS secret storage');
+    const app = await launch(userData, { storage: false });
+    try {
+      const page = await ready(app);
+      const waiting = 'cccccccc-dddd-4eee-8fff-000000000000';
+      await seed(page, [[waiting, { ...legacyRecord, instanceId: waiting }]]);
+      await page.reload(); await expect(page.locator('#picker')).toBeVisible();
+      expect(await twitch(page, 'read', waiting)).toEqual({ ok: false, category: 'STORAGE' });
+      expect(await databases(page)).toContain(LEGACY);
+      expect(existsSync(join(userData, 'twitch-accounts', `${waiting}.bin`))).toBe(false);
     } finally { await app.close(); }
   });
 

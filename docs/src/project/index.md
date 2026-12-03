@@ -169,10 +169,12 @@ apps/
   android/
   ios/                    # reserved until an iOS spike begins
 packages/
-  core/                   # platform-independent Rust timing rules
-  core-ffi/               # generated native-language interface
-  core-web/               # browser/Wasm interface
+  core/                   # platform-independent Rust rules, one definition per export
+  core-macros/            # the #[export] attribute that generates every binding
+  core-ffi/               # native library for the generated Kotlin/Swift interface
+  core-web/               # browser/Node Wasm module
   web-adapters/           # possible shared provider-page code
+conformance/              # shared input/expected vectors run by every binding
 docs/src/project/
 ```
 

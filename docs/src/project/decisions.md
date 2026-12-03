@@ -181,9 +181,19 @@
   in-stream override (user decision, 2026-11-25). Cadence and the final design
   remain open until the SHIELD and phone measurements.
 
+- Behavior is defined once in the shared Rust core; each platform keeps only
+  its native UI and effects (user decision, 2026-12-03,
+  [#991](https://github.com/altendky/tachiai/issues/991)). The user said this
+  is what they intended from the beginning. Data models, decision engines and
+  user-visible strings move into the core in phases, with conformance vectors
+  run on every platform; where platforms disagree today, Android's rule is the
+  shared one, and the common UX approval rules are unchanged. The bindings
+  (UniFFI for Kotlin/Swift, wasm-bindgen with TypeScript types for web and
+  Electron) come from one definition per item
+  ([shared Rust core](shared-rust-core.md)).
+
 ## Deferred
 
-- A shared Rust core or UniFFI layer.
 - Kotlin Multiplatform.
 - Electron, CEF, Tauri, or another desktop wrapper choice.
 - Audio fingerprinting or automatic content matching.

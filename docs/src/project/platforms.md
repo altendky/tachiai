@@ -66,17 +66,21 @@ not a delivered target in this research.
 
 ## Shared library boundary
 
-The [shared Rust core](shared-rust-core.md) is already used by Android for timing
-and seek planning. `packages/core` is dependency-free domain code;
-`packages/core-ffi` supplies generated Kotlin/Swift interfaces;
-`packages/core-web` supplies the Wasm/JavaScript interface. Android bindings and
-the small browser binding example have checks; generated Swift sources do not
-establish an Apple application.
+The [shared Rust core](shared-rust-core.md) is already used by Android and the
+web interface for timing and seek planning. On 2026-12-03 the user decided to
+grow it so behavior is defined once and each platform keeps only its native UI
+and effects ([#991](https://github.com/altendky/tachiai/issues/991)).
+`packages/core` is the domain code, depending only on `serde` for its canonical
+form; each exported item has one definition that generates the Kotlin/Swift
+(`packages/core-ffi`) and TypeScript (`packages/core-web`, for browsers and
+Electron's main process) interfaces. Shared conformance vectors run through the
+Rust, Kotlin and TypeScript bindings. Generated Swift sources are checked for
+every export but do not establish an Apple application.
 
 | Candidate responsibility | Sharing assessment | Boundary to preserve |
 | --- | --- | --- |
 | Checked timing arithmetic, seek planning and capability-based results | **Implemented shared rules** | Hosts observe their player and dispatch the plan; a requested offset is not measured synchronization. |
-| Source identity, provider/name display rules, configuration validation, route ordering and recovery policy | **Possible future extraction** | Most currently remain Android code. Share typed policy and fixtures only after defining host effects and failure semantics. |
+| Source identity, provider/name display rules, configuration validation, route ordering and recovery policy | **Planned extraction** ([#991](https://github.com/altendky/tachiai/issues/991) phases 2 and 3) | Most currently remain Android code, with drifted web/desktop ports. Each moves with conformance vectors after its host effects and failure semantics are defined. |
 | Provider response parsing and catalogue models | **Possible partial extraction** | Endpoints, entitlement, browser origin restrictions and session binding differ. Reusable parsing does not establish portable credentials or licensing. |
 | Player objects, native DRM/CDM sessions, WebViews, socket execution, keychain/keystore and lifecycle | **Platform adapters** | Rust does not confer unavailable OS/browser permissions. Keep opaque secrets and player state out of generic rules. |
 | Touch, TV focus/remote, accessibility and desktop interaction | **Platform presentation** | Share product concepts and capability vocabulary; do not require the same widget hierarchy or input gestures. |

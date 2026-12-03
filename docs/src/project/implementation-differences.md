@@ -331,12 +331,15 @@ dp; the implemented Fit/reservation rules keep the same panel threshold,
 minimum targets, capped scroll body and normalized floating position. Since
 [#656 step 1](prototype-ux.md#playback-overlay--656-step-1), only an open Timing
 or Quality panel reserves space on both; basic controls and Audio/Status float
-over the video. Android splits the controls into a top bar and a bottom
-transport around its panel and keeps the floating feed below the top bar; the
-fixture keeps one dock that holds its toolbar and panel, and its existing Hide
-action and external status output. The browser's owned diagnostic header stays
-outside its measured usable viewer. This adds no fullscreen/orientation-lock mechanism,
-provider behavior or platform-specific UX exception.
+over the video. Both split the controls into a top bar and a bottom transport
+around the panel and keep the floating feed below the top bar
+([#972](https://github.com/altendky/tachiai/issues/972)). Android rotates the
+phone for its layout choice; the browser has no orientation to set, so its ⋯
+layout choice picks the landscape or portrait calculation for that Watch and
+otherwise follows the window's shape. The browser's owned diagnostic header
+stays outside its measured usable viewer. This adds no
+fullscreen/orientation-lock mechanism, provider behavior or platform-specific
+UX exception.
 
 ### Single-feed viewer
 

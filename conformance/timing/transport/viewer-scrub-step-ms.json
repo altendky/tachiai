@@ -1,0 +1,62 @@
+{
+  "function": "viewer_scrub_step_ms",
+  "description": "Left/Right on the scrub bar step by 1% of the duration (at least 10 s). From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (1)",
+      "input": {
+        "heldMs": 0,
+        "durationMs": 12240000
+      },
+      "expected": 122400
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (2)",
+      "input": {
+        "heldMs": 499,
+        "durationMs": 12240000
+      },
+      "expected": 122400
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (3)",
+      "input": {
+        "heldMs": 500,
+        "durationMs": 12240000
+      },
+      "expected": 612000
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (4)",
+      "input": {
+        "heldMs": 60000,
+        "durationMs": 12240000
+      },
+      "expected": 612000
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (5)",
+      "input": {
+        "heldMs": 0,
+        "durationMs": 600000
+      },
+      "expected": 10000
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (6)",
+      "input": {
+        "heldMs": 800,
+        "durationMs": 600000
+      },
+      "expected": 30000
+    },
+    {
+      "name": "scrub steps are apercent of the duration and holding takes five percent (7)",
+      "input": {
+        "heldMs": 800,
+        "durationMs": 60000
+      },
+      "expected": 10000
+    }
+  ]
+}

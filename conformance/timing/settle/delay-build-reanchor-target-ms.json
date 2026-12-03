@@ -1,0 +1,46 @@
+{
+  "function": "delay_build_reanchor_target_ms",
+  "description": "Where a held frame the window slid past moves back inside, `None` once [`DELAY_BUILD_REANCHOR_LIMIT`] moves were used or the window is unknown. From the Android tests: NativeDelayBuildTest.",
+  "cases": [
+    {
+      "name": "a startup restore longer than the provider window survives$run",
+      "input": {
+        "durationMs": 56000,
+        "reanchors": 0
+      },
+      "expected": 28000
+    },
+    {
+      "name": "the build stops when the other feed stops or history runs out (1)",
+      "input": {
+        "durationMs": 17000,
+        "reanchors": 0
+      },
+      "expected": 8500
+    },
+    {
+      "name": "the build stops when the other feed stops or history runs out (2)",
+      "input": {
+        "durationMs": 7500,
+        "reanchors": 1
+      },
+      "expected": 3750
+    },
+    {
+      "name": "the build stops when the other feed stops or history runs out (3)",
+      "input": {
+        "durationMs": 2750,
+        "reanchors": 2
+      },
+      "expected": 1375
+    },
+    {
+      "name": "the build stops when the other feed stops or history runs out (4)",
+      "input": {
+        "durationMs": 375,
+        "reanchors": 3
+      },
+      "expected": null
+    }
+  ]
+}

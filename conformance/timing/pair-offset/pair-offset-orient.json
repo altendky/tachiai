@@ -1,0 +1,144 @@
+{
+  "function": "pair_offset_orient",
+  "description": "A preference between display and stored orientation. From the Android tests: PairOffsetPreferenceTest.",
+  "cases": [
+    {
+      "name": "reversed correspondence swaps own clocks evidence and kinds and negates residual (1)",
+      "input": {
+        "preference": {
+          "offsetMs": -26400,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000123,
+            "bMs": 932145,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 500
+            },
+            "bTimeline": {
+              "kind": "replay",
+              "durationMs": 2000000
+            },
+            "residualMs": 3400
+          }
+        },
+        "reversed": false
+      },
+      "expected": {
+        "offsetMs": -26400,
+        "enabled": false,
+        "correspondence": {
+          "aMs": 1700000000123,
+          "bMs": 932145,
+          "aLive": true,
+          "bLive": false,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 500
+          },
+          "bTimeline": {
+            "kind": "replay",
+            "durationMs": 2000000
+          },
+          "residualMs": 3400
+        }
+      }
+    },
+    {
+      "name": "reversed correspondence swaps own clocks evidence and kinds and negates residual (2)",
+      "input": {
+        "preference": {
+          "offsetMs": 26400,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 932145,
+            "bMs": 1700000000123,
+            "aLive": false,
+            "bLive": true,
+            "aTimeline": {
+              "kind": "replay",
+              "durationMs": 2000000
+            },
+            "bTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 500
+            },
+            "residualMs": -3400
+          }
+        },
+        "reversed": true
+      },
+      "expected": {
+        "offsetMs": -26400,
+        "enabled": false,
+        "correspondence": {
+          "aMs": 1700000000123,
+          "bMs": 932145,
+          "aLive": true,
+          "bLive": false,
+          "aTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 500
+          },
+          "bTimeline": {
+            "kind": "replay",
+            "durationMs": 2000000
+          },
+          "residualMs": 3400
+        }
+      }
+    },
+    {
+      "name": "reversed correspondence swaps own clocks evidence and kinds and negates residual (3)",
+      "input": {
+        "preference": {
+          "offsetMs": -26400,
+          "enabled": false,
+          "correspondence": {
+            "aMs": 1700000000123,
+            "bMs": 932145,
+            "aLive": true,
+            "bLive": false,
+            "aTimeline": {
+              "kind": "dash",
+              "availabilityStartTimeMs": 1699000000000,
+              "periodStartMs": 500
+            },
+            "bTimeline": {
+              "kind": "replay",
+              "durationMs": 2000000
+            },
+            "residualMs": 3400
+          }
+        },
+        "reversed": true
+      },
+      "expected": {
+        "offsetMs": 26400,
+        "enabled": false,
+        "correspondence": {
+          "aMs": 932145,
+          "bMs": 1700000000123,
+          "aLive": false,
+          "bLive": true,
+          "aTimeline": {
+            "kind": "replay",
+            "durationMs": 2000000
+          },
+          "bTimeline": {
+            "kind": "dash",
+            "availabilityStartTimeMs": 1699000000000,
+            "periodStartMs": 500
+          },
+          "residualMs": -3400
+        }
+      }
+    }
+  ]
+}

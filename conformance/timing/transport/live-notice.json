@@ -1,0 +1,188 @@
+{
+  "function": "live_notice",
+  "description": "Live's notice. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "live says whether apair kept its offset after bringing afeed back (1)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": 244000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -74000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 7170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        },
+        "pair": true
+      },
+      "expected": {
+        "kind": "eachReturned",
+        "outside": {
+          "kind": "side",
+          "side": "b"
+        }
+      },
+      "text": "B was outside its window, so each feed returned to live; the offset was not kept."
+    },
+    {
+      "name": "live says whether apair kept its offset after bringing afeed back (2)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": 20000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -74000,
+              "targetMs": 90000,
+              "liveClock": true,
+              "targetClockMs": 7170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "pair": true
+      },
+      "expected": {
+        "kind": "movedTogether",
+        "outside": {
+          "kind": "side",
+          "side": "b"
+        }
+      },
+      "text": "B was outside its window; both feeds moved forward to live together, keeping the offset."
+    },
+    {
+      "name": "live says whether apair kept its offset after bringing afeed back (3)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": 244000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": -1000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -74000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 7170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        },
+        "pair": true
+      },
+      "expected": {
+        "kind": "eachReturned",
+        "outside": {
+          "kind": "both"
+        }
+      },
+      "text": "Both feeds were outside their windows, so each feed returned to live; the offset was not kept."
+    },
+    {
+      "name": "live says whether apair kept its offset after bringing afeed back (4)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": 244000,
+          "targets": [
+            {
+              "side": "b",
+              "fromMs": -74000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 7170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "pair": false
+      },
+      "expected": {
+        "kind": "feedReturned"
+      },
+      "text": "The feed was outside its window; it returned to live."
+    },
+    {
+      "name": "live says whether apair kept its offset after bringing afeed back (5)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": 20000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "pair": true
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "live says whether apair kept its offset after bringing afeed back (6)",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "pair": true
+      },
+      "expected": null,
+      "text": null
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "function": "replay_position_saver_start",
+  "description": "A new saver at `start_ms`, writing at most every `interval_ms`. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "replay and live pair saves and forgets only the replay",
+      "input": {
+        "startMs": 0,
+        "intervalMs": 10000
+      },
+      "expected": {
+        "intervalMs": 10000,
+        "lastWriteMs": 0,
+        "saved": []
+      }
+    },
+    {
+      "name": "saver writes changed positions every interval and at once when forced",
+      "input": {
+        "startMs": 1000,
+        "intervalMs": 10000
+      },
+      "expected": {
+        "intervalMs": 10000,
+        "lastWriteMs": 1000,
+        "saved": []
+      }
+    }
+  ]
+}

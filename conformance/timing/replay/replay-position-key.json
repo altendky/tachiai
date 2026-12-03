@@ -1,0 +1,54 @@
+{
+  "function": "replay_position_key",
+  "description": "The stored key of an item's remembered position. From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "replay feeds remember positions and live feeds never (1)",
+      "input": {
+        "resource": {
+          "providerId": "twitch",
+          "kind": "video",
+          "identity": "12345",
+          "intent": "VIDEO"
+        }
+      },
+      "expected": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf"
+    },
+    {
+      "name": "replay feeds remember positions and live feeds never (2)",
+      "input": {
+        "resource": {
+          "providerId": "abema",
+          "kind": "slot",
+          "identity": "sumo/CQ2AnExAX8s7LT",
+          "intent": "BROADCAST"
+        }
+      },
+      "expected": "3fbf4526d7cea4005fe0e65fd4d5ced96a2d0f8d7cf5703d4e29eb47afc64115"
+    },
+    {
+      "name": "key hashes only the item identity (1)",
+      "input": {
+        "resource": {
+          "providerId": "twitch",
+          "kind": "video",
+          "identity": "12346",
+          "intent": "VIDEO"
+        }
+      },
+      "expected": "34cd3a5562e0ec9983eba8806f9de34309fe6c89b75d1571efb70174ef4aabdf"
+    },
+    {
+      "name": "key hashes only the item identity (2)",
+      "input": {
+        "resource": {
+          "providerId": "abema",
+          "kind": "slot",
+          "identity": "sumo/CQ2AnExAX8s7LU",
+          "intent": "BROADCAST"
+        }
+      },
+      "expected": "883878f4fcf85c546e77834ed6124f58298e195b8417efe436a308507b952522"
+    }
+  ]
+}

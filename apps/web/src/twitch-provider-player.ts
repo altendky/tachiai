@@ -1,5 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import type { CommandResult, ConfiguredProviderSource, DiagnosticProviderSource, Observation, PlayerSession, RelativePlan, TimingCore } from './player';
+import { relativePlan, dispatchRelativeSeek, seekTo } from './player-commands';
 import { milliseconds } from './timing';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { ProviderDefaultQuality } from './provider-quality';
@@ -65,7 +66,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   private readonly replay: boolean;
   private readonly externalAbort = () => this.fail(this.retired());
 
-  constructor(readonly source: DiagnosticProviderSource | ConfiguredProviderSource, _core: TimingCore, private readonly changed: () => void,
+  constructor(readonly source: DiagnosticProviderSource | ConfiguredProviderSource, private readonly core: TimingCore, private readonly changed: () => void,
     private readonly options: TwitchProviderPlayerOptions | ConfiguredTwitchPlayerOptions) {
     if ('twitchCase' in options) {
       const expected = options.twitchCase === 'live:virtualjapan' ? 'twitch-live-virtualjapan' :
@@ -180,6 +181,13 @@ export class TwitchProviderPlayer implements PlayerSession {
     return this.loading;
   }
 
+  // A configured Twitch video (VOD) seeks through the core's plans, as owned
+  // media does (user decision, 2026-12-03). Live Twitch and the diagnostic
+  // entries stay unseekable. The web has no advertisement signal, as Android
+  // has none for Twitch's stitched ads, so no plan is refused for one.
+  private vodSeekable(): boolean {
+    return this.state === 'ready' && this.source.kind === 'provider' && this.replay && this.player?.isLive() === false;
+  }
   private sample(): Observation {
     const ready = this.state === 'ready', range = ready ? this.player?.seekRange() : undefined;
     const live = ready ? this.player?.isLive() === true : undefined;
@@ -191,7 +199,7 @@ export class TwitchProviderPlayer implements PlayerSession {
       durationMs: range ? milliseconds(range.end - origin) : undefined,
       windowStartMs: ready ? milliseconds(origin) : undefined,
       paused: this.surface.paused, seeking: this.surface.seeking, width: bound(this.surface.videoWidth), height: bound(this.surface.videoHeight),
-      volume: this.surface.volume, muted: this.surface.muted, seekable: false, qualities: [],
+      volume: this.surface.volume, muted: this.surface.muted, seekable: this.vodSeekable(), qualities: [],
       quality: this.quality.snapshot(), playheadFormats: { basis: this.formats.basis,
         video: this.formats.video ? { ...this.formats.video } : undefined, audio: this.formats.audio ? { ...this.formats.audio } : undefined },
       decodedFrames: this.frames, mediaAdvanceMs: Number.isSafeInteger(advance) && advance >= 0 &&
@@ -200,7 +208,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   observe(): Observation {
     if (this.state === 'ready' && !this.current()) this.fail(this.retired());
     const value = this.frozen ?? this.sample();
-    return { ...value, state: this.state, quality: {
+    return { ...value, state: this.state, seekable: this.state === 'ready' && value.seekable, quality: {
       video: { ...value.quality.video, requested: copyRequest(value.quality.video.requested), options: [] },
       audio: { ...value.quality.audio, requested: copyRequest(value.quality.audio.requested), options: [] } },
       playheadFormats: { ...value.playheadFormats, video: value.playheadFormats.video ? { ...value.playheadFormats.video } : undefined,
@@ -227,8 +235,16 @@ export class TwitchProviderPlayer implements PlayerSession {
     if (!this.ready() || !Number.isFinite(volume) || volume < 0 || volume > 1 || typeof muted !== 'boolean') return;
     this.surface.volume = volume; this.surface.muted = muted;
   }
-  relativePlan(_delta: bigint): RelativePlan { return { outcome: this.ready() ? 'unsupported' : 'unavailable' }; }
-  seekRelative(_delta: bigint): Promise<CommandResult> { return Promise.resolve(this.ready() ? 'unsupported' : 'unavailable'); }
+  relativePlan(deltaMs: bigint): RelativePlan {
+    if (!this.ready()) return { outcome: 'unavailable' };
+    if (!this.vodSeekable()) return { outcome: 'unsupported' };
+    return relativePlan(this.core, this.observe(), deltaMs, this.lifetime.signal);
+  }
+  seekRelative(deltaMs: bigint, fullStep = false, dispatched?: () => void): Promise<CommandResult> {
+    const player = this.player;
+    return dispatchRelativeSeek(this.relativePlan(deltaMs), deltaMs, fullStep, (seconds, tolerance, accepted) => !player ? Promise.resolve('unavailable') :
+      seekTo(this.surface, player, this.lifetime.signal, () => this.ready() && this.player === player, seconds, tolerance, accepted), dispatched);
+  }
   setQuality(id?: number): CommandResult { return !this.ready() ? 'unavailable' : id === undefined ? this.quality.request({ video: null, audio: null }) : 'unsupported'; }
   setQualityPreferences(value: QualityPreferences): CommandResult { return this.ready() ? this.quality.request(value) : 'unavailable'; }
 

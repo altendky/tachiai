@@ -841,7 +841,13 @@ differs, as approved for this design (UX-012 in the
 reports no position or duration: a pair has no shared timeline and the viewer
 shows the replay position, so it stays unknown. The web and desktop viewer has
 the same replay and live transport, with the mechanisms the
-[ledger](implementation-differences.md) records (#956).
+[ledger](implementation-differences.md) records (#956). There it covers owned
+media and Twitch videos (VODs), including Start over and resume (user
+decisions, 2026-12-03,
+[Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
+Twitch channels and ABEMA feeds don't seek there yet and show no transport. As
+on Android, seeking past where an ad would play is ordinary seeking, and
+nothing is held for Twitch's stitched ads, which neither platform detects.
 
 Pair skip planning, time formatting, key mapping, tap disambiguation and the
 pair/single-feed seek transactions have JVM tests. New instrumentation tests

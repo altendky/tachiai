@@ -148,13 +148,19 @@ differ:
   with the core's Live plan instead of the player's default-position command.
   The web therefore offers Back to live only for a live feed it can seek.
 - **Which feeds can skip.** A feed the web cannot seek has no transport: that
-  includes replays, where Android always seeks. The app's ABEMA and Twitch
-  players do not seek on the web yet (provider seeking awaits advertisement
-  and timeline verification, [Twitch](web-twitch-proof.md)), so only owned
-  media shows the transport there.
+  includes replays, where Android always seeks. Owned media and the app's
+  Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
+  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
+  Twitch channels and the app's ABEMA player do not seek on the web yet, so
+  they show no transport.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
-  can play and is not seeking, as for pair offsets. The web reports no
-  advertisement (#973).
+  can play and is not seeking, as for pair offsets. The web has no
+  advertisement signal (#973), so it never holds or refuses a skip, scrub,
+  Start over, resume, mark or Timing step for an advertisement. This applies
+  to Twitch videos too. Android's only signal is Media3's `isPlayingAd`, which
+  does not recognize Twitch's stitched ads, so for Twitch the two behave the
+  same. The user decided on 2026-12-03 that this matches Android's bar, and
+  that seeking past where an ad would play is normal seeking.
 - **Resume.** Android seeks a reloaded replay before it prepares. The web
   seeks once the replay's media is ready, after the player's own start seek,
   and judges loading progress from the media element's buffered range with the

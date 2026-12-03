@@ -12,9 +12,11 @@
 //! each event has one outcome.
 
 mod assignments;
+mod legacy;
 mod selection;
 
 pub use assignments::*;
+pub use legacy::*;
 pub use selection::*;
 
 use crate::{CatalogResourceKey, export};

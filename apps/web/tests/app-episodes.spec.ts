@@ -19,18 +19,16 @@ async function boot(page: Page, options: { series?: boolean } = {}) {
     import { bootApp } from '/harness/src/app-main.ts';
     import { AppConfigStore } from '/harness/src/app-config.ts';
     import { AppEpisodesError } from '/harness/src/app-services.ts';
-    const fake = window.episodesFake = { calls: [], queue: [], available: [], watched: [] };
+    const fake = window.episodesFake = { calls: [], queue: [], watched: [] };
     fake.answer = page => fake.queue.shift().resolve(page);
     fake.fail = failure => fake.queue.shift().reject(new AppEpisodesError(failure));
     const accounts = { sync() {}, observe: () => undefined, connect: async () => {}, validate: async () => {}, cancel() {}, forget: async () => {},
       subscribe: () => () => {},
-      collectionEpisodes: (provider, resource) => provider.service === 'abema' && resource.kind === 'series' && resource.intent === 'COLLECTION',
       episodes(provider, parent, group, cursor, signal) {
         fake.calls.push({ instance: provider.id, parent, group: group ?? null, cursor: cursor ?? null });
         return new Promise((resolve, reject) => fake.queue.push({ resolve, reject }));
       } };
-    const playback = { available(source) { fake.available.push(source.resource); return true; },
-      async watch(selection, sources) { fake.watched.push(JSON.parse(JSON.stringify(selection))); } };
+    const playback = { async watch(selection, sources) { fake.watched.push(JSON.parse(JSON.stringify(selection))); } };
     const store = new AppConfigStore();
     if (!(await store.read()).providers[1].streams.length) await store.change(config => { ${withSavedStreams('config')} return config; });
     if (${options.series !== false} && !(await store.read()).providers[0].streams.some(stream => stream.id === '${SERIES}'))
@@ -105,14 +103,9 @@ test('a saved series offers Episodes; choosing episodes for A and B persists and
   await page.reload();
   await expect(row(page, 'ABEMA大相撲2026').locator('small')).toHaveText(['A: 十二日目', 'B: Day 10']);
   await expect(page.locator('#watch')).toBeEnabled();
-  await fake(page, () => { (window as any).episodesFake.available.length = 0; });
   await page.locator('#watch').click();
   await expect.poll(() => fake(page, () => (window as any).episodesFake.watched.length)).toBe(1);
   expect(await fake(page, () => (window as any).episodesFake.watched[0])).toEqual(saved.assignments);
-  // Watch admits what each feed plays: the chosen episodes, not the collection.
-  expect(await fake(page, () => (window as any).episodesFake.available)).toContainEqual({ kind: 'slot', identity: 'sumo/S12', intent: 'BROADCAST' });
-  expect(await fake(page, () => (window as any).episodesFake.available)).toContainEqual({ kind: 'episode', identity: '189-85_s1_p10', intent: 'VIDEO' });
-  expect(await fake(page, () => (window as any).episodesFake.available)).not.toContainEqual({ kind: 'series', identity: '189-85', intent: 'COLLECTION' });
 
   // Re-checking the collection keeps its episode; unchecking empties the slot,
   // and another item for the slot drops the episode.
@@ -176,7 +169,9 @@ test('setup saved before episode choice still loads, and invalid episode choices
   await boot(page, { series: false });
   await expect(page.locator('#app-source-list input')).toHaveCount(12);
   const result = await page.evaluate(async () => {
-    const { validateAppConfig, defaultAppConfig, choiceEpisode } = await import('/harness/src/app-config.ts');
+    const { validateAppConfig, defaultAppConfig } = await import('/harness/src/app-config.ts');
+    const { loadPickerCore, pickerApply, pickerSetupRead } = await import('/harness/src/app-picker.ts'), core = await loadPickerCore();
+    const resolved = (value: any) => pickerApply(core, value, pickerSetupRead(value)).config.assignments.A?.episode;
     const old = defaultAppConfig(); old.assignments.A = { itemId: '75bd57ba-c5fc-3463-bd77-095104506aa6', instanceId: old.providers[0].id };
     const refused = (value: unknown) => { try { validateAppConfig(value); return false; } catch { return true; } };
     const collection = { kind: 'series', identity: '189-85', intent: 'COLLECTION' }, episode = { kind: 'episode', identity: '189-85_s1_p1', intent: 'VIDEO' };
@@ -189,8 +184,8 @@ test('setup saved before episode choice still loads, and invalid episode choices
     return {
       old: JSON.stringify(validateAppConfig(JSON.parse(JSON.stringify(old)))) === JSON.stringify(old),
       valid: JSON.stringify(validateAppConfig(series).assignments.A),
-      kept: choiceEpisode(validateAppConfig(series), series.assignments.A)?.title ?? null,
-      dropped: choiceEpisode(validateAppConfig(moved), moved.assignments.A) ?? null,
+      kept: resolved(validateAppConfig(series))?.title ?? null,
+      dropped: resolved(validateAppConfig(moved)) ?? null,
       refused: [withEpisode(null), withEpisode({ collection, episode }), withEpisode({ collection, episode, title: '' }),
         withEpisode({ collection: episode, episode, title: 'x' }), withEpisode({ collection, episode: collection, title: 'x' }),
         withEpisode({ collection, episode: { ...episode, identity: '../x' }, title: 'x' }), withEpisode({ collection, episode, title: 'x', extra: 1 })].map(refused),

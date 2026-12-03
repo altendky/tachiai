@@ -68,8 +68,7 @@ test('a trusted entry can supply playback without treating public setup as autho
     return route.fulfill({ contentType: 'application/javascript', body:
     `import { bootApp } from '/harness/src/app-main.ts';
      window.ownedAppCalls = [];
-     void bootApp({ available: source => source.availability === 'UNKNOWN',
-       watch: async (selection, sources) => { window.ownedAppCalls.push({ selection, sources }); } });` });
+     void bootApp({ watch: async (selection, sources) => { window.ownedAppCalls.push({ selection, sources }); } });` });
   });
   await page.reload();
   expect(entryRequested).toBe(true);
@@ -87,7 +86,7 @@ test('Watch opens one feed, A only or B only, as Android\'s picker allows', asyn
   await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body:
     `import { bootApp } from '/harness/src/app-main.ts';
      window.ownedAppCalls = [];
-     void bootApp({ available: () => true, watch: async (selection) => { window.ownedAppCalls.push(selection); } });` }));
+     void bootApp({ watch: async (selection) => { window.ownedAppCalls.push(selection); } });` }));
   await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
   const watch = page.getByRole('button', { name: 'Watch', exact: true }), saved = await setup(page);
   await page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).uncheck();

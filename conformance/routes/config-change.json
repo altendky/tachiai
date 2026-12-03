@@ -729,6 +729,62 @@
         {"effects":[],"answers":[]},
         {"effects":[{"kind":"refuseBinding","binding":1,"reason":"ownerChanged"}],"answers":[{"kind":"refuse","reason":"ownerChanged"},{"kind":"use","candidate":{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"}}]}
       ]
+    },
+    {
+      "name": "PerService: an edited playing route is tried first on its edited configuration",
+      "input": {
+        "capabilities": {"abema":{"granularity":"perService","sharedEffectiveRoute":false},"twitch":{"granularity":"perService","sharedEffectiveRoute":false}},
+        "steps": [
+          {"nowMs":0,"event":{"kind":"settingsObserved","read":{"kind":"snapshot","settings":{"instances":[{"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Tokyo 1"},{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"config":{"kind":"key","key":"key-tokyo-2"},"runnable":true,"name":"Tokyo 2"}]}]}}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"scopeOpened","scope":1,"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","deadlineMs":null,"skip":[]},"queries":[]},
+          {"nowMs":0,"event":{"kind":"scopeWalk","scope":1,"mode":{"kind":"readOnly"},"read":{"kind":"unchanged"}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"attemptResult","scope":1,"attempt":1,"outcome":{"kind":"admitted"},"read":{"kind":"unchanged"}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"playbackStarted","run":1,"feeds":[{"feed":0,"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch"}],"scopes":[{"instanceId":"10000000-0000-0000-0000-00000000000a","scope":1}],"read":{"kind":"unchanged"}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"feedReady","run":1,"feed":0},"queries":[]},
+          {"nowMs":0,"event":{"kind":"settingsObserved","read":{"kind":"snapshot","settings":{"instances":[{"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1-edited"},"runnable":true,"name":"Tokyo 1"},{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"config":{"kind":"key","key":"key-tokyo-2"},"runnable":true,"name":"Tokyo 2"}]}]}}},"queries":[{"kind":"feed","run":1,"feed":0}]}
+        ]
+      },
+      "expected": [
+        {"effects":[],"answers":[]},
+        {"effects":[{"kind":"scheduleWake","atMs":45000}],"answers":[]},
+        {"effects":[{"kind":"progress","scope":1,"progress":{"phase":"trying","ordinal":1,"count":2,"route":{"kind":"imported","title":"Tokyo 1"},"failure":null,"exhausted":false}},{"kind":"tryRoute","scope":1,"attempt":1,"instanceId":"10000000-0000-0000-0000-00000000000a","candidate":{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"0b8ba9532988f68bd38b6e3c47d9baef611b100bd8c0aab5700070ce589e350c","identity":"167d9b8a76702a769cc276187a5bf7e13db18928e3f935020e5d036719855744"},"deadlineMs":45000}],"answers":[]},
+        {"effects":[{"kind":"progress","scope":1,"progress":{"phase":"selected","ordinal":1,"count":2,"route":{"kind":"imported","title":"Tokyo 1"},"failure":null,"exhausted":false}},{"kind":"startRoute","route":"key-tokyo-1"},{"kind":"scopeResult","scope":1,"outcome":{"kind":"ready","candidate":{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"0b8ba9532988f68bd38b6e3c47d9baef611b100bd8c0aab5700070ce589e350c","identity":"167d9b8a76702a769cc276187a5bf7e13db18928e3f935020e5d036719855744"}}}],"answers":[]},
+        {"effects":[],"answers":[]},
+        {"effects":[],"answers":[]},
+        {"effects":[{"kind":"failFeeds","run":1,"feeds":[0],"failure":{"reason":"routeSwitching","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"retireFeeds","run":1,"switch":2,"feeds":[0],"deadlineMs":20000},{"kind":"scheduleWake","atMs":20000}],"answers":[{"kind":"feed","status":{"kind":"switching"},"pane":{"kind":"routeChanged","route":{"kind":"imported","title":"Tokyo 1"}}}]}
+      ]
+    },
+    {
+      "name": "PerService: a removed playing route that no route replaces stops, and the service has no route",
+      "input": {
+        "capabilities": {"abema":{"granularity":"perService","sharedEffectiveRoute":false},"twitch":{"granularity":"perService","sharedEffectiveRoute":false}},
+        "steps": [
+          {"nowMs":0,"event":{"kind":"settingsObserved","read":{"kind":"snapshot","settings":{"instances":[{"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Tokyo 1"}]}]}}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"scopeOpened","scope":1,"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","deadlineMs":null,"skip":[]},"queries":[]},
+          {"nowMs":0,"event":{"kind":"scopeWalk","scope":1,"mode":{"kind":"readOnly"},"read":{"kind":"unchanged"}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"attemptResult","scope":1,"attempt":1,"outcome":{"kind":"admitted"},"read":{"kind":"unchanged"}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"playbackStarted","run":1,"feeds":[{"feed":0,"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch"}],"scopes":[{"instanceId":"10000000-0000-0000-0000-00000000000a","scope":1}],"read":{"kind":"unchanged"}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"feedReady","run":1,"feed":0},"queries":[]},
+          {"nowMs":0,"event":{"kind":"settingsObserved","read":{"kind":"snapshot","settings":{"instances":[{"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"missing"},"runnable":true,"name":"Tokyo 1"}]}]}}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"feedsRetired","run":1,"switch":2,"confirmed":true},"queries":[]},
+          {"nowMs":0,"event":{"kind":"routeStopped","route":"key-tokyo-1","confirmed":true},"queries":[]},
+          {"nowMs":0,"event":{"kind":"settingsObserved","read":{"kind":"snapshot","settings":{"instances":[{"instanceId":"10000000-0000-0000-0000-00000000000a","service":"twitch","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"missing"},"runnable":true,"name":"Tokyo 1"}]}]}}},"queries":[]},
+          {"nowMs":0,"event":{"kind":"scopeCleanupReady","switch":2,"instanceId":"10000000-0000-0000-0000-00000000000a","admission":"ready"},"queries":[{"kind":"service","service":"twitch"}]}
+        ]
+      },
+      "expected": [
+        {"effects":[],"answers":[]},
+        {"effects":[{"kind":"scheduleWake","atMs":45000}],"answers":[]},
+        {"effects":[{"kind":"progress","scope":1,"progress":{"phase":"trying","ordinal":1,"count":1,"route":{"kind":"imported","title":"Tokyo 1"},"failure":null,"exhausted":false}},{"kind":"tryRoute","scope":1,"attempt":1,"instanceId":"10000000-0000-0000-0000-00000000000a","candidate":{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"78f5d700df0c91a700a43f414566dbd6f26e191df789e16fc1cea0bc354af4b7","identity":"167d9b8a76702a769cc276187a5bf7e13db18928e3f935020e5d036719855744"},"deadlineMs":45000}],"answers":[]},
+        {"effects":[{"kind":"progress","scope":1,"progress":{"phase":"selected","ordinal":1,"count":1,"route":{"kind":"imported","title":"Tokyo 1"},"failure":null,"exhausted":false}},{"kind":"startRoute","route":"key-tokyo-1"},{"kind":"scopeResult","scope":1,"outcome":{"kind":"ready","candidate":{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"78f5d700df0c91a700a43f414566dbd6f26e191df789e16fc1cea0bc354af4b7","identity":"167d9b8a76702a769cc276187a5bf7e13db18928e3f935020e5d036719855744"}}}],"answers":[]},
+        {"effects":[],"answers":[]},
+        {"effects":[],"answers":[]},
+        {"effects":[{"kind":"failFeeds","run":1,"feeds":[0],"failure":{"reason":"routeSwitching","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null}},{"kind":"retireFeeds","run":1,"switch":2,"feeds":[0],"deadlineMs":20000},{"kind":"scheduleWake","atMs":20000}],"answers":[]},
+        {"effects":[{"kind":"retireScopes","run":1,"instanceIds":["10000000-0000-0000-0000-00000000000a"]},{"kind":"readSettings","switch":2}],"answers":[]},
+        {"effects":[],"answers":[]},
+        {"effects":[{"kind":"awaitScopeCleanup","switch":2,"instanceId":"10000000-0000-0000-0000-00000000000a","deadlineMs":45000},{"kind":"scheduleWake","atMs":45000}],"answers":[]},
+        {"effects":[{"kind":"cancelAttempts","scope":-3},{"kind":"diagnostic","run":1,"diagnostic":{"end":"exhausted","fromOrdinal":null,"toOrdinal":null,"feeds":[0],"reason":{"kind":"routeRemoved"},"startup":null}},{"kind":"failFeeds","run":1,"feeds":[0],"failure":{"reason":"routesExhausted","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[{"kind":"imported","title":"Tokyo 1"}],"startup":null}},{"kind":"stopRoute","route":"key-tokyo-1"}],"answers":[{"kind":"wait","reason":"notSelected"}]}
+      ]
     }
   ]
 }

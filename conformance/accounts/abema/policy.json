@@ -1,0 +1,11 @@
+{
+  "function": "abema_renewal_policy",
+  "description": "ABEMA's renewal schedule (ABEMA_RENEWAL_* constants).",
+  "cases": [
+    {
+      "name": "15-minute lead, 15/10/5-minute early steps, three expired attempts",
+      "input": {},
+      "expected": {"leadMs":900000,"earlyStepsMs":[900000,600000,300000],"expiredAttempts":3,"firstExpiredRetryMs":120000,"expiredRetryMs":600000,"retry":{"backoffMs":[2000,5000,15000],"minimumAttemptMs":20000,"windowMs":90000},"timer":{"maximumWaitMs":300000,"manualRecheckMs":30000,"retryMs":[30000,120000]}}
+    }
+  ]
+}

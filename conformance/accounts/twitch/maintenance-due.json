@@ -1,0 +1,31 @@
+{
+  "function": "twitch_maintenance_due_ms",
+  "description": "When scheduled validation is due (TwitchCatalogMaintenanceCoordinator; TwitchCatalogMaintenanceCoordinatorTest).",
+  "cases": [
+    {
+      "name": "an hourly proof is due five minutes before its deadline",
+      "input": {"validatedMs":1000,"deadlineMs":3601000},
+      "expected": 3301000
+    },
+    {
+      "name": "a short proof is due at half its span",
+      "input": {"validatedMs":1000,"deadlineMs":121000},
+      "expected": 61000
+    },
+    {
+      "name": "a ten-minute proof is due five minutes before",
+      "input": {"validatedMs":0,"deadlineMs":600000},
+      "expected": 300000
+    },
+    {
+      "name": "a two-millisecond proof is due one before",
+      "input": {"validatedMs":0,"deadlineMs":2},
+      "expected": 1
+    },
+    {
+      "name": "a one-millisecond proof is due at its validation",
+      "input": {"validatedMs":10,"deadlineMs":11},
+      "expected": 10
+    }
+  ]
+}

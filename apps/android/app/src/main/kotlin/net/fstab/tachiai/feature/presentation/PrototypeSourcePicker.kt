@@ -63,6 +63,10 @@ import net.fstab.tachiai.presentation.decodeConfiguredFeedAssignments
 import androidx.activity.compose.BackHandler
 import net.fstab.tachiai.presentation.decodeConfiguredFeedChoice
 import net.fstab.tachiai.presentation.resolveConfiguredPrototypeSelection
+import net.fstab.tachiai.presentation.core
+import net.fstab.tachiai.presentation.native
+import net.fstab.tachiai.core.PickerStatus
+import net.fstab.tachiai.core.pickerStatus
 import net.fstab.tachiai.presentation.configuredSourceDisplayTitle
 import net.fstab.tachiai.presentation.providerDisplayNames
 import net.fstab.tachiai.presentation.ProviderTextSource
@@ -111,6 +115,9 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
     val assignments = current()
     val resolved = resolveConfiguredPrototypeSelection(assignments, configuredSources, providerInstances,
         allowCollectionEpisodes = collectionEpisodesAvailable && episodes != null)
+    // Whether Watch is enabled and the status lines are the shared core's (#991).
+    val status = pickerStatus((resolved as? ConfiguredPrototypeSelectionResult.Failure)?.reason?.core(),
+        setupLoaded, setupReady, playbackAvailable)
     fun store(next: ConfiguredFeedAssignments) {
         a = encodeConfiguredFeedChoice(next.a); b = encodeConfiguredFeedChoice(next.b)
         aEpisode = next.aEpisode?.encode(); bEpisode = next.bEpisode?.encode()
@@ -193,7 +200,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("Providers") } }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 Button(onClick = { onWatch(current()) },
-                    enabled = resolved is ConfiguredPrototypeSelectionResult.Ready && setupReady && playbackAvailable,
+                    enabled = status.watch,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Watch") }
             }
         }
@@ -290,8 +297,7 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
                 }
             }
         }
-        if (setupLoaded && resolved is ConfiguredPrototypeSelectionResult.Failure) Text(configuredSelectionMessage(resolved.reason))
-        if (setupLoaded && !setupReady) Text("Provider setup must be read successfully before playback.")
+        pickerStatusLines(status).forEach { Text(it) }
     }
 }
 
@@ -306,6 +312,11 @@ internal fun configuredSelectionMessage(reason: ConfiguredPrototypeSelectionFail
     ConfiguredPrototypeSelectionFailure.EPISODE_REQUIRED -> "Choose an episode for the selected collection with Episodes ›."
     ConfiguredPrototypeSelectionFailure.UNSUPPORTED -> "Playback for a selected item is not supported yet. It stays configured."
 }
+
+// The picker's status lines below its feeds, in order.
+internal fun pickerStatusLines(status: PickerStatus): List<String> = listOfNotNull(
+    status.selection?.let { configuredSelectionMessage(it.native()) },
+    "Provider setup must be read successfully before playback.".takeIf { status.setupUnread })
 
 // Episodes of one saved collection, newest first, with the same A/B controls as
 // configured items. Choosing assigns that exact episode under the collection

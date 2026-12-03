@@ -13,6 +13,8 @@ export interface FeedPaneInput {
   failure?: FeedFailure;
   waiting?: FeedPaneWaiting;
   notAiringCheckedAt?: number;
+  // A route switch's pane text (#271), while the feed is moved.
+  route?: string;
 }
 export interface FeedPane { hidden: boolean; text: string; action?: { label: string; enabled: boolean } }
 
@@ -24,6 +26,10 @@ export function feedPane(core: FeedPaneCore, input: FeedPaneInput, nowEpochMs: n
   clock: FeedClockText = localFeedClockText()): FeedPane {
   const hidden = !input.waiting && !input.failed && input.ready;
   const waiting = input.waiting;
+  // During a route switch the pane follows the switch, and its Retry is
+  // disabled until the moved feed plays or fails again.
+  if (input.route !== undefined && (input.failed || input.retrying)) return { hidden, text: input.route,
+    action: { label: FEED_RECOVERY_LABEL.retry, enabled: false } };
   if (waiting) return { hidden, text: feedWaitingText(core.feedWaitingMessage(waiting.kind, waiting.startEpochMs ?? null,
     waiting.lastCheckedEpochMs ?? null, nowEpochMs, null, waiting.notOpen), undefined, clock),
   action: { label: FEED_RECOVERY_LABEL.checkNow, enabled: !input.retrying } };

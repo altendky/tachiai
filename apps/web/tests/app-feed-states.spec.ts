@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { withSavedStreams } from './app-saved-streams';
 import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, reportedObservation, webFeedReason,
   type FeedObservation } from '../src/feed-failure';
 import { FEED_RECOVERY_LABEL, feedFailureText, feedWaitingText, localFeedClockText, waitingRemainingText } from '../src/feed-text';
@@ -362,7 +363,7 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
         return Response.json({ data: own.users ? [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] : [] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
-    await new AppConfigStore().change(config => { const provider = config.providers[1];
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
       config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));

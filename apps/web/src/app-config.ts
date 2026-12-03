@@ -5,7 +5,11 @@ export type AppSide = 'A' | 'B';
 // Validated public profile identities, never a profile's transport or secrets.
 export type AppRouteRef = string;
 export interface AppResource { kind: string; identity: string; intent: 'CHANNEL' | 'BROADCAST' | 'VIDEO' | 'COLLECTION' }
-export interface AppStream { id: string; title: string; resource: AppResource; availability: 'UNKNOWN' }
+// Android's CatalogAvailability. Saved streams are UNKNOWN until catalog
+// availability is recorded for them (#970).
+export type AppAvailability = 'UNKNOWN' | 'UPCOMING' | 'LIVE' | 'OFFLINE' | 'AVAILABLE' | 'EXPIRED' | 'UNAVAILABLE';
+export const APP_AVAILABILITIES: readonly AppAvailability[] = ['UNKNOWN', 'UPCOMING', 'LIVE', 'OFFLINE', 'AVAILABLE', 'EXPIRED', 'UNAVAILABLE'];
+export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability }
 export interface AppProvider { id: string; service: AppService; defaultName: string; customName: string | null; routes: AppRouteRef[]; streams: AppStream[] }
 // An exact episode chosen from a saved collection for one feed (Android's
 // ConfiguredEpisodeChoice, #550). It is bound to that collection's public
@@ -29,9 +33,11 @@ const copy = <T>(value: T): T => structuredClone(value);
 const refused = () => Error('Public setup is unavailable.');
 const defaultIds = { abema: '00000000-0000-0000-0000-000000000001', twitch: '00000000-0000-0000-0000-000000000002' };
 export const isDefaultProvider = (provider: AppProvider) => provider.id === defaultIds[provider.service] && provider.customName === null;
-// Native legacyConfiguredSources / configuredLegacyId public projection. These
-// IDs identify public resources, not a shared provider account or authorization.
-const seeds: Record<AppService, AppStream[]> = {
+// The former built-in streams (Android's legacyConfiguredSources). New setups
+// and new instances start with none, as on Android; these only keep the short
+// display title of a saved stream that still has its built-in title
+// (Android's configuredSourceDisplayTitle).
+const legacy: Record<AppService, AppStream[]> = {
   abema: [
     { id: '75bd57ba-c5fc-3463-bd77-095104506aa6', title: 'ABEMA · News · Live', resource: { kind: 'channel', identity: 'abema-news', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
     { id: 'a7a67d48-ec3a-3010-86ae-83488418b3f5', title: 'ABEMA · Sumo · Replay', resource: { kind: 'episode', identity: '394-72_s10_p8529', intent: 'VIDEO' }, availability: 'UNKNOWN' },
@@ -43,10 +49,12 @@ const seeds: Record<AppService, AppStream[]> = {
     { id: 'a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09', title: 'Twitch · Rocket League · Replay', resource: { kind: 'video', identity: '2080217716', intent: 'VIDEO' }, availability: 'UNKNOWN' },
   ],
 };
+// Android's default instances: no configured streams and no A/B choice. A
+// saved setup is never changed by this; it applies only while none is saved.
 export function defaultAppConfig(): AppConfig {
   return { schema: 1, providers: (['abema', 'twitch'] as const).map(service => ({ id: defaultIds[service], service,
-    defaultName: serviceTitle(service), customName: null, routes: ['system'], streams: copy(seeds[service]) })),
-  assignments: { A: { itemId: seeds.abema[0].id, instanceId: defaultIds.abema }, B: { itemId: seeds.twitch[0].id, instanceId: defaultIds.twitch } } };
+    defaultName: serviceTitle(service), customName: null, routes: ['system'], streams: [] })),
+  assignments: { A: null, B: null } };
 }
 function exact(value: unknown, keys: string[]): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
@@ -84,7 +92,7 @@ export function validateAppConfig(raw: unknown): AppConfig {
     const streamIds = new Set<string>(), resources = new Set<string>();
     for (const stream of provider.streams) {
       if (!exact(stream, ['id', 'title', 'resource', 'availability']) || !uuid(stream.id) || streamIds.has(stream.id) ||
-        typeof stream.title !== 'string' || !validName(stream.title, 160) || stream.availability !== 'UNKNOWN' ||
+        typeof stream.title !== 'string' || !validName(stream.title, 160) || !APP_AVAILABILITIES.includes(stream.availability as AppAvailability) ||
         !exact(stream.resource, ['kind', 'identity', 'intent']) || typeof stream.resource.kind !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(stream.resource.kind) ||
         typeof stream.resource.identity !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/.test(stream.resource.identity) ||
         !['CHANNEL', 'BROADCAST', 'VIDEO', 'COLLECTION'].includes(stream.resource.intent as string)) throw refused();
@@ -98,8 +106,7 @@ export function validateAppConfig(raw: unknown): AppConfig {
     const names = providers.filter(provider => provider.service === service).map(provider => providerName(provider).toLowerCase());
     if (new Set(names).size !== names.length) throw refused();
   }
-  // Stale selections retain their exact identity for visible repair, never a
-  // silently chosen replacement instance or stream.
+  // A stale selection keeps its exact identity here; resolvedIn empties it.
   for (const side of ['A', 'B']) {
     const choice = raw.assignments[side];
     if (choice !== null && (!exact(choice, ['itemId', 'instanceId']) && !(exact(choice, ['itemId', 'instanceId', 'episode']) &&
@@ -121,6 +128,20 @@ export function choiceEpisode(config: AppConfig, choice: AppChoice | null): AppE
   const source = resolveChoice(config, choice);
   return source && choice?.episode && sameResource(source.resource, choice.episode.collection) ? choice.episode : undefined;
 }
+// Android's ConfiguredFeedAssignments.resolvedIn: a removed item leaves its
+// slot empty and is never substituted; an episode is kept only while its item
+// still holds that collection.
+export function resolvedIn(config: AppConfig): AppConfig {
+  const next = copy(config);
+  for (const side of ['A', 'B'] as const) {
+    const choice = next.assignments[side], source = resolveChoice(next, choice);
+    if (!choice) continue;
+    if (!source) next.assignments[side] = null;
+    else if (choice.episode && !sameResource(source.resource, choice.episode.collection)) next.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId };
+  }
+  return next;
+}
+export const resolvedChanged = (config: AppConfig) => JSON.stringify(resolvedIn(config).assignments) !== JSON.stringify(config.assignments);
 // Android's ConfiguredFeedAssignments.assign: changing a slot's item clears
 // its episode; re-checking the same item keeps it; unchecking empties the slot.
 export function assignChoice(config: AppConfig, side: AppSide, choice: AppChoice, checked: boolean): AppConfig {
@@ -138,7 +159,7 @@ export function assignEpisode(config: AppConfig, side: AppSide, choice: AppChoic
   return config;
 }
 export function streamTitle(source: AppStream, service: AppService): string {
-  const seed = seeds[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));
+  const seed = legacy[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));
   return seed?.title === source.title ? source.title.replace(serviceTitle(service) + ' · ', '') : source.title;
 }
 export function createProvider(config: AppConfig, service: AppService): AppConfig {
@@ -146,8 +167,7 @@ export function createProvider(config: AppConfig, service: AppService): AppConfi
   const name = () => serviceTitle(service) + (ordinal === 1 ? '' : ' ' + ordinal);
   while (next.providers.some(provider => provider.service === service &&
     (provider.defaultName === name() || providerName(provider).toLowerCase() === name().toLowerCase()))) ordinal++;
-  next.providers.push({ id: crypto.randomUUID(), service, defaultName: name(), customName: null, routes: ['system'],
-    streams: copy(seeds[service]).map(stream => ({ ...stream, id: crypto.randomUUID() })) });
+  next.providers.push({ id: crypto.randomUUID(), service, defaultName: name(), customName: null, routes: ['system'], streams: [] });
   return validateAppConfig(next);
 }
 
@@ -180,7 +200,8 @@ export class AppConfigStore {
       read.onsuccess = () => {
         try {
           result = read.result === undefined ? defaultAppConfig() : validateAppConfig(read.result);
-          if (update) { result = validateAppConfig(update(result)); store.put(result, 'config'); }
+          // Every write leaves no stale A/B choice behind (resolvedIn).
+          if (update) { result = resolvedIn(validateAppConfig(update(result))); store.put(result, 'config'); }
         } catch { tx.abort(); }
       };
     });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { saveStreams } from './app-saved-streams';
 
 const origin = 'http://127.0.0.1:4204';
 async function setup(page: Page) {
@@ -9,23 +10,26 @@ async function openProvider(page: Page, name = 'ABEMA') {
   await page.getByRole('button', { name: 'Configure ' + name, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await page.goto('app.html'); await expect(page.locator('#app-source-list input')).toHaveCount(12);
+  await page.goto('app.html');
+  if (info.title.startsWith('a new setup')) return;
+  await saveStreams(page); await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
 });
 
-test('normal app opens native public defaults without claiming account, route or playback readiness', async ({ page }) => {
+test('a new setup has Android\'s default instances, with no configured streams and no A/B choice', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Tachiai' })).toBeVisible();
+  await expect(page.locator('.source-group-heading h3')).toHaveText(['ABEMA', 'Twitch']);
+  await expect(page.locator('#app-source-list p')).toHaveText(Array(2).fill('No configured streams. Add items in Providers.'));
+  await expect(page.locator('#app-source-list input')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Routes', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
-  await expect(page.locator('#app-selection-status')).toHaveText('ABEMA playback is not available yet.');
+  await expect(page.locator('#app-selection-status')).toHaveText('Choose at least one configured stream before opening the viewer.');
   const state = await setup(page);
   expect(state.providers.map(value => [value.service, value.defaultName, value.routes, value.streams.length])).toEqual([
-    ['abema', 'ABEMA', ['system'], 2], ['twitch', 'Twitch', ['system'], 4],
+    ['abema', 'ABEMA', ['system'], 0], ['twitch', 'Twitch', ['system'], 0],
   ]);
-  expect(state.assignments).toEqual({ A: { itemId: '75bd57ba-c5fc-3463-bd77-095104506aa6', instanceId: state.providers[0].id },
-    B: { itemId: '2c20ce41-4509-3e0e-9fb0-70b587271f95', instanceId: state.providers[1].id } });
-  expect(state.providers.flatMap(provider => provider.streams.map(stream => stream.availability))).toEqual(Array(6).fill('UNKNOWN'));
+  expect(state.assignments).toEqual({ A: null, B: null });
   expect(await page.locator('video,iframe').count()).toBe(0);
   const committed = await page.evaluate(() => new Promise(resolve => {
     const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
@@ -35,12 +39,26 @@ test('normal app opens native public defaults without claiming account, route or
   expect(committed).toBe(true);
 });
 
-test('duplicate A/B assignments persist exact instance and resource identity across reload', async ({ page }) => {
-  const checkbox = page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed B', exact: true });
-  await checkbox.check(); await expect(checkbox).toBeChecked();
-  const state = await setup(page); expect(state.assignments.A).toEqual(state.assignments.B);
+test('a saved setup keeps its streams and A/B choices; only new instances start empty', async ({ page }) => {
+  const saved = await setup(page);
   await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
-  await expect(checkbox).toBeChecked(); await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+  expect(await setup(page)).toEqual(saved);
+  await expect(page.getByRole('checkbox', { name: 'Assign News · Live to feed A', exact: true })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true })).toBeChecked();
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Twitch instance', exact: true }).click();
+  await expect.poll(async () => (await setup(page)).providers.length).toBe(3);
+  const after = await setup(page);
+  expect(after.providers.slice(0, 2)).toEqual(saved.providers); expect(after.providers[2].streams).toEqual([]);
+  expect(after.assignments).toEqual(saved.assignments);
+});
+
+test('duplicate A/B assignments persist exact instance and resource identity across reload', async ({ page }) => {
+  const checkbox = page.getByRole('checkbox', { name: 'Assign News · Live to feed B', exact: true });
+  await checkbox.check(); await expect(checkbox).toBeChecked();
+  await expect.poll(async () => { const state = await setup(page); return JSON.stringify(state.assignments.A) === JSON.stringify(state.assignments.B); }).toBe(true);
+  await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
+  await expect(checkbox).toBeChecked(); await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeEnabled();
 });
 
 test('a trusted entry can supply playback without treating public setup as authority', async ({ page }) => {
@@ -72,14 +90,14 @@ test('Watch opens one feed, A only or B only, as Android\'s picker allows', asyn
      void bootApp({ available: () => true, watch: async (selection) => { window.ownedAppCalls.push(selection); } });` }));
   await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
   const watch = page.getByRole('button', { name: 'Watch', exact: true }), saved = await setup(page);
-  await page.getByRole('checkbox', { name: 'Assign Twitch · Izgonnabemei · Live to feed B', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).uncheck();
   await expect(watch).toBeEnabled(); await expect(page.locator('#app-selection-status')).toHaveText('');
   await watch.click();
   await expect.poll(() => page.evaluate(() => (window as any).ownedAppCalls)).toEqual([{ A: saved.assignments.A, B: null }]);
-  await page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed A', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Assign News · Live to feed A', exact: true }).uncheck();
   await expect(watch).toBeDisabled();
   await expect(page.locator('#app-selection-status')).toHaveText('Choose at least one configured stream before opening the viewer.');
-  await page.getByRole('checkbox', { name: 'Assign ABEMA · News · Live to feed B', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Assign News · Live to feed B', exact: true }).check();
   await expect(watch).toBeEnabled(); await watch.click();
   await expect.poll(() => page.evaluate(() => (window as any).ownedAppCalls.at(-1))).toEqual({ A: null, B: saved.assignments.A });
 });
@@ -202,10 +220,12 @@ test('confirmed provider deletion can leave an explicitly empty registry and add
   await page.getByRole('button', { name: 'Add Twitch instance', exact: true }).click();
   await expect.poll(async () => (await setup(page)).providers.length).toBe(1);
   const added = (await setup(page)).providers[0]; expect(added.service).toBe('twitch');
-  expect(added.id).not.toBe('00000000-0000-0000-0000-000000000002'); expect(added.streams).toHaveLength(4);
+  expect(added.id).not.toBe('00000000-0000-0000-0000-000000000002'); expect(added.streams).toHaveLength(0);
+  // The deleted providers' choices were emptied and saved, never kept as removed items.
+  expect((await setup(page)).assignments).toEqual({ A: null, B: null });
   await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
-  await expect(page.locator('#app-selection-status')).toHaveText('A selected item was removed. Choose another configured stream.');
+  await expect(page.locator('#app-selection-status')).toHaveText('Choose at least one configured stream before opening the viewer.');
 });
 
 test('stream removal requires confirmation and an explicit empty catalogue stays empty', async ({ page }) => {
@@ -247,8 +267,15 @@ test('corrupt existing storage refuses adoption without replacing the record wit
       tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
     };
   }));
-  await page.reload(); await expect(page.getByRole('alert')).toHaveText('Provider setup could not be read. Nothing was replaced.');
+  // Android's read failure: its message, no Retry, Providers unavailable.
+  await page.reload();
+  await expect(page.locator('#app-picker-status')).toHaveText('Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.');
+  await expect(page.locator('#app-selection-status')).toContainText('Provider setup must be read successfully before playback.');
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Providers', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Routes', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+  await expect(page.locator('.source-group-heading h3')).toHaveText(['ABEMA', 'Twitch']);
   expect(await page.evaluate(() => new Promise(resolve => {
     const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
       const db = open.result, read = db.transaction('setup').objectStore('setup').get('config'); read.onsuccess = () => { db.close(); resolve(read.result instanceof Map); };

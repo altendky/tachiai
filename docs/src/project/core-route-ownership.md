@@ -231,6 +231,7 @@ pub enum RouteEvent {
     FeedHealthy { run: RunId, feed: FeedId, sustained: bool },
     FeedStopped { run: RunId, feed: FeedId, recovery_action: bool, waiting: bool },
     UserRetry { run: RunId, feed: FeedId },
+    StreamRemoved { run: RunId, feed: FeedId }, // the feed's stream left its instance's list
     PlaybackStopped { run: RunId },
 
     // Completions of effects
@@ -282,6 +283,8 @@ pub enum RouteEffect {
 
 pub enum RouteNotice {
     Trying { from: Option<RouteName>, trying: Option<RouteName> },
+    RouteChanged { route: RouteName },                           // R12
+    RouteRemoved { route: RouteName, trying: RouteName },        // R12
     NowUsing { route: RouteName },
     Exhausted { routes: Vec<RouteName>, system_configured: bool },
 }
@@ -291,6 +294,8 @@ pub enum RouteFeedFailure {
     RoutesExhausted { routes: Vec<RouteName>, system_configured: bool },
     RouteFailed { route: Option<RouteName> },
     StartupRefused { rejection: StartupRejection, route: Option<RouteName> },
+    ProviderRemoved,                                             // R12, no recovery action
+    StreamRemoved,                                               // R12, no recovery action
 }
 ```
 
@@ -659,59 +664,86 @@ and `net/AndroidProviderRouteStartup.kt:32-43`.
 
 ### R12. Configuration change during playback
 
-User decision of 2026-12-03 ([D1](#d1-configuration-change-during-playback)).
-It replaces Android's refusal of owner-bound playback operations after a pool
+User decisions of 2026-12-03 ([D1](#d1-configuration-change-during-playback)).
+They replace Android's refusal of owner-bound playback operations after a pool
 change ([finding 4](#android-findings)) and PR #980's hold until the feeds stop.
 PR #980's hold is interim desktop behavior, replaced when desktop adopts the
 engine.
 
+```rust
+pub enum ConfigurationChange { RouteEdited, RouteRemoved, ProviderRemoved, StreamRemoved }
+```
+
 On each `SettingsObserved` snapshot while a run is active, the engine compares
 each of the run's owners (instance, choice and configuration of its current
-route) with that instance's new pool:
+route) with the new settings, and classifies the result:
 
-- **Unchanged.** The new pool still has a candidate with the same choice and
-  configuration: only other routes were added, removed or reordered, or a
-  display name changed. The owner is re-pinned to that candidate, its
-  owner-bound operations continue, and nothing happens to its feeds.
-- **Invalidated.** The new pool has no such candidate: the route's profile was
-  edited (same route id, different configuration), the route was removed from
-  the instance's list, its profile was deleted, or it is no longer runnable.
-  The engine starts a switch with cause `ConfigurationChanged` for the group on
-  that route ([R8](#r8-group-and-eligibility)), run as [R10](#r10-switch-sequence):
-  - R7's conditions do not apply: it needs no exhausted feed-failure decision,
-    no transport evidence and no second configured route, and it spends no
-    retry burst. The moved feeds' first attempt is `RouteSwitched` (R10
-    step 8).
-  - **Walk order.** When the playing route's id is still in the new list (an
-    edit, or a deleted profile still listed), the walk tries that candidate
-    first, then walks from the top of the new list as
-    [R9](#r9-recovery-pass-and-walk-order) does, skipping it and the pass's
-    failed routes. Otherwise the walk starts with the new list's first route.
-    Only configured routes are walked: System network is tried only when the
-    list contains it, and nothing falls back to it.
-  - The invalidated route is not added to the recovery pass, since it no
-    longer exists. An edited route that is tried and fails is added like any
-    failed route.
-  - Exhaustion, Retry, the attempt budget and every limit are R10's, also with
-    a single configured route. An empty list fails the moved feeds with
-    `StartupRefused { ChoiceRequired }`.
-  - **Notices** are R11's with no failed route named: `Trying { from: None,
-    trying }` (the pane text manual Retry already uses, "Trying Tokyo 2…"),
-    then `NowUsing`; the status line follows R11. No new text is needed.
-  - Diagnostic: `routeSwitch from=NONE to=<ordinal> slots=<A,B>
-    reason=CONFIGURATION_CHANGED`.
-- A paused or held viewer starts no switch, as in R7; it records the
-  invalidation and switches when it resumes.
+| Change | Detected when | Result | Pane text (approved) | Diagnostic reason |
+| --- | --- | --- | --- | --- |
+| None | The instance's new pool still has a candidate with the same choice and configuration: other routes added, removed or reordered, a rename, or any other provider edit | The owner is re-pinned to that candidate; owner-bound operations continue; nothing happens to the feeds | — | — |
+| `RouteEdited` | The playing route's id is still in the list, with a different configuration | Switch: try the edited route first, then walk | "The route {name} changed. Reconnecting…" | `ROUTE_EDITED` |
+| `RouteRemoved` | The route was taken off the instance's list, or its profile was deleted | Switch: walk the current routes from the top | "The route {name} was removed. Trying {next}…" | `ROUTE_REMOVED` |
+| `ProviderRemoved` | The instance is no longer in the registry | Fail its feeds with `ProviderRemoved`, no recovery action | "This provider was removed." | `PROVIDER_REMOVED` |
+| `StreamRemoved` | The platform reports `StreamRemoved` for a feed (the engine's settings carry no stream lists) | Fail that feed with `StreamRemoved`, no recovery action | "This stream was removed." | `STREAM_REMOVED` |
+
+The wording is the user's (2026-12-03, "Use these"). `{name}` is the playing
+route's display name from the previous snapshot, and `{next}` the route being
+tried.
+
+A `RouteEdited` or `RouteRemoved` switch is for the group on that route
+([R8](#r8-group-and-eligibility)) and runs as [R10](#r10-switch-sequence):
+
+- R7's conditions do not apply: it needs no exhausted feed-failure decision, no
+  transport evidence and no second configured route, and it spends no retry
+  burst. The moved feeds' first attempt is `RouteSwitched` (R10 step 8).
+- **Walk order.** `RouteEdited` tries the edited candidate first, then walks
+  from the top of the new list as [R9](#r9-recovery-pass-and-walk-order) does,
+  skipping it and the pass's failed routes. `RouteRemoved` walks from the top of
+  the new list, skipping the pass's failed routes; a deleted profile still
+  listed is unavailable and passed over. Only configured routes are walked:
+  System network is tried only when the list contains it, and nothing falls
+  back to it.
+- The changed route is not added to the recovery pass, since its old
+  configuration no longer exists. An edited route that is tried and fails is
+  added like any failed route.
+- **Notices.** While the edited route is tried, the pane shows
+  `RouteChanged { route }`; if it fails, the walk continues with R11's
+  `Trying { from, trying }` ("Tokyo 1 isn't responding. Trying Tokyo 2…").
+  A `RouteRemoved` switch shows `RouteRemoved { route, trying }`, with `trying`
+  updated as the walk tries each route. Once a moved feed is ready,
+  `NowUsing`; the status line follows R11.
+- Exhaustion, Retry, the attempt budget and every limit are R10's, also with a
+  single configured route: when no route works, the existing
+  `RoutesExhausted` message applies ("No configured route is working (…)").
+  An empty list is exhausted at once.
+- Diagnostic: `routeSwitch from=NONE to=<ordinal> slots=<A,B>
+  reason=ROUTE_EDITED` or `reason=ROUTE_REMOVED`.
+
+`ProviderRemoved` and `StreamRemoved` are terminal: the feed fails with the
+text above and offers no Retry or other recovery action, its feed engine
+starts no automatic recovery, and the run releases the feed as R6 does. They
+join the feed-failure reason list (Android's `PrototypeFailureReason`) as
+`PROVIDER_REMOVED` and `STREAM_REMOVED`, alongside `REPLAY_ENDED` and the other
+reasons without an action. A provider edit that changes only its account keeps
+today's sign-in failure messages; it is not a configuration change here.
+
+Further rules:
+
+- A paused or held viewer starts no switch, as in R7; it records the change and
+  switches when it resumes. `ProviderRemoved` and `StreamRemoved` apply at once.
 - A change that revokes an active switch's walk ([R2](#r2-startup-walk) gate)
-  no longer stops the feeds with `Revoked` (R10 steps 3 and 5): the switch
-  restarts its walk on the new list as a `ConfigurationChanged` switch for the
-  same feeds.
-- Removing a provider instance stays as today: it does not revoke a running
-  session ([prototype UX](prototype-ux.md)), so its feeds keep their route
-  until they stop.
-- `PerService`: the comparison uses the service selection; an invalidated
-  selection switches every feed of the service. With no run holding it, an
-  invalidated selection is dropped and the next consumer walks again.
+  no longer stops the feeds with `Revoked` (R10 steps 3 and 5): the switch is
+  classified again against the new settings and restarts its walk on the new
+  list.
+- `PerService`: the comparison uses the service selection, and the walk is
+  limited to routes every setup of the service configures. When a change leaves
+  the setups disagreeing, it is treated as `RouteRemoved` for that service:
+  if every setup still configures the playing route, nothing happens;
+  otherwise the switch walks among the routes every setup configures, and
+  exhausts when there are none. UX-014's refusal while first routes disagree
+  applies to the next walk that starts with no run holding the selection. With
+  no run holding it, an invalidated selection is dropped and the next consumer
+  walks again.
 
 Account and catalog bindings keep [R4](#r4-bindings-pin-and-fail-closed): any
 change to their instance's pool refuses them, and the next operation opens a
@@ -804,7 +836,7 @@ Until desktop adopts the engine it still uses the setups' first routes only.
 | Granularity | Per instance, ABEMA shared | Per service (UX-014) | — | Capability flag |
 | Disagreeing instances | ABEMA: stop the Watch (R5) | Provider refused (`'conflict'`) | — | R5 / `PerService` agreement |
 | Binding on route-list change | Fail closed (R4) | Accounts re-created when `routes` JSON changes (`web/app-accounts.ts:71,84,139`) | System only | R4 everywhere |
-| Settings change while playing | Transport held; owner-bound operations fail closed | PR #980: change deferred, held route keeps carrying | — | R12 (D1): unchanged route keeps playing; otherwise a `ConfigurationChanged` switch |
+| Settings change while playing | Transport held; owner-bound operations fail closed | PR #980: change deferred, held route keeps carrying | — | R12 (D1): unchanged route keeps playing; route edited or removed switches; provider or stream removed stops the feed |
 | Hold release | Whole run, when no feed can recover | Per provider when its feeds abort (PR #980) | — | R6, whole run (D8) |
 | Route deleted | Pool changes; bindings refused | Fails closed at `refresh` (`desk/route-manager.ts:241-252`) | — | Bindings R4; playback R12 |
 | Recovery group | Per instance (identity includes it) | — | — | Service and configuration (D3) |
@@ -896,7 +928,7 @@ reproduce them.
 | `recovery` | `FeedRouteRecoveryTest` and `FeedAutoRecoveryStateTest` | Trigger classification, burst then switch, switched attempt budget, sustained pass end, grouping, walk skips, later failure walking from the top. New cases for `act/PrototypeActivity.kt:2415-2709`, which has no unit tests: eligibility filter, queueing, pool change giving `Revoked`, cleanup deadline, exhausted record and manual Retry, shared-route apply failure. |
 | `messages` | `RouteFailureMessageTest`, `FeedRouteRecoveryTest` status and pane tests, `providerStartupStatus` | Structured values only; the text is checked by the string catalog's own tests. |
 | `holds` | PR #980's `route-manager.test.mjs` and `routes.spec.ts` | Only the current route can be held; two owners; release. The cases where PR #980 defers a change or a deletion until release now expect R12 instead. |
-| `config-change` | New (R12) | Unchanged route keeps playing after other routes are added, removed or reordered and after a rename; an edit tries the edited route first, then walks from the top; removal and deletion walk from the first route; System only when configured; single route and empty list; a change during a switch restarts it; a paused viewer switches on resume; account and catalog bindings refused and re-resolved; `PerService` selection. |
+| `config-change` | New (R12) | Unchanged route keeps playing after other routes are added, removed or reordered, after a rename and after other provider edits; `RouteEdited` tries the edited route first, then walks from the top; `RouteRemoved` (list removal and profile deletion) walks from the first route; `ProviderRemoved` and `StreamRemoved` stop feeds without an action; notices and diagnostic reasons; System only when configured; single route and empty list; a change during a switch restarts it; a paused viewer switches on resume; account and catalog bindings refused and re-resolved; `PerService` selection and disagreeing setups. |
 | `chromium-transport` | New (D6) | Desktop adapter mapping from Chromium network errors and dispatcher refusals to `TransportEvidence`. |
 
 Kotlin tests that stay native and keep running unchanged:
@@ -983,18 +1015,33 @@ D1 to D4 are the user's decisions; D5 to D8 are technical.
 The user asked: "Can we consider it a normal route failure so to speak, albeit
 a new config change failure, and then do fallback behavior except if it was an
 edit just try that modified route first?" A configuration change that
-invalidates a playing feed's route is a route failure of a new kind,
-`ConfigurationChanged`, and enters automatic route recovery under #271's rules:
-the walk covers the provider's current configured routes, skips failed ones,
-never falls back to System network unless it is configured, and keeps the same
-limits and notices. An edited route is tried first; a removed or deleted route
-starts the walk at the new list's first route; a route that is unchanged and
-still configured keeps playing. Account and catalog bindings keep failing closed
-on any pool change and re-resolve on their next use. The rule is
-[R12](#r12-configuration-change-during-playback). It replaces Android's
-fail-closed media operations (finding 4) and PR #980's hold until the feeds
-stop, which remains interim desktop behavior until desktop adopts the engine.
-It reuses the existing route-recovery notices, so no new text needs approval.
+invalidates a playing feed's route enters automatic route recovery under #271's
+rules: the walk covers the provider's current configured routes, skips failed
+ones, never falls back to System network unless it is configured, and keeps the
+same limits. The user then refined it into distinct kinds and approved their
+wording ("Use these"):
+
+- **Route edited** (the profile in use changed): try the edited route first,
+  then walk. "The route {name} changed. Reconnecting…"
+- **Route removed** (profile deleted, or taken off the provider's list): walk
+  the provider's current routes. "The route {name} was removed. Trying
+  {next}…"; if none works, the existing "No configured route is working (…)".
+- **Provider edited:** nothing happens to the feed unless its route changed,
+  which is then one of the cases above. Account changes keep today's sign-in
+  failure messages.
+- **Provider removed:** the feed stops with "This provider was removed." and no
+  recovery action.
+- **Stream removed** from the provider: the feed stops with "This stream was
+  removed." and no recovery action.
+
+A route that is unchanged and still configured keeps playing. Account and
+catalog bindings keep failing closed on any pool change and re-resolve on their
+next use. The rule is [R12](#r12-configuration-change-during-playback). It
+replaces Android's fail-closed media operations (finding 4) and PR #980's hold
+until the feeds stop, which remains interim desktop behavior until desktop
+adopts the engine. On desktop, a change that leaves a provider's setups
+disagreeing is treated as a removed route for that service (technical
+decision within this framework; see R12).
 
 ### D2. UX-014: desktop walks like Android
 
@@ -1061,12 +1108,3 @@ feature gate is needed.
 With D1, a hold no longer defers a settings change; it only keeps a transport
 open. Android's whole-run release (finding 9) is kept, and PR #980's
 per-provider release goes with its hold.
-
-### Remaining open
-
-1. **Disagreeing setups during desktop playback.** A change that leaves a
-   playing service's setups naming different first routes. Proposed: follow D1.
-   While the selected route is still configured by every setup, nothing happens
-   and the refusal applies at the next walk. When it is not, the switch finds
-   the setups in conflict, and the feeds fail with UX-014's ordinary
-   playback-start error.

@@ -154,9 +154,11 @@ handle's menu also supports moving earlier or later. Delete asks for confirmatio
 and removes that instance and its streams from the configured setup, preserving
 shared routes and other instances. All instances may be removed; an explicitly
 empty registry stays empty, and adding again creates a fresh identity. Removal
-does not revoke an already-running session or erase the instance's other orphaned
-encrypted records, but it clears its saved ABEMA or Twitch account through that
-provider's Forget path ([#893](https://github.com/altendky/tachiai/issues/893),
+does not yet stop an already-running session; under the
+[settings-change rule](#automatic-route-recovery) decided on 2026-12-03 it will
+stop that session's feeds with "This provider was removed." Removal does not
+erase the instance's other orphaned encrypted records, but it clears its saved
+ABEMA or Twitch account through that provider's Forget path ([#893](https://github.com/altendky/tachiai/issues/893),
 [#924](https://github.com/altendky/tachiai/issues/924)). Missing identities
 cannot start new playback or silently use another account. Configuring an instance opens one detail
 page with name, connection, account actions and stream management, instead of
@@ -1300,16 +1302,28 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   the existing limit of six automatic attempts per ten minutes, and the pass
   continues past it. Opening a new viewer still runs startup selection in
   configured order.
-- **Route settings changed.** Editing a playing route, removing it from the
-  provider's routes or deleting it is a route failure: its feeds move at once,
-  without the retry burst, under the rules above (user decision 2026-12-03).
-  An edited route is tried first, then the walk continues from the top; a
-  removed or deleted route starts the walk at the first configured route.
-  Adding, removing or reordering other routes, or renaming the route, leaves
-  playing feeds alone. The pane reads, for example, "Trying Tokyo 2…", with no
-  failed route named, then "Now using Tokyo 2". Exhaustion and Retry are as
-  below, also with a single configured route. A paused viewer switches when it
-  resumes.
+- **Settings changed during playback.** Decided on 2026-12-03, with the
+  wording approved by the user ("Use these"); not yet implemented
+  ([core route ownership engine](core-route-ownership.md#r12-configuration-change-during-playback)).
+  Route changes move the feeds at once, without the retry burst, under the
+  rules above:
+  - **Route edited** (the profile in use changed): the edited route is tried
+    first, then the walk continues from the top. The pane says "The route
+    Tokyo 1 changed. Reconnecting…".
+  - **Route removed** (its profile deleted, or taken off the provider's
+    routes): the walk covers the provider's current routes from the top. The
+    pane says "The route Tokyo 1 was removed. Trying Tokyo 2…"; if none
+    works, the exhausted message below applies.
+  - **Provider edited:** nothing happens to the feed unless its route changed.
+    Adding, removing or reordering other routes, or renaming, leaves it alone.
+    Account changes keep today's sign-in failure messages.
+  - **Provider removed:** the feed stops with "This provider was removed." and
+    no recovery action.
+  - **Stream removed** from the provider: the feed stops with "This stream was
+    removed." and no recovery action.
+
+  Exhaustion and Retry are as below, also with a single configured route. A
+  paused viewer switches when it resumes.
 - **Exhausted.** When one pass finds no working route, the affected feeds stop
   with **Retry** and a message naming the provider's configured routes in
   order, for example "No configured route is working (Tokyo 1, Tokyo 2).

@@ -16,7 +16,9 @@ import {
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
-import { ABEMA_RENEWAL_EARLY_STEPS_MS, ABEMA_RENEWAL_LEAD_MS, AbemaAccounts, abemaRenewalEarlyDueTimes } from '../dist/abema-account.js';
+import { AbemaAccounts } from '../dist/abema-account.js';
+import { AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
+import { loadCore } from '../dist/core.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
 import { ABEMA_MY_LIST_RESPONSE, ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, myListJsonContentType, parseAbemaMyList } from '../dist/abema-my-list.js';
 import { APP_ENTRY } from '../dist/policy.js';
@@ -216,8 +218,8 @@ test('the store keeps one encrypted account per instance, with generations, atom
 });
 
 // A manual clock: timers run only when the test advances time.
-function clock() {
-  let now = NOW, next = 1;
+function clock(start = NOW) {
+  let now = start, next = 1;
   const timers = new Map();
   return {
     now: () => now,
@@ -291,14 +293,23 @@ function host(replies = {}) {
   return value;
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
-async function accounts(replies, store = memoryStore()) {
-  const time = clock(), window = host(replies);
+const core = loadCore();
+// The renewal plans kept between runs, in memory; `fail` refuses reads or writes.
+function memoryLedger(entries = []) {
+  return {
+    entries, writes: 0, fail: undefined,
+    async read() { if (this.fail) throw Error('storage'); return structuredClone(this.entries); },
+    async write(value) { if (this.fail) throw Error('storage'); this.writes++; this.entries = structuredClone(value); },
+  };
+}
+async function accounts(replies, store = memoryStore(), ledger = memoryLedger(), start = NOW) {
+  const time = clock(start), window = host(replies);
   window.clock = time;
   let changes = 0;
-  const value = new AbemaAccounts(store, window, () => { changes++; }, time);
+  const value = new AbemaAccounts(store, window, () => { changes++; }, { core, ledger }, time);
   value.status(INSTANCE);
   await settle();
-  return { value, time, window, store, changes: () => changes, view: () => value.status(INSTANCE) };
+  return { value, time, window, store, ledger, changes: () => changes, view: () => value.status(INSTANCE) };
 }
 
 test('connecting verifies the captured grant over the route on return, then saves it', async () => {
@@ -848,11 +859,16 @@ async function expired(replies) {
   return run;
 }
 
-test('early due times are 15, 10 and 5 minutes before expiry, never before half the lifetime', () => {
-  assert.deepEqual([ABEMA_RENEWAL_LEAD_MS, ...ABEMA_RENEWAL_EARLY_STEPS_MS], [900_000, 900_000, 600_000, 300_000]);
-  assert.deepEqual(abemaRenewalEarlyDueTimes(NOW - 3_600_000, EXPIRY), [EXPIRY - 900_000, EXPIRY - 600_000, EXPIRY - 300_000]);
-  assert.deepEqual(abemaRenewalEarlyDueTimes(NOW, NOW + 1_200_000), [NOW + 600_000, NOW + 900_000]);
-  assert.deepEqual(abemaRenewalEarlyDueTimes(NOW, NOW + 60_000), [NOW + 30_000]);
+test('a saved grant\'s plan is the core\'s: due 15 minutes before expiry, never before half its lifetime', async () => {
+  const { ledger } = await accounts({}, saved());
+  await settle();
+  assert.deepEqual(ledger.entries, [{ instanceId: INSTANCE, plan: { generation: { generation: 1, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY },
+    dueWallMs: EXPIRY - 900_000, attempts: 0, earlyAttempts: 0, disposition: 'due' } }]);
+  const short = memoryStore();
+  short.records.set(INSTANCE, { ...decodedAbemaGrant(token({ exp: NOW / 1000 + 1200 }), USER, NOW), acceptedAtMs: NOW, generation: 3 });
+  const { ledger: shortLedger } = await accounts({}, short);
+  await settle();
+  assert.equal(shortLedger.entries[0].plan.dueWallMs, NOW + 600_000);
 });
 
 test('the timer renews a saved grant 15 minutes before expiry in the hidden browser; the account stays connected', async () => {
@@ -888,15 +904,30 @@ test('the timer renews a saved grant 15 minutes before expiry in the hidden brow
   assert.equal(window.renewals.length, 2);
 });
 
-test('failed renewals keep the grant and follow Android\'s schedule: the timer\'s retries, the later early steps, then expiry and two retries', async () => {
+test('failed renewals keep the grant and follow Android\'s schedule: the timer\'s retries, the later early steps, then expiry', async () => {
   const store = saved();
-  const { value, window, time, view } = await accounts({}, store);
+  const { value, window, time, view, ledger } = await accounts({}, store);
   assert.equal(await value.check(INSTANCE, true), true);
   await time.flow(3 * 3_600_000);
-  // Each attempt is the readiness path's: relaunched after 2, 5 and 15 seconds.
+  // The timer's attempts take the readiness path: relaunched after 2, 5 and
+  // 15 seconds. The plan's own attempts are single: its first joined the
+  // timer's, then the later early steps and natural expiry. A failure
+  // without evidence that ABEMA was unavailable is not retried after expiry.
   const burst = seconds => [seconds, seconds + 2, seconds + 7, seconds + 22];
-  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [-900, -848, -706, -600, -300, 0, 142, 764].flatMap(burst));
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [...[-900, -848, -706].flatMap(burst), -600, -300, 0]);
   assert.deepEqual([store.records.get(INSTANCE).generation, view().saved, view().status, view().expired], [1, true, 'RECONNECT_REQUIRED', true]);
+  assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.attempts, ledger.entries[0].plan.disposition], [3, 1, 'deferredFailure']);
+});
+
+test('after expiry, a renewal that could not reach ABEMA is tried again 2 and then 10 minutes later', async () => {
+  const store = saved();
+  const { window, time, view, ledger } = await accounts({ profile: 'fail' }, store);
+  window.renewWith = () => decodedAbemaGrant(later(), USER, time.now());
+  await time.flow(3 * 3_600_000);
+  const plan = window.renewals.filter(renewal => renewal.at >= EXPIRY).map(renewal => (renewal.at - EXPIRY) / 1000);
+  assert.deepEqual(plan, [0, 120, 720]);
+  assert.deepEqual([ledger.entries[0].plan.attempts, ledger.entries[0].plan.disposition], [3, 'exhausted']);
+  assert.deepEqual([store.records.get(INSTANCE).generation, view().saved, view().expired], [1, true, true]);
 });
 
 test('a check that finds the grant expired renews it first, showing Renewing the remembered ABEMA account…', async () => {
@@ -930,11 +961,97 @@ test('a check\'s failed renewal is relaunched after 2, 5 and 15 seconds, then th
   assert.deepEqual(window.renewals.map(renewal => (renewal.at - start) / 1000), [0, 2, 7, 22]);
   assert.deepEqual([view().status, view().progress, view().saved, store.records.get(INSTANCE).generation], ['RECONNECT_REQUIRED', 'IDLE', true, 1]);
   // Another check within 10 seconds of that failure is answered with it: no
-  // browser opens. Later, it renews again.
+  // browser opens, and the spent retries do not start again.
   const again = value.check(INSTANCE);
   await time.flow(30_000);
   assert.equal(await again, false);
-  assert.equal(window.renewals.length, 4 + 3);
+  assert.equal(window.renewals.length, 4);
+  // A later check, once that failure is no longer replayed, renews again.
+  const later = value.check(INSTANCE);
+  await time.flow(30_000);
+  assert.equal(await later, false);
+  assert.equal(window.renewals.length, 4 + 4);
+});
+
+test('a renewal a sign-in cancels is not relaunched; the timer tries again once the sign-in ends', async () => {
+  const { value, window, time, ledger } = await accounts({}, saved());
+  window.renewWith = 'hang';
+  await time.flow(EXPIRY - 900_000 - NOW);
+  assert.equal(window.renewals.length, 1);
+  assert.equal(await value.connect(INSTANCE), true);
+  await time.flow(60_000);
+  assert.equal(window.renewals.length, 1);
+  // The plan's attempt joined it and moves to the next early time.
+  assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.dueWallMs, ledger.entries[0].plan.disposition],
+    [1, EXPIRY - 600_000, 'retry']);
+  window.attempt.closed();
+  await time.flow(30_000);
+  assert.equal(window.renewals.length, 2);
+});
+
+test('the plan outlives the app: a restart continues it without repeating attempts', async () => {
+  const ledger = memoryLedger(), store = saved();
+  const first = await accounts({}, store, ledger);
+  await first.time.flow(EXPIRY - 500_000 - NOW);
+  first.value.close();
+  assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.dueWallMs, ledger.entries[0].plan.disposition],
+    [2, EXPIRY - 300_000, 'retry']);
+  // The next run starts 400 seconds before expiry: the timer's new window
+  // fires at once, with its own retries, and the plan's single attempts
+  // continue at 5 minutes and expiry.
+  const second = await accounts({}, store, ledger, EXPIRY - 400_000);
+  await second.time.flow(3_600_000);
+  const burst = seconds => [seconds, seconds + 2, seconds + 7, seconds + 22];
+  assert.deepEqual(second.window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [...burst(-400), ...burst(-348), -300, ...burst(-206), 0]);
+  assert.deepEqual([ledger.entries[0].plan.earlyAttempts, ledger.entries[0].plan.attempts, ledger.entries[0].plan.disposition], [3, 1, 'deferredFailure']);
+});
+
+test('a plan running when the app stopped is interrupted, as after Android\'s process death; the timer still renews', async () => {
+  const plan = { generation: { generation: 1, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY }, dueWallMs: EXPIRY - 900_000,
+    attempts: 0, earlyAttempts: 1, disposition: 'running' };
+  const ledger = memoryLedger([{ instanceId: INSTANCE, plan }]);
+  const { window, time } = await accounts({}, saved(), ledger, EXPIRY - 800_000);
+  await time.flow(3_600_000);
+  assert.deepEqual(ledger.entries, [{ instanceId: INSTANCE, plan: { ...plan, disposition: 'deferredInterrupted' } }]);
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [-800, -798, -793, -778, -748, -746, -741, -726, -606, -604, -599, -584]);
+});
+
+test('without a usable plan ledger nothing renews automatically, and a check still renews', async () => {
+  const ledger = memoryLedger();
+  ledger.fail = 'read';
+  const { value, window, time } = await accounts({}, saved(), ledger);
+  await time.flow(EXPIRY - NOW + 1_000);
+  assert.equal(window.renewals.length, 0);
+  window.renewWith = () => decodedAbemaGrant(later(), USER, time.now());
+  assert.equal(await value.check(INSTANCE), true);
+  assert.equal(window.renewals.length, 1);
+});
+
+test('the plan ledger is one encrypted file of public scheduling metadata, strictly checked', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-ledger-'));
+  try {
+    const policy = core.abemaRenewalPolicy(), encryption = encryptor();
+    const store = new AbemaRenewalLedgerStore(directory, encryption, policy);
+    assert.deepEqual(await store.read(), []);
+    const plan = { generation: { generation: 2, acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY }, dueWallMs: EXPIRY - 600_000,
+      attempts: 0, earlyAttempts: 1, disposition: 'retry' };
+    await store.write([{ instanceId: INSTANCE, plan }]);
+    assert.deepEqual(await store.read(), [{ instanceId: INSTANCE, plan }]);
+    assert.deepEqual(await readdir(directory), ['abema-renewal-jobs.bin']);
+    const raw = await readFile(join(directory, 'abema-renewal-jobs.bin'));
+    assert.ok(!raw.includes(Buffer.from(INSTANCE)));
+    // Another key, a malformed or contradictory plan, or weak encryption is refused.
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor(), policy).read());
+    for (const bad of [{ ...plan, disposition: 'due' }, { ...plan, attempts: 4 }, { ...plan, dueWallMs: EXPIRY - 900_001 },
+      { ...plan, disposition: 'other' }, { ...plan, generation: { ...plan.generation, generation: 0 } }])
+      await assert.rejects(store.write([{ instanceId: INSTANCE, plan: bad }]));
+    await assert.rejects(store.write([{ instanceId: '../x', plan }]));
+    await assert.rejects(store.write([{ instanceId: INSTANCE, plan }, { instanceId: INSTANCE, plan }]));
+    await writeFile(join(directory, 'abema-renewal-jobs.bin'), await encryption.encrypt(JSON.stringify({ schema: 1, entries: [{ instanceId: INSTANCE,
+      generation: 2, acceptedWallMs: NOW, expiresWallMs: EXPIRY, dueWallMs: EXPIRY, attempts: 0, earlyAttempts: 0, disposition: 'due', extra: 1 }] })));
+    await assert.rejects(store.read());
+    await assert.rejects(new AbemaRenewalLedgerStore(directory, encryptor({ available: false }), policy).write([]));
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test('only the same registered account with a later expiry replaces the grant', async () => {
@@ -1053,8 +1170,12 @@ test('startup schedules every saved account; the store lists only valid saved in
   } finally { await rm(directory, { recursive: true, force: true }); }
   const time = clock(), window = host();
   window.clock = time;
-  const value = new AbemaAccounts(saved(), window, () => {}, time);
+  // A plan left for an instance without a saved account is removed.
+  const other = '00000000-0000-0000-0000-000000000003', ledger = memoryLedger([{ instanceId: other, plan: { generation: { generation: 1,
+    acceptedWallMs: NOW - 3_600_000, expiresWallMs: EXPIRY }, dueWallMs: EXPIRY - 900_000, attempts: 0, earlyAttempts: 0, disposition: 'due' } }]);
+  const value = new AbemaAccounts(saved(), window, () => {}, { core, ledger }, time);
   await value.start([INSTANCE, 'not-an-instance']);
   await time.flow(EXPIRY - 900_000 - NOW);
   assert.deepEqual(window.renewals.map(renewal => renewal.at), [EXPIRY - 900_000]);
+  assert.deepEqual(ledger.entries.map(entry => entry.instanceId), [INSTANCE]);
 });

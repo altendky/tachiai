@@ -4,6 +4,12 @@ import {
   type AbemaAccountFailure, type AbemaAccountGrant,
 } from './abema-account-policy.js';
 import type { StoredAbemaAccount } from './abema-account-store.js';
+import { AbemaRenewalLedger, renewalPlanPending, type AbemaRenewalLedgerStorage } from './abema-renewal-ledger.js';
+import type { TachiaiCore } from './core.js';
+import type {
+  AbemaGrantGeneration, AbemaRenewalCompletion, AbemaRenewalPolicy, AbemaRenewalRetryEvent, AbemaRenewalRetryOutcome, AbemaRenewalRetryState,
+  AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult,
+} from '../../../build/core/node/tachiai_core_web.js';
 import { ABEMA_MY_LIST_RESPONSE, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
 
 // ABEMA account connection by email sign-in (#882), ported from Android's
@@ -113,39 +119,66 @@ const MY_LIST_MS = 30_000;
 const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
 
 // Automatic renewal (#969), ported from Android: AbemaAutomaticRenewal.kt,
-// AbemaRenewalJobLedger.kt, AbemaRenewalTimer.kt, AbemaRenewalRetryLoop.kt,
-// AbemaRenewalReadinessCoordinator.kt and AbemaAccountRenewalOperation.kt.
-// Renewal starts this long before natural expiry; the early attempts are
-// 15, 10 and 5 minutes before it, none before half the grant's lifetime.
-export const ABEMA_RENEWAL_LEAD_MS = 15 * 60_000;
-export const ABEMA_RENEWAL_EARLY_STEPS_MS: readonly number[] = [ABEMA_RENEWAL_LEAD_MS, 10 * 60_000, 5 * 60_000];
+// AbemaRenewalJobLedger.kt, AbemaRenewalJobRun.kt, AbemaRenewalTimer.kt,
+// AbemaRenewalRetryLoop.kt, AbemaRenewalReadinessCoordinator.kt and
+// AbemaAccountRenewalOperation.kt. Its rules come from the shared core
+// (#991), as on Android (AbemaRenewalCore.kt): when renewal is due, how a
+// plan's attempts are counted and retried, which results the readiness
+// retry loop and the timer try again, and what a result means for the plan.
+// Only public scheduling metadata enters it, never a grant.
+export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDueWallMs' |
+  'abemaRenewalLeadReached' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRetryApply' | 'abemaRenewalRetryReason' |
+  'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict'>;
+// The core, and where renewal plans are kept between runs of the app.
+export interface AbemaRenewalDependencies { core: AbemaRenewalCore; ledger: AbemaRenewalLedgerStorage }
 // One renewal's limit (Android's browser and readiness limit).
 const RENEWAL_MS = 90_000;
-// The readiness retry loop: waits before each relaunch of a retryable result,
-// which must leave this much of the caller's deadline.
-const RENEWAL_RETRY_BACKOFF_MS = [2_000, 5_000, 15_000];
-const RENEWAL_RETRY_MINIMUM_ATTEMPT_MS = 20_000;
+// How often a caller waiting for the retry loop's backoff looks again
+// (Android's readiness polling).
+const RENEWAL_RETRY_POLL_MS = 500;
 // A temporary failure is replayed to other callers this long; other failures a minute.
 const RENEWAL_TEMPORARY_REPLAY_MS = 10_000;
 const RENEWAL_REPLAY_MS = 60_000;
-// The timer: retries of the first due attempt, how long a held attempt waits
-// before looking again, and the longest wait before the clock is read again.
-const RENEWAL_TIMER_RETRY_MS = [30_000, 120_000];
-const RENEWAL_TIMER_RECHECK_MS = 30_000;
-const RENEWAL_TIMER_MAXIMUM_WAIT_MS = 5 * 60_000;
-// Attempts at and after natural expiry (Android's renewal job): at most three,
-// the second 2 minutes and the third 10 minutes after the one before.
-const RENEWAL_EXPIRY_ATTEMPTS = 3;
-const RENEWAL_EXPIRY_RETRY_MS = [120_000, 600_000];
 
-// Android's abemaRenewalEarlyDueTimes: earliest first, none before half the lifetime.
-export function abemaRenewalEarlyDueTimes(acceptedAtMs: number, expiresAtMs: number): number[] {
-  const half = acceptedAtMs + Math.floor((expiresAtMs - acceptedAtMs) / 2);
-  return [...new Set(ABEMA_RENEWAL_EARLY_STEPS_MS.map(step => Math.max(half, expiresAtMs - step)))];
-}
+const coreResults: Record<AbemaRenewalResult, CoreRenewalResult> = {
+  SUCCESS: 'success', INTERACTION_REQUIRED: 'interactionRequired', CANCELLED: 'cancelled', TEMPORARY_FAILURE: 'temporaryFailure', STORAGE_FAILURE: 'storageFailure',
+};
+// A saved grant's public scheduling metadata.
+const generationOf = (record: StoredAbemaAccount): AbemaGrantGeneration =>
+  ({ generation: record.generation, acceptedWallMs: record.acceptedAtMs, expiresWallMs: record.expiresAtMs });
+const sameGeneration = (a: AbemaGrantGeneration, b: AbemaGrantGeneration) =>
+  a.generation === b.generation && a.acceptedWallMs === b.acceptedWallMs && a.expiresWallMs === b.expiresWallMs;
 // The same saved grant: Android's renewal scope compares these fields, not object identity.
 const sameRecord = (a: StoredAbemaAccount | null | undefined, b: StoredAbemaAccount | null | undefined) => !!a && !!b &&
   a.userId === b.userId && a.bearer === b.bearer && a.expiresAtMs === b.expiresAtMs && a.acceptedAtMs === b.acceptedAtMs && a.generation === b.generation;
+type RetryScope = Omit<RetryLoop, 'state'>;
+const sameScope = (a: RetryScope, b: RetryScope) => sameRecord(a.record, b.record) && a.route === b.route && a.epoch === b.epoch;
+// A timer attempt's result as Android's AbemaRenewalTimerRun ends it.
+function timerResult(result: AbemaReadiness, current: boolean): AbemaRenewalTimerResult {
+  if (!current) return 'stale';
+  switch (result) {
+    case 'SUCCESS': case 'READY': return 'ready';
+    case 'TEMPORARY_FAILURE': return 'temporaryFailure';
+    // Stopped before any result, for example by a sign-in.
+    case 'CANCELLED': return 'stopped';
+    case 'INTERACTION_REQUIRED': return 'interactionRequired';
+    case 'STORAGE_FAILURE': return 'storageFailure';
+    case 'FAILURE': return 'failure';
+  }
+}
+// A joined or remembered renewal's result as Android's coordinator
+// publishes it: one its owner cancelled retired without a result; another
+// cancellation is remembered as a temporary failure.
+function completionOf(result: AbemaReadiness, ownerCancelled: boolean): AbemaRenewalCompletion {
+  switch (result) {
+    case 'SUCCESS': case 'READY': return 'ready';
+    case 'INTERACTION_REQUIRED': return 'interactionRequired';
+    case 'STORAGE_FAILURE': return 'storageFailure';
+    case 'TEMPORARY_FAILURE': return 'temporaryFailure';
+    case 'FAILURE': return 'failure';
+    case 'CANCELLED': return ownerCancelled ? 'absent' : 'temporaryFailure';
+  }
+}
 // The app keeps at most 16 provider instances; this bounds what the page can ask for.
 const MAXIMUM_INSTANCES = 32;
 
@@ -179,24 +212,22 @@ interface Renewal {
   abort: AbortController;
   ended: boolean;
   expired: boolean;
+  // A request over the route failed in transport: evidence that ABEMA was
+  // temporarily unavailable, which lets a plan retry after expiry.
+  transport: boolean;
   promise: Promise<AbemaRenewalResult>;
 }
 // The latest renewal's result for a grant and route, replayed briefly.
 interface Renewed { record: StoredAbemaAccount; route: string; result: AbemaRenewalResult; at: number }
-// The timer's plan for one saved grant generation.
-interface RenewalPlan {
-  record: StoredAbemaAccount;
-  dues: number[];
-  // The current step's due time, and when the timer next fires.
-  step: number;
-  at: number;
-  timerRetries: number;
-  expiryAttempts: number;
-  handle?: unknown;
-  attempting: boolean;
-  // Nothing more is attempted for this generation.
-  stopped: boolean;
-}
+// The readiness retry loop for one saved grant on one route (Android's
+// AbemaRenewalRetryLoop scope).
+interface RetryLoop { record: StoredAbemaAccount; route: string; epoch: number; state: AbemaRenewalRetryState }
+// What a renewal request is answered with: a result, a wait for the retry
+// loop's backoff, or a renewal to join or launch.
+type Admission = { kind: 'result'; result: AbemaReadiness; remembered?: true } | { kind: 'wait' } |
+  { kind: 'join'; renewal: Renewal } | { kind: 'launch'; relaunch: boolean };
+// The pre-expiry timer's window for one grant generation (Android's AbemaRenewalTimer slot).
+interface TimerSlot { generation: AbemaGrantGeneration; fired: boolean; retries: number; handle?: unknown }
 interface Entry {
   id: string;
   status: AbemaAccountStatus;
@@ -222,15 +253,30 @@ interface Entry {
   lists: Promise<unknown>;
   renewal?: Renewal;
   renewed?: Renewed;
-  plan?: RenewalPlan;
+  retry?: RetryLoop;
+  timer?: TimerSlot;
+  // The timer's attempt is running.
+  timing: boolean;
+  // The renewal job's next run, and whether it is running.
+  job?: unknown;
+  jobRunning: boolean;
 }
 
 export class AbemaAccounts {
   private readonly entries = new Map<string, Entry>();
+  private readonly core: AbemaRenewalCore;
+  private readonly policy: AbemaRenewalPolicy;
+  private readonly ledger: AbemaRenewalLedger;
+  // A failed renewal ledger stops automatic renewal for this run of the app,
+  // as Android disables its renewal jobs and timer; checks still renew.
+  private automatic = true;
   constructor(private readonly store: AbemaAccountStorage, private readonly host: AbemaApprovalHost,
-    private readonly changed: () => void, private readonly clock: AbemaAccountClock = {
+    private readonly changed: () => void, renewal: AbemaRenewalDependencies, private readonly clock: AbemaAccountClock = {
       now: () => Date.now(), setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
-    }) {}
+    }) {
+    this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy();
+    this.ledger = new AbemaRenewalLedger(renewal.ledger, renewal.core);
+  }
 
   private publish() { try { this.changed(); } catch {} }
   private entry(instanceId: string): Entry {
@@ -244,11 +290,11 @@ export class AbemaAccounts {
       const idle = [...this.entries].find(([, value]) => value.loaded && !value.busy && !value.forgetting && !value.flow && !value.pending && !value.abort &&
         !value.renewal && !value.record);
       if (!idle) throw new AbemaAccountError('REFUSED');
-      this.clock.clearTimeout(idle[1].expiry); this.dropPlan(idle[1]); idle[1].run++; this.dropList(idle[1]); this.entries.delete(idle[0]);
+      this.clock.clearTimeout(idle[1].expiry); this.dropSchedules(idle[1]); idle[1].run++; this.dropList(idle[1]); this.entries.delete(idle[0]);
     }
     if (!entry) {
       entry = { id: instanceId, status: 'MISSING', progress: 'READING', busy: true, forgetting: false, record: null, loaded: false, validated: false,
-        run: 0, epoch: 0, flow: false, lists: Promise.resolve() };
+        run: 0, epoch: 0, flow: false, lists: Promise.resolve(), timing: false, jobRunning: false };
       this.entries.set(instanceId, entry);
       entry.loading = this.load(instanceId, entry);
     }
@@ -401,67 +447,104 @@ export class AbemaAccounts {
   // Android's foreground readiness (AndroidAbemaRenewalReadiness.reserve)
   // and its retry loop. Within `leadMs` of natural expiry the saved grant is
   // renewed, joining any renewal in flight; before it the answer is READY at
-  // once, even while an early renewal runs. A temporary failure, or a
-  // cancellation the caller did not ask for, is relaunched after 2, 5 and 15
-  // seconds, at most three times, while at least 20 seconds of the caller's
-  // deadline remain. `renewing` runs once a renewal is in flight or waiting.
+  // once, even while an early renewal runs. The core's retry loop relaunches
+  // a temporary failure, or a cancellation the caller did not ask for, after
+  // 2, 5 and 15 seconds, within 90 seconds of the failure and while at least
+  // 20 seconds of the caller's deadline remain. `renewing` runs once a
+  // renewal is in flight or waiting.
   private async ready(entry: Entry, leadMs: number, deadline: number, current: () => boolean, renewing: () => void): Promise<AbemaReadiness> {
-    let retries = 0, relaunch = false;
     for (;;) {
       if (!current()) return 'CANCELLED';
-      const record = entry.record;
-      if (!record || this.clock.now() < record.expiresAtMs - leadMs) return 'READY';
-      const work = this.renew(entry, leadMs, deadline, relaunch);
-      if (entry.renewal) renewing();
-      const result = await work;
-      if (result === 'SUCCESS' || result === 'READY' || !current()) return result;
-      if (result !== 'TEMPORARY_FAILURE' && result !== 'CANCELLED' || retries >= RENEWAL_RETRY_BACKOFF_MS.length) return result;
-      const now = this.clock.now(), due = (entry.renewed?.at ?? now) + RENEWAL_RETRY_BACKOFF_MS[retries];
-      if (deadline - RENEWAL_RETRY_MINIMUM_ATTEMPT_MS < Math.max(due, now)) return 'TEMPORARY_FAILURE';
+      const admission = this.admit(entry, leadMs, deadline, true);
+      if (admission.kind === 'result') return admission.result;
       renewing();
-      await new Promise<void>(resolve => { this.clock.setTimeout(resolve, Math.max(0, due - now)); });
-      retries++; relaunch = true;
+      if (admission.kind === 'wait') { await new Promise<void>(resolve => { this.clock.setTimeout(resolve, RENEWAL_RETRY_POLL_MS); }); continue; }
+      const renewal = admission.kind === 'join' ? admission.renewal : this.launch(entry, deadline, admission.relaunch ? 'relaunch' : 'ordinary');
+      const result = await renewal.promise;
+      if (result === 'SUCCESS' || !current()) return result;
+      // A failure the loop does not retry is final.
+      if (!entry.retry?.state.reason) return result;
     }
   }
 
-  // Android's coordinator and AbemaAccountRenewalOperation: one renewal per
+  // Android's coordinator, retry loop and owned admission: one renewal per
   // saved grant and route, which every caller joins; a changed grant or route
   // supersedes it. A recent failure for the same grant is replayed instead of
   // starting again (a temporary one for 10 seconds, unless the retry loop
   // relaunches it; others for a minute). A sign-in in progress holds the
-  // browser, so no renewal starts.
-  private renew(entry: Entry, leadMs: number, deadline: number, relaunch = false): Promise<AbemaReadiness> {
+  // browser, so no renewal starts. With `retry`, the readiness retry loop
+  // decides first: only a remembered temporary failure, or none, continues it.
+  private admit(entry: Entry, leadMs: number, deadline: number, retry: boolean): Admission {
     const record = entry.record, route = this.host.route(), now = this.clock.now();
     const existing = entry.renewal;
     if (existing && !existing.ended) {
-      if (sameRecord(existing.record, record) && existing.route === route && existing.epoch === entry.epoch) return existing.promise;
+      if (sameRecord(existing.record, record) && existing.route === route && existing.epoch === entry.epoch) return { kind: 'join', renewal: existing };
       this.endRenewal(entry);
     }
-    if (!record || entry.forgetting || !entry.loaded) return Promise.resolve('READY');
-    if (now < record.expiresAtMs - leadMs) return Promise.resolve('READY');
-    const last = entry.renewed;
-    if (last && sameRecord(last.record, record) && last.route === route && now >= last.at &&
-      now - last.at < (last.result === 'TEMPORARY_FAILURE' ? RENEWAL_TEMPORARY_REPLAY_MS : RENEWAL_REPLAY_MS) &&
-      !(relaunch && last.result === 'TEMPORARY_FAILURE')) return Promise.resolve(last.result);
-    if (deadline <= now) return Promise.resolve('FAILURE');
-    if (entry.pending) return Promise.resolve('TEMPORARY_FAILURE');
+    if (!record || entry.forgetting || !entry.loaded || !this.core.abemaRenewalLeadReached(record.expiresAtMs, now, leadMs)) return { kind: 'result', result: 'READY' };
+    const renewed = entry.renewed;
+    const last = renewed && sameRecord(renewed.record, record) && renewed.route === route && now >= renewed.at &&
+      now - renewed.at < (renewed.result === 'TEMPORARY_FAILURE' ? RENEWAL_TEMPORARY_REPLAY_MS : RENEWAL_REPLAY_MS) ? renewed : undefined;
+    let relaunch = false;
+    if (retry && (!last || last.result === 'TEMPORARY_FAILURE')) {
+      const decision = this.decide(entry, { record, route, epoch: entry.epoch }, deadline);
+      if (decision.kind === 'wait') return { kind: 'wait' };
+      if (decision.kind === 'stop') return { kind: 'result', result: 'TEMPORARY_FAILURE' };
+      relaunch = decision.kind === 'relaunch';
+    }
+    if (last && !(relaunch && last.result === 'TEMPORARY_FAILURE')) return { kind: 'result', result: last.result, remembered: true };
+    if (deadline <= now) return { kind: 'result', result: 'FAILURE' };
+    if (entry.pending) return { kind: 'result', result: 'TEMPORARY_FAILURE' };
     // A previously accepted record whose token still decodes to its saved expiry.
     let consistent = false;
     try { consistent = now >= record.acceptedAtMs && decodedAbemaGrant(record.bearer, record.userId, record.acceptedAtMs).expiresAtMs === record.expiresAtMs; } catch {}
-    if (!consistent) return Promise.resolve('FAILURE');
-    const renewal: Renewal = { record, route, epoch: entry.epoch, abort: new AbortController(), ended: false, expired: false, promise: Promise.resolve('CANCELLED') };
+    if (!consistent) return { kind: 'result', result: 'FAILURE' };
+    return { kind: 'launch', relaunch };
+  }
+  // The retry loop's decision for a caller with this deadline; a loop for
+  // another grant or route answers ordinarily.
+  private decide(entry: Entry, scope: RetryScope, deadline: number): AbemaRenewalRetryOutcome {
+    const loop = entry.retry;
+    if (!loop || !sameScope(loop, scope)) return { kind: 'ordinary' };
+    // Only a remembered failure reads the clock.
+    const nowMs = loop.state.failedMs === null || loop.state.reason === null ? null : this.clock.now();
+    return this.retryEvent(entry, scope, { kind: 'decide', nowMs, deadlineMs: deadline });
+  }
+  // Applies one event to the instance's loop for `scope`, keeping or
+  // forgetting it as the core decides.
+  private retryEvent(entry: Entry, scope: RetryScope, event: AbemaRenewalRetryEvent): AbemaRenewalRetryOutcome {
+    const loop = entry.retry && sameScope(entry.retry, scope) ? entry.retry : undefined;
+    const applied = this.core.abemaRenewalRetryApply(this.policy.retry, loop?.state ?? null, [event]);
+    if (!applied.state) entry.retry = undefined;
+    else if (loop) loop.state = applied.state;
+    else entry.retry = { ...scope, state: applied.state };
+    return applied.outcomes[0];
+  }
+  // Starts the renewal. A relaunch continues the retry loop; an ordinary
+  // readiness launch starts a fresh loop for its own result; a job's launch
+  // leaves it. Every result is the loop's receipt before callers read it.
+  private launch(entry: Entry, deadline: number, loop?: 'relaunch' | 'ordinary'): Renewal {
+    const record = entry.record!, route = this.host.route(), now = this.clock.now(), scope = { record, route, epoch: entry.epoch };
+    const renewal: Renewal = { record, route, epoch: entry.epoch, abort: new AbortController(), ended: false, expired: false, transport: false,
+      promise: Promise.resolve('CANCELLED') };
     entry.renewal = renewal;
+    if (loop === 'relaunch') this.retryEvent(entry, scope, { kind: 'launched' });
+    else if (loop === 'ordinary') entry.retry = undefined;
     renewal.promise = this.runRenewal(entry, renewal, Math.min(now + RENEWAL_MS, deadline)).then(result => {
       renewal.ended = true;
       if (entry.renewal === renewal) entry.renewal = undefined;
+      const ownerCancelled = renewal.abort.signal.aborted && !renewal.expired, success = result === 'SUCCESS';
       // A renewal its owner cancelled did not fail (Android's retireCancelled).
-      if (result === 'SUCCESS' || renewal.abort.signal.aborted && !renewal.expired) { if (sameRecord(entry.renewed?.record, record)) entry.renewed = undefined; }
+      if (success || ownerCancelled) { if (sameRecord(entry.renewed?.record, record)) entry.renewed = undefined; }
       // As Android's coordinator remembers it, a cancellation is a temporary failure.
       else entry.renewed = { record, route, result: result === 'CANCELLED' ? 'TEMPORARY_FAILURE' : result, at: this.clock.now() };
+      // The hidden browser has closed when it answers, so cleanup is confirmed.
+      this.retryEvent(entry, scope, { kind: 'completed', nowMs: this.clock.now(), success, reason: success ? null :
+        this.core.abemaRenewalRetryReason({ result: coreResults[result], cleanupConfirmed: true }, ownerCancelled, false, false) });
       this.publish();
       return result;
     });
-    return renewal.promise;
+    return renewal;
   }
   // Cancels the renewal in flight, if any; it adopts nothing afterwards.
   private endRenewal(entry: Entry) {
@@ -495,7 +578,7 @@ export class AbemaAccounts {
       const eligible = () => current() && this.clock.now() < candidate.expiresAtMs;
       const ask = async (url: string) => {
         if (!eligible()) throw new AbemaAccountError('CANCELLED');
-        const reply = await this.renewalRequest(instanceId, url, candidate.bearer, abort.signal, deadline);
+        const reply = await this.renewalRequest(instanceId, url, candidate.bearer, abort.signal, deadline, () => { renewal.transport = true; });
         if (!eligible()) throw new AbemaAccountError('CANCELLED');
         return this.reply(reply);
       };
@@ -515,8 +598,10 @@ export class AbemaAccounts {
       return current() ? 'TEMPORARY_FAILURE' : stopped();
     } finally { this.clock.clearTimeout(timer); }
   }
-  // One account request for a renewal: its own 15-second limit within the renewal's.
-  private async renewalRequest(instanceId: string, url: string, bearer: string, signal: AbortSignal, deadline: number): Promise<AbemaApprovalReply> {
+  // One account request for a renewal: its own 15-second limit within the
+  // renewal's. `transportFailed` runs when the request fails before ABEMA answers.
+  private async renewalRequest(instanceId: string, url: string, bearer: string, signal: AbortSignal, deadline: number,
+    transportFailed: () => void): Promise<AbemaApprovalReply> {
     const abort = new AbortController(), stop = () => abort.abort();
     if (signal.aborted) throw new AbemaAccountError('CANCELLED');
     signal.addEventListener('abort', stop, { once: true });
@@ -527,6 +612,7 @@ export class AbemaAccounts {
       return reply;
     } catch (error) {
       if (error instanceof AbemaAccountError && error.category !== 'CANCELLED') throw error;
+      if (!abort.signal.aborted && !(error instanceof AbemaAccountError)) transportFailed();
       throw new AbemaAccountError(abort.signal.aborted ? 'CANCELLED' : 'TEMPORARY');
     } finally { this.clock.clearTimeout(timer); signal.removeEventListener('abort', stop); }
   }
@@ -543,78 +629,144 @@ export class AbemaAccounts {
     this.publish();
   }
 
-  // Android's pre-expiry timer and renewal job, both in this process: while
-  // the app runs, each saved grant is renewed at its first early due time
-  // (retried 30 seconds and 2 minutes after a temporary failure), then at the
-  // later early steps, then at natural expiry and up to twice after it (2 and
-  // 10 minutes later) after a temporary failure. A sign-in, Forget or an
-  // unassigned route postpones an attempt by 30 seconds without spending it.
-  // A storage failure, a different account at expiry or an exhausted plan
-  // stops it; a new grant generation gets a new plan.
+  // A saved grant's automatic renewal, as Android's pre-expiry timer and
+  // renewal job, both in this process while the app runs.
   private schedule(entry: Entry) {
-    const record = entry.record, plan = entry.plan;
-    if (plan && sameRecord(plan.record, record)) return;
-    this.dropPlan(entry);
-    if (!record) return;
-    const dues = abemaRenewalEarlyDueTimes(record.acceptedAtMs, record.expiresAtMs).filter(due => due < record.expiresAtMs);
-    const first = dues[0] ?? record.expiresAtMs;
-    const next: RenewalPlan = { record, dues, step: first, at: first, timerRetries: 0, expiryAttempts: 0, attempting: false, stopped: false };
-    entry.plan = next;
-    this.arm(entry, next);
+    this.reconcileTimer(entry);
+    void this.reconcileJob(entry);
   }
-  private dropPlan(entry: Entry) {
-    const plan = entry.plan;
-    if (!plan) return;
-    entry.plan = undefined;
-    this.clock.clearTimeout(plan.handle); plan.handle = undefined;
+  private dropSchedules(entry: Entry) {
+    if (entry.timer) { this.clock.clearTimeout(entry.timer.handle); entry.timer = undefined; }
+    this.clock.clearTimeout(entry.job); entry.job = undefined;
   }
-  private arm(entry: Entry, plan: RenewalPlan) {
-    this.clock.clearTimeout(plan.handle);
-    const wait = Math.max(0, Math.min(plan.at - this.clock.now(), RENEWAL_TIMER_MAXIMUM_WAIT_MS));
-    plan.handle = this.clock.setTimeout(() => { plan.handle = undefined; this.due(entry, plan); }, wait);
+  // The renewal ledger failed: automatic renewal stops for this run of the app.
+  private disable() {
+    this.automatic = false;
+    for (const entry of this.entries.values()) this.dropSchedules(entry);
   }
-  private due(entry: Entry, plan: RenewalPlan) {
-    if (entry.plan !== plan || plan.attempting || plan.stopped || this.entries.get(entry.id) !== entry) return;
+  // An attempt waits without being spent while ABEMA's sign-in holds the
+  // browser, Forget runs or ABEMA's traffic has no route yet.
+  private held(entry: Entry) { return !entry.loaded || !!entry.pending || entry.forgetting || !this.host.routeAssigned(); }
+
+  // Android's AbemaRenewalTimer: each grant generation gets one attempt
+  // through the readiness path at its plan's first due time, tried again 30
+  // seconds and 2 minutes after one that ended without a result. A held
+  // attempt looks again after 30 seconds.
+  private reconcileTimer(entry: Entry) {
+    const record = entry.record, slot = entry.timer;
+    const generation = this.automatic && record && record.expiresAtMs > record.acceptedAtMs ? generationOf(record) : undefined;
+    if (slot && generation && sameGeneration(slot.generation, generation)) return;
+    if (slot) { this.clock.clearTimeout(slot.handle); entry.timer = undefined; }
+    if (!generation) return;
+    const next: TimerSlot = { generation, fired: false, retries: 0 };
+    entry.timer = next;
+    this.armTimer(entry, next);
+  }
+  // A waiting timer looks at the clock again at least every 5 minutes.
+  private armTimer(entry: Entry, slot: TimerSlot, wait?: number) {
+    this.clock.clearTimeout(slot.handle);
+    const remaining = wait ?? this.core.abemaRenewalDueWallMs(slot.generation) - this.clock.now();
+    const delay = this.core.abemaRenewalTimerWaitMs(remaining, this.policy.timer.maximumWaitMs) ?? 0;
+    slot.handle = this.clock.setTimeout(() => { slot.handle = undefined; this.timerDue(entry, slot); }, delay);
+  }
+  private timerDue(entry: Entry, slot: TimerSlot) {
+    if (entry.timer !== slot || slot.fired || !this.automatic || this.entries.get(entry.id) !== entry) return;
     const now = this.clock.now();
-    if (now < plan.at) { this.arm(entry, plan); return; }
-    if (!entry.loaded || entry.pending || entry.forgetting || !this.host.routeAssigned()) {
-      plan.at = now + RENEWAL_TIMER_RECHECK_MS; this.arm(entry, plan); return;
-    }
-    const early = now < plan.record.expiresAtMs;
-    if (!early) plan.expiryAttempts++;
-    plan.attempting = true;
-    void this.ready(entry, ABEMA_RENEWAL_LEAD_MS, now + RENEWAL_MS, () => entry.plan === plan, () => {}).then(result => {
-      plan.attempting = false;
-      if (entry.plan === plan) this.after(entry, plan, result, early);
-    });
+    if (now < this.core.abemaRenewalDueWallMs(slot.generation)) { this.armTimer(entry, slot); return; }
+    // An earlier window's attempt still running holds it too.
+    if (entry.timing || this.held(entry)) { this.armTimer(entry, slot, this.policy.timer.manualRecheckMs); return; }
+    slot.fired = true; entry.timing = true;
+    const generation = slot.generation;
+    const current = () => this.automatic && this.entries.get(entry.id) === entry && !!entry.timer && sameGeneration(entry.timer.generation, generation);
+    void this.ready(entry, this.policy.leadMs, now + RENEWAL_MS, current, () => {}).then(result => {
+      entry.timing = false;
+      // Only the same window retries; a replaced one has its own schedule.
+      if (entry.timer !== slot || slot.retries >= this.policy.timer.retryMs.length ||
+        !this.core.abemaRenewalTimerRetries(timerResult(result, current()))) return;
+      slot.fired = false;
+      this.armTimer(entry, slot, this.policy.timer.retryMs[slot.retries++]);
+    }, () => { entry.timing = false; });
   }
-  private after(entry: Entry, plan: RenewalPlan, result: AbemaReadiness, early: boolean) {
-    const now = this.clock.now(), record = plan.record;
-    if (result === 'SUCCESS' && !sameRecord(entry.record, record)) return;
-    const stop = () => { plan.stopped = true; this.clock.clearTimeout(plan.handle); plan.handle = undefined; };
-    if (result === 'STORAGE_FAILURE' || result === 'FAILURE') { stop(); return; }
-    const retryable = result === 'TEMPORARY_FAILURE' || result === 'CANCELLED';
-    if (early) {
-      if (plan.step === plan.dues[0] && retryable && plan.timerRetries < RENEWAL_TIMER_RETRY_MS.length) {
-        plan.at = now + RENEWAL_TIMER_RETRY_MS[plan.timerRetries++];
-      } else {
-        // An early attempt that did not renew tries the next early step, then natural expiry.
-        plan.step = plan.dues.find(due => due > now && due > plan.step) ?? record.expiresAtMs;
-        plan.at = plan.step;
+
+  // Android's renewal job (AbemaRenewalJobRun) and its ledger: the saved
+  // grant's plan runs at its due time, joining a renewal in flight or
+  // starting one without the readiness retries, and the core settles what its
+  // result means. An early attempt that did not renew moves to the next early
+  // time, then natural expiry; at or after expiry a retry-safe failure is
+  // tried again 2 and then 10 minutes later, up to three attempts. The plan
+  // is kept across runs of the app. A held job looks again after 30 seconds
+  // without spending an attempt.
+  private async reconcileJob(entry: Entry) {
+    const record = entry.record;
+    try { await this.ledger.reconcile(entry.id, record && record.expiresAtMs > record.acceptedAtMs ? generationOf(record) : null); }
+    catch { this.disable(); return; }
+    this.armJob(entry);
+  }
+  private armJob(entry: Entry) {
+    this.clock.clearTimeout(entry.job); entry.job = undefined;
+    if (!this.automatic || entry.jobRunning || this.entries.get(entry.id) !== entry) return;
+    const plan = this.ledger.plan(entry.id);
+    if (plan && renewalPlanPending(plan)) this.waitJob(entry, plan.dueWallMs - this.clock.now());
+  }
+  private waitJob(entry: Entry, remaining: number) {
+    const delay = this.core.abemaRenewalTimerWaitMs(remaining, this.policy.timer.maximumWaitMs) ?? 0;
+    entry.job = this.clock.setTimeout(() => { entry.job = undefined; void this.runJob(entry); }, delay);
+  }
+  private async runJob(entry: Entry) {
+    if (!this.automatic || entry.jobRunning || this.entries.get(entry.id) !== entry) return;
+    const plan = this.ledger.plan(entry.id), record = entry.record, now = this.clock.now();
+    if (!plan || !renewalPlanPending(plan)) return;
+    if (now < plan.dueWallMs) { this.armJob(entry); return; }
+    if (this.held(entry)) { this.waitJob(entry, this.policy.timer.manualRecheckMs); return; }
+    // A changed or removed grant gets its own plan.
+    if (!record || !sameGeneration(generationOf(record), plan.generation)) { void this.reconcileJob(entry); return; }
+    entry.jobRunning = true;
+    const epoch = entry.epoch, route = this.host.route(), deadline = now + RENEWAL_MS;
+    const current = () => this.automatic && this.entries.get(entry.id) === entry && entry.epoch === epoch && sameRecord(entry.record, record) &&
+      this.host.route() === route;
+    try {
+      const admission = this.admit(entry, this.policy.leadMs, deadline, false);
+      if (admission.kind === 'wait' || admission.kind === 'result' && !admission.remembered) {
+        // Not due after all; otherwise a refused renewal defers the plan, as on Android.
+        if (admission.kind === 'result' && admission.result !== 'READY')
+          await this.ledger.defer(entry.id, admission.result === 'STORAGE_FAILURE' ? 'deferredStorage' : 'deferredFailure');
+        return;
       }
-    } else {
-      if (!retryable || plan.expiryAttempts >= RENEWAL_EXPIRY_ATTEMPTS) { stop(); return; }
-      plan.step = plan.at = Math.max(now, plan.step) + RENEWAL_EXPIRY_RETRY_MS[plan.expiryAttempts - 1];
-    }
-    this.arm(entry, plan);
+      // The attempt is recorded before it starts.
+      const attempt = await this.ledger.consume(entry.id, plan.generation, this.clock.now());
+      if (!attempt) return;
+      const started = admission.kind !== 'launch' ? admission : current() && !this.held(entry) ? this.admit(entry, this.policy.leadMs, deadline, false) : undefined;
+      let outcome: AbemaRenewalOutcome = { result: 'cancelled', cleanupConfirmed: true }, transport = false, observed = true;
+      if (started?.kind === 'launch') {
+        const renewal = this.launch(entry, deadline), result = await renewal.promise;
+        outcome = { result: coreResults[result], cleanupConfirmed: true }; transport = renewal.transport;
+      } else if (started?.kind === 'join' || started?.kind === 'result' && started.remembered) {
+        // Another caller's renewal, in flight or just ended (Android's job runs
+        // on its own network and is not answered by its replay), counts as
+        // this attempt; its result is adopted.
+        const renewal = started.kind === 'join' ? started.renewal : undefined, result = renewal ? await renewal.promise : (started as { result: AbemaReadiness }).result;
+        const joined = this.core.abemaJoinedRenewalOutcome(completionOf(result, !!renewal && renewal.abort.signal.aborted && !renewal.expired));
+        if (joined) { outcome = joined.outcome; transport = joined.diagnostic && !!renewal?.transport; }
+      } else observed = false;
+      // Anything else that changed while the attempt was recorded stops it.
+      const verdict = this.core.abemaRenewalVerdict(outcome, observed && current(), transport);
+      await this.ledger.settle(entry.id, attempt, verdict.disposition, this.clock.now(), verdict.retrySafe);
+    } catch { this.disable(); }
+    finally { entry.jobRunning = false; this.armJob(entry); }
   }
 
   // At startup, every saved account's renewal plan, as Android reconciles its
-  // timer and jobs with the saved grants.
+  // timer and jobs with the saved grants. A plan whose instance has no saved
+  // account is removed.
   async start(instanceIds: readonly string[]): Promise<void> {
-    for (const instanceId of instanceIds.filter(validAbemaInstanceId).slice(0, MAXIMUM_INSTANCES)) {
+    const saved = instanceIds.filter(validAbemaInstanceId).slice(0, MAXIMUM_INSTANCES);
+    for (const instanceId of saved) {
       try { await this.entry(instanceId).loading; } catch {}
     }
+    try {
+      for (const instanceId of await this.ledger.instances())
+        if (!saved.includes(instanceId) && !this.entries.get(instanceId)?.record) await this.ledger.reconcile(instanceId, null);
+    } catch { this.disable(); }
   }
 
   // Opens ABEMA's account page in the sign-in window (Connect by email, or
@@ -878,9 +1030,10 @@ export class AbemaAccounts {
     if (entry) {
       entry.run++; entry.epoch++; entry.abort?.abort(); this.dropList(entry);
       if (entry.pending) this.end(entry, entry.pending);
-      this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropPlan(entry);
+      this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropSchedules(entry);
       this.entries.delete(instanceId);
     }
+    void this.ledger.reconcile(instanceId, null).catch(() => this.disable());
     let removed = true;
     try { await this.store.forget(instanceId); } catch { removed = false; }
     try { await this.host.clear(instanceId); } catch { removed = false; }
@@ -893,7 +1046,7 @@ export class AbemaAccounts {
     for (const entry of this.entries.values()) {
       entry.run++; entry.abort?.abort(); this.dropList(entry);
       if (entry.pending) this.end(entry, entry.pending);
-      this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropPlan(entry);
+      this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropSchedules(entry);
     }
   }
 }

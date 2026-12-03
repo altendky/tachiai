@@ -467,7 +467,13 @@ IndexedDB record, and Android's process-local registry is replaced by an
 in-page flight shared per stored pair plus a per-instance Web Lock, so tabs and
 windows of one origin share one refresh and a user arriving during it waits
 for its result. The browser validates the saved pair on each restoration, check
-and request rather than on Android's foreground hourly schedule. Native
+and request rather than on Android's foreground hourly schedule. Its device
+challenge, poll pacing and answers, token and validation answers and the
+authorization endpoints' limits are the shared core's account schedules, as
+on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
+answer, so Android's 10-second connect and 15-second read timeouts become 25
+seconds for the answer to begin and 15 seconds for each later read, within
+the same 30-second budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
@@ -757,12 +763,17 @@ before. The grant is not yet used for desktop playback.
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
 renewal operation, readiness retry loop, timer and renewal-job schedule to the
-Electron main process (`apps/desktop/src/abema-account.ts`). The rules are
-Android's: early attempts 15, 10 and 5 minutes before natural expiry (none
-before half the grant's lifetime), the timer's retries 30 seconds and 2
-minutes after its first attempt, then natural expiry; a check that finds the
-grant expired renews it first and relaunches a retryable result after 2, 5 and
-15 seconds within its 90-second limit; one renewal per saved grant and route,
+Electron main process (`apps/desktop/src/abema-account.ts`). Since #991 its
+schedule and classification rules are the shared core's account schedules,
+which Android also runs, called through the core's Node build: early attempts
+15, 10 and 5 minutes before natural expiry (none before half the grant's
+lifetime), then natural expiry and, after a retry-safe failure, two more 2 and
+10 minutes apart; the timer's retries 30 seconds and 2 minutes after its
+attempt; what each result means for the plan; and the readiness retry loop,
+which relaunches a temporary failure or a cancellation the caller did not ask
+for after 2, 5 and 15 seconds, within 90 seconds of the failure and while 20
+seconds of the caller's deadline remain. A check that finds the grant expired
+renews it first through that loop. One renewal per saved grant and route,
 which callers join; a 90-second operation limit; the candidate must be ABEMA's
 own email request's grant from a trusted `abema.tv` page, decode to a later
 expiry, pass the profile and registered-email checks over ABEMA's route and
@@ -786,16 +797,25 @@ instance, so it allows one renewal per device and a manual approval holds the
 browser; desktop profiles are per instance, so it allows one renewal per
 instance, and a sign-in for that instance ends its renewal, which the timer
 then postpones until the sign-in ends. Android's renewal job wakes a process
-that is not running; desktop has no closed-app execution, so one in-process
-plan per saved grant combines the timer and the job's schedule while the app
-runs, and at startup each saved account's plan resumes, running a passed due
-time once at once. After natural expiry the job retries only a failure with
-retryable transport-availability evidence; desktop has no such evidence and
-retries any temporary failure or cancellation, at most three attempts 2 and
-10 minutes apart, as the job does. A renewal uses ABEMA's single app route
-rather than a captured job `Network`, so the timer waits, 30 seconds at a
-time, while the page has not reported its routes or ABEMA instances ask for
-different ones. Closing an Electron window is synchronous in main, so
+that is not running; desktop has no closed-app execution, so both the timer
+and the job run in the main process while the app runs. The job's plan is
+kept, as Android's job ledger keeps it, in an encrypted `safeStorage` file of
+public scheduling metadata (`abema-renewal-jobs.bin`), so a restart continues
+the plan without repeating spent attempts, and a plan that was running when
+the app stopped is interrupted, as after Android's process death. A failed
+ledger read or write stops automatic renewal for that run of the app, as it
+disables Android's jobs and timer; a check still renews. After natural expiry
+the plan retries only a failure with transport evidence that ABEMA was
+unavailable; Android classifies its route transport's evidence, while desktop
+counts a renewal's profile or email request over the route failing before
+ABEMA answered, and has no evidence when the hidden browser fails. A job that
+finds another caller's renewal in flight, or one that just ended, adopts its
+result as its own attempt; Android's job runs on its own `Network` and joins
+only a renewal in flight. A renewal uses ABEMA's single app route
+rather than a captured job `Network`, so the timer and the job wait, 30
+seconds at a time, while a sign-in holds the browser, the page has not
+reported its routes or ABEMA instances ask for different ones; Android's job
+waits for its network constraint instead. Closing an Electron window is synchronous in main, so
 Android's unconfirmed-cleanup result, its clock-regression refusals and its
 closed-constant diagnostics are not ported; desktop logs nothing about a
 renewal. A renewed grant keeps the account connected and My List's access

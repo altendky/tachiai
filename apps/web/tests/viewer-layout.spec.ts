@@ -158,6 +158,8 @@ test('real 639/640/641 side-sheet thresholds and wide underlay drag retain norma
 
 test('portrait and large text keep fixed 48px toolbar targets, capped scroll body and no hidden reserve', async ({ page }) => {
   await open(page, 400, 800);
+  // A tall window still opens in PiP (user decision, 2026-12-03); ⋯ chooses portrait.
+  await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Portrait / stacked layout', exact: true }).click();
   // Keep the usable height fractional: clientHeight rounds it before the 60% cap.
   await page.addStyleTag({ content: 'html { font-size: 28.8px; } .diagnostic { min-height: 291.55px; } #dock .overlay-bar button { font-size: 21.6px; }' });
   await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Quality', exact: true }).click();

@@ -1,0 +1,76 @@
+{
+  "function": "route_switch_wanted",
+  "description": "A switch starts only after the feed's retry burst is exhausted, with another configured route, for a route transport failure (FeedRouteRecoveryTest).",
+  "cases": [
+    {
+      "name": "an exhausted burst of connection failures with two routes switches",
+      "input": {
+        "decision": "exhausted",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 2
+      },
+      "expected": true
+    },
+    {
+      "name": "a scheduled retry does not switch",
+      "input": {
+        "decision": "scheduled",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "a skipped retry does not switch",
+      "input": {
+        "decision": "skipped",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "a single configured route keeps the exhausted failure",
+      "input": {
+        "decision": "exhausted",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 1
+      },
+      "expected": false
+    },
+    {
+      "name": "an unconfigured instance never switches",
+      "input": {
+        "decision": "exhausted",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "a burst that ended on non-availability evidence stays",
+      "input": {
+        "decision": "exhausted",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"timeout","phase":"response","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "eight configured routes switch",
+      "input": {
+        "decision": "exhausted",
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"dns","phase":"unknown","localCancellation":false},"ageMs":0},
+        "configuredRoutes": 8
+      },
+      "expected": true
+    }
+  ]
+}

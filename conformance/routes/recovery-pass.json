@@ -1,0 +1,79 @@
+{
+  "function": "route_recovery_pass_apply",
+  "description": "Recovery passes (FeedRouteWalk, FeedRouteRecoveryTest): an automatic switch skips every route that failed in its pass, sustained playback ends the pass, Retry walks from the top, and passes are separate per key.",
+  "cases": [
+    {
+      "name": "one pass gathers failed routes in order",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-1"},
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-2"},
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-3"},
+          {"kind":"active","key":"abema"}
+        ]
+      },
+      "expected": {"state":{"passes":[{"key":"abema","failed":["tokyo-1","tokyo-2","tokyo-3"]}]},"outcomes":[{"kind":"skip","routes":["tokyo-1"]},{"kind":"skip","routes":["tokyo-1","tokyo-2"]},{"kind":"skip","routes":["tokyo-1","tokyo-2","tokyo-3"]},{"kind":"answer","value":true}]}
+    },
+    {
+      "name": "Retry ends the pass",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-1"},
+          {"kind":"manual","key":"abema"},
+          {"kind":"active","key":"abema"}
+        ]
+      },
+      "expected": {"state":{"passes":[]},"outcomes":[{"kind":"skip","routes":["tokyo-1"]},{"kind":"skip","routes":[]},{"kind":"answer","value":false}]}
+    },
+    {
+      "name": "sustained playback ends the pass and a later failure skips only its route",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-1"},
+          {"kind":"sustained","key":"abema"},
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-2"}
+        ]
+      },
+      "expected": {"state":{"passes":[{"key":"abema","failed":["tokyo-2"]}]},"outcomes":[{"kind":"skip","routes":["tokyo-1"]},{"kind":"done"},{"kind":"skip","routes":["tokyo-2"]}]}
+    },
+    {
+      "name": "passes are separate per key",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-1"},
+          {"kind":"automatic","key":"other","failedRoute":"tokyo-1"},
+          {"kind":"active","key":"other"},
+          {"kind":"clear"},
+          {"kind":"active","key":"abema"},
+          {"kind":"active","key":"other"}
+        ]
+      },
+      "expected": {"state":{"passes":[]},"outcomes":[{"kind":"skip","routes":["tokyo-1"]},{"kind":"skip","routes":["tokyo-1"]},{"kind":"answer","value":true},{"kind":"done"},{"kind":"answer","value":false},{"kind":"answer","value":false}]}
+    },
+    {
+      "name": "a repeated failed route is recorded once",
+      "input": {
+        "state": null,
+        "events": [
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-1"},
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-1"}
+        ]
+      },
+      "expected": {"state":{"passes":[{"key":"abema","failed":["tokyo-1"]}]},"outcomes":[{"kind":"skip","routes":["tokyo-1"]},{"kind":"skip","routes":["tokyo-1"]}]}
+    },
+    {
+      "name": "a pass continues from a saved state",
+      "input": {
+        "state": {"passes":[{"key":"abema","failed":["tokyo-1"]}]},
+        "events": [
+          {"kind":"automatic","key":"abema","failedRoute":"tokyo-2"}
+        ]
+      },
+      "expected": {"state":{"passes":[{"key":"abema","failed":["tokyo-1","tokyo-2"]}]},"outcomes":[{"kind":"skip","routes":["tokyo-1","tokyo-2"]}]}
+    }
+  ]
+}

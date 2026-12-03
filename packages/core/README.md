@@ -7,9 +7,9 @@ binding; another Rust application can depend on this package directly. See
 [`examples/seek.rs`](examples/seek.rs) for an independent consumer using only the
 public API.
 
-The library has no I/O, player implementation or session ownership. Its only
-default dependency is `serde`, which gives every exported type one canonical
-serialized form. It accepts no provider credentials, resource URLs or
+The library has no I/O, player implementation or session ownership. Its
+default dependencies are `serde`, which gives every exported type one canonical
+serialized form, and `sha2` for route proofs. It accepts no provider credentials, resource URLs or
 Android/Media3 types. Applications retain platform playback, authentication,
 route, lifecycle, capability-observation and admission checks. It does not
 claim iOS or browser playback compatibility.

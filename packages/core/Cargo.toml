@@ -18,7 +18,8 @@ wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:tsify"]
 [dependencies]
 # The canonical serialized form of every exported type.
 serde = { version = "=1.0.229", features = ["derive"] }
-# SHA-256 of public catalog identities for durable local keys.
+# SHA-256 of public catalog identities for durable local keys, and route
+# proofs byte for byte with Android's (#991, D7).
 sha2 = { version = "=0.11.1", default-features = false }
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }

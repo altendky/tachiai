@@ -19,11 +19,19 @@ application, Kotlin provider/player/storage code and Rust timing core.
 | Device-mode detection | TV adaptations use Android's Configuration UI mode; ordinary phone mode uses the shared default path. | Select the applicable system integration inside one application. Detection is not authorization for every UX branch it selects. | [Configuration detection][detection] |
 
 Android implements [automatic route recovery](prototype-ux.md#automatic-route-recovery)
-(#271) with its native route sessions: the cached viewer's process-owned run
-closes the switched-away route session, a fresh provider startup scope validates
-the next route, and ABEMA's process-wide WebView proxy override moves to the new
-route before its feeds retry. The web viewer and Apple have no configured
-routes yet; the approved common UX applies when they do.
+(#271) and the settings changes during playback decided on 2026-12-03 with the
+shared core's route engine ([#991](https://github.com/altendky/tachiai/issues/991),
+[shared Rust core](shared-rust-core.md#route-ownership)), one per process, and
+its native route sessions: the cached viewer's process-owned run closes the
+switched-away route session, a fresh provider startup scope validates the next
+route, and ABEMA's process-wide WebView proxy override moves to the new route
+before its feeds retry. The viewer notices a settings change by reading the
+provider setup again every three seconds while it plays, and by any other
+settings read in the process (a provider page's startup, a media request's
+owner check); a stream removed from its provider's list is noticed by the same
+check. Desktop keeps its interim playback hold until it adopts the engine. The
+web viewer and Apple have no configured routes yet; the approved common UX
+applies when they do.
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind

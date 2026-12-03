@@ -17,6 +17,7 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installRecoveryIpc } from './recovery-ipc.js';
 import { installTwitchAccountIpc } from './twitch-account-ipc.js';
 import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
@@ -218,6 +219,9 @@ if (!app.requestSingleInstanceLock()) {
       // Not over a route that playback holds after ABEMA's route changed.
       admitted: url => !routes.blocks(url) && !routes.moving(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
+    // Quitting stops the routes first (will-quit); the new instance starts
+    // once this one has exited.
+    installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     // Only the dispatcher's own proxy challenge is answered (credentials()),

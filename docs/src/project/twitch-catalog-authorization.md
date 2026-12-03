@@ -152,7 +152,9 @@ this change.
 
 The user approved porting these rules to the browser and desktop apps, which
 share one implementation (`apps/web/src/twitch-app-account.ts`); the desktop
-app keeps its grants in its app origin's IndexedDB. Until then, a passed
+app then kept its grants in its app origin's IndexedDB, and since
+[#975](https://github.com/altendky/tachiai/issues/975) keeps them encrypted in
+its main process with the same record and rules. Until then, a passed
 provider expiry or a Twitch rejection there required reconnecting.
 
 A passed provider-stated expiry, or a 401 from validation or from a Helix

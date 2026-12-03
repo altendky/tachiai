@@ -1,15 +1,17 @@
 package net.fstab.tachiai.provider.abema.account
 
+import net.fstab.tachiai.core.abemaRenewalLeadReached as leadReached
+
 internal enum class AbemaAutomaticRenewalResult {
     SUCCESS, INTERACTION_REQUIRED, CANCELLED, TEMPORARY_FAILURE, STORAGE_FAILURE,
 }
 
 // The renewal job starts this long before natural expiry, so the replacement
 // is in place before the grant stops authorizing playback.
-internal const val ABEMA_RENEWAL_LEAD_MS = 15 * 60_000L
+internal val ABEMA_RENEWAL_LEAD_MS = ABEMA_RENEWAL_POLICY.leadMs
 // Early attempts before natural expiry, earliest first; natural expiry is the
 // last scheduled attempt.
-internal val ABEMA_RENEWAL_EARLY_STEPS_MS = listOf(ABEMA_RENEWAL_LEAD_MS, 10 * 60_000L, 5 * 60_000L)
+internal val ABEMA_RENEWAL_EARLY_STEPS_MS = ABEMA_RENEWAL_POLICY.earlyStepsMs
 
 // Debug builds only (#689): the renew-now trigger admits one saved grant
 // generation before its lead, so the automatic path runs now instead of at its
@@ -32,7 +34,7 @@ internal object AbemaRenewalForcedAdmission {
 
 // The renewal lead has been reached, or the debug trigger admitted this record.
 internal fun abemaRenewalLeadReached(record: AbemaStoredAccount, nowMs: Long, leadMs: Long = ABEMA_RENEWAL_LEAD_MS) =
-    nowMs >= record.grant.expiresAtMs - leadMs || AbemaRenewalForcedAdmission.admits(record)
+    leadReached(record.grant.expiresAtMs, nowMs, leadMs) || AbemaRenewalForcedAdmission.admits(record)
 
 // A previously accepted exact record within the lead of its natural expiry, or
 // past it, is input to browser reacquisition. No token lifetime or renewal

@@ -1,0 +1,21 @@
+{
+  "function": "abema_renewal_due_wall_ms",
+  "description": "The first attempt's due time (abemaRenewalDueWallMs; AbemaRenewalJobLedgerTest).",
+  "cases": [
+    {
+      "name": "due the lead before natural expiry",
+      "input": {"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000}},
+      "expected": 13500000
+    },
+    {
+      "name": "never before half the lifetime",
+      "input": {"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000}},
+      "expected": 5500
+    },
+    {
+      "name": "a 24-minute grant is due at half its lifetime",
+      "input": {"generation":{"generation":3,"acceptedWallMs":0,"expiresWallMs":1440000}},
+      "expected": 720000
+    }
+  ]
+}

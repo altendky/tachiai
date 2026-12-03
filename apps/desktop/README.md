@@ -51,9 +51,9 @@ run against real providers yet.
   - A web build prepared with `--from` (see the
     [web README](../web/README.md)) is used instead when its directory is
     exactly the prepare script's verified output.
-  - If a pinned file is gone or changed upstream, ABEMA stays unavailable
-    ("ABEMA playback is not available yet."). New pins come only through the
-    reviewed `bundles.json` process.
+  - If a pinned file is gone or changed upstream, ABEMA feeds fail when they
+    are prepared. New pins come only through the reviewed `bundles.json`
+    process.
 - **Provider request rules.** Some provider servers refuse or do not grant
   this app's origin. For an exact list of requests, the main process removes
   the request `Origin` (also on the CORS preflight) and grants the app origin
@@ -77,12 +77,13 @@ run against real providers yet.
   saved routes are then unavailable (the Routes screen says so) rather than
   stored weakly; the backend must be a keyring and the ciphertext its `v11`
   form. The page only ever receives route summaries (name, kind, endpoint).
-  Provider traffic is routed as on Android: whenever a provider's first
-  route is an imported WireGuard, HTTP CONNECT or SOCKS5 route, all of its
-  hosts (discovery, accounts and playback) go only through that route. The
-  page reports each provider's first route, and waits for main to apply it,
-  before it makes any provider request. Until the page has reported, every
-  provider is refused; nothing is persisted.
+  Provider traffic is routed by the shared core's route engine, which main
+  runs on the core's Node build (`src/route-manager.ts`): the page reports
+  each provider instance's ordered routes, and the engine walks them as
+  Android does, at Watch and whenever a provider has no route yet. All of
+  the chosen route's provider's hosts (discovery, accounts and playback) go
+  only through it. Until the page has reported, every provider is refused;
+  nothing is persisted.
   - The app session's only proxy (`session.setProxy` fixed rules) is one
     `route-dispatcher` process, started with the app, with fresh random
     Basic credentials. Main answers its 407 from the `login` event only for
@@ -104,18 +105,21 @@ run against real providers yet.
   - A routed provider never falls back to the system network: while its
     route is unknown, starting, failed, removed or of a kind the desktop
     cannot run, its requests are refused, and main's request guard cancels
-    them too. A dead sidecar is retried when a watch next needs it. A dead
+    them too. A dead sidecar's provider walks its routes again when it is
+    next needed; playback on it moves to another configured route
+    (automatic route recovery). A dead
     dispatcher is replaced up to three times; meanwhile the session points
     at its closed port. Without a dispatcher, the session uses the system
     network and the guard cancels every provider that is not on it (a
     Chromium preconnect is not seen by that guard).
   - Route processes get no environment except `SYSTEMROOT`/`WINDIR`.
   - Route processes stop (`stop`, then stdin closes, then a kill after 7 s)
-    when the provider goes back to the system network, its route is removed,
-    or the app quits. QUIC is off and WebRTC may not send non-proxied UDP.
+    when no provider or attempt uses the route any more, or the app quits.
+    QUIC is off and WebRTC may not send non-proxied UDP.
   - One route per provider ([UX-014](../../docs/src/project/ux-variations.md)):
-    both feeds of one provider must use the same first route, and provider
-    instances whose first routes differ refuse that provider's traffic.
+    the walk is limited to routes every instance of the provider
+    configures, and provider instances whose first routes differ refuse that
+    provider's traffic.
   - The provider host lists are in `src/policy.ts`, derived from Android's
     route purposes; host matching is the route engine's
     (`apps/android/routebridge/internal/hostmatch`). ABEMA's includes its
@@ -182,13 +186,16 @@ run against real providers yet.
     route is replaced (including A → system → A), as Android's owner watch
     ends it.
   - **Renewal** (#969), ported from Android's renewal operation, timer and
-    renewal job. While the app runs, main renews each saved grant 15, 10
-    and 5 minutes before it expires (never before half its lifetime; the
-    first attempt is retried after 30 seconds and 2 minutes), then at expiry
-    and up to twice after it, 2 and 10 minutes apart. A check (opening the
-    provider or **Check connection**) that finds the grant expired renews it
-    first, showing Android's "Renewing the remembered ABEMA account…", and
-    retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
+    renewal job, with their rules from the shared core (#991). While the
+    app runs, main renews each saved grant 15, 10 and 5 minutes before it
+    expires (never before half its lifetime; the first attempt is retried
+    after 30 seconds and 2 minutes), then at expiry and, after a request
+    over the route failed before ABEMA answered, up to twice more, 2 and 10
+    minutes apart. The plan is kept encrypted between runs
+    (`abema-renewal-jobs.bin`, public scheduling metadata only). A check
+    (opening the provider or **Check connection**) that finds the grant
+    expired renews it first, showing Android's "Renewing the remembered
+    ABEMA account…", and retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
     `https://abema.tv/account` in a window that is never shown, with the
     instance's remembered sign-in profile, over ABEMA's route and under the
     sign-in window's request policy; it resets nothing, enters nothing and
@@ -311,10 +318,10 @@ npm start --prefix apps/desktop
 `route-dispatcher` commands (Go, from `apps/android/routebridge`) into
 `apps/desktop/build/`, with `.exe` names on Windows.
 
-The main process can load the shared Rust core's Node module
-(`src/core.ts`), which `bash scripts/build-web-core.sh` writes to
-`build/core/node`; the unit tests and installers need it. Nothing in the app
-calls it yet.
+The main process loads the shared Rust core's Node module (`src/core.ts`),
+which `bash scripts/build-web-core.sh` writes to `build/core/node`; the app,
+its unit tests and installers need it. Main's route manager runs the core's
+route engine on it.
 
 On Windows the package scripts need bash. Install Git for Windows and run
 npm's scripts with its bash:

@@ -4,9 +4,29 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.core.TwitchAuthFailure
+import net.fstab.tachiai.core.TwitchValidationPlan
+import net.fstab.tachiai.core.TwitchValidationProof
+import net.fstab.tachiai.core.TwitchValidationStatus
+import net.fstab.tachiai.core.twitchAdmissionDeadlineMs
+import net.fstab.tachiai.core.twitchAuthFailureReconnects
+import net.fstab.tachiai.core.twitchValidationDeadlineMs
+import net.fstab.tachiai.core.twitchValidationPlan
+import net.fstab.tachiai.core.twitchValidationProof
+import net.fstab.tachiai.core.twitchValidationStatus
 import net.fstab.tachiai.platform.network.providerTransportEvidence
+import net.fstab.tachiai.provider.twitch.TWITCH_ACCOUNT_POLICY
 
-internal const val TWITCH_CATALOG_VALIDATION_INTERVAL_MS = 60 * 60 * 1000L
+internal val TWITCH_CATALOG_VALIDATION_INTERVAL_MS = TWITCH_ACCOUNT_POLICY.validationIntervalMs
+
+// How long a validation started at startedMs keeps the grant fresh: an hour, or
+// the provider's deadline if sooner (the shared core's rule, #991). Past the
+// range it is refused like Math.addExact.
+internal fun twitchCatalogValidationDeadline(startedMs: Long, providerDeadlineMs: Long?): Long =
+    twitchValidationDeadlineMs(startedMs, providerDeadlineMs) ?: throw ArithmeticException("long overflow")
+
+internal fun twitchCatalogValidationProof(validatedMs: Long, deadlineMs: Long, nowMs: Long) =
+    twitchValidationProof(validatedMs, deadlineMs, nowMs)
 internal enum class TwitchCatalogSessionState {
     MISSING, UNVERIFIED, CONNECTED, PAUSED, TEMPORARY_FAILURE,
     RECONNECT_REQUIRED, STORAGE_FAILURE, SUPERSEDED,
@@ -237,8 +257,7 @@ internal class TwitchCatalogSession(
                 observedGeneration = grant.generation
                 if (!allowed(local, grant.revision)) return@synchronized stopped()
                 val validatedAt = approved.validatedAtMs ?: return@synchronized result(TwitchCatalogSessionState.UNVERIFIED)
-                connected(grant, local, minOf(approved.deadlineMs,
-                    Math.addExact(validatedAt, TWITCH_CATALOG_VALIDATION_INTERVAL_MS)), validatedAt)
+                connected(grant, local, twitchCatalogValidationDeadline(validatedAt, approved.deadlineMs), validatedAt)
             } catch (error: TwitchCatalogStoreException) {
                 storeFailure(error)
             } catch (error: TwitchCatalogAuthException) {
@@ -422,8 +441,9 @@ internal class TwitchCatalogSession(
         }
         val value = lease ?: return@synchronized adopted
         val hint = attached.temporary(value.grant) ?: return@synchronized adopted
-        fun inBudget(): Boolean = admissionStartedMs >= 0 && admissionStartedMs <= Long.MAX_VALUE - 30_000 &&
-            monotonicMs().let { it >= admissionStartedMs && it < admissionStartedMs + 30_000 }
+        fun inBudget(): Boolean = twitchAdmissionDeadlineMs(admissionStartedMs)?.let { deadline ->
+            monotonicMs().let { it >= admissionStartedMs && it < deadline }
+        } == true
         fun late(): TwitchCatalogSessionResult? {
             if (adopted == null) return null
             lease = null; attachment.compareAndSet(attached, null); attached.close()
@@ -458,8 +478,7 @@ internal class TwitchCatalogSession(
             if (outcome.grant != null) {
                 val validated = outcome.validationStartedMs ?: return false
                 val deadline = outcome.validationDeadlineMs ?: return false
-                if (validated < 0 || validated > now || validated > Long.MAX_VALUE - TWITCH_CATALOG_VALIDATION_INTERVAL_MS ||
-                    deadline <= validated || deadline > validated + TWITCH_CATALOG_VALIDATION_INTERVAL_MS) return false
+                if (twitchCatalogValidationProof(validated, deadline, now) == TwitchValidationProof.INVALID) return false
             }
             return outcome.admissionDeadlineMs?.let { deadline ->
                 now >= checkNotNull(outcome.admissionStartedMs) && now < deadline
@@ -637,10 +656,7 @@ internal class TwitchCatalogSession(
         val local = localRevision.get()
         fun timeCurrent(): Boolean {
             val now = monotonicMs(); val wall = wallMs()
-            return receipt.validatedAtMs >= 0 && now >= receipt.validatedAtMs && now < receipt.deadlineMs &&
-                receipt.deadlineMs > receipt.validatedAtMs &&
-                receipt.validatedAtMs <= Long.MAX_VALUE - TWITCH_CATALOG_VALIDATION_INTERVAL_MS &&
-                receipt.deadlineMs <= receipt.validatedAtMs + TWITCH_CATALOG_VALIDATION_INTERVAL_MS &&
+            return twitchCatalogValidationProof(receipt.validatedAtMs, receipt.deadlineMs, now) == TwitchValidationProof.CURRENT &&
                 wall >= checkNotNull(receipt.grant.savedAtMs) && receipt.grant.expiresAtMs.let { it == null || wall < it }
         }
         fun current(): Boolean {
@@ -706,32 +722,34 @@ internal class TwitchCatalogSession(
             if (grant?.state != TwitchCatalogGrantState.READY) return@synchronized TwitchCatalogSessionResult(
                 result(summary(grant).state).summary, requiresAuthorization = !allowRefresh)
             if (!allowed(local, grant.revision)) return@synchronized stopped()
-            if (wallMs() < checkNotNull(grant.savedAtMs)) {
-                requireReconnect(grant)
-                return@synchronized result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
-            }
             // A passed provider-stated expiry or a 401 refreshes when admitted.
             // Read-only startup leaves the grant READY for that admitted path.
-            if (unauthorized || grant.expiresAtMs?.let { wallMs() >= it } == true) {
-                if (!allowRefresh) return@synchronized TwitchCatalogSessionResult(
+            when (twitchValidationPlan(checkNotNull(grant.savedAtMs), grant.expiresAtMs, wallMs(), unauthorized, allowRefresh)) {
+                TwitchValidationPlan.RECONNECT_REQUIRED -> {
+                    requireReconnect(grant)
+                    return@synchronized result(TwitchCatalogSessionState.RECONNECT_REQUIRED, TwitchCatalogAuthFailure.EXPIRED)
+                }
+                TwitchValidationPlan.AUTHORIZATION_REQUIRED -> return@synchronized TwitchCatalogSessionResult(
                     TwitchCatalogSessionSummary(TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogAuthFailure.EXPIRED),
                     requiresAuthorization = true)
-                return@synchronized refreshed(grant, local, began, onValidation, onRefresh)
+                TwitchValidationPlan.REFRESH -> return@synchronized refreshed(grant, local, began, onValidation, onRefresh)
+                TwitchValidationPlan.VALIDATE -> Unit
             }
             val started = monotonicMs()
             onValidation(started)
             val response = withTransport(local, grant) { it.validate(checkNotNull(grant.credentials).accessToken) }
             if (!allowed(local, grant.revision)) return@synchronized stopped()
-            if (response.status == 401) {
-                if (!allowRefresh) return@synchronized TwitchCatalogSessionResult(
-                    TwitchCatalogSessionSummary(TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogAuthFailure.REJECTED),
-                    requiresAuthorization = true)
-                return@synchronized refreshed(grant, local, began, onValidation, onRefresh)
-            }
             // Only 200 (and 400/401 provider answers) describe the grant. Rate
             // limits, edge refusals, redirects and 5xx never retire a saved pair.
-            if (response.status != 200 && response.status != 400)
-                return@synchronized result(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK)
+            when (twitchValidationStatus(response.status, allowRefresh)) {
+                TwitchValidationStatus.AUTHORIZATION_REQUIRED -> return@synchronized TwitchCatalogSessionResult(
+                    TwitchCatalogSessionSummary(TwitchCatalogSessionState.UNVERIFIED, TwitchCatalogAuthFailure.REJECTED),
+                    requiresAuthorization = true)
+                TwitchValidationStatus.REFRESH -> return@synchronized refreshed(grant, local, began, onValidation, onRefresh)
+                TwitchValidationStatus.TEMPORARY_FAILURE ->
+                    return@synchronized result(TwitchCatalogSessionState.TEMPORARY_FAILURE, TwitchCatalogAuthFailure.NETWORK)
+                TwitchValidationStatus.ANSWERED -> Unit
+            }
             val validation = parseTwitchCatalogValidation(response, grant.userId)
             val providerDeadline = validation.expiresInMs?.let { Math.addExact(started, it) }
             // A positive provider-stated expiry may only tighten the durable
@@ -750,8 +768,7 @@ internal class TwitchCatalogSession(
                     throw error
                 }
             } else grant
-            connected(validatedGrant, local, minOf(providerDeadline ?: Long.MAX_VALUE,
-                Math.addExact(started, TWITCH_CATALOG_VALIDATION_INTERVAL_MS)), started, enroll = enroll)
+            connected(validatedGrant, local, twitchCatalogValidationDeadline(started, providerDeadline), started, enroll = enroll)
         } catch (error: TwitchCatalogAuthException) {
             validationFailure(error.failure, local, observed)
         } catch (error: IOException) {
@@ -774,8 +791,7 @@ internal class TwitchCatalogSession(
         if (grant == null || !allowed(local, grant.revision)) return stopped()
         try { if (!store.isStoredPairCurrent(grant)) return stopped() }
         catch (error: TwitchCatalogStoreException) { return storeFailure(error) }
-        if (failure in setOf(TwitchCatalogAuthFailure.CLIENT_MISMATCH, TwitchCatalogAuthFailure.USER_MISMATCH,
-                TwitchCatalogAuthFailure.SCOPE_MISMATCH, TwitchCatalogAuthFailure.REJECTED, TwitchCatalogAuthFailure.EXPIRED)) {
+        if (twitchAuthFailureReconnects(TwitchAuthFailure.valueOf(failure.name))) {
             try { if (grant.state == TwitchCatalogGrantState.READY) requireReconnect(grant) }
             catch (error: TwitchCatalogStoreException) { return storeFailure(error) }
             return result(TwitchCatalogSessionState.RECONNECT_REQUIRED, failure)
@@ -806,8 +822,7 @@ internal class TwitchCatalogSession(
         onValidation: (Long) -> Unit = {}, onRefresh: () -> Unit = {}): TwitchCatalogSessionResult {
         var validationDeadline = 0L
         var validationStarted = 0L
-        val operationDeadline = if (began >= 0 && began <= Long.MAX_VALUE - TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS)
-            began + TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS else began
+        val operationDeadline = twitchAdmissionDeadlineMs(began) ?: began
         fun inBudget(): Boolean = monotonicMs().let { it >= began && it < operationDeadline }
         fun requireBudget() {
             if (!inBudget()) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
@@ -845,8 +860,7 @@ internal class TwitchCatalogSession(
                     val remaining = providerDeadline?.let { it - now }
                     if (remaining != null && remaining <= 0) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
                     val credentials = token.validatedCredentials(validation)
-                    validationDeadline = minOf(providerDeadline ?: Long.MAX_VALUE,
-                        Math.addExact(validating, TWITCH_CATALOG_VALIDATION_INTERVAL_MS))
+                    validationDeadline = twitchCatalogValidationDeadline(validating, providerDeadline)
                     validationStarted = validating
                     TwitchCatalogReplacement(credentials, validation,
                         listOfNotNull(remaining, credentials.expiresInMs, validation.expiresInMs).minOrNull(),

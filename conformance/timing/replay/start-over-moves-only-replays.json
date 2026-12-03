@@ -1,0 +1,71 @@
+{
+  "function": "start_over_moves_only_replays",
+  "description": "In a view pairing a replay with a live feed, Start over moves only the replay back to 0:00 and the live feed stays where it is (user, 2026-12-02). From the Android tests: ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "start over with alive feed moves only the replay (1)",
+      "input": {
+        "feeds": [
+          "replay",
+          "live"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "start over with alive feed moves only the replay (2)",
+      "input": {
+        "feeds": [
+          "live",
+          "replay"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "start over with alive feed moves only the replay (3)",
+      "input": {
+        "feeds": [
+          "replay",
+          "replay"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "start over with alive feed moves only the replay (4)",
+      "input": {
+        "feeds": [
+          "replay"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "start over with alive feed moves only the replay (5)",
+      "input": {
+        "feeds": [
+          "live"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "start over with alive feed moves only the replay (6)",
+      "input": {
+        "feeds": [
+          "live",
+          "live"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "start over with alive feed moves only the replay (7)",
+      "input": {
+        "feeds": null
+      },
+      "expected": false
+    }
+  ]
+}

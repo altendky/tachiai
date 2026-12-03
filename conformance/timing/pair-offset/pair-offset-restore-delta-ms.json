@@ -1,0 +1,890 @@
+{
+  "function": "pair_offset_restore_delta_ms",
+  "description": "The movement restoring a saved A/B relationship. From clock points sampled in the Android PairOffsetRetryEstimateTest and PairOffsetDeviationGuardTest, each against its test's first.",
+  "cases": [
+    {
+      "name": "tick (1)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -42600,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -10600,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (2)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -42400,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -10400,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (3)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -42200,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -10200,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (4)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -42000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -10000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (5)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -41800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -9800,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (6)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -41600,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -9600,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (7)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -41400,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -9400,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (8)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -41200,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -9200,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (9)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -41000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -9000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "tick (10)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -24800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -8800,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (11)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -24600,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -8600,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (12)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -24400,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -8400,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (13)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -24200,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -8200,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (14)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -24000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -8000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (15)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -23800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -7800,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (16)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -23600,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -7600,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (17)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -23400,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -7400,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (18)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -23200,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -7200,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (19)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -23000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -7000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (20)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -22800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -6800,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (21)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -22600,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -6600,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (22)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -22400,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -6400,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (23)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -22200,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -6200,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (24)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -22000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -6000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (25)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -21800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -5800,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (26)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -21600,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -5600,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (27)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -21400,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -5400,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (28)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -21200,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -5200,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (29)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -21000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -5000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "tick (30)",
+      "input": {
+        "savedA": {
+          "clockMs": -42800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": -10800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "a": {
+          "clockMs": -20800,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "b": {
+          "clockMs": -4800,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": -16000
+    },
+    {
+      "name": "a changed clock kind",
+      "input": {
+        "savedA": {
+          "clockMs": 1000,
+          "sliding": true,
+          "liveOffset": true
+        },
+        "savedB": {
+          "clockMs": 5000,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "a": {
+          "clockMs": 2000,
+          "sliding": true,
+          "liveOffset": false
+        },
+        "b": {
+          "clockMs": 6000,
+          "sliding": false,
+          "liveOffset": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "b changed from replay to live",
+      "input": {
+        "savedA": {
+          "clockMs": 1000,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "savedB": {
+          "clockMs": 5000,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "a": {
+          "clockMs": 2000,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "b": {
+          "clockMs": 6000,
+          "sliding": true,
+          "liveOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "more than a day apart",
+      "input": {
+        "savedA": {
+          "clockMs": 0,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "savedB": {
+          "clockMs": 0,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "a": {
+          "clockMs": 0,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "b": {
+          "clockMs": 86400001,
+          "sliding": false,
+          "liveOffset": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "exactly a day apart",
+      "input": {
+        "savedA": {
+          "clockMs": 0,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "savedB": {
+          "clockMs": 0,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "a": {
+          "clockMs": 86400000,
+          "sliding": false,
+          "liveOffset": false
+        },
+        "b": {
+          "clockMs": 0,
+          "sliding": false,
+          "liveOffset": false
+        }
+      },
+      "expected": -86400000
+    }
+  ]
+}

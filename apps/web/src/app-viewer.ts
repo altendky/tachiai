@@ -1,6 +1,6 @@
 import { desktopKeepAwake } from './app-keep-awake-desktop';
-import { mountSharedViewer, type SharedViewer } from './shared-viewer';
-import type { PairLifecycle, Side } from './pair';
+import { mountSharedViewer, type SharedViewer, type SharedViewerRoutes } from './shared-viewer';
+import type { PairLifecycle, PairObservation, ReplayPositions, Side } from './pair';
 import type { PlayerFactory, PlayerSession, Source } from './player';
 import type { QualityStore } from './quality-store';
 import type { PairOffsets } from './pair-offset';
@@ -12,6 +12,12 @@ export interface AppViewerOptions {
   qualityStore: QualityStore;
   lifecycle: PairLifecycle;
   pairOffsets?: PairOffsets;
+  // Remembered replay positions (#655 part 2).
+  replayPositions?: ReplayPositions;
+  // A selected feed's current route for Status (#732).
+  routeName?(sourceId: string): string | undefined;
+  // The route engine's pane text for each feed during a route switch.
+  routes?: SharedViewerRoutes;
   onEnter?(): void;
   onExit?(result: AppViewerExit): void;
 }
@@ -20,6 +26,13 @@ export interface AppViewer {
   // An undefined side has no feed: one selected feed plays alone (#888).
   watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
+  // The open viewer's state, a fresh attempt of one feed (its retry when it
+  // failed), a render after the route engine's lines changed, and an owner
+  // announcement ("Now using Tokyo 2").
+  observe(): PairObservation | undefined;
+  retry(side: Side): void;
+  refresh(): void;
+  announce(message: string): void;
 }
 
 // A failed owner remains reachable for this document and cannot be replaced by
@@ -63,9 +76,14 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
     return lease.closed;
   };
 
+  const mounted = () => current && !current.settled ? current.mount : undefined;
   return {
     get blocked() { return quarantined; },
     stop,
+    observe: () => mounted()?.pair.observe(),
+    retry: side => { void mounted()?.pair.retry(side).catch(() => {}); },
+    refresh: () => { mounted()?.pair.refresh(); },
+    announce: message => { mounted()?.announce(message); },
     watch(selection) {
       if (current || quarantined) return Promise.reject(unavailable());
       const selected = Object.freeze({ A: selection.A, B: selection.B });
@@ -87,6 +105,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
           relativePlan: delta => owner.relativePlan(delta), seekRelative: (delta, full, dispatched) => owner.seekRelative(delta, full, dispatched),
           setQuality: id => owner.setQuality(id), setQualityPreferences: value => owner.setQualityPreferences(value),
           failure: () => owner.failure?.(),
+          ...(owner.failureObservations ? { failureObservations: () => owner.failureObservations!() } : {}),
           dispose: () => closing ??= Promise.resolve().then(() => owner.dispose()).then(() => { lease.owners.delete(owner); }),
         };
       };

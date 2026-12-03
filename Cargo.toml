@@ -22,10 +22,14 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = "warn"
 
-# The model is most of the shipped native library and WebAssembly code, and
-# none of it is hot: build it for size, in one codegen unit (where most of the
-# saving comes from). The playback core stays at the default level, at which
-# it is smaller.
+# The model and the core's exported types, with their serde
+# (de)serialization and binding code, are most of the shipped native library
+# and WebAssembly code, and none of it is hot: build both for size, in one
+# codegen unit (where most of the saving comes from).
 [profile.release.package.tachiai-model]
+opt-level = "z"
+codegen-units = 1
+
+[profile.release.package.tachiai-core]
 opt-level = "z"
 codegen-units = 1

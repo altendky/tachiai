@@ -7,8 +7,20 @@ It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module, and by the web interface's owned-media seek
 commands. The second is the [feed-failure engine](#feed-failures), which
 Android uses for its feed failures, waiting, automatic feed recovery and ended
-feeds. The core does not own players, accounts, routes, networking, secrets,
-persistence or a user interface.
+feeds, and the web viewer for its feed failures and waiting. The third is the
+[timing engine](#timing): Advance, building delay, skip/Live/Start over, the
+pair offset session and remembered replay positions. The fourth is
+[catalog paging](#catalog-paging), which Android's and the web's Find streams
+use. The fifth is the [route ownership engine](#route-ownership), which no
+platform calls yet. The [picker](#picker) holds A/B selection and episode
+resolution for Android's source picker. The core does not own players,
+accounts, route transports, networking, secrets, persistence or a user
+interface.
+
+The [account schedules](#account-schedules) engine decides when Android renews
+ABEMA grants and validates or refreshes Twitch grants, and how Twitch device
+authorization is paced; the accounts, their secrets, requests and storage
+stay native.
 
 ## Direction
 
@@ -67,7 +79,7 @@ into the core. The principles for everything that moves in:
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
-| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | Not called by product code yet |
+| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | ABEMA account renewal (`abema-account.ts`) |
 
 The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
 wasm-bindgen and tsify are optional and only enabled by the binding libraries.
@@ -87,11 +99,18 @@ initial `0.1` API, not a promise of stable Rust/native ABI or saved-data format.
 `serde` (with `derive`) is a normal dependency of `tachiai-core`. The data
 models of phase 2 need one canonical serialized form shared by storage
 migration, sync and the conformance vectors, and the web binding marshals
-through serde, so the earlier "dependency-free" goal no longer applies. The
+through serde, so the earlier "dependency-free" goal no longer applies.
+`sha2` computes route proofs byte for byte with Android's
+([D7](https://github.com/altendky/tachiai/pull/993)). The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
 build retains their notices (`packages/core-ffi/collect-licenses.py`).
+
+The core's release build is optimized for size in one codegen unit
+(`[profile.release.package.tachiai-core]`): its exported types'
+(de)serialization is most of the WebAssembly module the viewer loads, and none
+of it is hot.
 
 ## Bindings from one definition
 
@@ -253,9 +272,11 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
   Times stay native, so text uses a token clock: `{time:N}` is epoch N as the
   device's short local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its
   short weekday, and "another local day" compares UTC days. `{title}` is a
-  title the host adds. Android's check is `FeedTextConformanceTest` in `:app`,
-  which shares `:core`'s runner (`apps/android/core/src/conformance`). The
-  shared text catalog (phase 4) replaces these tables.
+  title the host adds, and `{reason}` a pair offset message the host wrote
+  itself. Android's checks are `FeedTextConformanceTest` and
+  `TimingTextConformanceTest` in `:app`, which share `:core`'s runner
+  (`apps/android/core/src/conformance`). The shared text catalog (phase 4)
+  replaces these tables.
 
 The model's vectors (`conformance/model/`) add:
 
@@ -315,13 +336,473 @@ deadline past the range fails closed.
 stream was removed.") offer no action (user decision 2026-12-03), and an edited
 or removed route enters automatic route recovery
 ([#993](https://github.com/altendky/tachiai/pull/993)); `feed_configuration_change`
-gives those outcomes. Android does not yet detect a removed provider, stream or
-route during playback, since its viewer reads the setup only before playback;
-that detection, and the route recovery itself, belong to the route engine.
+gives those outcomes. On Android the route engine detects them during
+playback and stops or moves the feeds ([below](#adapter-changes)).
 
-The web interface still uses its own port (`feed-failure.ts`,
-`feed-waiting.ts`); the JavaScript runner already executes these vectors
-through the browser and Node modules, ready for web to switch.
+The web viewer (and the desktop app, which reuses it) calls the same engine
+through the browser module: `feed-failure.ts` maps the web's kebab-case
+reasons and its observed failures onto the core's records and latch,
+`pair.ts` keeps each feed's waiting state, and `feed-text.ts` renders the
+structured messages with `Intl`. Its text test renders every text vector
+(`app-feed-states.spec.ts`).
+
+## Route ownership
+
+`packages/core/src/routes` is the route ownership engine of #991 phase 3, as
+designed in `core-route-ownership.md`
+([#993](https://github.com/altendky/tachiai/pull/993)): which configured route
+each provider operation uses, the startup walk, fail-closed bindings, playback
+holds, automatic route recovery (#271) and configuration changes during
+playback. It is step 2 of that design's migration plan; Android has adopted
+it (step 3) and desktop adopts it next ([below](#adapter-changes)).
+
+| Area | Exports | Android |
+| --- | --- | --- |
+| Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
+| Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
+| Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
+| Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
+| The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
+| Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
+
+### Engine
+
+The engine follows the feed engine's convention: the host keeps a
+`RouteEngineState` value and calls
+`route_engine_apply(capabilities, state, steps)` (`None` for a new engine),
+where each step is `{ nowMs, event, queries }` and each result lists the
+effects to carry out in order and the answers to the queries.
+`route_for(state, query)` answers a query alone; `route_engine_run` starts
+from a new engine and is the vectors' form. The engine never reads a clock or
+branches on a platform: `RoutingCapabilities` (granularity and the shared
+effective route per service) are the only switches.
+
+| Platform | ABEMA | Twitch |
+| --- | --- | --- |
+| Android | `perInstance`, shared effective route | `perInstance` |
+| Desktop | `perService` | `perService` |
+| Plain web | `perInstance`, every saved route `runnable: false` | the same |
+
+The design's sketch is refined where the bindings or the walk require it:
+
+- Ids are host-unique numbers. Scopes, bindings, runs and feeds are the
+  host's (nonnegative); attempt, switch and exhausted-record ids come from the
+  engine's counter, and a switch's own startup walks use negative scope ids.
+- `ScopeOpened` names the service, `ScopeWalk` carries the owner read for its
+  first gate, and `ScopeGate` may gate a `TryRoute` before the host runs it. A
+  scope for an instance missing from the settings is revoked at once (Android
+  cannot construct one).
+- `FailFeeds` carries the feed engine's `FeedFailure`, built with
+  `provider_startup_feed_failure` and `RoutesExhausted`'s named routes, so
+  failure text stays `feed_failure_message`'s. There is no separate exhausted
+  notice; `Notice` is only "Now using"; the pane and status line come from
+  `route_for(Feed)`.
+- `FeedFailed` covers every feed stop: a run releases its holds when every
+  feed has failed, none has a recovery action (`feed_recovery_action`) and none
+  is waiting. `PlaybackPaused` holds back switches (R7, R12); a removed
+  provider or stream still stops at once. `ProfileDeleted` is a snapshot with
+  that profile missing.
+- Recovery passes and the multi-instance walk compare configurations (the
+  group key without the service, which the pass key carries), so the same
+  rules apply across instances (D3).
+- A clock that goes backwards stops an active switch (`Cancelled`) and drops
+  queued ones rather than extending their deadlines.
+
+Vectors are in `conformance/routes` (the repository's vector root, rather than
+the design's `packages/core/tests/vectors/routes`):
+
+| Suite | Cases | Derived from |
+| --- | --- | --- |
+| `pool.json`, `pool-resolve.json` | 14, 11 | `ProviderRoutePoolTest` |
+| `transport-retryable.json`, `startup-rejection-retryable.json` | 72, 36 | `ProviderTransportFailureTest`, `ProviderRouteStartupTest` |
+| `startup.json` | 53 | `ProviderRouteStartupTest` (walk and classification; lease, receipt and threading cases stay Kotlin) |
+| `binding.json` | 17 | `ProviderRouteAdmissionTest`, with cancellation as a cancelled read and races as event orders |
+| `plan.json` | 13 | `ProviderInstanceRoutePlanTest` and `prepareRoutes` |
+| `transport-feed-failure.json`, `switch-wanted.json`, `switch-group.json`, `walk-order.json`, `recovery-pass.json` | 39, 7, 8, 7, 6 | `FeedRouteRecoveryTest` |
+| `recovery.json` | 28 | New: `PrototypeActivity`'s switch orchestration, which has no Kotlin tests |
+| `holds.json` | 4 | PR #980's hold cases, now Android's whole-run release; changes during playback are in `config-change.json` |
+| `config-change.json` | 26 | New (R12, D5) |
+| `startup-status.json`, `status-line.json`, `pane-notice.json` | 12, 8, 9 | `providerStartupStatus`, `FeedRouteRecoveryTest`; each case has `text` |
+| `chromium-transport.json` | 27 | New (D6 candidates) |
+| `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
+
+`RouteTextConformanceTest` (`:app`) renders the message suites with Android's
+text, including the approved R12 wordings ("The route {name} changed.
+Reconnecting…", "The route {name} was removed. Trying {next}…").
+
+### Differential check
+
+`RouteEngineDifferentialTest` (`:app`) runs the pool, retryability and startup
+vectors against Android's Kotlin classes (`providerRoutePoolSnapshot`,
+`ProviderRoutePoolSnapshot`, `ProviderTransportEvidence`,
+`ProviderStartupRejection` and `ProviderRouteStartup`, driven step by step) and
+requires the Kotlin results to equal the core's expected values, including
+every proof and identity. The trigger vectors (`switch-wanted`,
+`transport-feed-failure`) run on the feed failures and transport evidence the
+viewer sends with `FeedFailed`. Every `route_engine_run` suite also runs
+through Android's process-wide facade (`RouteOwnershipEngine`), which must hand
+each effect to its scope's or run's owner, in the engine's order. Cases it
+skips, each named in the test:
+
+- D4: a route kind the build cannot run (Android runs every kind);
+- a scope for an instance that is not configured (Android's capture throws
+  before a scope exists);
+- an unconfirmed cleanup replacing an earlier stop (Android reaches it only
+  through its native lease receipts).
+
+`FeedAutoRecoveryState` is already the feed engine's adapter, so it has no
+independent Kotlin behaviour to compare. Android no longer has its own
+recovery group, walk order or pass (`FeedRouteRecovery.kt`'s former
+`routeSwitchGroup`, `routeWalkOrder` and `FeedRouteWalk`), so the
+`switch-group`, `walk-order` and `recovery-pass` suites are no longer compared
+with Kotlin; they are the engine's, and `ViewerRouteRunTest` checks grouping
+(D3) and each R12 change through the viewer's run.
+
+The engine differs from Android before it on purpose, with approval; Android
+now behaves as the engine does:
+
+| Change | Android before the engine | Engine |
+| --- | --- | --- |
+| D3 group shared routes | A switch moves one instance's feeds (identity includes the instance); a later instance's walk can never match | Feeds of every instance on the same configuration move together; later instances are limited to the first one's configuration |
+| R12 configuration change | A switch's pool change stops with `Revoked`; owner-bound requests fail closed for good | An unchanged route is re-pinned; an edited route reconnects first; a removed route walks the current list; a removed provider or stream stops its feeds; a change during a walk restarts it |
+| D4 unrunnable kinds | Not applicable | Skipped like a missing profile |
+| D2, D5 `PerService` | Not applicable (desktop) | Walk limited to routes every setup configures; a held selection is reused; disagreeing setups refuse a new walk |
+
+### Adapter changes
+
+The Android change (the design's step 3) is done. Steps 1 to 3 kept every
+existing Kotlin entry point and test; steps 4 to 6 add the approved visible
+changes:
+
+1. `providerRoutePoolSnapshot` takes its proofs and identities from
+   `route_pool`; `retryableAvailability` and `ProviderStartupRejection.retryable`
+   call the core.
+2. `FeedRouteRecovery.kt` renders `RouteStatusLine` and `RouteNotice`
+   (`routeStatusLineText`, `routeNoticeText`), with the two R12 wordings; its
+   other thin wrappers are retired with step 5.
+3. One engine per process, `RouteOwnershipEngine.process`, behind a facade
+   that holds one lock only while `route_engine_apply` or `route_for` runs and
+   carries out effects after releasing it. Each effect goes to its owner: the
+   step's caller receives its own, and the facade hands every other one to the
+   startup scope or viewer run that registered for it (a deadline tick, a
+   settings change another worker read, a switch's completion). Owner reads
+   are full settings snapshots (`captureRouteSettings`, read twice like a pool
+   capture and cached by store revision in `ProviderRouteOwnerReads`), read and
+   applied under one lock so the engine never sees an older snapshot after a
+   newer one. `ProviderRouteStartup` opens its scope from the settings it reads
+   and is revoked when its captured pool is not the current one; it keeps its
+   lease receipts, `CancelAttempts` signalling, cleanup confirmation, quarantine
+   gate and deadline alarm, and loops `ScopeWalk` → `TryRoute` →
+   `AttemptResult`. The engine's wake-ups deliver `Tick`.
+4. `ProviderRouteAdmission` is `BindingOpened`/`BindingChecked`/
+   `route_for(Binding)`: the ABEMA catalog and account connections and the
+   Twitch catalog connection supply the instance's routes they read (the
+   captured pool), and any change to that pool refuses for good. A binding
+   keeps an engine of its own, since it needs only its instance's settings.
+   `ProviderInstanceRoutePlan` still checks ABEMA's shared route before account
+   readiness; when the viewer opens, `PlaybackStarted` revalidates each
+   instance's selected route against a fresh read (R5, R6).
+5. `PrototypeActivity`'s switch fields (`routeSwitch`, `pendingRouteSwitches`,
+   `routeTries`, `exhaustedRoutes`, `routeWalk`) are the engine's run
+   (`ViewerRouteRun`): `failFeed` sends `FeedFailed` with the feed engine's
+   decision, a paused or held viewer sends `PlaybackPaused`, a feed that plays
+   again sends `FeedReady` and a minute of it `FeedHealthy`, and each effect
+   maps to the previous code (`FailFeeds` → `failFeed`, `RetireFeeds` →
+   the switch's feed retirement and `cachedCleanup`, `StopRoute`/`StartRoute`
+   → closing or creating the run's `RouteSession`, `RetireScopes` → retiring
+   startup scopes, `ReadSettings` → a settings read, `AwaitScopeCleanup` →
+   `ProviderStartupScopeCleanup.awaitReady`, `TryRoute` → the existing ABEMA
+   and Twitch startup attempts on a `ProviderRouteStartup` built on the
+   engine's scope, `ApplySharedRoute` → `webRoute.install`, `RetryFeeds` →
+   `routeSwitched`/`requestFeedRetry`, `StopViewer` → `stopToPicker`,
+   `Notice` → the "Now using" notice, `Diagnostic` → the `routeSwitch` log
+   line). Status lines and panes come from `route_for(Feed)`.
+6. Visible changes (user decisions 2026-12-03): feeds on one configuration
+   switch together whichever instance they belong to (D3), and R12. While a
+   run plays, the viewer reads the settings every three seconds
+   (`SettingsObserved`), and any other settings read in the process reaches it
+   too; a configured stream gone from its instance's list sends
+   `StreamRemoved`. An unchanged route is re-pinned to its instance's new pool
+   and the viewer's later preparations and account checks bind to it;
+   `AbemaEpisodePlaybackOwnership` follows the run's owner instead of refusing
+   after any pool change.
+
+Not yet checked on a device: a route switch with the debug route fault
+trigger, D3 with two instances on one saved route, and each R12 change while
+playing (edit, removal and reordering of routes, profile deletion, provider
+and stream removal).
+
+The desktop change (step 4) loads the Node build in Electron main and runs the
+engine with `perService` capabilities; the host (`route-engine-host.ts`, in
+the web sources so the plain web shares it) queues events and keeps the
+engine's state:
+
+1. The renderer sends full ordered route lists per instance (configuration
+   keys derived in main from the saved profiles) instead of `assign`'s
+   first-route summary; `route_for(Service)` replaces the
+   `'system'`/route id/`'conflict'` assignment and drives the dispatcher
+   table, `blocks(url)` and the providers' identities after every step.
+2. Provider attempts run in main, not in the renderer: a saved route's
+   attempt asks its sidecar for a tunnel to a provider host, and System
+   network is admitted as it is. `StartRoute`/`StopRoute` start and stop
+   sidecars; `RouteStarted` and `RouteStopped` are queued back as events;
+   `ScheduleWake` becomes a `setTimeout` that queues `Tick`.
+3. PR #980's `holds`, `postponed`, `moving` and `hold`/`release` IPC are
+   replaced by the run's events (`PlaybackStarted`, `FeedReady`,
+   `FeedFailed` with the feed engine's burst decision, `FeedHealthy`,
+   `PlaybackPaused`, `StreamRemoved`, `UserRetry`, `FeedsRetired`,
+   `PlaybackStopped` on navigation, renderer loss and destroy) and the R12
+   rules.
+4. Chromium errors and main's refusals map through
+   `chromium_transport_evidence`, settled against observed errors (D6); the
+   pane, notice and status text come from the same structured values.
+   [Implementation differences](implementation-differences.md#route-engine-on-web-and-desktop)
+   describes the mechanisms.
+
+The plain web runs the engine on its page with every saved route
+`runnable: false`, replacing the `routes[0] === 'system'` checks with bindings
+and scope results.
+
+The WebAssembly module grew from 675,836 to 1,548,099 bytes with this engine,
+mostly serde conversion of the engine's state and event types; the workspace
+builds it without size optimization.
+
+## Catalog paging
+
+`packages/core/src/catalog` holds the Find streams listing rules (#991
+phase 3), ported from Android's `StreamManagementController` with its tests
+turned into vectors under `conformance/catalog`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
+| Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
+| Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
+
+- **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
+  identity and intent, exactly. A listing shows each key once; a page adds its
+  new keys after the shown ones, and a repeated key keeps its first place and
+  row.
+- **The 500-result rule.** A listing shows at most 500 entries. More than
+  500, or exactly 500 with another page, is truncated: the first 500 stay and
+  no continuation is offered.
+- **Continuations.** A page whose next continuation is the one its request
+  sent is refused as a temporary failure.
+- **Rebuilds.** A provider may discard the shown listing's continuation, as
+  Android's adapters do when another query or lookup runs. More then reads
+  the listing again from its first page until it lists more than was shown,
+  ends or is truncated; the shown rows stay meanwhile. A rebuild refuses a
+  continuation it received before and stops after 500 pages. An entry repeated
+  across its pages keeps its place and takes the later row.
+- **Failures** keep the shown entries, except lost access and a refused
+  continuation of the shown listing (`InvalidInput` with a cursor, outside a
+  rebuild). Those clear every listing, Back step and kept tab listing.
+- **Navigation.** At most 8 child lists stack. Choosing the shown tab again,
+  outside a child list or lookup and when not loading, reloads it. Leaving a
+  tab keeps its own listing: the first Back step under a child list,
+  otherwise the shown listing unless it is still loading with nothing shown.
+  The 17 most recently kept tab listings remain.
+
+Hosts keep the entries, frames and requests. Each call passes the keys of the
+shown listing (Android builds the state from its snapshot each time); a
+`listed` outcome names each entry by its source (`previous` or `page` with an
+index), and navigation outcomes name the tab listings to keep and forget. Tab
+ids are the host's own (`@all` is Android's All tab).
+
+The web and desktop Find streams (`app-discovery.ts`) call the same exports
+through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
+with each entry's provider service as the key's provider. Like Android, it
+treats every listing shown or kept as possibly discarding its continuation
+whenever another catalog call runs (a browse, a refresh or an Add link
+lookup); a listed page renews its own. More, and Retry catalog after a failed
+More, then rebuild that listing. The core loads with the page's WebAssembly
+module; Find streams shows its progress bar until it is ready.
+
+## Timing
+
+`packages/core/src/timing` holds the timing engine (#991 phase 3, #973),
+ported from Android's media and presentation rules. Its vectors under
+`conformance/timing` were recorded from the core calls Android's existing
+unit tests make (each case is named after its test), so they pin the behavior
+those tests assert:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
+| Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice` | `NativeLiveRewind.kt` |
+| Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded` | `NativeRelativeNudge.kt` |
+| Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` (English in `TimingCore.kt`) |
+| Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
+| Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
+| Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes, English) |
+| Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
+| Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
+| Constants | `timing_constants` | Android's constants, checked equal by `TimingTextConformanceTest` |
+
+Pair and timing-anchor tokens cross as host ids (`TokenIds` gives the same
+object the same id), and a pair offset command as an `instance`, so a command
+adjusted while a delay builds is a new command, as before. A pair offset
+message the host wrote itself (for example "Returned to live; …") is
+`HostReason { id }`, its text kept by the host. Replay and pair offset keys are
+SHA-256 of the same length-prefixed public identity Android hashed, so stored
+records keep their keys; the core carries its own SHA-256 rather than a
+cryptography dependency. `NativeMixedPair` keeps its transactions: dispatch,
+admission, session identity, holds and resumes, its status text and the
+reasons a held skip refused, while the rules it judges each poll by are the
+core's.
+
+The web viewer takes its replay and live transport and remembered replay
+positions from these exports (#956): `viewer-transport.ts` maps players and
+keys into the core's values, `pair.ts` carries out the plans and the saver,
+and `timing-text.ts` renders the English, checked against the vectors' `text`
+by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
+`START_OVER_MS`, which is beyond the safe-integer range. Its Advance and Mark
+(#973) take their plans, the marks and the Mark line from the core as well:
+`pair.ts` samples both feeds, dispatches the planned targets and keeps the
+marks' state, and `timing-text.ts` renders the Mark line. Its pair offset
+session still uses its own port (`pair-offset.ts`); the JavaScript runner
+already executes those vectors.
+
+The Mark vectors (`conformance/timing/mark`) are not recordings: their
+inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and
+`NativeEventMarksTest`, and their results the core's. Android's adapters call
+the same exports, and its existing tests of both pass unchanged. The Mark
+line carries the marked estimate as signed milliseconds (`offset_ms`,
+positive when A is ahead); each platform shows it to one decimal place of a
+second, rounding half up (Android with `String.format("%.1f")`).
+
+## Picker
+
+`packages/core/src/picker` holds the source picker's rules (#991 phase 3),
+ported from Android's selection with its tests turned into vectors under
+`conformance/picker`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) |
+| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` |
+| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) |
+
+- **Transitions.** The A and B feeds are independent and may name the same
+  stream. Checking another stream replaces a feed's stream and clears its
+  episode; checking the same stream keeps it. Unchecking the feed's stream,
+  or its chosen episode (by identity, not title), empties the feed. There is
+  no default pair.
+- **Removed streams.** When the setup is read, a feed whose stream is gone,
+  or listed more than once under its instance, becomes empty and is never
+  substituted, so Watch is not blocked by a stale choice. An episode stays
+  only while its stream still holds the same collection.
+- **Selection.** Only set feeds are checked, A before B, and the first
+  failing rule fails the whole selection: the stream exists once under its
+  instance, the instance exists once, the stream belongs to the instance's
+  provider, a collection offers episode choice, the stream is not known to be
+  unavailable (an offline Twitch broadcaster may still go live), the instance
+  has a route, and the identity selects a provider path the host has. Both
+  feeds empty is `MissingChoice`.
+- **Episode resolution.** A configured ABEMA series or exact season never
+  plays itself: it plays the ABEMA episode or broadcast chosen under that
+  very collection (#550, #622), with its collection and title, or fails with
+  `EpisodeRequired`.
+- **Capabilities.** Episode choice (Android: API 28 and an episode lister)
+  and the ABEMA episode, channel and broadcast paths are host flags; a
+  missing path refuses its streams as `Unsupported`.
+- **Watch** is enabled when the selection is ready, the setup was read and
+  nothing else holds playback. The selection's reason shows once the setup
+  was first read, followed by "Provider setup must be read successfully
+  before playback." when it could not be read.
+
+Hosts keep their streams, instances, saved selection and storage, and pass
+identities as `CatalogResourceKey` (intents by Android's names, for example
+`COLLECTION`). A ready feed names its stream by index in the streams passed
+in. The vectors' `text` pins Android's English for each reason
+(`PickerTextConformanceTest` in `:app`). The identity grammars catalog
+adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
+Kotlin until the phase 2 resource identity moves in. Swapping the primary
+feed is the viewer's layout, not a picker rule, and stays native. The web
+picker still has its own rules; its switch follows separately.
+
+## Account schedules
+
+`packages/core/src/accounts` holds the account schedules (#991 phase 3),
+ported from Android's ABEMA renewal and Twitch account code with their tests
+turned into vectors under `conformance/accounts`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| ABEMA schedule | `abema_renewal_policy`, `abema_renewal_due_times`, `abema_renewal_due_wall_ms`, `abema_renewal_lead_reached` | `AbemaRenewalCore.kt`, `ABEMA_RENEWAL_*` |
+| ABEMA renewal plans | `abema_renewal_reconcile`, `abema_renewal_consume`, `abema_renewal_settle` | `AbemaRenewalJobLedger` (keeps keys, schedules and storage) |
+| What an ABEMA result means | `abema_renewal_verdict`, `abema_joined_renewal_outcome` | `AbemaRenewalJobRun` |
+| ABEMA foreground retries | `abema_renewal_retry_reason`, `abema_renewal_retry_apply` | `AbemaRenewalRetryLoop` (keeps each instance's scope) |
+| ABEMA renewal timer | `abema_renewal_timer_retries`, `abema_renewal_timer_wait_ms` | `AbemaRenewalTimer` |
+| Twitch schedule and limits | `twitch_account_policy`, `twitch_maintenance_due_ms`, `twitch_maintenance_retry_at_ms`, `twitch_validation_proof`, `twitch_validation_deadline_ms`, `twitch_admission_deadline_ms` | `TwitchCatalogMaintenanceCoordinator`, `TwitchCatalogSession`, the HTTP transports |
+| Twitch validation and refresh | `twitch_validation_plan`, `twitch_validation_status`, `twitch_auth_failure_reconnects` | `TwitchCatalogSession` |
+| Twitch answers | `twitch_token_response`, `twitch_validation_response`, `twitch_lifetime_shape` | `parseTwitchCatalogToken`, `parseTwitchCatalogValidation`, `deviceLifetimeShape` |
+| Twitch device authorization | `twitch_device_challenge`, `twitch_device_deadline_ms`, `twitch_device_wait`, `twitch_device_poll`, `twitch_device_next_interval_ms`, `twitch_device_acceptance` | `parseDeviceChallenge` and both device flows |
+
+- **ABEMA renewal.** A plan's first attempt is due 15 minutes before natural
+  expiry, then 10 and 5 minutes before, but never before half the grant's
+  accepted lifetime; natural expiry is the last scheduled attempt. An early
+  attempt that did not renew moves to the next early time still ahead. At or
+  after expiry three attempts are made; a retry-safe failure (confirmed
+  cleanup, still current, a transport failure showing the provider
+  temporarily unavailable) waits 2 minutes after the first and 10 minutes
+  after the second. An unconfirmed cleanup, an interaction, a storage failure
+  or a stop defers the plan. Android persists the plan in its job ledger;
+  hosts keep the plan as data with their own keys.
+- **ABEMA foreground retries.** A temporary failure or an unrequested
+  cancellation with confirmed cleanup relaunches after 2, 5 and 15 seconds,
+  only while 20 seconds of the caller's deadline remain and within 90 seconds
+  of the failure. A refused clock or approval-browser admission is never
+  retried. The in-process timer tries again after 30 seconds and 2 minutes
+  when an attempt ended in a temporary failure, a stop or a timeout.
+- **Twitch maintenance.** A validated grant is fresh for an hour or until the
+  provider's own deadline. Scheduled validation is due 5 minutes before (at
+  most half the span) and retries a minute after a temporary failure. A
+  passed provider expiry or a 401 refreshes; other statuses than 200, 400 and
+  401 are temporary and never retire a grant. Rejections, expiry and client,
+  user or scope mismatches require reconnecting.
+- **Device authorization.** A challenge lives 1 to 3,600 seconds and is
+  polled every 1 to 300 seconds, 5 when Twitch states none. `slow_down` adds
+  5 seconds, and Android's provider login doubles the interval after a poll
+  that timed out while paused; both are capped at the challenge's lifetime,
+  which no wait exceeds. A granted token must validate within 30 seconds of
+  its poll, or before its stated expiry if sooner. The 30-second request
+  budget and Android's 10-second connect and 15-second read timeouts are
+  policy data.
+- **Secrets.** No token, refresh token, device code, cookie or account
+  identifier enters the core. Hosts pass lifetimes, status and error codes,
+  scope names, timestamps and whether identifiers and tokens are well formed
+  and match. Token format checks, the provider login's zero-scope experiment
+  and the activation URL rules stay native.
+
+Web and desktop use the same exports:
+
+- **Twitch (web and desktop).** `twitch-app-account.ts`, which both run in
+  the page, loads the browser module and takes the device challenge's
+  timing, poll pacing and answers, the acceptance budget, token and
+  validation answers, the validation plan and status, which failures need
+  reconnecting and the authorization endpoints' request limits from it. It
+  passes the same metadata as Android: lifetimes, status and error codes,
+  scope names and whether identifiers, logins and tokens are well formed and
+  match. A fetch cannot tell connecting from waiting, so Twitch's answer may
+  take the connect and read timeouts together (25 seconds), each later read
+  the read timeout, and the whole request the 30-second budget; Helix and
+  GraphQL requests keep their own 10-second limit. The web validates on each
+  restoration, check and request rather than on the hourly maintenance
+  schedule, so `twitch_maintenance_*`, `twitch_validation_proof` and
+  `twitch_validation_deadline_ms` stay Android's.
+- **ABEMA renewal (desktop).** `apps/desktop/src/abema-account.ts` runs in
+  Electron's main process with the Node module: the timer
+  (`abema_renewal_due_wall_ms`, `abema_renewal_timer_*`), the readiness
+  retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
+  job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
+  `abema_renewal_verdict`, `abema_joined_renewal_outcome`). The ledger is
+  kept in an encrypted `safeStorage` file (`abema-renewal-ledger.ts`) with
+  Android's checks. See
+  [Implementation differences](implementation-differences.md) for what
+  desktop counts as transport evidence and how its job joins a renewal.
 
 ## Behavior and platform boundary
 
@@ -411,21 +892,17 @@ jobs.
 
 ### Size
 
-The model is most of the shipped code, so the release build keeps it small
-without changing behavior:
+The model and the core's exported types are most of the shipped code, so the
+release build keeps them small without changing behavior or losing names:
 
-- `tachiai-model` is built with `opt-level = "z"` in one codegen unit
-  (`Cargo.toml`). None of it is hot. The playback core keeps the default
-  level, at which its own module is smaller.
+- `tachiai-model` and `tachiai-core` are built with `opt-level = "z"` in one
+  codegen unit (`Cargo.toml`). None of it is hot.
 - The model is its own WebAssembly module, so the viewer, which loads only
   `tachiai_core_web`, does not download it.
-- wasm-bindgen removes the name section (`--remove-name-section`), a quarter
-  of each module. Wasm stack traces then show function indexes rather than
-  Rust names; rebuild without the flag to debug one.
-- The Android libraries are linked with `-C strip=symbols`, keeping only the
-  dynamic symbols that JNA needs; the Android Gradle plugin would otherwise
-  package the static symbol table. The host library keeps its symbols, as
-  UniFFI's generator reads the bindings' metadata from them.
+- Every build keeps its function names, so stack traces show Rust names: the
+  WebAssembly modules keep their name section and the Android libraries their
+  symbol tables (user decision, 2026-12-03, that readable traces matter more
+  than a few megabytes).
 
 Link-time optimization and `wasm-opt` were measured and left out: LTO saved
 nothing over one codegen unit, and `wasm-opt -Oz` made the gzip-compressed

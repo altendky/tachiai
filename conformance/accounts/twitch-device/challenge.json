@@ -1,0 +1,76 @@
+{
+  "function": "twitch_device_challenge",
+  "description": "A device challenge's lifetime and poll interval (parseDeviceChallenge; TwitchDeviceAuthorizationTest).",
+  "cases": [
+    {
+      "name": "a minute's challenge polled every five seconds",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"integer","value":5}},
+      "expected": {"expiresMs":60000,"intervalMs":5000}
+    },
+    {
+      "name": "a missing interval defaults to five seconds",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"omitted"}},
+      "expected": {"expiresMs":60000,"intervalMs":5000}
+    },
+    {
+      "name": "the longest lifetime and interval",
+      "input": {"expiresIn":{"kind":"integer","value":3600},"interval":{"kind":"integer","value":300}},
+      "expected": {"expiresMs":3600000,"intervalMs":300000}
+    },
+    {
+      "name": "the shortest lifetime and interval",
+      "input": {"expiresIn":{"kind":"integer","value":1},"interval":{"kind":"integer","value":1}},
+      "expected": {"expiresMs":1000,"intervalMs":1000}
+    },
+    {
+      "name": "a zero lifetime is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":0},"interval":{"kind":"integer","value":5}},
+      "expected": null
+    },
+    {
+      "name": "a lifetime past an hour is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":3601},"interval":{"kind":"integer","value":5}},
+      "expected": null
+    },
+    {
+      "name": "a fractional lifetime is malformed",
+      "input": {"expiresIn":{"kind":"other"},"interval":{"kind":"integer","value":5}},
+      "expected": null
+    },
+    {
+      "name": "a missing lifetime is malformed",
+      "input": {"expiresIn":{"kind":"omitted"},"interval":{"kind":"integer","value":5}},
+      "expected": null
+    },
+    {
+      "name": "a null lifetime is malformed",
+      "input": {"expiresIn":{"kind":"null"},"interval":{"kind":"integer","value":5}},
+      "expected": null
+    },
+    {
+      "name": "a negative interval is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"integer","value":-1}},
+      "expected": null
+    },
+    {
+      "name": "an interval past 300 seconds is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"integer","value":301}},
+      "expected": null
+    },
+    {
+      "name": "a zero interval is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"integer","value":0}},
+      "expected": null
+    },
+    {
+      "name": "a null interval is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"null"}},
+      "expected": null
+    },
+    {
+      "name": "a fractional interval is malformed",
+      "input": {"expiresIn":{"kind":"integer","value":60},"interval":{"kind":"other"}},
+      "expected": null
+    }
+  ]
+}

@@ -1,18 +1,36 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import { type TimingCore } from './player';
+import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
-import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type Side } from './pair';
+import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type PairObservation, type Side } from './pair';
 import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } from './quality';
-import { controlDockWidth, reservingPanel, viewerLayout, type ViewerLayout } from './viewer-layout';
+import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
+  type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetAction, pairOffsetView } from './pair-offset';
 import { feedPane } from './feed-pane';
+import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
+  adjustmentText, markStatus, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
+import { mediaKey, moved, remoteKey } from './viewer-transport';
+import { eventMarkText, liveNoticeText, resumingText, skipAmountText, skipRefusalText, startOverText, transportPositionDescription,
+  transportPositionText } from './timing-text';
+import type { PairMove, TransportTarget } from './pair';
+import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
+// The route engine's pane text for a feed (by its source id) during a route
+// switch. Its Status line comes through routeName, and its brief notice
+// ("Now using Tokyo 2") through announce.
+export interface SharedViewerRoutes {
+  pane(id: string | undefined): string | undefined;
+}
 export interface SharedViewerOptions extends PairBootstrap {
   picker?: boolean;
+  // A selected feed's current route for Status (#732): its name, or the route
+  // engine's line while it is tried or switched; none omits its line.
+  routeName?(sourceId: string): string | undefined;
+  routes?: SharedViewerRoutes;
   onStopped?(cleanupConfirmed: boolean, failed: boolean): void;
 }
 export interface SharedViewer {
@@ -20,6 +38,9 @@ export interface SharedViewer {
   readonly ready: Promise<void>;
   watch(selection: Readonly<Record<Side, string | undefined>>): Promise<void>;
   stop(background?: boolean): Promise<void>;
+  // An owner announcement (Android's announce), such as "Now using Tokyo 2":
+  // a brief notice that stays first while it is shown.
+  announce(message: string): void;
   dispose(): void;
 }
 let corePromise: Promise<TimingCore> | undefined;
@@ -32,15 +53,26 @@ function loadCore(): Promise<TimingCore> {
   })();
 }
 
+// The Status panel shows plain text. Tests read the mounted viewer's closed
+// observation here instead; no control or page shows it.
+let mounted: PairFixture | undefined;
+export const mountedViewerObservation = (): PairObservation | undefined => mounted?.observe();
+
+// Keys that reveal the hidden overlay without acting, as Android's remote
+// keys: the arrows and Select (Enter). The first press is consumed.
+const REVEAL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
+// A touch double tap's interval, as Android's default double-tap timeout.
+const DOUBLE_TAP_MS = 300;
+
 export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise<SharedViewer> {
   const core = await loadCore(), fixtures = bootstrap.sources;
   const events = new AbortController(), generated: HTMLElement[] = [];
-  const handlers = ['onclick', 'onchange', 'oninput', 'onpointerdown', 'onpointermove', 'onpointerup', 'onpointercancel', 'onlostpointercapture'] as const;
+  const handlers = ['onclick', 'onchange', 'oninput', 'onpointerdown', 'onpointermove', 'onpointerup', 'onpointercancel', 'onlostpointercapture', 'oncancel', 'onclose'] as const;
   const touched = new Map<HTMLElement, Map<string, unknown>>();
   const element = <T extends HTMLElement>(id: string): T => {
     const value = document.getElementById(id) as T;
     if (!value) throw new Error('Viewer controls unavailable.');
-    if (!touched.has(value)) touched.set(value, new Map(handlers.map(key => [key, value[key]])));
+    if (!touched.has(value)) touched.set(value, new Map(handlers.map(key => [key, value[key as keyof HTMLElement]])));
     return value;
   };
   let disposed = false, failed = false, stopped = false, stopping: Promise<void> | undefined;
@@ -50,6 +82,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   let controls = true;
   let panel: ViewerHistoryPanel | undefined;
   let menu = false;
+  // "Stop playback?" is open (#617).
+  let confirming = false;
+  // ⋯ More's layout choice for this viewer session; the window's shape otherwise.
+  let layoutOverride: boolean | undefined;
   let idle: number | undefined;
   let repeat: number | undefined;
   let held: number | undefined;
@@ -58,11 +94,34 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const resetGestures = new Set<() => void>();
   let renderedRevision: number | undefined;
   let renderedPlaying = false;
+  // The Watch whose viewer is shown; a new one starts its own status and notices.
+  let openedRevision: number | undefined;
   let pair: PairFixture;
   let navigation: ViewerHistory | undefined;
-  const stage = element('stage');
-  let measuredLayout: ViewerLayout | undefined;
-  const landscape = () => window.innerWidth > window.innerHeight;
+  const stage = element('stage'), dock = element('dock'), dialog = element<HTMLDialogElement>('stop-dialog');
+  const transport = element<HTMLButtonElement>('transport');
+  let measuredLayout: ViewerOverlayPlan | undefined;
+  // Bar heights while the overlay is hidden, where it would appear.
+  let barHeights = { top: 0, bottom: 0 };
+  // The pair's status in Android's words, for Status and its notices.
+  let playbackStatus = PLAY_REQUESTED;
+  const notices = new ViewerStatusNotices();
+  let noticeTimer: number | undefined, fadeTimer: number | undefined;
+  // Keyboard focus (#617, #656): the last focused bar control to restore on a
+  // reveal, never Stop; a focused control that became disabled, restored once
+  // it is enabled again; Play/Pause when the viewer first opens.
+  let overlayFocus: string | undefined, pendingFocus: string | undefined, startFocusPending = false;
+  // A reveal key press, consumed with its repeats until it is released.
+  let revealKey: string | undefined;
+  // Replay and live navigation (#655, #660): the shown target, a pending
+  // scrub, this viewer's settling skip, presses queued behind it, and the
+  // touch tap gesture.
+  let shownTarget: TransportTarget | undefined;
+  let scrubbingMs: number | undefined, scrubTouch = false, scrubTimer: number | undefined, scrubKeyAt: number | undefined;
+  let skipInFlight = false, queuedSkipMs = 0, liveQueued = false, expectedPositionMs: number | undefined;
+  let tapState: ViewerTapState = { windowMs: DOUBLE_TAP_MS, pendingTapMs: null, lastSkipMs: null };
+  let tapTimer: number | undefined;
+  const landscape = () => layoutOverride ?? window.innerWidth > window.innerHeight;
   const clearIdle = () => { clearTimeout(idle); idle = undefined; };
   const stopRepeat = (cancelled = true, pointerId?: number) => {
     if (pointerId !== undefined && repeatOwner?.pointerId !== pointerId) return;
@@ -87,6 +146,33 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (wakeWanted && !disposed) wakeLock = lock; else void lock.release().catch(() => {});
     }, () => { wakeRequested = false; wakeRefused = true; });
   };
+  const label = (state: PairObservation, side: Side) =>
+    `${side} · ${fixtures.find((source) => source.id === state.selected[side])?.label ?? 'No source selected'}`;
+  const shown = (value: HTMLElement) => value.getClientRects().length > 0;
+  const keyboardFocus = () => {
+    const focused = document.activeElement;
+    return focused instanceof HTMLElement && dock.contains(focused) && focused.matches(':focus-visible') ? focused : undefined;
+  };
+  // A control with keyboard focus, or one waiting to get it back, keeps the overlay.
+  const focusHeld = () => pendingFocus !== undefined || keyboardFocus() !== undefined;
+
+  // Android's brief notice: shown for 3 s, then a 300 ms fade. None while
+  // Status is open, which already shows it.
+  const clearNotice = () => {
+    clearTimeout(noticeTimer); clearTimeout(fadeTimer); noticeTimer = fadeTimer = undefined;
+    const notice = element('viewer-notice'); notice.textContent = ''; delete notice.dataset.state;
+  };
+  const showNotice = (message: string) => {
+    if (panel === 'status') return;
+    clearNotice();
+    const notice = element('viewer-notice');
+    notice.textContent = message; notice.dataset.state = 'shown';
+    noticeTimer = window.setTimeout(() => {
+      notice.dataset.state = 'fading';
+      fadeTimer = window.setTimeout(() => { notice.textContent = ''; delete notice.dataset.state; }, NOTICE_FADE_MS);
+    }, NOTICE_SHOWN_MS);
+  };
+  const setStatus = (value: string | undefined) => { if (value === undefined || disposed) return; playbackStatus = value; render(); };
 
   const layout = () => {
     if (!pair) return;
@@ -94,57 +180,84 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (state.mode !== 'viewer' || renderedRevision !== pair.revision) resetPointers();
     renderedRevision = pair.revision;
     if (state.mode !== 'viewer') return;
-    const viewer = element('viewer'), dock = element('dock'), body = element('panel-body');
+    const viewer = element('viewer'), body = element('panel-body');
     const usableTop = viewer.getBoundingClientRect().top + window.scrollY;
     viewer.style.height = `${Math.max(0, window.innerHeight - usableTop)}px`;
     const { width, height } = viewer.getBoundingClientRect();
-    dock.style.width = `${controlDockWidth(width, landscape(), panel !== undefined)}px`;
-    // Lifting the cap to measure leaves nothing to scroll, which resets the
-    // panel's scroll. This runs on every render during playback, so a reader
-    // further down a panel such as Status was thrown back to the top.
+    if (!dock.hidden) barHeights = { top: element('top-bar').getBoundingClientRect().height, bottom: element('bottom-bar').getBoundingClientRect().height };
+    const open = panel !== undefined, side = viewerSideSheet(width, landscape(), open);
+    const padding = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
+    const sheetWidth = viewerSheetWidth(width, landscape(), open, padding);
+    // Measuring lifts the fitted height. The panel's scroll is kept, so a
+    // reader further down a panel such as Status is not thrown back to the top.
     const scrollTop = body.scrollTop;
-    body.style.maxHeight = 'none';
-    const toolbarHeight = dock.querySelector('nav')!.getBoundingClientRect().height;
-    dock.style.setProperty('--toolbar-height', `${toolbarHeight}px`);
-    const next = viewerLayout(width, height, landscape(), panel !== undefined, controls, state.fitVideo,
-      toolbarHeight, body.getBoundingClientRect().height, reservingPanel(panel));
-    body.style.maxHeight = `${next.bodyCap}px`;
+    body.style.width = `${sheetWidth}px`; body.style.height = '';
+    body.style.maxHeight = `${viewerSheetCap(height, barHeights.top, barHeights.bottom)}px`;
+    const sheetHeight = open && !body.hidden ? body.getBoundingClientRect().height : 0;
+    const next = viewerOverlayPlan(width, height, landscape(), controls, panelSpace(panel), state.fitVideo,
+      barHeights.top, barHeights.bottom, sheetWidth, sheetHeight, side);
+    if (next.sheet) Object.assign(body.style, { left: `${next.sheet.left}px`, top: `${next.sheet.top}px`,
+      width: `${next.sheet.width}px`, height: `${next.sheet.height}px` });
     body.scrollTop = scrollTop;
-    if (measuredLayout && [next.stage.width, next.stage.height, next.floatingRight, next.floatingBottom].some((value, i) =>
-      value !== [measuredLayout!.stage.width, measuredLayout!.stage.height, measuredLayout!.floatingRight, measuredLayout!.floatingBottom][i])) resetPointers();
+    const geometry = (plan: ViewerOverlayPlan) => [plan.stage.width, plan.stage.height, plan.floatingTop, plan.floatingRight, plan.floatingBottom];
+    if (measuredLayout && geometry(next).some((value, i) => value !== geometry(measuredLayout!)[i])) resetPointers();
     measuredLayout = next;
     stage.style.width = `${next.stage.width}px`; stage.style.height = `${next.stage.height}px`;
-    dock.dataset.position = next.sideDock ? 'side' : 'bottom';
+    dock.dataset.position = next.sheet && side ? 'side' : 'bottom';
+    dock.style.setProperty('--top-bar-height', `${barHeights.top}px`);
     const aspect = (side: Side) => {
       const feed = state.feeds[side];
       return feed && feed.width > 0 && feed.height > 0 ? feed.width / feed.height : 16 / 9;
     };
     const bounds = pairBounds(next.stage.width, next.stage.height, landscape(), state.primary,
-      state.floating, aspect('A'), aspect('B'), next.floatingRight, next.floatingBottom);
+      state.floating, aspect('A'), aspect('B'), next.floatingRight, next.floatingBottom, next.floatingTop);
     // A single feed fills the stage in every orientation; its empty slot has no pane.
     if (!pair.paired) for (const side of SIDES) bounds[side] = { left: 0, top: 0, width: next.stage.width, height: next.stage.height };
     for (const side of SIDES) {
       const pane = element(`pane-${side}`), rect = bounds[side];
       Object.assign(pane.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
         height: `${rect.height}px`, zIndex: landscape() && side !== state.primary ? '1' : '0' });
+      // The pane's message and recovery stay clear of visible bars and panels.
+      const insets = viewerPaneInsets(rect, next.floatingTop, next.floatingRight, next.floatingBottom);
+      element(`message-${side}`).style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px 0`;
+    }
+    // Notices are centred over the video, below where the top bar appears.
+    const notice = element('viewer-notice');
+    Object.assign(notice.style, { top: `${barHeights.top + 8}px`, left: `${next.stage.width / 2}px`,
+      maxWidth: `${Math.min(480, Math.max(0, next.stage.width - 32))}px` });
+  };
+
+  const restoreFocus = (target: HTMLElement | undefined) => {
+    for (const candidate of [target, transport, ...element('top-bar').querySelectorAll<HTMLButtonElement>('button:not(#stop)')]) {
+      if (candidate && shown(candidate) && !(candidate as HTMLButtonElement).disabled) { candidate.focus(); return; }
     }
   };
 
   const renderPresentation = () => {
     const state = pair.observe();
+    const viewing = state.mode === 'viewer';
+    if (viewing && openedRevision !== pair.revision) {
+      // A fresh Watch: its opening status is not announced (#656).
+      openedRevision = pair.revision; notices.reset(); clearNotice(); playbackStatus = PLAY_REQUESTED;
+      overlayFocus = pendingFocus = undefined; startFocusPending = true;
+    } else if (!viewing && openedRevision !== undefined) {
+      openedRevision = undefined; layoutOverride = undefined; confirming = false;
+      notices.reset(); clearNotice(); overlayFocus = pendingFocus = undefined; startFocusPending = false;
+    }
     if (renderedPlaying && !state.desiredPlaying) controls = true;
     renderedPlaying = state.desiredPlaying;
-    navigation?.update({ mode: state.mode, presentation: pair.revision, controls, panel, menu });
-    keepAwake(state.mode === 'viewer');
+    navigation?.update({ mode: state.mode, presentation: pair.revision, controls, panel, menu, confirm: confirming });
+    keepAwake(viewing);
     element('picker').hidden = bootstrap.picker === false || state.mode !== 'sources';
-    element('viewer').hidden = state.mode !== 'viewer';
+    element('viewer').hidden = !viewing;
     if (bootstrap.picker !== false) {
       element<HTMLButtonElement>('watch').disabled = !state.watchAllowed || navigation?.pending === true;
       for (const source of fixtures) for (const side of SIDES) {
         element<HTMLInputElement>(`source-${side}-${source.id}`).checked = state.selected[side] === source.id;
       }
     }
-    element('dock').hidden = !controls;
+    const focused = keyboardFocus();
+    dock.hidden = !controls;
     element('audio-panel').hidden = panel !== 'audio';
     element('timing-panel').hidden = panel !== 'timing';
     element('status-panel').hidden = panel !== 'status';
@@ -152,46 +265,76 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('panel-body').hidden = panel === undefined;
     element('panel-title').textContent = panel ? `${{ audio: 'Audio', timing: 'Timing', status: 'Status', quality: 'Quality' }[panel]} controls` : '';
     // Fit applies only to a panel that keeps its own space.
-    element('fit-video').hidden = !reservingPanel(panel);
+    element('fit-video').hidden = panelSpace(panel) !== 'reserve';
     element('fit-video').textContent = `Fit video: ${state.fitVideo ? 'on' : 'off'}`;
     element('fit-video').setAttribute('aria-pressed', String(state.fitVideo));
     element('more-menu').hidden = !menu;
+    element('more').setAttribute('aria-expanded', String(menu));
     // Pair-only controls are absent for a single feed, as in NativePairViewer:
     // Timing, the A ↔ B mix, Centre mix, the other slot's mute and Swap.
-    const paired = state.mode !== 'viewer' || pair.paired;
+    const paired = !viewing || pair.paired;
     element('timing').hidden = !paired;
-    element('dock').querySelector('nav')!.style.gridTemplateColumns = paired ? '' : 'repeat(5, minmax(48px, 1fr))';
-    for (const id of ['toward-A', 'centre', 'toward-B', 'swap']) element(id).hidden = !paired;
-    element('balance').closest('label')!.hidden = !paired;
-    element('transport').textContent = state.desiredPlaying ? 'Pause' : 'Play';
-    element<HTMLButtonElement>('transport').disabled = state.busy;
+    for (const id of ['toward-A', 'centre', 'toward-B', 'swap', 'mix-row']) element(id).hidden = !paired;
+    element('mix-label').hidden = !paired;
+    element('layout-toggle').textContent = paired ? landscape() ? 'Portrait / stacked layout' : 'Landscape / PiP layout' :
+      landscape() ? 'Portrait layout' : 'Landscape layout';
+    element('stop-menu').textContent = paired ? 'Stop both' : 'Stop playback';
+    transport.textContent = state.desiredPlaying ? 'Pause' : 'Play';
+    // Play/Pause waits for a feed that is ready.
+    transport.disabled = state.busy || !SIDES.some((side) => state.feeds[side]?.state === 'ready');
+    renderTransport(state);
     element<HTMLInputElement>('overall').value = String(state.mix.overall);
     element<HTMLInputElement>('balance').value = String(state.mix.balance);
+    // Android's Audio readouts and its labels, which name the feeds.
+    element('overall-label').textContent = `Overall · ${state.mix.overall}%`;
+    element('mix-label').textContent = `Mix A ↔ B · ${state.mix.balance}% toward B (50% = equal)`;
+    const labels = { A: label(state, 'A'), B: label(state, 'B') };
+    const marks = pair.markView();
+    element('mark-result').textContent = eventMarkText(marks.notice);
+    element('mark-result').setAttribute('aria-label', `Event marks for ${labels.A} and ${labels.B}: ${element('mark-result').textContent}`);
+    element('balance').setAttribute('aria-label', `Mix: ${labels.A} to ${labels.B}; centre is equal`);
+    element('toward-A').setAttribute('aria-label', `Mix one percent toward ${labels.A}; hold to repeat`);
+    element('toward-B').setAttribute('aria-label', `Mix one percent toward ${labels.B}; hold to repeat`);
+    const feedsAvailable: Array<[string, boolean]> = [];
     for (const side of SIDES) {
-      const feed = state.feeds[side], shown = paired || state.selected[side] !== undefined;
-      element(`pane-${side}`).hidden = !shown;
-      element(`mute-${side}`).hidden = !shown;
-      for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !shown;
-      const label = fixtures.find((source) => source.id === state.selected[side])?.label ?? side;
-      element(`chip-${side}`).textContent = `${side} · ${label}`;
-      // Android's feed message and recovery action (#971); the action names its feed.
-      const view = feedPane({ ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
+      const feed = state.feeds[side], selected = paired || state.selected[side] !== undefined, other: Side = side === 'A' ? 'B' : 'A';
+      element(`pane-${side}`).hidden = !selected;
+      element(`mute-${side}`).hidden = !selected;
+      for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !selected;
+      // Android's feed message and recovery action (#971); both name their feed.
+      const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
-        notAiringCheckedAt: state.notAiringCheckedAt[side] }, Date.now());
-      element(`message-${side}`).hidden = view.hidden;
-      element(`message-${side}`).querySelector('span')!.textContent = view.text;
+        notAiringCheckedAt: state.notAiringCheckedAt[side], route: bootstrap.routes?.pane(state.selected[side]) }, Date.now());
+      if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);
+      // A replay seeking to its remembered position (#655 part 2).
+      const resuming = state.resuming[side] !== undefined && view.hidden && !view.action;
+      element(`message-${side}`).hidden = view.hidden && !resuming;
+      const message = element(`message-${side}`).querySelector('span')!;
+      const text = resuming ? resumingText(core, state.resuming[side]!) : view.text;
+      message.textContent = text;
+      message.setAttribute('aria-label', `${labels[side]}: ${text}`);
       const recovery = element<HTMLButtonElement>(`retry-${side}`);
       recovery.hidden = !view.action;
       recovery.textContent = view.action?.label ?? '';
-      if (view.action) recovery.setAttribute('aria-label', `${side} · ${label} · ${view.action.label}`);
+      if (view.action) recovery.setAttribute('aria-label', `${labels[side]} · ${view.action.label}`);
       else recovery.removeAttribute('aria-label');
       recovery.disabled = !view.action?.enabled;
       const muted = side === 'A' ? state.mix.muteA : state.mix.muteB;
       element(`mute-${side}`).textContent = `${muted ? 'Unmute' : 'Mute'} ${side}`;
+      element(`mute-${side}`).setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} ${labels[side]}`);
       element(`mute-${side}`).setAttribute('aria-pressed', String(muted));
-      for (const button of element(`advance-${side}`).querySelectorAll('button')) {
-        button.disabled = state.busy || state.savingQuality || !SIDES.every((candidate) => state.feeds[candidate]?.state === 'ready');
+      // Android's rows: "Advance <feed>", its steps and Mark (#973).
+      element(`advance-${side}-label`).textContent = `Advance ${labels[side]}`;
+      for (const button of element(`advance-${side}`).querySelectorAll<HTMLButtonElement>('button[data-step]')) {
+        button.disabled = state.busy || state.skipping || state.savingQuality || !SIDES.every((candidate) => state.feeds[candidate]?.state === 'ready');
+        button.setAttribute('aria-label', `Advance ${labels[side]} by ${button.textContent} relative to ${labels[other]}`);
       }
+      const mark = element<HTMLButtonElement>(`mark-${side}`), marked = marks.marked[side];
+      mark.textContent = marked ? 'Marked' : 'Mark';
+      mark.setAttribute('aria-label', `Mark matching event in feed ${labels[side]}`);
+      mark.setAttribute('aria-pressed', String(marked));
+      mark.setAttribute('aria-description', marked ? 'Event marked; activate to clear both marks' : 'Event not marked');
+      mark.disabled = state.busy || state.skipping || !(marked || marks.canMark);
       for (const kind of ['video', 'audio'] as const) {
         const field = `quality-${side}-${kind}`, read = pair.readQuality(side, kind), control = feed?.quality[kind];
         const select = element<HTMLSelectElement>(field);
@@ -209,7 +352,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         } else select.querySelector('option[value="unavailable"]')?.remove();
         select.value = read.feedOverride === undefined ? 'inherit' : read.feedOverride === null ? 'auto' : index < 0 ? 'unavailable' : String(index);
         const title = kind === 'video' ? 'Video' : 'Audio';
-        select.setAttribute('aria-label', `${side} · ${label} ${title} quality`);
+        select.setAttribute('aria-label', `${labels[side]} ${title} quality`);
         const observed = feed?.playheadFormats[kind];
         element(`${field}-readback`).textContent = `${read.scope} · requested: ${qualityTitle(read.effective)}\n` +
           `Observed ${title} (buffered at playhead): ${observedQualityTitle(observed)}`;
@@ -225,9 +368,24 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         element<HTMLButtonElement>(`${field}-reset`).disabled = !enabled;
       }
     }
-    element('adjustment').textContent = `${state.adjustmentValid ? 'Requested adjustment' : 'Timing anchor invalid after recovery'}: ${state.requestedAdjustmentMs} ms · not measured synchronization.`;
+    const adjustment = adjustmentText(pair.paired && SIDES.every(side => state.feeds[side] !== undefined),
+      state.adjustmentValid, state.requestedAdjustmentMs);
+    element('adjustment').textContent = adjustment;
+    element('adjustment').setAttribute('aria-label', `${labels.A} relative to ${labels.B}: ${adjustment}`);
     renderOffset(state);
-    element('observations').textContent = JSON.stringify(state, null, 2);
+    // Status (#732): the play status, the requested adjustment, each selected
+    // feed's route and its quality, as plain text.
+    const selectedSides = SIDES.filter(side => state.selected[side] !== undefined);
+    element('observations').textContent = statusDetails(playbackStatus, adjustment,
+      selectedSides.map(side => [side, bootstrap.routeName?.(state.selected[side]!)] as const),
+      selectedSides.map(side => [side, state.feeds[side]] as const));
+    // A status change or a feed becoming unavailable or ready shows briefly.
+    if (viewing) {
+      // Resumed positions and moves refused after they were sought.
+      for (const message of pair.takeAnnouncements()) showNotice(notices.hold(message, performance.now()));
+      const notice = notices.observe(playbackStatus, feedsAvailable, performance.now());
+      if (notice !== undefined) showNotice(notice);
+    }
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
       state.qualityStore === 'failed' ? 'Saved quality defaults could not be read. Nothing was replaced. Close and reopen to retry.' :
         state.mode === 'sources' && state.status === 'stopped' ? 'Timing core ready' : state.status;
@@ -241,8 +399,23 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       `Stream ${state.qualityMessage.startsWith('video') ? 'video' : 'audio'} default saved. Feed overrides stay in this session.`;
     if (state.qualityMessage?.endsWith('-reset')) element('quality-message').textContent =
       `Stream ${state.qualityMessage.startsWith('video') ? 'video' : 'audio'} default reset to Auto. Feed overrides stay in this session.`;
-    if (!controls || panel || menu || !state.desiredPlaying || state.mode !== 'viewer') clearIdle();
-    else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; hide(); }, 4000);
+    // "Stop playback?" with Keep watching focused (#617).
+    if (!viewing) confirming = false;
+    if (confirming && !dialog.open) { dialog.showModal(); element('keep-watching').focus(); }
+    else if (!confirming && dialog.open) dialog.close();
+    // A focused control that became disabled gets its focus back once enabled (#617).
+    if (focused && (focused as HTMLButtonElement).disabled) pendingFocus = focused.id;
+    if (pendingFocus !== undefined && viewing && !confirming) {
+      const target = document.getElementById(pendingFocus) as HTMLButtonElement | null;
+      if (!target || !dock.contains(target) || !shown(target) && controls) pendingFocus = undefined;
+      else if (!target.disabled && shown(target)) { pendingFocus = undefined; if (document.activeElement !== target) target.focus(); }
+    }
+    // Focus starts on Play/Pause once it can take it, until focus moves (#656).
+    if (startFocusPending && viewing && controls && !panel && !menu && !confirming && !transport.disabled) {
+      startFocusPending = false; if (!keyboardFocus()) transport.focus();
+    }
+    if (!controls || panel || menu || confirming || !state.desiredPlaying || !viewing || focusHeld() || scrubbingMs !== undefined) clearIdle();
+    else if (idle === undefined) idle = window.setTimeout(() => { idle = undefined; if (!focusHeld()) hide(); }, 4000);
     layout();
   };
 
@@ -260,19 +433,30 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     }
   };
   const reveal = () => { controls = true; clearIdle(); render(); };
-  const hide = () => { stopRepeat(); clearIdle(); controls = false; panel = undefined; menu = false; render(); };
+  const hide = () => {
+    if (scrubbingMs !== undefined) return;
+    const focused = keyboardFocus();
+    if (focused && focused.id !== 'stop' && focused.closest('#top-bar, #bottom-bar')) overlayFocus = focused.id;
+    stopRepeat(); clearIdle(); controls = false; panel = undefined; menu = false; render();
+  };
   const toggle = (name: typeof panel) => {
     if (name === 'timing' && !pair.paired) return;
     stopRepeat(); menu = false; panel = panel === name ? undefined : name;
     element('panel-body').scrollTop = 0; reveal();
   };
+  // Back, Escape, ‹ Stop and ⋯ Stop ask first; stops the app makes itself don't.
+  const askStop = () => {
+    if (pair.observe().mode !== 'viewer') return;
+    stopRepeat(); menu = false; confirming = true; render();
+  };
+  const keepWatching = () => { if (!confirming) return; confirming = false; render(); };
   const sources = (background = false): Promise<void> => {
     if (bootstrap.picker !== false) {
-      stopRepeat(); clearIdle(); panel = undefined; menu = false; controls = true;
+      stopRepeat(); clearIdle(); panel = undefined; menu = false; confirming = false; controls = true;
       return pair.stop(background);
     }
     if (!stopping) stopping = Promise.resolve().then(async () => {
-      stopRepeat(); clearIdle(); panel = undefined; menu = false; controls = true;
+      stopRepeat(); clearIdle(); panel = undefined; menu = false; confirming = false; controls = true;
       try {
         await pair.stop(background);
         if (!pair.cleanupConfirmed) throw new Error('Viewer cleanup unconfirmed.');
@@ -285,6 +469,20 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     return stopping;
   };
   const back = () => { stopRepeat(); navigation?.back(); };
+  // The viewer's own transport and timing commands report in Android's words.
+  const play = async () => { const result = await pair.play(); setStatus(playStatus(result)); return result; };
+  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(result)); return result; };
+  const timing = (result: Promise<CommandResult>, stepMs: number) => {
+    // A step that dispatched holds both until its target settles.
+    if (pair.observe().busy) setStatus(TIMING_HOLDING);
+    void result.then(value => setStatus(timingStatus(value, stepMs, pair.lastTiming)));
+  };
+  // Mark: a second mark that requested an alignment reports it as Android's.
+  const markEvent = (side: Side) => {
+    const result = pair.mark(side);
+    if (pair.observe().busy) setStatus(MARK_HOLDING);
+    void result.then(value => { const attempt = pair.lastTiming; if (attempt?.kind === 'align') setStatus(markStatus(value, attempt)); });
+  };
 
   for (const side of SIDES) for (const kind of ['video', 'audio'] as const) {
     const id = `quality-${side}-${kind}`, field = document.createElement('fieldset'), legend = document.createElement('legend');
@@ -326,12 +524,231 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     offsetToggle.setAttribute('aria-pressed', String(view.on));
     offsetToggle.setAttribute('aria-label', `Pair offset for ${a} and ${b}: ${view.toggle}`);
     offsetToggle.setAttribute('aria-description', view.stateDescription);
-    offsetToggle.disabled = state.busy || pairOffsetAction(value) === undefined ||
+    offsetToggle.disabled = state.busy || state.skipping || pairOffsetAction(value) === undefined ||
       !SIDES.every(side => state.feeds[side]?.state === 'ready');
     offsetReadback.textContent = view.text;
   };
+
+  // Replay and live navigation (#655, #660): the position row (the target
+  // feed's title, its time and the scrub bar) above ⏪ 1 min, ⏪ 10 s,
+  // Play/Pause, 10 s ⏩, 1 min ⏩ and Live in the bottom band, as Android's.
+  const constants = core.timingConstants();
+  const positionRow = document.createElement('div'), positionLine = document.createElement('div');
+  const positionTitle = document.createElement('span'), positionTime = document.createElement('span');
+  const scrub = document.createElement('input'), transportRow = document.createElement('div');
+  positionRow.id = 'position-row'; positionTitle.id = 'position-title'; positionTime.id = 'position-time';
+  scrub.id = 'scrub'; scrub.type = 'range'; scrub.min = '0'; scrub.max = '1'; scrub.step = '1';
+  transportRow.id = 'transport-row'; positionRow.hidden = true;
+  positionLine.append(positionTitle, positionTime); positionRow.append(positionLine, scrub);
+  const skipButtons = [-constants.skipLongMs, -constants.skipShortMs, constants.skipShortMs, constants.skipLongMs].map(delta => {
+    const button = document.createElement('button'), long = Math.abs(delta) >= 60_000, amount = long ? '1 min' : '10 s';
+    button.id = `skip-${delta < 0 ? 'back' : 'forward'}-${long ? 'long' : 'short'}`; button.className = 'skip'; button.hidden = true;
+    button.textContent = delta < 0 ? `⏪ ${amount}` : `${amount} ⏩`;
+    button.setAttribute('aria-label', `${delta < 0 ? 'Back' : 'Forward'} ${long ? '1 minute' : '10 seconds'}`);
+    button.onclick = () => { requestSkip(delta, false); reveal(); };
+    return button;
+  });
+  const liveButton = document.createElement('button');
+  liveButton.id = 'live'; liveButton.textContent = 'Live'; liveButton.setAttribute('aria-label', 'Live'); liveButton.hidden = true;
+  liveButton.onclick = () => { reveal(); goLive(); };
+  transportRow.append(skipButtons[0], skipButtons[1], transport, skipButtons[2], skipButtons[3], liveButton);
+  element('bottom-bar').append(positionRow, transportRow);
+  // ⋯ More: Start over first; each live feed's own Back to live before Stop.
+  const startOverItem = document.createElement('button');
+  startOverItem.id = 'start-over'; startOverItem.setAttribute('role', 'menuitem'); startOverItem.textContent = 'Start over'; startOverItem.hidden = true;
+  startOverItem.onclick = () => { menu = false; reveal(); startOver(); };
+  element('more-menu').prepend(startOverItem);
+  const backToLiveItems = {} as Record<Side, HTMLButtonElement>;
+  for (const side of SIDES) {
+    const item = backToLiveItems[side] = document.createElement('button');
+    item.id = `back-to-live-${side}`; item.setAttribute('role', 'menuitem'); item.hidden = true;
+    item.onclick = () => { menu = false; reveal(); const result = pair.backToLive(side); if (moved(result.plan)) skipDispatched(undefined); render(); };
+    element('more-menu').insertBefore(item, element('stop-menu'));
+  }
+  generated.push(positionRow, transportRow, startOverItem, ...Object.values(backToLiveItems));
+
+  const sourceLabel = (state: PairObservation, side: Side) => fixtures.find(source => source.id === state.selected[side])?.label ?? side;
+  const positionText = (ms: number, target: TransportTarget) => transportPositionText(core, core.transportPosition(ms, target.durationMs, target.live));
+  const positionDescription = (ms: number, target: TransportTarget) =>
+    transportPositionDescription(core, core.transportPosition(ms, target.durationMs, target.live));
+  const flashPosition = (deltaMs: number, positionMs: number, target: TransportTarget) =>
+    showNotice(`${skipAmountText(core.skipAmount(deltaMs))} · ${positionText(positionMs, target)}`);
+  // Why a move moved nothing; a pair that refused after holding names its reason.
+  const refusal = (result: PairMove, forward: boolean, live = false): string | undefined => {
+    if (!moved(result.plan) && result.reason) return `${result.reason}; neither feed moved.`;
+    const value = core.skipRefusal(result.plan, forward, pair.paired, live);
+    return value ? skipRefusalText(value) : undefined;
+  };
+  const skipDispatched = (positionMs: number | undefined) => { skipInFlight = true; expectedPositionMs = positionMs; };
+  // Keys, taps, buttons and the scrub bar all skip here. While this viewer's
+  // own skip settles, further presses add up and run next.
+  const requestSkip = (deltaMs: number, flash: boolean) => {
+    const state = pair.observe(), target = state.transport;
+    if (state.mode !== 'viewer' || !target) return;
+    if (skipInFlight && state.skipping) {
+      queuedSkipMs = Number.isSafeInteger(queuedSkipMs + deltaMs) ? queuedSkipMs + deltaMs : queuedSkipMs;
+      const end = target.live ? target.durationMs : Math.max(0, target.durationMs - constants.skipEndMarginMs);
+      if (flash) flashPosition(deltaMs, Math.min(Math.max((expectedPositionMs ?? target.positionMs) + queuedSkipMs, 0), end), target);
+      return;
+    }
+    if (state.busy) { showNotice('Wait for the current adjustment to finish.'); return; }
+    dispatchSkip(deltaMs, flash, target);
+  };
+  const dispatchSkip = (deltaMs: number, flash: boolean, target: TransportTarget) => {
+    const result = pair.skip(deltaMs);
+    if (moved(result.plan)) {
+      const position = result.plan.targets.find(value => value.side === (target.side === 'A' ? 'a' : 'b'))?.targetMs ??
+        target.positionMs + result.plan.movementMs;
+      skipDispatched(position);
+      if (flash) flashPosition(result.plan.movementMs, position, target);
+    } else { const text = refusal(result, deltaMs > 0); if (text) showNotice(text); }
+    render();
+  };
+  // Live: to the right end, so a pair moves together until the nearer feed
+  // is live; pressed while a skip settles, it runs next.
+  const goLive = () => {
+    const state = pair.observe(), target = state.transport;
+    if (state.mode !== 'viewer') return;
+    if (state.atLive) { showNotice('Already live.'); return; }
+    if (!target?.anyLive) { render(); return; }
+    if (skipInFlight && state.skipping) { liveQueued = true; queuedSkipMs = 0; return; }
+    if (state.busy) { showNotice('Wait for the current adjustment to finish.'); return; }
+    dispatchLive(target);
+  };
+  const dispatchLive = (target: TransportTarget) => {
+    liveQueued = false;
+    const result = pair.goLive();
+    if (moved(result.plan)) {
+      skipDispatched(result.plan.targets.find(value => value.side === (target.side === 'A' ? 'a' : 'b'))?.targetMs ?? target.positionMs);
+      const notice = core.liveNotice(result.plan, pair.paired);
+      if (notice) showNotice(liveNoticeText(notice));
+    } else { const text = refusal(result, true, true); if (text) showNotice(text); }
+    render();
+  };
+  // Start over (⋯ More): back to the start, or only the replay beside a live
+  // feed; it forgets the remembered positions.
+  const startOver = () => {
+    const state = pair.observe(), target = state.startOver;
+    if (state.mode !== 'viewer' || !target) return;
+    if (state.busy || state.skipping) { showNotice('Wait for the current adjustment to finish.'); return; }
+    cancelScrub(); queuedSkipMs = 0; liveQueued = false;
+    const shownSide = state.transport?.side === 'B' ? 'b' : 'a';
+    const result = pair.startOver(), targetSide = target.side === 'A' ? 'a' : 'b';
+    if (moved(result.plan)) skipDispatched(result.plan.targets.find(value => value.side === shownSide)?.targetMs);
+    const text = !moved(result.plan) && result.reason ? `${result.reason}; neither feed moved.` : (() => {
+      const notice = core.startOverNotice(result.plan, result.plan.targets.find(value => value.side === targetSide)?.targetMs ?? null,
+        target.durationMs, pair.paired);
+      return notice ? startOverText(core, notice) : undefined;
+    })();
+    if (text) showNotice(text);
+    render();
+  };
+  // A hidden overlay's Left/Right and the media keys skip with a position flash.
+  const hiddenSkip = (deltaMs: number) => requestSkip(deltaMs, !controls);
+
+  // The scrub bar: drags commit on release; Left/Right (hold to speed up)
+  // commit on Enter or after a second without a change; Escape abandons.
+  // A live bar's pending choice keeps its distance behind live as the window moves.
+  const rebaseScrub = (ms: number, from: TransportTarget | undefined, to: TransportTarget) =>
+    from && from.live && to.live && from.side === to.side ? Math.min(Math.max(ms + to.durationMs - from.durationMs, 0), to.durationMs) : ms;
+  const showScrub = (ms: number) => {
+    const target = shownTarget;
+    if (!target) return;
+    scrubbingMs = Math.min(Math.max(ms, 0), target.durationMs);
+    positionTime.textContent = `→ ${positionText(scrubbingMs, target)}`;
+    clearIdle();
+  };
+  const updateScrub = (ms: number) => {
+    const target = shownTarget;
+    if (!target) return;
+    showScrub(ms);
+    scrub.value = String(Math.floor(scrubbingMs! / 1000));
+    scrub.setAttribute('aria-valuetext', positionDescription(scrubbingMs!, target));
+    clearTimeout(scrubTimer); scrubTimer = window.setTimeout(commitScrub, constants.scrubCommitIdleMs);
+  };
+  function cancelScrub() { clearTimeout(scrubTimer); scrubTimer = undefined; scrubbingMs = undefined; scrubTouch = false; scrubKeyAt = undefined; }
+  // A scrub is a skip by the distance from the target feed's current position.
+  function commitScrub() {
+    const chosen = scrubbingMs, from = shownTarget;
+    if (chosen === undefined) return;
+    cancelScrub();
+    const target = pair.observe().transport;
+    if (target) requestSkip(rebaseScrub(chosen, from, target) - target.positionMs, false);
+    if (controls) reveal(); else render();
+  }
+  scrub.oninput = () => { if (scrubTouch) showScrub(Number(scrub.value) * 1000); else updateScrub(Number(scrub.value) * 1000); };
+  scrub.onpointerdown = () => { scrubTouch = true; clearTimeout(scrubTimer); };
+  scrub.onchange = () => { if (scrubTouch) { scrubTouch = false; commitScrub(); } };
+  scrub.onpointercancel = () => { if (scrubTouch) { cancelScrub(); render(); } };
+  scrub.addEventListener('blur', () => { if (scrubbingMs !== undefined && !scrubTouch) commitScrub(); });
+  scrub.addEventListener('keydown', (event) => {
+    const target = shownTarget;
+    if (!target || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat || scrubKeyAt === undefined) scrubKeyAt = performance.now();
+      const step = core.viewerScrubStepMs(Math.max(0, Math.round(performance.now() - scrubKeyAt)), target.durationMs);
+      updateScrub((scrubbingMs ?? target.positionMs) + (event.key === 'ArrowRight' ? step : -step));
+    } else if (event.key === 'Enter' && scrubbingMs !== undefined) {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat) commitScrub();
+    } else if (event.key === 'Escape' && scrubbingMs !== undefined) {
+      // Back abandons an uncommitted scrub without moving the feeds.
+      event.preventDefault(); event.stopPropagation(); cancelScrub(); reveal();
+    } else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
+      // Up/Down leave the bar's choice as it is and commit a pending one.
+      event.preventDefault();
+      if (scrubbingMs !== undefined) commitScrub();
+    }
+  });
+  scrub.addEventListener('keyup', (event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') scrubKeyAt = undefined; });
+
+  const renderTransport = (state: PairObservation) => {
+    const target = state.mode === 'viewer' ? state.transport : undefined, previous = shownTarget;
+    shownTarget = target;
+    positionRow.hidden = !target;
+    for (const button of skipButtons) button.hidden = !target;
+    transportRow.classList.toggle('navigable', !!target || state.liveView);
+    // Live shows on live views; once at live it stays focusable, only dimmed.
+    liveButton.hidden = !state.liveView;
+    liveButton.classList.toggle('at-live', state.atLive);
+    if (state.atLive) liveButton.setAttribute('aria-description', 'At live'); else liveButton.removeAttribute('aria-description');
+    startOverItem.hidden = !state.startOver;
+    startOverItem.disabled = state.busy || state.skipping;
+    for (const side of SIDES) {
+      const enabled = state.backToLive[side], item = backToLiveItems[side];
+      item.hidden = enabled === undefined; item.disabled = !enabled;
+      item.textContent = pair.paired ? `Back to live ${label(state, side)}` : `Back to live · ${sourceLabel(state, side)}`;
+    }
+    if (!target) { if (scrubbingMs !== undefined) cancelScrub(); }
+    else {
+      const title = pair.paired ? label(state, target.side) : sourceLabel(state, target.side);
+      positionTitle.textContent = title;
+      if (!scrubTouch && scrubbingMs !== undefined) scrubbingMs = rebaseScrub(scrubbingMs, previous, target);
+      const shown = scrubbingMs ?? (skipInFlight && state.skipping && expectedPositionMs !== undefined ? expectedPositionMs : target.positionMs);
+      positionTime.textContent = scrubbingMs !== undefined ? `→ ${positionText(scrubbingMs, target)}` : positionText(shown, target);
+      positionTime.setAttribute('aria-label', positionDescription(shown, target));
+      scrub.max = String(Math.max(1, Math.floor(target.durationMs / 1000)));
+      if (scrubbingMs === undefined || !scrubTouch) scrub.value = String(Math.floor(shown / 1000));
+      scrub.setAttribute('aria-label', `Position in ${title}`);
+      scrub.setAttribute('aria-valuetext', positionDescription(shown, target));
+    }
+    // Presses made while the last skip settled run as one skip; Live first.
+    if (skipInFlight && !state.skipping) {
+      skipInFlight = false; expectedPositionMs = undefined;
+      const live = liveQueued, queued = queuedSkipMs;
+      liveQueued = false; queuedSkipMs = 0;
+      if (live || queued !== 0) queueMicrotask(() => {
+        const next = pair.observe();
+        if (disposed || next.mode !== 'viewer' || next.busy || !next.transport) return;
+        if (live) { if (next.transport.anyLive) dispatchLive(next.transport); }
+        else dispatchSkip(queued, false, next.transport);
+      });
+    }
+  };
   pair = new PairFixture(core, { A: element('mount-A'), B: element('mount-B') }, fixtures, render,
-    bootstrap.qualityStore, bootstrap.factory, bootstrap.lifecycle, bootstrap.pairOffsets);
+    bootstrap.qualityStore, bootstrap.factory, bootstrap.lifecycle, bootstrap.pairOffsets, bootstrap.replayPositions);
+  mounted = pair;
   if (bootstrap.picker !== false) for (const source of fixtures) {
     const row = document.createElement('tr'), name = document.createElement('th');
     name.scope = 'row'; name.textContent = source.label; row.append(name);
@@ -353,33 +770,51 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     };
     for (const step of TIMING_STEPS) {
       const button = document.createElement('button');
-      button.textContent = `${step / 1000} s`;
-      button.setAttribute('aria-label', `Advance ${side} by ${step / 1000} seconds relative to ${side === 'A' ? 'B' : 'A'}`);
-      button.onclick = () => { reveal(); void pair.advance(side, step); };
+      button.textContent = `${step / 1000} s`; button.dataset.step = String(step);
+      button.onclick = () => { reveal(); timing(pair.advance(side, step), step); };
       generated.push(button); element(`advance-${side}`).append(button);
     }
+    const mark = document.createElement('button');
+    mark.id = `mark-${side}`; mark.textContent = 'Mark';
+    mark.onclick = () => { reveal(); markEvent(side); };
+    generated.push(mark); element(`advance-${side}`).append(mark);
   }
   if (bootstrap.picker !== false) element('watch').onclick = () => { controls = true; panel = undefined; menu = false; void pair.watch(); };
-  element('sources').onclick = () => { void navigation?.sources(); };
   if (bootstrap.picker !== false) element('back').onclick = () => { void back(); };
-  element('transport').onclick = () => { if (pair.observe().desiredPlaying) pair.pause(); else void pair.play(); reveal(); };
+  element('stop').onclick = askStop;
+  element('stop-menu').onclick = askStop;
+  element('keep-watching').onclick = keepWatching;
+  element('confirm-stop').onclick = () => {
+    confirming = false;
+    void (navigation ? navigation.sources() : sources()).catch(() => {});
+  };
+  // Escape on the dialog, like Back on Android's, keeps watching.
+  dialog.oncancel = (event) => { event.preventDefault(); keepWatching(); };
+  // A close event is queued; when Back asks again first, it belongs to the
+  // dialog already reopened and must not dismiss it.
+  dialog.onclose = () => { if (!dialog.open) keepWatching(); };
+  transport.onclick = () => { if (pair.observe().desiredPlaying) pause(); else void play(); reveal(); };
   // Media keys use the same transport (viewer-media-keys.ts).
-  const mediaKeys = viewerMediaKeys(pair);
+  const mediaKeys = viewerMediaKeys({ play, pause, skip: forward => {
+    const delta = core.viewerMediaSkipMs(forward ? 'fastForward' : 'rewind');
+    if (delta !== null) hiddenSkip(delta);
+  } });
   element('audio').onclick = () => toggle('audio');
   element('timing').onclick = () => toggle('timing');
   element('more').onclick = () => { stopRepeat(); menu = !menu; reveal(); };
-  element('hide').onclick = hide;
   element('swap').onclick = () => { menu = false; pair.swap(); reveal(); };
   element('status').onclick = () => { menu = false; toggle('status'); };
   element('quality').onclick = () => { menu = false; toggle('quality'); };
+  element('layout-toggle').onclick = () => { menu = false; layoutOverride = !landscape(); reveal(); };
   element('panel-back').onclick = () => { toggle(panel); };
   element('fit-video').onclick = () => { pair.toggleFitVideo(); reveal(); };
   // Copies exactly what the Status panel shows, which already excludes URLs
   // and tokens. TV implementations have no Copy button (#908).
   element('status-copy').onclick = () => {
-    void navigator.clipboard?.writeText(element('observations').textContent ?? '').catch(() => {});
+    void navigator.clipboard?.writeText(`${element('observations').textContent ?? ''}\n${STATUS_NOTE}`).catch(() => {});
     reveal();
   };
+  element('status-note').textContent = STATUS_NOTE;
   element('centre').onclick = () => { pair.setMix({ balance: 50 }); reveal(); };
   for (const key of ['overall', 'balance'] as const) {
     element<HTMLInputElement>(key).oninput = () => { pair.setMix({ [key]: Number(element<HTMLInputElement>(key).value) }); reveal(); };
@@ -439,10 +874,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
       if (Math.hypot(dx, dy) > 8) gesture.moving = true;
       if (!gesture.moving || !landscape() || !pair.paired || side === pair.observe().primary) return;
-      const size = pane.getBoundingClientRect();
+      const size = pane.getBoundingClientRect(), top = measuredLayout?.floatingTop ?? 0;
       const tx = (measuredLayout?.floatingRight ?? stage.clientWidth) - size.width;
-      const ty = (measuredLayout?.floatingBottom ?? stage.clientHeight) - size.height;
-      pair.moveFloating(tx > 0 ? (gesture.left + dx) / tx : 0, ty > 0 ? (gesture.top + dy) / ty : 0);
+      const ty = (measuredLayout?.floatingBottom ?? stage.clientHeight) - top - size.height;
+      pair.moveFloating(tx > 0 ? (gesture.left + dx) / tx : 0, ty > 0 ? (gesture.top + dy - top) / ty : 0);
     };
     pane.onpointerup = (event) => {
       if (!current(event) || !gesture) return;
@@ -450,6 +885,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       reset();
       if (tap) {
         if (landscape() && pair.paired && side !== pair.observe().primary) { pair.swap(); reveal(); }
+        else if (event.pointerType === 'touch') touchTap(event);
         else if (controls) hide(); else reveal();
       }
     };
@@ -457,9 +893,63 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (gesture?.pointerId === event.pointerId) reset();
     };
   }
+  // A touch double tap on the left or right half skips 10 s, and each further
+  // quick tap skips again; a single tap then toggles the overlay after the
+  // double-tap interval while skipping is available (#655, the phone gesture).
+  function touchTap(event: PointerEvent) {
+    const box = stage.getBoundingClientRect();
+    const update = core.viewerTapApply(tapState, [{ kind: 'tap', nowMs: Math.round(performance.now()),
+      leftHalf: event.clientX - box.left < box.width / 2, skippable: pair.observe().transport !== undefined }]);
+    tapState = update.state;
+    clearTimeout(tapTimer); tapTimer = undefined;
+    switch (update.outcomes[0]) {
+      case 'deferToggle':
+        tapTimer = window.setTimeout(() => {
+          tapTimer = undefined; tapState = core.viewerTapApply(tapState, [{ kind: 'deferredDone' }]).state;
+          if (controls) hide(); else reveal();
+        }, DOUBLE_TAP_MS);
+        break;
+      case 'skipBack': hiddenSkip(-constants.skipShortMs); break;
+      case 'skipForward': hiddenSkip(constants.skipShortMs); break;
+      default: if (controls) hide(); else reveal();
+    }
+  }
   stage.onclick = (event) => { if (event.target === stage) { if (controls) hide(); else reveal(); } };
-  window.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); void back(); } }, { signal: events.signal });
-  window.addEventListener('blur', resetPointers, { signal: events.signal });
+  window.addEventListener('keydown', (event) => {
+    if (dialog.open) return;
+    // Escape abandons a pending scrub before it goes back.
+    if (event.key === 'Escape' && scrubbingMs !== undefined) { event.preventDefault(); cancelScrub(); reveal(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); revealKey = undefined; void back(); return; }
+    if (pair.observe().mode !== 'viewer') return;
+    // Media fast-forward and rewind skip 10 s, once per press.
+    const media = core.viewerMediaSkipMs(mediaKey(event));
+    if (media !== null) { event.preventDefault(); if (!event.repeat) hiddenSkip(media); return; }
+    // The press that revealed the overlay is consumed until it is released.
+    if (revealKey === event.key) { event.preventDefault(); return; }
+    if (['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) { pendingFocus = undefined; startFocusPending = false; }
+    if (controls || !REVEAL_KEYS.has(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    // A feed pane's shown Retry or Go live acts on Select, as a tap does (#559).
+    const focused = document.activeElement;
+    if (event.key === 'Enter' && focused instanceof HTMLButtonElement && /^retry-[AB]$/.test(focused.id) && shown(focused)) return;
+    event.preventDefault(); revealKey = event.key;
+    // While skipping is available Left/Right skip 10 s and keep the overlay
+    // hidden, flashing the position; a held key skips once (#655, #660).
+    const action = core.viewerHiddenKey(remoteKey(event), pair.observe().transport !== undefined);
+    if (action === 'skipBack' || action === 'skipForward') { hiddenSkip(action === 'skipBack' ? -constants.skipShortMs : constants.skipShortMs); return; }
+    reveal();
+    // Select reveals on Play/Pause; other keys on the last focused control.
+    restoreFocus(action === 'revealOnPlay' ? transport : overlayFocus === undefined ? undefined : document.getElementById(overlayFocus) ?? undefined);
+  }, { signal: events.signal });
+  window.addEventListener('keyup', (event) => { if (revealKey === event.key) { event.preventDefault(); revealKey = undefined; } }, { signal: events.signal });
+  window.addEventListener('pointerdown', () => { pendingFocus = undefined; startFocusPending = false; }, { capture: true, signal: events.signal });
+  // Keyboard focus entering or leaving the controls decides whether they may hide.
+  dock.addEventListener('focusin', (event) => {
+    const target = event.target as HTMLElement;
+    if (target.id && target.id !== 'stop' && target.closest('#top-bar, #bottom-bar') && target.matches(':focus-visible')) overlayFocus = target.id;
+    render();
+  }, { signal: events.signal });
+  dock.addEventListener('focusout', () => { queueMicrotask(render); }, { signal: events.signal });
+  window.addEventListener('blur', () => { resetPointers(); revealKey = undefined; }, { signal: events.signal });
   const retirePage = () => { resetPointers(); clearIdle(); navigation?.suspend(); };
   window.addEventListener('pagehide', retirePage, { signal: events.signal });
   window.addEventListener('pageshow', () => { navigation?.resume(); }, { signal: events.signal });
@@ -468,14 +958,15 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     else { wakeRefused = false; navigation?.resume(); if (!disposed) keepAwake(pair.observe().mode === 'viewer'); }
   }, { signal: events.signal });
   const resize = new ResizeObserver(layout);
-  resize.observe(element('viewer')); resize.observe(element('panel-body')); resize.observe(element('dock').querySelector('nav')!);
+  resize.observe(element('viewer')); resize.observe(element('panel-body'));
+  resize.observe(element('top-bar')); resize.observe(element('bottom-bar'));
   resize.observe(document.querySelector('.diagnostic')!);
   window.addEventListener('resize', layout, { signal: events.signal });
   navigation = new ViewerHistory({
     apply: (layer) => {
       resetPointers(); clearIdle();
       if (panel !== layer.panel) element('panel-body').scrollTop = 0;
-      controls = layer.controls; panel = layer.panel; menu = layer.menu;
+      controls = layer.controls; panel = layer.panel; menu = layer.menu; confirming = layer.confirm;
       render();
     },
     stop: sources,
@@ -494,12 +985,19 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       if (result === 'unavailable' || result === 'invalid') throw new Error('Viewer unavailable.');
     },
     stop: sources,
+    announce(message) {
+      if (!disposed && pair.observe().mode === 'viewer') showNotice(notices.hold(message, performance.now()));
+    },
     dispose() {
       if (disposed) return;
       if (!stopped) throw new Error('Viewer still owns playback.');
-      disposed = true; keepAwake(false); resetPointers(); clearIdle(); events.abort(); resize.disconnect(); navigation?.dispose();
+      disposed = true; keepAwake(false); resetPointers(); clearIdle(); clearNotice(); events.abort(); resize.disconnect(); navigation?.dispose();
+      if (dialog.open) dialog.close();
       pair.release();
+      if (mounted === pair) mounted = undefined;
       for (const [value, previous] of touched) for (const [key, handler] of previous) Reflect.set(value, key, handler);
+      clearTimeout(scrubTimer); clearTimeout(tapTimer);
+      element('bottom-bar').prepend(transport);
       for (const value of generated) value.remove();
       mediaKeys.dispose();
       element('viewer').hidden = true;

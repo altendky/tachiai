@@ -6,17 +6,22 @@ import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
+import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import { coreDirectory, loadCore } from './core.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
+import { installReplayPositionIpc } from './replay-position-ipc.js';
+import { ReplayPositionStore } from './replay-position-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
 import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installRecoveryIpc } from './recovery-ipc.js';
 import { installTwitchAccountIpc } from './twitch-account-ipc.js';
 import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
@@ -194,32 +199,44 @@ if (!app.requestSingleInstanceLock()) {
       encrypt: async (text: string) => checked(await safeStorage.encryptStringAsync(text)),
       decrypt: async (data: Buffer) => (await safeStorage.decryptStringAsync(checked(data))).result,
     };
+    const routesChanged = () => { for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed); };
     const store = new RouteStore(app.getPath('userData'), encryption, () => {
       void routes.refresh();
-      for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed);
+      routesChanged();
     }, kind => routes.kinds.includes(kind));
-    const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
+    // The route engine and ABEMA renewal's rules run on the shared core's Node build.
+    const core = loadCore(coreDirectory(app.isPackaged));
+    const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
+    // Pages show each provider's current route; they hear when it changes.
+    let current = '';
+    routes.subscribe(() => { const now = JSON.stringify(routes.current()); if (now !== current) { current = now; routesChanged(); } });
     installRouteIpc(ipcMain, appWindows, store, routes);
     approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
     const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);
+    // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
-    });
+    }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core.abemaRenewalPolicy()) });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
     installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});
     installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
+    installReplayPositionIpc(ipcMain, appWindows, new ReplayPositionStore(app.getPath('userData'), encryption));
     // Through the app session, so ABEMA's route and request guard apply.
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
-      // Not over a route that playback holds after ABEMA's route changed.
-      admitted: url => !routes.blocks(url) && !routes.moving(url) });
+      admitted: url => !routes.blocks(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
+    // Quitting stops the routes first (will-quit); the new instance starts
+    // once this one has exited.
+    installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
+    // A provider request's network error is its route's transport evidence (D6).
+    appSession.webRequest.onErrorOccurred(details => routes.observeError(details.url, details.error));
     // Only the dispatcher's own proxy challenge is answered (credentials()),
     // for the app session and, for proxy challenges only, ABEMA's sign-in windows.
     app.on('login', (event, contents, _details, authInfo, callback) => {

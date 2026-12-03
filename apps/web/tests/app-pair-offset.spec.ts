@@ -266,7 +266,7 @@ async function watch(page: Page, swap = false) {
 }
 const readback = (page: Page) => page.locator('#pair-offset-readback');
 const advance = (page: Page, side: 'A' | 'B', seconds: number) =>
-  page.getByRole('button', { name: `Advance ${side} by ${seconds} seconds relative to ${side === 'A' ? 'B' : 'A'}`, exact: true }).click();
+  page.getByRole('button', { name: new RegExp(`^Advance ${side} · Owned stream [AB] by ${seconds} s relative to ${side === 'A' ? 'B' : 'A'} · Owned stream [AB]$`) }).click();
 const stop = (page: Page) => page.evaluate(() => (window as any).offsetsOwned.stop());
 const saved = (page: Page) => page.evaluate(() => [...(window as any).offsetsOwned.records.entries()]);
 
@@ -291,7 +291,7 @@ test('a settled Advance is saved for the pair and restored when it is opened aga
   await watch(page);
   await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\n' +
     'Saved offset requested for this session; alignment remains an estimate.');
-  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 1000 ms · not measured synchronization.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: 1.0 s (not measured).');
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
   // Off keeps the value and is saved as disabled; it is not restored then.
   await toggle.click();
@@ -301,7 +301,7 @@ test('a settled Advance is saved for the pair and restored when it is opened aga
   await stop(page);
   await watch(page);
   await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nNo offset applied.\nOffset value is retained.');
-  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 0 ms · not measured synchronization.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: 0.0 s (not measured).');
   // On again: reapplied and saved as enabled.
   await toggle.click();
   await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\nPair offset saved.');
@@ -312,7 +312,7 @@ test('a settled Advance is saved for the pair and restored when it is opened aga
   await watch(page, true);
   await expect(readback(page)).toHaveText('Offset value: advance B by 1 s relative to A.\nApplied offset: advance B by 1 s relative to A.\n' +
     'Saved offset requested for this session; alignment remains an estimate.');
-  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: -1000 ms · not measured synchronization.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: -1.0 s (not measured).');
   await advance(page, 'A', 0.5);
   await expect(readback(page)).toHaveText('Offset value: advance B by 0.5 s relative to A.\nApplied offset: advance B by 0.5 s relative to A.\nPair offset saved.');
   expect(await saved(page)).toEqual([[key, { offsetMs: 500, enabled: true }]]);
@@ -340,7 +340,7 @@ test('storage failures keep the offset for the session and never replace saved d
   await expect(page.locator('#pair-offset')).toBeDisabled();
   // Timing still works; nothing is saved.
   await advance(page, 'A', 1);
-  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 1000 ms · not measured synchronization.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: 1.0 s (not measured).');
   expect(await page.evaluate(() => (window as any).offsetsOwned.saves.length)).toBe(0);
   await stop(page);
   await page.evaluate(() => { const flags = (window as any).offsetsOwned.flags; flags.failRead = false; flags.failSave = true; });
@@ -390,8 +390,8 @@ test('after a feed retry the saved offset is reapplied from the last playing rel
   await openViewer(page); await watch(page);
   await advance(page, 'A', 1);
   await expect(readback(page)).toContainText('Pair offset saved.');
-  // Advance holds both; Play, and both play on with the offset, so the relationship is sampled.
-  await page.evaluate(() => document.getElementById('transport')!.click());
+  // Both were playing, so they play on after the Advance (#973) with the
+  // offset, and the relationship is sampled.
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
   await page.waitForTimeout(1000);
   const before = await gap(page);
@@ -421,7 +421,7 @@ test('an explicit Pause before a retry rejoins keeps the saved offset from being
   await openViewer(page); await watch(page);
   await advance(page, 'A', 1);
   await expect(readback(page)).toContainText('Pair offset saved.');
-  await page.evaluate(() => document.getElementById('transport')!.click());
+  // Both were playing, so they play on after the Advance (#973).
   await expect(page.locator('#transport')).toHaveText('Pause');
   await page.evaluate(() => {
     const owned = (window as any).offsetsOwned;
@@ -445,7 +445,7 @@ test('the browser app keeps offsets in its own encrypted store and restores them
   await watch(page);
   await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\n' +
     'Saved offset requested for this session; alignment remains an estimate.');
-  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 1000 ms · not measured synchronization.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: 1.0 s (not measured).');
   // Only ciphertext is stored, under a nonextractable key.
   const stored = await page.evaluate(() => new Promise<{ fields: string[]; extractable: boolean; text: string }>((resolve, reject) => {
     const open = indexedDB.open('tachiai-pair-offsets');
@@ -525,7 +525,7 @@ test('the browser store refuses a viewer read of unreadable data and never repla
   await expect(readback(page)).toHaveText('No offset value to apply.\nCurrent offset is unknown.\nOffset changes are unavailable right now.\n' +
     'Pair offset could not be read; saved data was not replaced.');
   await advance(page, 'A', 1);
-  await expect(page.locator('#adjustment')).toHaveText('Requested adjustment: 1000 ms · not measured synchronization.');
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: 1.0 s (not measured).');
   const keys = await page.evaluate(() => new Promise<number>(resolve => {
     const open = indexedDB.open('tachiai-pair-offsets');
     open.onsuccess = () => { const request = open.result.transaction('keys').objectStore('keys').count();

@@ -27,13 +27,8 @@ for task_abi in arm64-v8a x86_64; do
       task_machine='Advanced Micro Devices X86-64'
       ;;
   esac
-  # The packaged library keeps only its dynamic symbols: the static symbol
-  # table is about a third of the file, and the Android Gradle plugin packages
-  # it unstripped. Bindings are generated from the host library, which keeps
-  # its symbols for UniFFI's metadata.
   env "$task_linker=$task_tools/${task_target}26-clang" \
     cargo rustc --locked --release -p tachiai-core-ffi --target "$task_target" -- \
-      -C strip=symbols \
       -C link-arg=-Wl,-z,max-page-size=16384 \
       -C link-arg=-Wl,-z,common-page-size=16384 \
       -C link-arg=-Wl,--no-undefined

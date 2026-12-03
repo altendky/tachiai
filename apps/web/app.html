@@ -19,30 +19,65 @@
       <p id="app-error" class="notice error" role="alert" hidden></p>
       <section id="picker" class="app-screen" aria-label="Choose two streams">
         <div class="picker-actions"><button id="app-routes">Routes</button><button id="app-providers">Providers</button><button id="watch" class="primary" disabled>Watch</button></div>
-        <div id="app-source-list"><p>Reading provider setup…</p></div>
+        <p id="app-picker-status" role="status" hidden></p>
+        <div id="app-recovery" hidden></div>
+        <div id="app-source-list"></div>
         <p id="app-selection-status" role="status"></p>
       </section>
       <section id="app-settings" class="app-screen" hidden aria-label="Settings"></section>
       <section id="viewer" hidden aria-label="Pair viewer">
         <div id="stage">
-          <div id="pane-A" class="pane" data-side="A"><div id="mount-A" class="mount"></div><span id="chip-A" class="chip"></span><div id="message-A" class="message"><span></span><button id="retry-A" hidden>Retry</button></div></div>
-          <div id="pane-B" class="pane" data-side="B"><div id="mount-B" class="mount"></div><span id="chip-B" class="chip"></span><div id="message-B" class="message"><span></span><button id="retry-B" hidden>Retry</button></div></div>
+          <div id="pane-A" class="pane" data-side="A"><div id="mount-A" class="mount"></div><div id="message-A" class="message"><span></span><button id="retry-A" hidden>Retry</button></div></div>
+          <div id="pane-B" class="pane" data-side="B"><div id="mount-B" class="mount"></div><div id="message-B" class="message"><span></span><button id="retry-B" hidden>Retry</button></div></div>
         </div>
         <div id="dock">
+          <nav id="top-bar" class="overlay-bar" aria-label="Playback controls">
+            <button id="stop" aria-label="Stop playback"><span aria-hidden="true">‹</span> Stop</button>
+            <span class="bar-gap"></span>
+            <button id="audio">Audio</button>
+            <button id="timing">Timing</button>
+            <button id="more" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button>
+          </nav>
           <div id="panel-body" hidden>
-            <div id="panel-header"><button id="panel-back" aria-label="Back to playback controls">←</button><span id="panel-title"></span><button id="fit-video" aria-label="Fit video beside visible controls; toggle without restarting playback" aria-pressed="true">Fit video: on</button></div>
+            <div id="panel-header">
+              <button id="panel-back" aria-label="Back to playback controls">←</button>
+              <span id="panel-title"></span>
+              <button id="fit-video" aria-label="Fit video beside visible controls; toggle without restarting playback" aria-pressed="true">Fit video: on</button>
+            </div>
             <section id="audio-panel" hidden aria-label="Audio">
-              <label>Overall volume <input id="overall" type="range" min="0" max="100" step="1" value="50"></label>
-              <label>Mix A ↔ B <input id="balance" type="range" min="0" max="100" step="1" value="50"></label>
-              <div><button id="toward-A">Mix toward A</button><button id="centre">Centre mix</button><button id="toward-B">Mix toward B</button><button id="mute-A" aria-pressed="false">Mute A</button><button id="mute-B" aria-pressed="false">Mute B</button></div>
+              <div><span id="overall-label">Overall · 50%</span><input id="overall" type="range" min="0" max="100" step="1" value="50" aria-label="Overall mix volume"></div>
+              <p id="mix-label">Mix A ↔ B · 50% toward B (50% = equal)</p>
+              <div id="mix-row"><button id="toward-A">◀</button><input id="balance" type="range" min="0" max="100" step="1" value="50"><button id="toward-B">▶</button></div>
+              <div><button id="mute-A" aria-pressed="false">Mute A</button><button id="centre">Centre mix</button><button id="mute-B" aria-pressed="false">Mute B</button></div>
             </section>
-            <section id="timing-panel" hidden aria-label="Timing"><p>Advance a named feed relative to the other. Both remain paused. Requested shifts are not measured synchronization.</p><div id="advance-A"><strong>Advance A</strong></div><div id="advance-B"><strong>Advance B</strong></div><p id="adjustment"></p></section>
-            <section id="status-panel" hidden aria-label="Playback status"><button id="status-copy" aria-label="Copy playback status">Copy</button><pre id="observations"></pre></section>
-            <section id="quality-panel" hidden aria-label="Quality"><p>Feed overrides last for this session. Save stream defaults explicitly.</p><div id="quality-fields"></div><p id="quality-message"></p></section>
+            <section id="timing-panel" hidden aria-label="Timing">
+              <div id="advance-A"><strong id="advance-A-label">Advance A</strong></div>
+              <div id="advance-B"><strong id="advance-B-label">Advance B</strong></div>
+              <p id="mark-result"></p>
+              <p id="adjustment"></p>
+            </section>
+            <section id="status-panel" hidden aria-label="Playback status"><button id="status-copy" aria-label="Copy playback status">Copy</button><pre id="observations"></pre><p id="status-note"></p></section>
+            <section id="quality-panel" hidden aria-label="Quality">
+              <p>Feed overrides last for this session. Save stream defaults explicitly.</p>
+              <div id="quality-fields"></div>
+              <p id="quality-message"></p>
+            </section>
           </div>
-          <div id="more-menu" hidden role="menu" aria-label="More"><button id="swap" role="menuitem">Swap primary feed</button><button id="status" role="menuitem">Playback status</button><button id="quality" role="menuitem">Quality</button></div>
-          <nav aria-label="Playback controls"><button id="sources">Sources</button><button id="transport">Pause</button><button id="audio">Audio</button><button id="timing">Timing</button><button id="more">More</button><button id="hide">Hide</button></nav>
+          <div id="more-menu" hidden role="menu" aria-label="More">
+            <button id="status" role="menuitem">Playback status</button>
+            <button id="quality" role="menuitem">Quality</button>
+            <button id="layout-toggle" role="menuitem">Landscape / PiP layout</button>
+            <button id="swap" role="menuitem">Swap primary feed</button>
+            <button id="stop-menu" role="menuitem">Stop both</button>
+          </div>
+          <div id="bottom-bar" class="overlay-bar"><button id="transport" disabled>Play</button></div>
         </div>
+        <p id="viewer-notice" aria-live="polite" aria-atomic="true"></p>
+        <dialog id="stop-dialog" aria-labelledby="stop-dialog-title" aria-describedby="stop-dialog-message">
+          <h2 id="stop-dialog-title">Stop playback?</h2>
+          <p id="stop-dialog-message">Playback stops and you return to streams.</p>
+          <div class="dialog-actions"><button id="keep-watching">Keep watching</button><button id="confirm-stop">Stop</button></div>
+        </dialog>
       </section>
       <p id="pair-result" role="status" hidden></p>
     </main>

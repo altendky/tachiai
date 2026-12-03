@@ -1,0 +1,161 @@
+{
+  "function": "abema_renewal_settle",
+  "description": "Settling a running attempt (AbemaRenewalJobLedger.settle; AbemaRenewalJobLedgerTest).",
+  "cases": [
+    {
+      "name": "a first expired retry-safe failure waits two minutes",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredFailure","wallMs":10000,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":130000,"attempts":1,"earlyAttempts":0,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "a second expired retry-safe failure waits ten minutes",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":130000,"attempts":2,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":2,"early":false},"disposition":"deferredFailure","wallMs":130000,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":730000,"attempts":2,"earlyAttempts":0,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "a third expired retry-safe failure is exhausted",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":730000,"attempts":3,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":3,"early":false},"disposition":"deferredFailure","wallMs":730000,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":730000,"attempts":3,"earlyAttempts":0,"disposition":"exhausted"},"reschedule":false}
+    },
+    {
+      "name": "a retry waits from its due time when settled early",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":130000,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredFailure","wallMs":20000,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":250000,"attempts":1,"earlyAttempts":0,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "a wall clock before acceptance defers the failure",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredFailure","wallMs":500,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredFailure"},"reschedule":false}
+    },
+    {
+      "name": "an expired failure that is not retry-safe is deferred",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredFailure","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredFailure"},"reschedule":false}
+    },
+    {
+      "name": "cleanup deferral keeps its disposition",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredCleanup","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredCleanup"},"reschedule":false}
+    },
+    {
+      "name": "interaction deferral keeps its disposition",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredInteraction","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredInteraction"},"reschedule":false}
+    },
+    {
+      "name": "storage deferral keeps its disposition",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredStorage","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredStorage"},"reschedule":false}
+    },
+    {
+      "name": "stop deferral keeps its disposition",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredStop","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredStop"},"reschedule":false}
+    },
+    {
+      "name": "completion at expiry",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"completed","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"completed"},"reschedule":false}
+    },
+    {
+      "name": "retry safety only for a failure",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"deferredCleanup","wallMs":10000,"retrySafe":true},
+      "expected": null
+    },
+    {
+      "name": "a due disposition is no settlement",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"due","wallMs":10000,"retrySafe":false},
+      "expected": null
+    },
+    {
+      "name": "a running disposition is no settlement",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"running","wallMs":10000,"retrySafe":false},
+      "expected": null
+    },
+    {
+      "name": "a retry disposition is no settlement",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"retry","wallMs":10000,"retrySafe":false},
+      "expected": null
+    },
+    {
+      "name": "another attempt number settles nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":2,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":false},"disposition":"completed","wallMs":10000,"retrySafe":false},
+      "expected": null
+    },
+    {
+      "name": "an early token does not settle an expired attempt",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"completed","wallMs":10000,"retrySafe":false},
+      "expected": null
+    },
+    {
+      "name": "a plan that is not running settles nothing",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":1,"earlyAttempts":0,"disposition":"deferredInterrupted"},"attempt":{"number":1,"early":false},"disposition":"completed","wallMs":10000,"retrySafe":false},
+      "expected": null
+    },
+    {
+      "name": "an early failure falls back to natural expiry",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredFailure","wallMs":5500,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":10000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "an early interaction falls back to natural expiry",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredInteraction","wallMs":5500,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":10000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "an early stop falls back to natural expiry",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredStop","wallMs":5500,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":10000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "an early retry-safe failure still falls back",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredFailure","wallMs":5500,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":10000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "an early completion completes",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"completed","wallMs":5500,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"completed"},"reschedule":false}
+    },
+    {
+      "name": "an early unconfirmed cleanup is deferred",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredCleanup","wallMs":5500,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"deferredCleanup"},"reschedule":false}
+    },
+    {
+      "name": "an early storage failure is deferred",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredStorage","wallMs":5500,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"deferredStorage"},"reschedule":false}
+    },
+    {
+      "name": "the 15-minute step falls back to the 10-minute step",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13500000,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredFailure","wallMs":13590000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13800000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "the 10-minute step falls back to the 5-minute step",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13800000,"attempts":0,"earlyAttempts":2,"disposition":"running"},"attempt":{"number":2,"early":true},"disposition":"deferredFailure","wallMs":13890000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14100000,"attempts":0,"earlyAttempts":2,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "the 5-minute step falls back to natural expiry",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14100000,"attempts":0,"earlyAttempts":3,"disposition":"running"},"attempt":{"number":3,"early":true},"disposition":"deferredFailure","wallMs":14190000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14400000,"attempts":0,"earlyAttempts":3,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "a late early attempt skips steps already passed",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":13500000,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredStop","wallMs":14001000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":14400000},"dueWallMs":14100000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    },
+    {
+      "name": "an early attempt settled at expiry takes the ordinary disposition",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredFailure","wallMs":10000,"retrySafe":false},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"deferredFailure"},"reschedule":false}
+    },
+    {
+      "name": "an early attempt settled at expiry may be retried",
+      "input": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":5500,"attempts":0,"earlyAttempts":1,"disposition":"running"},"attempt":{"number":1,"early":true},"disposition":"deferredFailure","wallMs":10000,"retrySafe":true},
+      "expected": {"plan":{"generation":{"generation":1,"acceptedWallMs":1000,"expiresWallMs":10000},"dueWallMs":610000,"attempts":0,"earlyAttempts":1,"disposition":"retry"},"reschedule":true}
+    }
+  ]
+}

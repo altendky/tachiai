@@ -1,0 +1,101 @@
+{
+  "function": "twitch_validation_response",
+  "description": "Classifying a catalog validation answer (parseTwitchCatalogValidation; TwitchCatalogAuthorizationTest, TwitchCatalogSessionTest).",
+  "cases": [
+    {
+      "name": "an exact validation with a lifetime",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"accepted","lifetimeMs":14399000}
+    },
+    {
+      "name": "a literal zero lifetime states none",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":0}}},
+      "expected": {"kind":"accepted","lifetimeMs":null}
+    },
+    {
+      "name": "an omitted lifetime is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"omitted"}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a null lifetime is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"null"}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "the longest lifetime",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":2147483647}}},
+      "expected": {"kind":"accepted","lifetimeMs":2147483647000}
+    },
+    {
+      "name": "another status is rejected",
+      "input": {"response":{"status":401,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"rejected"}
+    },
+    {
+      "name": "an error field is malformed",
+      "input": {"response":{"status":200,"errorFields":true,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a malformed client is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"client":"invalid","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "another client is a client mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"client":"mismatch","user":"match","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"clientMismatch"}
+    },
+    {
+      "name": "a client mismatch is reported before a malformed user",
+      "input": {"response":{"status":200,"errorFields":false,"client":"mismatch","user":"invalid","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"clientMismatch"}
+    },
+    {
+      "name": "a malformed user is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"invalid","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "another user is a user mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"mismatch","scopes":["user:read:follows"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"userMismatch"}
+    },
+    {
+      "name": "a user mismatch is reported before a scope mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"mismatch","scopes":[],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"userMismatch"}
+    },
+    {
+      "name": "no scope list is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":null,"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "an empty scope list is a scope mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":[],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "an extra scope is a scope mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows","chat:read"],"loginValid":true,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "a malformed login is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":false,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a scope mismatch is reported before a malformed login",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":[],"loginValid":false,"expiresIn":{"kind":"integer","value":14399}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "a malformed login is reported before a malformed lifetime",
+      "input": {"response":{"status":200,"errorFields":false,"client":"match","user":"match","scopes":["user:read:follows"],"loginValid":false,"expiresIn":{"kind":"integer","value":-1}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    }
+  ]
+}

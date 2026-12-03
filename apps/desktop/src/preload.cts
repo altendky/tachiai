@@ -1,14 +1,18 @@
 /// <reference lib="dom" />
 // The app window's only preload. It runs sandboxed and only in the top frame
 // (nodeIntegrationInSubFrames stays false), and exposes the routes, ABEMA
-// account, Twitch account, pair offsets, updates and keep-awake bridges only when that frame is the app page itself. Provider frames load from their own origins and
+// account, Twitch account, pair offsets, replay positions, updates, keep-awake and recovery bridges only when that frame is the app page itself. Provider frames load from their own origins and
 // never see it. Main checks every call's sender and arguments again.
 import { contextBridge, ipcRenderer } from 'electron';
 
 if (window.top === window && location.origin === 'tachiai://app' && location.pathname === '/harness/app.html') {
   const listeners = new Set<() => void>(), accountListeners = new Set<() => void>(), twitchListeners = new Set<(instanceId: string) => void>();
+  const engineListeners = new Set<(kind: 'progress' | 'run', value: unknown) => void>();
   ipcRenderer.on('tachiai:routes:changed', () => {
     for (const listener of listeners) { try { listener(); } catch {} }
+  });
+  for (const kind of ['progress', 'run'] as const) ipcRenderer.on(`tachiai:routes:${kind}`, (_event, value: unknown) => {
+    for (const listener of engineListeners) { try { listener(kind, value); } catch {} }
   });
   ipcRenderer.on('tachiai:abema-account:changed', () => {
     for (const listener of accountListeners) { try { listener(); } catch {} }
@@ -22,13 +26,28 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       list: () => ipcRenderer.invoke('tachiai:routes:list'),
       add: (name: unknown, configuration: unknown) => ipcRenderer.invoke('tachiai:routes:add', name, configuration),
       remove: (id: unknown) => ipcRenderer.invoke('tachiai:routes:remove', id),
-      assign: (assignments: unknown) => ipcRenderer.invoke('tachiai:routes:assign', assignments),
-      ready: (provider: unknown, routeId: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider, routeId),
       kinds: () => ipcRenderer.invoke('tachiai:routes:kinds'),
-      // Playback holds a provider's current route until it releases it.
-      hold: (session: unknown, provider: unknown, route: unknown) => ipcRenderer.invoke('tachiai:routes:hold', session, provider, route),
-      release: (session: unknown, provider?: unknown) => provider === undefined
-        ? ipcRenderer.invoke('tachiai:routes:release', session) : ipcRenderer.invoke('tachiai:routes:release', session, provider),
+      // The route engine in main (route-manager.ts): the page's provider
+      // instances and their ordered routes, a provider's route and its
+      // bindings, Watch's startup walk, and a playback run's events.
+      settings: (instances: unknown) => ipcRenderer.invoke('tachiai:routes:settings', instances),
+      ready: (provider: unknown) => ipcRenderer.invoke('tachiai:routes:ready', provider),
+      current: () => ipcRenderer.invoke('tachiai:routes:current'),
+      bind: (instanceId: unknown, provider: unknown) => ipcRenderer.invoke('tachiai:routes:bind', instanceId, provider),
+      check: (binding: unknown) => ipcRenderer.invoke('tachiai:routes:check', binding),
+      unbind: (binding: unknown) => ipcRenderer.invoke('tachiai:routes:unbind', binding),
+      startup: (token: unknown, instances: unknown) => ipcRenderer.invoke('tachiai:routes:startup', token, instances),
+      cancel: (token: unknown) => ipcRenderer.invoke('tachiai:routes:cancel', token),
+      play: (token: unknown, feeds: unknown) => ipcRenderer.invoke('tachiai:routes:play', token, feeds),
+      event: (run: unknown, event: unknown) => ipcRenderer.invoke('tachiai:routes:event', run, event),
+      stop: (run: unknown) => ipcRenderer.invoke('tachiai:routes:stop', run),
+      // Startup status lines, and each run's effects and feeds' route lines.
+      listen: (listener: unknown) => {
+        if (typeof listener !== 'function') throw TypeError('Listener required');
+        const call = (kind: 'progress' | 'run', value: unknown) => { (listener as (kind: string, value: unknown) => void)(kind, value); };
+        engineListeners.add(call);
+        return () => { engineListeners.delete(call); };
+      },
       subscribe: (listener: unknown) => {
         if (typeof listener !== 'function') throw TypeError('Listener required');
         const call = () => { (listener as () => void)(); };
@@ -75,12 +94,22 @@ if (window.top === window && location.origin === 'tachiai://app' && location.pat
       read: (key: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:read', key),
       save: (key: unknown, preference: unknown) => ipcRenderer.invoke('tachiai:pair-offsets:save', key, preference),
     },
+    // Remembered replay positions (replay-position-store.ts), only the asked items'.
+    replayPositions: {
+      read: (items: unknown) => ipcRenderer.invoke('tachiai:replay-positions:read', items),
+      record: (positions: unknown) => ipcRenderer.invoke('tachiai:replay-positions:record', positions),
+      forget: (items: unknown) => ipcRenderer.invoke('tachiai:replay-positions:forget', items),
+    },
     // Check for updates, only when the user asks (updates.ts).
     updates: {
       supported: () => ipcRenderer.invoke('tachiai:updates:supported'),
       check: () => ipcRenderer.invoke('tachiai:updates:check'),
       download: () => ipcRenderer.invoke('tachiai:updates:download'),
       restart: () => ipcRenderer.invoke('tachiai:updates:restart'),
+    },
+    // Restart after a playback cleanup failure (recovery-ipc.ts).
+    recovery: {
+      restart: () => ipcRenderer.invoke('tachiai:recovery:restart'),
     },
     // Keeps the display awake while the viewer is open (keep-awake-ipc.ts).
     keepAwake: {

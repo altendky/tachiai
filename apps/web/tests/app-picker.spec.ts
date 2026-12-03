@@ -1,0 +1,222 @@
+import { expect, test, type Page } from '@playwright/test';
+import { saveStreams, SAVED_STREAMS, withSavedStreams } from './app-saved-streams';
+
+// The picker's selection, Watch gating, startup and recovery states match
+// Android's PrototypeSourcePicker and PrototypeActivity (#967).
+const origin = 'http://127.0.0.1:4204';
+const setup = (page: Page) => page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); return new AppConfigStore().read(); });
+const status = (page: Page) => page.locator('#app-picker-status');
+const selection = (page: Page) => page.locator('#app-selection-status');
+const watch = (page: Page) => page.getByRole('button', { name: 'Watch', exact: true });
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+});
+
+// A playback whose Watch the test drives: its startup steps, entry, exit and
+// end, and its recovery category.
+async function bootFake(page: Page, options: { change?: string; desktopRestart?: boolean; inputs?: number } = {}) {
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const fake = window.pickerFake = { watches: 0, recovery: undefined, restarts: 0 };
+    ${options.desktopRestart ? 'window.tachiaiDesktop = { recovery: { restart: async () => { fake.restarts++; return { ok: false }; } } };' : ''}
+    const store = new AppConfigStore();
+    if (!(await store.read()).providers[1].streams.length) await store.change(config => { ${withSavedStreams('config')} ${options.change ?? ''} return config; });
+    void bootApp({ available: source => source.resource.kind !== 'clip', recovery: () => fake.recovery,
+      watch: (selection, sources, startup) => new Promise((resolve, reject) => {
+        fake.watches++; fake.selection = selection; fake.startup = startup; fake.resolve = resolve; fake.reject = reject;
+        startup.signal.addEventListener('abort', () => { fake.aborted = true; reject(Error('Stopped')); });
+      }) });
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#app-source-list input')).toHaveCount(options.inputs ?? 12);
+}
+const drive = (page: Page, run: string) => page.evaluate(run);
+
+test('a removed A/B choice empties its slot and is saved, so Watch is never blocked by it', async ({ page }) => {
+  await page.goto('app.html'); await saveStreams(page); await page.reload();
+  await expect(page.locator('#app-source-list input')).toHaveCount(12);
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Configure ABEMA', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove ABEMA · News · Live', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Confirm remove / }).click(); await expect(page.getByRole('dialog')).toBeHidden();
+  expect((await setup(page)).assignments.A).toBeNull();
+  await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
+  await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+  // A record saved with a stale choice before this rule is repaired when read.
+  await page.evaluate(() => new Promise<void>(resolve => {
+    const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('setup', 'readwrite'), store = tx.objectStore('setup'), read = store.get('config');
+      read.onsuccess = () => { const value = read.result; value.assignments.A = { itemId: '9b9b9b9b-9b9b-4b9b-8b9b-9b9b9b9b9b9b', instanceId: value.providers[0].id }; store.put(value, 'config'); };
+      tx.oncomplete = () => { db.close(); resolve(); };
+    };
+  }));
+  await page.reload(); await expect(page.locator('#app-source-list input')).toHaveCount(10);
+  await expect.poll(async () => (await setup(page)).assignments.A).toBeNull();
+  await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+});
+
+test('known availability shows on rows, and an unavailable item blocks Watch with Android\'s message', async ({ page }) => {
+  await bootFake(page, { change: `config.providers[0].streams[0].availability = 'UPCOMING'; config.providers[1].streams[0].availability = 'OFFLINE';
+    config.providers[0].streams[1].availability = 'OFFLINE'; config.providers[1].streams[3].availability = 'AVAILABLE'; config.assignments.B = null;` });
+  const small = (title: string) => page.locator('.source-row').filter({ hasText: title }).locator('small');
+  await expect(small('News · Live')).toHaveText('upcoming'); await expect(small('Sumo · Replay')).toHaveText('offline');
+  await expect(small('Izgonnabemei · Live')).toHaveText('offline'); await expect(small('Rocket League · Replay')).toHaveText('available');
+  await expect(small('Chillhop Radio · Live')).toHaveCount(0);
+  await expect(selection(page)).toHaveText('A selected item is not available now. It stays configured for later.'); await expect(watch(page)).toBeDisabled();
+  // An offline replay is unavailable; an offline Twitch channel may come online.
+  await page.getByRole('checkbox', { name: 'Assign Sumo · Replay to feed A', exact: true }).check();
+  await expect(selection(page)).toHaveText('A selected item is not available now. It stays configured for later.');
+  await page.getByRole('checkbox', { name: 'Assign Sumo · Replay to feed A', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).check();
+  await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+});
+
+test('Watch needs only a resolved selection; an unsupported item says Android\'s text', async ({ page }) => {
+  await bootFake(page, { change: `config.providers[1].streams.push({ id: crypto.randomUUID(), title: 'Owned clip', resource: { kind: 'clip', identity: 'owned', intent: 'VIDEO' }, availability: 'UNKNOWN' });`, inputs: 14 });
+  // ABEMA and Twitch without any connected account: those are checked after Watch.
+  await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+  await page.getByRole('checkbox', { name: 'Assign Owned clip to feed B', exact: true }).check();
+  await expect(selection(page)).toHaveText('Playback for a selected item is not supported yet. It stays configured.'); await expect(watch(page)).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Assign Owned clip to feed B', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'Assign News · Live to feed A', exact: true }).uncheck();
+  await expect(selection(page)).toHaveText('Choose at least one configured stream before opening the viewer.'); await expect(watch(page)).toBeDisabled();
+});
+
+test('a Twitch feed without a connected account opens the viewer and fails there', async ({ page }) => {
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} config.assignments.A = null; return config; });
+    void bootApp(new BrowserAppPlayback({ get: () => undefined, subscribe: () => () => {} }));
+  ` }));
+  await page.goto('app.html');
+  await expect(watch(page)).toBeEnabled(); await watch(page).click();
+  // Android's sign-in failure: its message and no recovery action.
+  await expect(page.locator('#message-B')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#message-B span')).toHaveText('No saved Twitch login is available. Connect in Providers → Twitch.');
+  await expect(page.locator('#retry-B')).toBeHidden();
+  const state: any = await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation());
+  expect(state.failures.B).toEqual({ stage: 'account', phase: 'setup', reason: 'login-missing' });
+});
+
+test('while Watch starts the picker shows its status, and Back asks before stopping it', async ({ page }) => {
+  await bootFake(page);
+  await watch(page).click();
+  await expect(status(page)).toHaveText('Checking provider connections…');
+  await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
+  // The route engine's status lines (route_startup_status), as Android's.
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
+  await expect(status(page)).toHaveText('Trying 1 of 2 · System network');
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 2, count: 2, route: { kind: 'imported', title: 'Tokyo 2' } }, final: false })`);
+  await expect(status(page)).toHaveText('Trying 2 of 2 · Tokyo 2');
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'using', route: { kind: 'systemNetwork' } }, final: true })`);
+  await expect(status(page)).toHaveText('Using System network');
+  // A second Watch does nothing while one starts.
+  await watch(page).click(); expect(await drive(page, 'pickerFake.watches')).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Stop playback?', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('Playback stops and you return to streams.');
+  await expect(page.getByRole('button', { name: 'Keep watching', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Keep watching', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden(); await expect(status(page)).toHaveText('Using System network');
+  expect(await drive(page, 'pickerFake.aborted')).toBeUndefined();
+  await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(status(page)).toBeHidden(); expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+  await expect(watch(page)).toBeEnabled();
+
+  // The viewer covers the picker; after it closes, cleanup blocks Watch until it ends.
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await expect(page.locator('#picker')).toBeHidden();
+  await drive(page, 'pickerFake.startup.exited()');
+  await expect(page.locator('#picker')).toBeVisible();
+  await expect(page.locator('#app-recovery')).toHaveText('The previous route is still stopping. Please wait.'); await expect(watch(page)).toBeDisabled();
+  await drive(page, 'pickerFake.resolve()');
+  await expect(page.locator('#app-recovery')).toBeHidden(); await expect(watch(page)).toBeEnabled(); await expect(status(page)).toBeHidden();
+
+  // A startup that cannot open the viewer keeps its last status line.
+  await watch(page).click();
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'allFailed' }, final: true }); pickerFake.reject(Error('Failed'))`);
+  await expect(status(page)).toHaveText('All configured routes failed');
+  await watch(page).click();
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'stopped' }, final: true }); pickerFake.reject(Error('Failed'))`);
+  await expect(status(page)).toHaveText('Connection stopped');
+
+  // Leaving for Providers while Watch starts stops it.
+  await watch(page).click(); await expect(status(page)).toHaveText('Checking provider connections…');
+  await drive(page, 'pickerFake.aborted = undefined');
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Providers', exact: true })).toBeVisible();
+  expect(await drive(page, 'pickerFake.aborted')).toBe(true);
+});
+
+test('a cleanup failure blocks playback with Android\'s Recovery options', async ({ page }) => {
+  await bootFake(page, { desktopRestart: true });
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await drive(page, `pickerFake.recovery = 'PLAYBACK_CLEANUP_UNCONFIRMED'; pickerFake.resolve()`);
+  const dialog = page.getByRole('dialog');
+  await expect(page.getByRole('heading', { name: 'Playback recovery required', exact: true })).toBeVisible();
+  await expect(dialog.locator('p')).toHaveText(['Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept.',
+    'Ignore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.',
+    'Recovery category: PLAYBACK_CLEANUP_UNCONFIRMED.']);
+  await page.getByRole('button', { name: 'Ignore', exact: true }).click(); await expect(dialog).toBeHidden();
+  await expect(page.locator('#app-recovery span')).toHaveText('Playback blocked. Recovery category: PLAYBACK_CLEANUP_UNCONFIRMED.');
+  await expect(watch(page)).toBeDisabled();
+  // Ignored, it is not shown again until asked for.
+  await page.getByRole('checkbox', { name: 'Assign News · Live to feed B', exact: true }).check(); await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Recovery options', exact: true }).click();
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
+  await expect(dialog.locator('p').last()).toHaveText('Restart could not be completed. Playback remains blocked; your saved setup was not cleared.');
+  expect(await drive(page, 'pickerFake.restarts')).toBe(1);
+});
+
+test('Restart in a browser reloads the app with its saved setup', async ({ page }) => {
+  await bootFake(page);
+  await watch(page).click(); await drive(page, 'pickerFake.startup.entered()');
+  await drive(page, `pickerFake.recovery = 'PLAYBACK_CLEANUP_UNCONFIRMED'; pickerFake.resolve(); window.beforeRestart = true`);
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).beforeRestart)).toBeUndefined();
+  await expect(page.locator('#app-source-list input')).toHaveCount(12); await expect(page.locator('#app-recovery')).toBeHidden();
+  await expect(watch(page)).toBeEnabled();
+});
+
+test('provider headings, empty and loading states, A/B saving, help and menu follow Android', async ({ page }) => {
+  // Nothing is listed while setup is first read.
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: '' }), { times: 1 });
+  await page.goto('app.html'); await expect(page.locator('#app-source-list')).toHaveText('');
+  await bootFake(page, { change: `config.providers[0].routes = []; config.providers[1].routes = ['system', crypto.randomUUID()];` });
+  await expect(page.locator('.source-group-heading .group-description')).toHaveText(['Route choice required', 'System network']);
+  await expect(selection(page)).toHaveText('Choose the selected provider\'s route in Providers before playback.');
+  // A/B choices apply at once; a failed save keeps them with Android's message.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put; (window as any).restorePut = () => { IDBObjectStore.prototype.put = put; };
+    IDBObjectStore.prototype.put = function () { throw new DOMException('Owned refusal', 'DataError'); };
+  });
+  const chillhop = page.getByRole('checkbox', { name: 'Assign Chillhop Radio · Live to feed A', exact: true });
+  await chillhop.check(); await expect(chillhop).toBeChecked();
+  await expect(status(page)).toHaveText('A/B choices could not be saved. Your current choices remain selected.');
+  await expect(selection(page)).toHaveText(''); await expect(watch(page)).toBeEnabled();
+  expect((await setup(page)).assignments.A?.itemId).toBe(SAVED_STREAMS.abema[0].id);
+  await page.evaluate(() => (window as any).restorePut());
+  await page.getByRole('checkbox', { name: 'Assign Izgonnabemei · Live to feed B', exact: true }).uncheck();
+  await expect(status(page)).toBeHidden();
+  await expect.poll(async () => (await setup(page)).assignments).toEqual({ A: { itemId: SAVED_STREAMS.twitch[1].id, instanceId: '00000000-0000-0000-0000-000000000002' }, B: null });
+  // No ⓘ help on the picker; the settings screens keep theirs.
+  await expect(page.locator('#app-help')).toBeHidden();
+  // Development builds: one Developer tools entry, then Open-source licenses.
+  await page.getByRole('button', { name: 'More options', exact: true }).click();
+  await expect(page.locator('#app-menu [role="menuitem"]')).toHaveText(['Developer tools', 'Open-source licenses']);
+  await expect(page.locator('#app-menu a')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Providers', exact: true }).click();
+  await expect(page.locator('#app-help')).toBeVisible();
+  // With no providers the picker lists nothing.
+  await page.evaluate(async () => { const { AppConfigStore } = await import('/harness/src/app-config.ts'); await new AppConfigStore().change(config => { config.providers = []; return config; }); });
+  await page.getByRole('button', { name: 'Back to streams', exact: true }).click();
+  await expect(page.locator('#app-source-list')).toHaveText('');
+  await page.getByRole('button', { name: 'More options', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Developer tools', exact: true }).click();
+  await expect(page).toHaveURL(/\/harness\/$/);
+});

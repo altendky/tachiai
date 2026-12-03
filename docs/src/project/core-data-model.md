@@ -211,9 +211,9 @@ All limits are constants in `limits.rs` and are exported to every binding.
 | `MAX_LINK_INPUT` | 2048 UTF-16 units | one public-link input | `A/provider/abema/AbemaPublicResourceParser.kt:26` |
 
 The 500-result rule itself (truncated when more than 500, or exactly 500 with a
-next cursor; `A/feature/connections/StreamManagementController.kt:352-353`) is
-the Phase 3 catalog-paging engine's. The web uses `>= 500`
-(`W/app-discovery.ts:94-95`).
+next cursor) is the Phase 3 catalog-paging engine's (`catalog_page_apply`,
+[shared Rust core](shared-rust-core.md#catalog-paging)), which Android and the
+web (`W/app-catalog-paging.ts`) use.
 
 Per-document byte limits (`MAX_*_DOCUMENT_BYTES`) are not fixed by hand. A
 unit test builds the largest valid document of each type (every count at its

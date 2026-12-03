@@ -1,0 +1,326 @@
+{
+  "function": "live_rewind_span_ms",
+  "description": "How far behind the newest recorded media a live feed keeps history. From the Android tests: NativeHlsLiveRecorderTest, NativeLiveRecorderIsolationTest, NativeLiveRewindTest, NativeLiveSegmentCacheTest.",
+  "cases": [
+    {
+      "name": "another rendition's recording stands in after an adaptive switch (1)",
+      "input": {
+        "providerWindowMs": 0,
+        "behindLiveMs": 0
+      },
+      "expected": 120000
+    },
+    {
+      "name": "another rendition's recording stands in after an adaptive switch (2)",
+      "input": {
+        "providerWindowMs": 10000,
+        "behindLiveMs": 0
+      },
+      "expected": 130000
+    },
+    {
+      "name": "diagnostics give closed reasons and counts without urls (1)",
+      "input": {
+        "providerWindowMs": 12000,
+        "behindLiveMs": 0
+      },
+      "expected": 132000
+    },
+    {
+      "name": "diagnostics give closed reasons and counts without urls (2)",
+      "input": {
+        "providerWindowMs": 14000,
+        "behindLiveMs": 0
+      },
+      "expected": 134000
+    },
+    {
+      "name": "prefetch hints stay at the live edge and are replaced by the real segment",
+      "input": {
+        "providerWindowMs": 9936,
+        "behindLiveMs": 0
+      },
+      "expected": 129936
+    },
+    {
+      "name": "the cache records due segments of the refreshed rendition",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 0
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (1)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 70000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (2)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 72000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (3)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 74000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (4)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 76000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (5)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 78000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (6)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 80000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (7)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 82000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (8)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 84000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (9)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 86000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (10)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 88000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (11)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 90000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "refresh (12)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 92000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (1)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 74000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (2)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 76000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (3)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 78000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (4)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 80000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (5)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 82000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (6)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 84000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (7)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 86000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (8)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 88000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (9)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 90000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (10)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 92000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (11)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 94000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a_held_feed_keeps_its_history_while_renditions_alternate_and_recording_is_slow$lambda$0 (12)",
+      "input": {
+        "providerWindowMs": 32000,
+        "behindLiveMs": 96000
+      },
+      "expected": 152000
+    },
+    {
+      "name": "a queued recording that left the manifest is not fetched",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": 0
+      },
+      "expected": 180000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (1)",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": 150000
+      },
+      "expected": 180000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (2)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 6000
+      },
+      "expected": 150000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (3)",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": 200000
+      },
+      "expected": 230000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (4)",
+      "input": {
+        "providerWindowMs": 30000,
+        "behindLiveMs": 300000
+      },
+      "expected": 330000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (5)",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": 360000
+      },
+      "expected": 390000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (6)",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": 3600000
+      },
+      "expected": 390000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (7)",
+      "input": {
+        "providerWindowMs": 600000,
+        "behindLiveMs": 0
+      },
+      "expected": 600000
+    },
+    {
+      "name": "span keeps the floor, grows with the delay and stops at the cap (8)",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": -5
+      },
+      "expected": 180000
+    },
+    {
+      "name": "keeps the floor grows with the delay and stops at the cap",
+      "input": {
+        "providerWindowMs": 60000,
+        "behindLiveMs": 8000
+      },
+      "expected": 180000
+    }
+  ]
+}

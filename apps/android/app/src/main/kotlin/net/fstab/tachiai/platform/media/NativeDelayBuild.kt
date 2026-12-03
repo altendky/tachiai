@@ -1,6 +1,14 @@
 package net.fstab.tachiai.platform.media
 
-// Building delay (#618, user decision 5 of 2026-11-25). A Timing change or a
+import net.fstab.tachiai.core.CountdownClock
+import net.fstab.tachiai.core.delayBuildCountdown
+import net.fstab.tachiai.core.delayBuildNeedMs
+import net.fstab.tachiai.core.delayBuildPlan
+import net.fstab.tachiai.core.delayBuildRecordedMs
+import net.fstab.tachiai.core.delayBuildRemainingMs
+
+// Building delay (#618, user decision 5 of 2026-11-25); the rules are the
+// shared core's (#991). A Timing change or a
 // saved-offset restore that needs a live feed further behind live than its
 // recorded history reaches, but within the delay limit, first moves that feed
 // back as far as its history allows, then holds it on that frame while the
@@ -31,27 +39,9 @@ internal data class NativeDelayBuildPlan(val outcome: NativeDelayBuildOutcome, v
 // held; negative, A is held. Only a live feed can be held to build a delay:
 // a replay has its whole history already.
 internal fun nativeDelayBuildPlan(a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, deltaMs: Long): NativeDelayBuildPlan {
-    if (deltaMs == 0L || deltaMs == Long.MIN_VALUE) return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    if (a == null || b == null || a.state != 3 || b.state != 3 || a.playingAd || b.playingAd)
-        return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    val side = if (deltaMs > 0) NativeMixedSide.B else NativeMixedSide.A
-    val held = if (side == NativeMixedSide.A) a else b
-    val peer = if (side == NativeMixedSide.A) b else a
-    val movement = -kotlin.math.abs(deltaMs)
-    if (!(held.live || held.dynamic) || !held.seekable) return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    val position = held.positionMs ?: return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    val duration = held.durationMs ?: return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    if (duration <= 0 || position !in 0..duration || held.contentTimeMs == null)
-        return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    val peerLive = peer.live || peer.dynamic
-    if ((if (peerLive) peer.contentTimeMs else peer.positionMs) == null)
-        return NativeDelayBuildPlan(NativeDelayBuildOutcome.UNAVAILABLE)
-    // Recorded history already reaches the target: not a history shortfall.
-    if (position + movement >= 0) return NativeDelayBuildPlan(NativeDelayBuildOutcome.NOT_NEEDED)
-    if (nativeLiveDelayExceeded(held, movement)) return NativeDelayBuildPlan(NativeDelayBuildOutcome.DELAY_LIMITED)
-    if (!a.playWhenReady || !b.playWhenReady || !a.playing || !b.playing)
-        return NativeDelayBuildPlan(NativeDelayBuildOutcome.NOT_PLAYING)
-    return NativeDelayBuildPlan(NativeDelayBuildOutcome.BUILD, side, movement, deltaMs)
+    val plan = delayBuildPlan(a?.core(), b?.core(), deltaMs)
+    return NativeDelayBuildPlan(NativeDelayBuildOutcome.valueOf(plan.outcome.name), plan.side?.native(), plan.movementMs,
+        plan.deltaMs)
 }
 
 // A held frame stays this far inside the oldest point of its window. The
@@ -69,27 +59,22 @@ internal const val DELAY_BUILD_REANCHOR_LIMIT = 3
 // How far back the feed to delay moves at once, using the history it already
 // has: back to DELAY_BUILD_HOLD_MARGIN_MS inside its oldest point, and never
 // the whole movement (that would be an ordinary shift).
-internal fun nativeDelayBuildRecordedMs(positionMs: Long?, movementMs: Long): Long {
-    if (positionMs == null || movementMs >= 0 || movementMs == Long.MIN_VALUE) return 0
-    return (positionMs - DELAY_BUILD_HOLD_MARGIN_MS).coerceIn(0, -movementMs - 1)
-}
+internal fun nativeDelayBuildRecordedMs(positionMs: Long?, movementMs: Long): Long =
+    delayBuildRecordedMs(positionMs, movementMs)
 
 // How much further back the held feed still has to go, from the live
 // snapshots: the requested movement less how far the other feed has played on
 // relative to the held one since the build began (a jump back into recorded
 // history counts as built). Negative once past the target, as after a Timing
 // step that reduced the build.
-internal fun nativeDelayBuildNeedMs(movementMs: Long, peerAdvanceMs: Long, heldAdvanceMs: Long): Long {
-    val built = try { Math.subtractExact(peerAdvanceMs, heldAdvanceMs) } catch (_: ArithmeticException) { return 0 }
-    val wanted = if (movementMs == Long.MIN_VALUE) Long.MAX_VALUE else -movementMs
-    return try { Math.subtractExact(wanted, built) } catch (_: ArithmeticException) { 0 }
-}
+internal fun nativeDelayBuildNeedMs(movementMs: Long, peerAdvanceMs: Long, heldAdvanceMs: Long): Long =
+    delayBuildNeedMs(movementMs, peerAdvanceMs, heldAdvanceMs)
 
 // The countdown: what is still needed, never below zero. It falls by about a
 // second per second while the other feed plays and pauses while that feed
 // buffers.
 internal fun nativeDelayBuildRemainingMs(movementMs: Long, peerAdvanceMs: Long, heldAdvanceMs: Long): Long =
-    nativeDelayBuildNeedMs(movementMs, peerAdvanceMs, heldAdvanceMs).coerceAtLeast(0)
+    delayBuildRemainingMs(movementMs, peerAdvanceMs, heldAdvanceMs)
 
 // A Timing step while a delay builds (user, 2026-11-25).
 internal enum class NativeDelayBuildAdjustment { ADDED, REDUCED, DELAY_LIMITED, UNAVAILABLE, NOT_BUILDING }
@@ -117,10 +102,9 @@ internal const val DELAY_BUILD_CANCELED = "Building delay canceled"
 internal const val DELAY_BUILD_NEEDS_PLAYBACK = "That needs more recorded history; a delay builds only while both feeds play."
 
 // "1:30", whole seconds rounded up so it reaches 0:00 only as the feed resumes.
-internal fun formatDelayBuildRemaining(remainingMs: Long): String {
-    val seconds = (remainingMs.coerceAtLeast(0) + 999) / 1_000
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-}
+internal fun formatDelayBuildRemaining(remainingMs: Long): String = countdownText(delayBuildCountdown(remainingMs))
+
+internal fun countdownText(clock: CountdownClock): String = "${clock.minutes}:${clock.seconds.toString().padStart(2, '0')}"
 
 // "Building delay… 1:30"
 internal fun delayBuildLabel(remainingMs: Long): String = "Building delay… ${formatDelayBuildRemaining(remainingMs)}"

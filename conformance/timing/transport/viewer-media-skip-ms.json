@@ -1,0 +1,27 @@
+{
+  "function": "viewer_media_skip_ms",
+  "description": "Fast-forward and rewind skip 10 s. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "fast forward and rewind skip ten seconds (1)",
+      "input": {
+        "key": "fastForward"
+      },
+      "expected": 10000
+    },
+    {
+      "name": "fast forward and rewind skip ten seconds (2)",
+      "input": {
+        "key": "rewind"
+      },
+      "expected": -10000
+    },
+    {
+      "name": "fast forward and rewind skip ten seconds (3)",
+      "input": {
+        "key": "other"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,416 @@
+{
+  "function": "skip_refusal",
+  "description": "A brief notice when a skip moves nothing, naming the feed of a pair that prevented it. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "refusals name the feed that prevented the skip (1)",
+      "input": {
+        "plan": {
+          "outcome": "requested",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (2)",
+      "input": {
+        "plan": {
+          "outcome": "clamped",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (3)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (4)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "atEnd",
+        "feed": "b"
+      },
+      "text": "B is at its end; neither feed moved."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (5)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": false,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "atStart",
+        "feed": "a"
+      },
+      "text": "A is at its start; neither feed moved."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (6)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": false,
+        "pair": false,
+        "live": false
+      },
+      "expected": {
+        "kind": "atStart",
+        "feed": null
+      },
+      "text": "At the start."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (7)",
+      "input": {
+        "plan": {
+          "outcome": "adBlocked",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "advertisement",
+        "feed": "b"
+      },
+      "text": "Skipping waits for B's advertisement; neither feed moved."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (8)",
+      "input": {
+        "plan": {
+          "outcome": "adBlocked",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "a",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": false,
+        "live": false
+      },
+      "expected": {
+        "kind": "advertisement",
+        "feed": null
+      },
+      "text": "Skipping waits for the advertisement to finish."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (9)",
+      "input": {
+        "plan": {
+          "outcome": "unsupported",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "a",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "cannotSkip",
+        "feed": "a"
+      },
+      "text": "A can't skip, so neither feed moved."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (10)",
+      "input": {
+        "plan": {
+          "outcome": "unavailable",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "unavailable",
+        "feed": "b"
+      },
+      "text": "Skipping waits for B; neither feed moved."
+    },
+    {
+      "name": "refusals name the feed that prevented the skip (11)",
+      "input": {
+        "plan": {
+          "outcome": "unavailable",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "unavailable",
+        "feed": null
+      },
+      "text": "Skipping is unavailable right now."
+    },
+    {
+      "name": "a feed outside its window is named with what brings it back (1)",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "outsideWindow",
+        "feed": "b",
+        "backToLive": false
+      },
+      "text": "B is outside its window; neither feed moved. Live brings it back."
+    },
+    {
+      "name": "a feed outside its window is named with what brings it back (2)",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": false,
+        "pair": false,
+        "live": false
+      },
+      "expected": {
+        "kind": "outsideWindow",
+        "feed": null,
+        "backToLive": false
+      },
+      "text": "The feed is outside its window. Live brings it back."
+    },
+    {
+      "name": "a feed outside its window is named with what brings it back (3)",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": true
+      },
+      "expected": {
+        "kind": "outsideWindow",
+        "feed": "b",
+        "backToLive": true
+      },
+      "text": "B is outside its window; use Back to live B in ⋯ More."
+    },
+    {
+      "name": "a feed outside its window is named with what brings it back (4)",
+      "input": {
+        "plan": {
+          "outcome": "outsideWindow",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": "b",
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": false,
+        "live": true
+      },
+      "expected": {
+        "kind": "outsideWindow",
+        "feed": null,
+        "backToLive": true
+      },
+      "text": "The feed is outside its window; use Back to live in ⋯ More."
+    },
+    {
+      "name": "a skip stopped at the live point says so (1)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "live",
+        "feed": "a"
+      },
+      "text": "A is live; neither feed moved."
+    },
+    {
+      "name": "a skip stopped at the live point says so (2)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": false,
+        "live": false
+      },
+      "expected": {
+        "kind": "live",
+        "feed": null
+      },
+      "text": "Already live."
+    },
+    {
+      "name": "a skip stopped at the live point says so (3)",
+      "input": {
+        "plan": {
+          "outcome": "clamped",
+          "movementMs": 4000,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "forward": true,
+        "pair": true,
+        "live": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "a skip stopped at the live point says so (4)",
+      "input": {
+        "plan": {
+          "outcome": "noChange",
+          "movementMs": 0,
+          "targets": [],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "forward": false,
+        "pair": true,
+        "live": false
+      },
+      "expected": {
+        "kind": "atStart",
+        "feed": "b"
+      },
+      "text": "B is at its start; neither feed moved."
+    }
+  ]
+}

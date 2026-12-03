@@ -1,7 +1,10 @@
 //! Native library for the generated Kotlin and Swift bindings.
 //!
-//! The exported records, enums and functions are `tachiai-core`'s own items,
-//! built with its `uniffi` feature; this crate only links them into the
-//! `tachiai_core_ffi` shared/static library. There is no mirror to maintain.
+//! The exported records, enums and functions are `tachiai-core`'s and
+//! `tachiai-model`'s own items, built with their `uniffi` features; this crate
+//! only links them into the `tachiai_core_ffi` shared/static library. Each
+//! crate is its own UniFFI namespace (`net.fstab.tachiai.core` and
+//! `net.fstab.tachiai.model` in Kotlin). There is no mirror to maintain.
 
 pub use tachiai_core::*;
+pub use tachiai_model;

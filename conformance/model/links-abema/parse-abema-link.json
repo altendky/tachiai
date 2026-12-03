@@ -1,0 +1,824 @@
+{
+  "function": "parse_abema_link",
+  "description": "ABEMA public links (Android AbemaPublicResourceParser, decision Q2): trim Unicode white space first, refuse remaining Cc/BMP Cf, any scheme case; java.net.URI port, userinfo, query and fragment rules.",
+  "cases": [
+    {
+      "name": "channel",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "broadcast slot",
+      "input": {
+        "input": "https://abema.tv/channels/abema-sumo/slots/CQ2AnExAX8s7LU"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "slot",
+            "identity": "abema-sumo/CQ2AnExAX8s7LU",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "ABEMA broadcast · abema-sumo/CQ2AnExAX8s7LU"
+        }
+      }
+    },
+    {
+      "name": "episode",
+      "input": {
+        "input": "https://abema.tv/video/episode/394-72_s10_p8529"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8529",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "ABEMA episode · 394-72_s10_p8529"
+        }
+      }
+    },
+    {
+      "name": "series",
+      "input": {
+        "input": "https://abema.tv/video/title/394-72"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "title": "ABEMA series · 394-72"
+        }
+      }
+    },
+    {
+      "name": "IDs keep their case",
+      "input": {
+        "input": "https://abema.tv/channels/AbC/slots/XyZ"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "slot",
+            "identity": "AbC/XyZ",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "ABEMA broadcast · AbC/XyZ"
+        }
+      }
+    },
+    {
+      "name": "uppercase scheme (Q2)",
+      "input": {
+        "input": "HTTPS://abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "mixed-case scheme (Q2)",
+      "input": {
+        "input": "HtTpS://abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "uppercase host",
+      "input": {
+        "input": "https://ABEMA.TV/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "port 443",
+      "input": {
+        "input": "https://abema.tv:443/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "port 0443 (java.net.URI)",
+      "input": {
+        "input": "https://abema.tv:0443/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "bare port colon (java.net.URI)",
+      "input": {
+        "input": "https://abema.tv:/channels/abema-news"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "port 8443",
+      "input": {
+        "input": "https://abema.tv:8443/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "port 80",
+      "input": {
+        "input": "https://abema.tv:80/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "port with a sign",
+      "input": {
+        "input": "https://abema.tv:+443/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "port beyond an int",
+      "input": {
+        "input": "https://abema.tv:4294967739/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "surrounding spaces",
+      "input": {
+        "input": "  https://abema.tv/channels/abema-news  "
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "trailing tab (Q2)",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news\t"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "trailing line feed (Q2)",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news\n"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "trailing CRLF (Q2)",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news\r\n"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "surrounding no-break spaces (Q2)",
+      "input": {
+        "input": " https://abema.tv/channels/abema-news "
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "surrounding ideographic spaces (Q2)",
+      "input": {
+        "input": "　https://abema.tv/channels/abema-news　"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "inner tab",
+      "input": {
+        "input": "https://abema.tv/channels/abema\t-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "zero-width space after trimming",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news​"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "byte-order mark before the link",
+      "input": {
+        "input": "﻿https://abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "trailing information separator is not white space",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news\u001f"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "http scheme",
+      "input": {
+        "input": "http://abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "no scheme",
+      "input": {
+        "input": "abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "www host",
+      "input": {
+        "input": "https://www.abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "mobile host",
+      "input": {
+        "input": "https://m.abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "trailing dot host",
+      "input": {
+        "input": "https://abema.tv./channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "other host",
+      "input": {
+        "input": "https://example.com/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "userinfo",
+      "input": {
+        "input": "https://user@abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "empty userinfo",
+      "input": {
+        "input": "https://@abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "query",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news?lang=ja"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "bare question mark",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news?"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "bare fragment",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news#"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "fragment",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news#now"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "percent in the path",
+      "input": {
+        "input": "https://abema.tv/channels/abema%2Dnews"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "trailing slash",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news/"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "double slash",
+      "input": {
+        "input": "https://abema.tv//channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "no path",
+      "input": {
+        "input": "https://abema.tv"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "root path",
+      "input": {
+        "input": "https://abema.tv/"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "uppercase path word",
+      "input": {
+        "input": "https://abema.tv/Channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "channel ID starting with a hyphen",
+      "input": {
+        "input": "https://abema.tv/channels/-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "channel ID with a dot",
+      "input": {
+        "input": "https://abema.tv/channels/abema.news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "channel ID of 64",
+      "input": {
+        "input": "https://abema.tv/channels/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      }
+    },
+    {
+      "name": "channel ID of 65",
+      "input": {
+        "input": "https://abema.tv/channels/ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "slot ID of 65",
+      "input": {
+        "input": "https://abema.tv/channels/abema-sumo/slots/sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "episode ID of 128",
+      "input": {
+        "input": "https://abema.tv/video/episode/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "episode",
+            "identity": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "ABEMA episode · eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      }
+    },
+    {
+      "name": "episode ID of 129",
+      "input": {
+        "input": "https://abema.tv/video/episode/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "series ID of 128",
+      "input": {
+        "input": "https://abema.tv/video/title/tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "series",
+            "identity": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "title": "ABEMA series · tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+        }
+      }
+    },
+    {
+      "name": "unknown form",
+      "input": {
+        "input": "https://abema.tv/video/genre/sumo"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "slots without a slot",
+      "input": {
+        "input": "https://abema.tv/channels/abema-sumo/slots"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "bare channel ID is a lookup, not a link",
+      "input": {
+        "input": "abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "input": {
+        "input": ""
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "only white space",
+      "input": {
+        "input": "   "
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "2048 units with padding",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            "
+      },
+      "expected": {
+        "ok": {
+          "resource": {
+            "kind": "channel",
+            "identity": "abema-news",
+            "intent": {
+              "kind": "channel"
+            }
+          },
+          "title": "ABEMA channel · abema-news"
+        }
+      }
+    },
+    {
+      "name": "2049 units with padding",
+      "input": {
+        "input": "https://abema.tv/channels/abema-news                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             "
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "IPv6 host",
+      "input": {
+        "input": "https://[::1]/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "opaque https",
+      "input": {
+        "input": "https:abema.tv/channels/abema-news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    },
+    {
+      "name": "space inside",
+      "input": {
+        "input": "https://abema.tv/channels/abema news"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidInput"
+        }
+      }
+    }
+  ]
+}

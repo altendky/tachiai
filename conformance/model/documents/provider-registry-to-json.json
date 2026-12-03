@@ -1,0 +1,340 @@
+{
+  "function": "provider_registry_to_json",
+  "description": "Writing canonical registry documents.",
+  "cases": [
+    {
+      "name": "default",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-provider-registry\",\"schema\":{\"major\":1,\"minor\":0},\"instances\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[{\"system\":true}],\"previousRoutes\":[]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":null,\"routes\":[{\"system\":true}],\"previousRoutes\":[]}]}"
+        }
+      }
+    },
+    {
+      "name": "rich",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": "Home",
+              "routes": [
+                {
+                  "kind": "saved",
+                  "route": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+                  "nameSnapshot": "Tokyo"
+                },
+                {
+                  "kind": "system"
+                },
+                {
+                  "kind": "saved",
+                  "route": "5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d",
+                  "nameSnapshot": null
+                }
+              ],
+              "previousRoutes": [
+                {
+                  "kind": "saved",
+                  "route": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                  "nameSnapshot": "Old"
+                }
+              ],
+              "extra": []
+            },
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "unsupported",
+                "token": "youtube"
+              },
+              "defaultName": "YouTube",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-provider-registry\",\"schema\":{\"major\":1,\"minor\":0},\"instances\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":\"Home\",\"routes\":[{\"route\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"nameSnapshot\":\"Tokyo\"},{\"system\":true},{\"route\":\"5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d\"}],\"previousRoutes\":[{\"route\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"nameSnapshot\":\"Old\"}]},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"service\":\"youtube\",\"defaultName\":\"YouTube\",\"customName\":null,\"routes\":[{\"system\":true}],\"previousRoutes\":[]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":null,\"routes\":[],\"previousRoutes\":[]}]}"
+        }
+      }
+    },
+    {
+      "name": "unknown fields sorted, minor kept",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": "Home",
+              "routes": [
+                {
+                  "kind": "saved",
+                  "route": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+                  "nameSnapshot": "Tokyo"
+                },
+                {
+                  "kind": "system"
+                },
+                {
+                  "kind": "saved",
+                  "route": "5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d",
+                  "nameSnapshot": null
+                }
+              ],
+              "previousRoutes": [
+                {
+                  "kind": "saved",
+                  "route": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                  "nameSnapshot": "Old"
+                }
+              ],
+              "extra": [
+                {
+                  "path": "",
+                  "name": "alpha",
+                  "json": "\"x\""
+                },
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "true"
+                }
+              ]
+            },
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "unsupported",
+                "token": "youtube"
+              },
+              "defaultName": "YouTube",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 3,
+          "extra": [
+            {
+              "path": "",
+              "name": "future",
+              "json": "{\"a\":[1,2]}"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": {
+          "utf8": "{\"format\":\"tachiai-provider-registry\",\"schema\":{\"major\":1,\"minor\":3},\"instances\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":\"Home\",\"routes\":[{\"route\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"nameSnapshot\":\"Tokyo\"},{\"system\":true},{\"route\":\"5b1d7c0a-2e3f-4a5b-9c6d-7e8f9a0b1c2d\"}],\"previousRoutes\":[{\"route\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"nameSnapshot\":\"Old\"}],\"alpha\":\"x\",\"zeta\":true},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"service\":\"youtube\",\"defaultName\":\"YouTube\",\"customName\":null,\"routes\":[{\"system\":true}],\"previousRoutes\":[]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":null,\"routes\":[],\"previousRoutes\":[]}],\"future\":{\"a\":[1,2]}}"
+        }
+      }
+    },
+    {
+      "name": "invalid refused",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instances[0].defaultName",
+            "reason": {
+              "kind": "empty"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "extra repeating a known field",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "A",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": [
+                {
+                  "path": "",
+                  "name": "id",
+                  "json": "\"x\""
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instances[0]",
+            "reason": {
+              "kind": "duplicate"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "extra that is not JSON",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "A",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": [
+                {
+                  "path": "",
+                  "name": "x",
+                  "json": "{"
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instances[0]",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

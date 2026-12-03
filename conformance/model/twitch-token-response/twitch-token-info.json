@@ -1,0 +1,40 @@
+{
+  "function": "twitch_token_info",
+  "description": "A parsed token response's public part.",
+  "cases": [
+    {
+      "name": "stated lifetime",
+      "input": {
+        "token": {
+          "$call": "parse_twitch_token_response",
+          "input": {
+            "status": 200,
+            "body": {
+              "utf8": "{\"access_token\":\"CANARY-access-1\",\"expires_in\":14400,\"refresh_token\":\"CANARY-refresh-1\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"
+            }
+          }
+        }
+      },
+      "expected": {
+        "expiresInMs": 14400000
+      }
+    },
+    {
+      "name": "no lifetime",
+      "input": {
+        "token": {
+          "$call": "parse_twitch_token_response",
+          "input": {
+            "status": 200,
+            "body": {
+              "utf8": "{\"access_token\":\"CANARY-access-1\",\"expires_in\":0,\"refresh_token\":\"CANARY-refresh-1\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"
+            }
+          }
+        }
+      },
+      "expected": {
+        "expiresInMs": null
+      }
+    }
+  ]
+}

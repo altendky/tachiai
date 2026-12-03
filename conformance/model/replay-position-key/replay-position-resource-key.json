@@ -1,0 +1,79 @@
+{
+  "function": "replay_position_resource_key",
+  "description": "A configured resource's replay-position key after the model checks the provider and resource: the core's replay_position_key (whose vectors hold the key derivation cases). An unsupported intent has no key.",
+  "cases": [
+    {
+      "name": "an unsupported intent",
+      "input": {
+        "provider": "twitch",
+        "resource": {
+          "kind": "clip",
+          "identity": "1",
+          "intent": {
+            "kind": "unsupported",
+            "token": "clip"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "resource.intent",
+            "reason": {
+              "kind": "unsupported"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an invalid provider",
+      "input": {
+        "provider": "Twitch",
+        "resource": {
+          "kind": "video",
+          "identity": "1",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "provider",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "an invalid identity",
+      "input": {
+        "provider": "twitch",
+        "resource": {
+          "kind": "video",
+          "identity": "1 2",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "resource.identity",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

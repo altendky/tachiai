@@ -1,0 +1,287 @@
+{
+  "function": "quality_preference_problem",
+  "description": "Quality bounds (Android NativeQualityRequest).",
+  "cases": [
+    {
+      "name": "auto",
+      "input": {
+        "quality": {
+          "video": null,
+          "audio": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "video and audio",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "hevc"
+            },
+            "bitrateBps": null,
+            "width": 1920,
+            "height": 1080
+          },
+          "audio": {
+            "codec": {
+              "kind": "aac"
+            },
+            "bitrateBps": 128000,
+            "channelCount": 2,
+            "sampleRateHz": 48000
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported codec kept",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "unsupported",
+              "token": "h266"
+            },
+            "bitrateBps": null,
+            "width": 1920,
+            "height": 1080
+          },
+          "audio": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "malformed unsupported codec",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "unsupported",
+              "token": "H266"
+            },
+            "bitrateBps": null,
+            "width": 1920,
+            "height": 1080
+          },
+          "audio": null
+        }
+      },
+      "expected": {
+        "path": "video.codec",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "unsupported spelling of a known codec",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "unsupported",
+              "token": "avc"
+            },
+            "bitrateBps": null,
+            "width": 1,
+            "height": 1
+          },
+          "audio": null
+        }
+      },
+      "expected": {
+        "path": "video.codec",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "bitrate 1e9",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "avc"
+            },
+            "bitrateBps": 1000000000,
+            "width": 1,
+            "height": 1
+          },
+          "audio": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "bitrate above 1e9",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "avc"
+            },
+            "bitrateBps": 1000000001,
+            "width": 1,
+            "height": 1
+          },
+          "audio": null
+        }
+      },
+      "expected": {
+        "path": "video.bitrateBps",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "zero bitrate",
+      "input": {
+        "quality": {
+          "video": null,
+          "audio": {
+            "codec": {
+              "kind": "opus"
+            },
+            "bitrateBps": 0,
+            "channelCount": 2,
+            "sampleRateHz": 48000
+          }
+        }
+      },
+      "expected": {
+        "path": "audio.bitrateBps",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "width 16384",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "av1"
+            },
+            "bitrateBps": null,
+            "width": 16384,
+            "height": 1
+          },
+          "audio": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "width 16385",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "av1"
+            },
+            "bitrateBps": null,
+            "width": 16385,
+            "height": 1
+          },
+          "audio": null
+        }
+      },
+      "expected": {
+        "path": "video.width",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "zero height",
+      "input": {
+        "quality": {
+          "video": {
+            "codec": {
+              "kind": "vp9"
+            },
+            "bitrateBps": null,
+            "width": 1,
+            "height": 0
+          },
+          "audio": null
+        }
+      },
+      "expected": {
+        "path": "video.height",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "64 channels",
+      "input": {
+        "quality": {
+          "video": null,
+          "audio": {
+            "codec": {
+              "kind": "eac3"
+            },
+            "bitrateBps": null,
+            "channelCount": 64,
+            "sampleRateHz": 768000
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "65 channels",
+      "input": {
+        "quality": {
+          "video": null,
+          "audio": {
+            "codec": {
+              "kind": "eac3"
+            },
+            "bitrateBps": null,
+            "channelCount": 65,
+            "sampleRateHz": 48000
+          }
+        }
+      },
+      "expected": {
+        "path": "audio.channelCount",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    },
+    {
+      "name": "sample rate above 768000",
+      "input": {
+        "quality": {
+          "video": null,
+          "audio": {
+            "codec": {
+              "kind": "mp3"
+            },
+            "bitrateBps": null,
+            "channelCount": 2,
+            "sampleRateHz": 768001
+          }
+        }
+      },
+      "expected": {
+        "path": "audio.sampleRateHz",
+        "reason": {
+          "kind": "outOfRange"
+        }
+      }
+    }
+  ]
+}

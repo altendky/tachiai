@@ -1,0 +1,88 @@
+{
+  "function": "replay_positions_to_json",
+  "description": "Writing the canonical tachiai-replay-positions document.",
+  "cases": [
+    {
+      "name": "canonical text",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "positionMs": 604800000,
+              "extra": []
+            },
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "ok": "{\"format\":\"tachiai-replay-positions\",\"schema\":{\"major\":1,\"minor\":0},\"entries\":[{\"key\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"positionMs\":604800000},{\"key\":\"31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf\",\"positionMs\":8045000}]}"
+      }
+    },
+    {
+      "name": "unknown fields kept",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 1,
+              "extra": [
+                {
+                  "path": "",
+                  "name": "zeta",
+                  "json": "\"z\""
+                }
+              ]
+            }
+          ],
+          "schemaMinor": 3,
+          "extra": [
+            {
+              "path": "",
+              "name": "note",
+              "json": "1"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "ok": "{\"format\":\"tachiai-replay-positions\",\"schema\":{\"major\":1,\"minor\":3},\"entries\":[{\"key\":\"31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf\",\"positionMs\":1,\"zeta\":\"z\"}],\"note\":1}"
+      }
+    },
+    {
+      "name": "an invalid entry",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 604800001,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "entries[0].positionMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -3,7 +3,8 @@ import { milliseconds } from './timing';
 import { playheadFormat, type PlayheadFormats } from './formats';
 import { PlayerQuality, type QualityPreferences, type QualitySnapshot } from './quality';
 import { relativePlan as planRelative, dispatchRelativeSeek, seekTo as settleSeek } from './player-commands';
-import { playbackFailureOf, type PlaybackFailure } from './playback-failure';
+import { failureObservation, playbackFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
+import type { FeedObservation } from './feed-failure';
 
 export type TimingCore = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type SessionState = 'loading' | 'ready' | 'failed' | 'disposed';
@@ -74,8 +75,11 @@ export interface PlayerSession extends Omit<PlayerAdapter, 'video'> {
   load(): Promise<CommandResult>;
   relativePlan(deltaMs: bigint): RelativePlan;
   setQualityPreferences(value: QualityPreferences): CommandResult;
-  // Closed classification of this session's first failure, if it failed.
+  // Closed classification of this session's failure, if it failed.
   failure?(): PlaybackFailure | undefined;
+  // Every failure this session observed, in order, for the core's failure
+  // latch. Without it, failure() is the one observation.
+  failureObservations?(): readonly FeedObservation<PlaybackFailure>[];
 }
 
 export type PlayerFactory = (source: Source, core: TimingCore, changed: () => void) => PlayerSession;
@@ -272,6 +276,12 @@ export class Harness {
   private failedOpen?: PlaybackFailure;
   get cleanupFailed(): boolean { return this.failedCleanup; }
   get failure(): PlaybackFailure | undefined { return this.current ? this.current.failure?.() : this.failedOpen; }
+  get failureObservations(): readonly FeedObservation<PlaybackFailure>[] {
+    const observed = this.current?.failureObservations?.();
+    if (observed) return observed;
+    const failure = playbackFailureView(this.failure);
+    return failure ? [failureObservation(failure)] : [];
+  }
 
   constructor(private readonly core: TimingCore, private readonly mount: HTMLElement,
     private readonly changed: () => void,

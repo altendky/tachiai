@@ -18,7 +18,6 @@ import { installReplayPositionIpc } from './replay-position-ipc.js';
 import { ReplayPositionStore } from './replay-position-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
 import { installProviderCors } from './provider-cors.js';
-import { coreDirectory, loadCore } from './core.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
@@ -205,8 +204,9 @@ if (!app.requestSingleInstanceLock()) {
       void routes.refresh();
       routesChanged();
     }, kind => routes.kinds.includes(kind));
-    // The route engine runs on the shared core's Node build.
-    const routes = new RouteManager(appSession, routePaths, () => store.inventory(), loadCore(coreDirectory(app.isPackaged)),
+    // The route engine and ABEMA renewal's rules run on the shared core's Node build.
+    const core = loadCore(coreDirectory(app.isPackaged));
+    const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     // Pages show each provider's current route; they hear when it changes.
     let current = '';
@@ -214,8 +214,7 @@ if (!app.requestSingleInstanceLock()) {
     installRouteIpc(ipcMain, appWindows, store, routes);
     approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
     const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);
-    // ABEMA renewal's rules come from the shared core; its plans are kept with the same encryption.
-    const core = loadCore(coreDirectory(app.isPackaged));
+    // ABEMA renewal's plans are kept with the same encryption.
     accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     }, { core, ledger: new AbemaRenewalLedgerStore(app.getPath('userData'), encryption, core.abemaRenewalPolicy()) });

@@ -26,7 +26,8 @@ class PairOffsetPlaybackTest {
         val session = PairOffsetSession(preference).apply { bind(pair) }
         fun dispatch(command: PairOffsetCommand) {
             val before = pair.lastTimingAttempt
-            val result = pair.alignRelative(command.deltaMs)
+            // As the activity dispatches it.
+            val result = pair.alignRelative(command.deltaMs, command.requestedDeltaMs)
             session.dispatched(command, result.outcome, pair.lastTimingAttempt !== before &&
                 result.outcome !in setOf(NativeSeekOutcome.REQUESTED, NativeSeekOutcome.NO_CHANGE))
         }
@@ -67,6 +68,43 @@ class PairOffsetPlaybackTest {
         reopened.dispatch(checkNotNull(reopened.session.planStartup(reopened.pair, 0)))
         reopened.poll()
         assertEquals(20_000L, reopened.session.state.appliedOffsetMs)
+    }
+
+    // The requested total shows what the user asked for (user, 2026-12-03).
+    @Test fun `a recovery after a feed moved on its own leaves the requested total and saves nothing`() {
+        val f = Fixture(null)
+        f.dispatch(checkNotNull(f.session.planManual(f.pair, 1_000, f.revision()))); f.poll()
+        assertEquals(1_000L, f.session.state.appliedOffsetMs)
+        f.session.saveCompleted(checkNotNull(f.session.pendingSave).id, true)
+        assertEquals(1_000L, f.pair.requestedAdjustmentMs)
+        val saved = PairOffsetPreference(1_000, true)
+        assertEquals(saved, f.session.state.preference)
+        fun relation() = checkNotNull(f.a.value.positionMs) - checkNotNull(f.b.value.positionMs)
+        val applied = relation()
+
+        // A slips 5 s on its own; the guard restores the relationship.
+        f.a.value = f.a.value.copy(positionMs = checkNotNull(f.a.value.positionMs) + 5_000)
+        val recovery = checkNotNull(f.session.planRecovery(f.pair, f.revision(), -5_000))
+        assertEquals(PairOffsetCommandOrigin.RECOVERY, recovery.origin)
+        assertEquals(0L, recovery.requestedDeltaMs)
+        f.dispatch(recovery); f.poll()
+        assertEquals(applied, relation())
+        assertEquals("Alignment restored after a feed moved on its own; it remains an estimate.", f.session.state.message)
+        assertEquals(1_000L, f.session.state.appliedOffsetMs)
+        assertTrue(f.session.state.enabledApplied)
+        assertNull(f.session.pendingSave)
+        assertEquals(saved, f.session.state.preference)
+        assertTrue(f.session.state.saved)
+        // 1.0 s as requested, not -4.0 s.
+        assertEquals(1_000L, f.pair.requestedAdjustmentMs)
+        assertTrue(f.pair.requestedAdjustmentValid)
+
+        // Turning the offset off returns the total to zero.
+        f.dispatch(checkNotNull(f.session.planToggle(f.pair, false, f.revision()))); f.poll()
+        assertEquals(0L, f.session.state.appliedOffsetMs)
+        assertEquals(PairOffsetPreference(1_000, false), f.session.pendingSave?.preference)
+        assertEquals(0L, f.pair.requestedAdjustmentMs)
+        assertTrue(f.pair.requestedAdjustmentValid)
     }
 
     @Test fun `refused automatic correction neither changes footage nor deletes the saved preference`() {

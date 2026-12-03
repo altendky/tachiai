@@ -1,9 +1,11 @@
 package net.fstab.tachiai.presentation
 
 import net.fstab.tachiai.core.PairOffsetCommand as CoreCommand
+import net.fstab.tachiai.core.PairOffsetCommandOrigin as CoreOrigin
 import net.fstab.tachiai.core.PairOffsetMessage
 import net.fstab.tachiai.core.PairOffsetSessionEvent as Event
 import net.fstab.tachiai.core.PairOffsetSessionOutcome
+import net.fstab.tachiai.core.pairOffsetRequestedDeltaMs
 import net.fstab.tachiai.core.pairOffsetSessionApply
 import net.fstab.tachiai.core.pairOffsetSessionIsCurrent
 import net.fstab.tachiai.core.pairOffsetSessionStart
@@ -16,7 +18,11 @@ internal enum class PairOffsetCommandOrigin { STARTUP, MANUAL, TOGGLE, RECOVERY 
 internal data class PairOffsetCommand internal constructor(val id: Long, val origin: PairOffsetCommandOrigin,
     val pairToken: Any, val deltaMs: Long, val targetEnabled: Boolean, val targetOffsetMs: Long?,
     val beforeSettlementRevision: Long, val correspondence: PairOffsetCorrespondence? = null,
-    val timelineRestore: Boolean = false, val fallbackOffsetMs: Long? = targetOffsetMs)
+    val timelineRestore: Boolean = false, val fallbackOffsetMs: Long? = targetOffsetMs) {
+    // What dispatching it adds to the requested total ("Requested A relative
+    // to B"); a recovery adds nothing (the shared core's rule).
+    val requestedDeltaMs: Long get() = pairOffsetRequestedDeltaMs(CoreOrigin.valueOf(origin.name), deltaMs)
+}
 internal data class PairOffsetSaveRequest(val id: Long, val preference: PairOffsetPreference)
 internal data class PairOffsetSessionState(val preference: PairOffsetPreference?, val appliedOffsetMs: Long?,
     val busy: Boolean, val available: Boolean, val saving: Boolean, val saved: Boolean, val message: String?,

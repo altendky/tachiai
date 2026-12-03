@@ -17,6 +17,7 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { coreDirectory, loadModel, type TachiaiModel } from './core.js';
 import { installUpdateIpc } from './update-ipc.js';
 import { Updates } from './updates.js';
 import {
@@ -192,10 +193,13 @@ if (!app.requestSingleInstanceLock()) {
       encrypt: async (text: string) => checked(await safeStorage.encryptStringAsync(text)),
       decrypt: async (data: Buffer) => (await safeStorage.decryptStringAsync(checked(data))).result,
     };
+    // The shared data model's Node module, from the app archive when packaged;
+    // loaded when saved routes are first read.
+    let model: TachiaiModel | undefined;
     const store = new RouteStore(app.getPath('userData'), encryption, () => {
       void routes.refresh();
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed);
-    }, kind => routes.kinds.includes(kind));
+    }, kind => routes.kinds.includes(kind), () => model ??= loadModel(coreDirectory(app.isPackaged)));
     const routes = new RouteManager(appSession, routePaths, id => store.profile(id),
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);

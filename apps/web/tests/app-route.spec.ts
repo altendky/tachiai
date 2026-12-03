@@ -10,8 +10,13 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.goto('./');
   await page.evaluate(async () => {
     const profile = await import('/harness/src/app-route-profile.ts'), storage = await import('/harness/src/app-route-store.ts');
+    // The shared model's parser, admitting new imports as the Routes screen does.
+    const model = await (await import('/harness/src/app-model-loader.ts')).loadAppModel();
     const stores: any[] = [];
-    (window as any).ownedRoutes = { ...profile, create() { const store = new storage.AppRouteStore(); stores.push(store); return store; },
+    (window as any).ownedRoutes = { ...profile, parseAppRoute: (input: any, offered?: any) => profile.parseAppRoute(model, input, offered),
+      restoreAppRoute: (kind: any, configuration: string) => profile.restoreAppRoute(model, kind, configuration),
+      appRoutePublicKey: async (route: any) => route.publicKey,
+      create() { const store = new storage.AppRouteStore(); stores.push(store); return store; },
       close: () => Promise.all(stores.map(store => store.close().catch(() => {}))) };
   });
 });
@@ -123,7 +128,7 @@ test('private route inventory persists encrypted profiles while summaries and pr
 test('a WireGuard route\'s public key matches wg pubkey and only it reaches the summaries', async ({ page }) => {
   expect(await page.evaluate(async () => {
     const own = (window as any).ownedRoutes;
-    const wireGuard = (privateKey: string) => own.parseAppRoute(`[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\n\n` +
+    const wireGuard = (privateKey: string) => own.parseAppRoute(`[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\nDNS = 10.0.0.1\n\n` +
       '[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n');
     // RFC 7748 section 6.1 (Alice) and a throwaway `wg genkey | wg pubkey` pair.
     const vectors = [['dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=', 'hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo='],

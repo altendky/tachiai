@@ -254,7 +254,7 @@ test('a WireGuard route shows its public key in the import preview and saved rou
   const privateKey = 'WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', publicKey = 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY=';
   await page.getByRole('button', { name: 'Routes', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({ name: 'owned.conf', mimeType: 'text/plain', buffer: Buffer.from(
-    `[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n`) });
+    `[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\nDNS = 10.0.0.1\n\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n`) });
   await expect(page.getByText('WireGuard · Endpoint: 203.0.113.1:51820', { exact: true })).toBeVisible();
   await expect(page.getByText(`Public key: ${publicKey}`, { exact: true })).toBeVisible();
   expect(await page.locator('body').innerText()).not.toContain(privateKey);

@@ -201,6 +201,26 @@ test('public links accept surrounding white space and any scheme case but refuse
   })).toEqual([{ kind: 'channel', identity: 'news', intent: 'CHANNEL' }, { kind: 'video', identity: '123', intent: 'VIDEO' }, null, null]);
 });
 
+test('a WireGuard import whose DNS server is not routed through the peer is refused with Android\'s text', async ({ page }) => {
+  await page.getByRole('button', { name: 'Routes', exact: true }).click();
+  await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();
+  const key = (byte: number) => Buffer.from(Array(32).fill(byte)).toString('base64');
+  const config = (dns: string) => `[Interface]\nPrivateKey = ${key(1)}\nAddress = 10.0.0.2/32\nDNS = ${dns}\n\n[Peer]\nPublicKey = ${key(2)}\n` +
+    'AllowedIPs = 10.0.0.0/8\nEndpoint = 192.0.2.1:51820\n';
+  const paste = (text: string) => page.getByLabel('Route configuration', { exact: true }).evaluate((element, text) => {
+    const data = new DataTransfer(); data.setData('text', text);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  await paste(config('1.1.1.1'));
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('WireGuard needs DNS servers routed through the peer for its interface addresses. Nothing was saved.');
+  await expect(page.getByRole('heading', { name: 'Add route', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();
+  await paste(config('10.0.0.1'));
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await expect(page.getByText('WireGuard · Endpoint: 192.0.2.1:51820', { exact: true })).toBeVisible();
+});
+
 test('provider pointer drag commits the preview once on release', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   const from = await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).boundingBox();

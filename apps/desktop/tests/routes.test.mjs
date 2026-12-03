@@ -12,7 +12,8 @@ import {
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
-import { appRoutePublicKey, parseAppRoute } from '../dist/shared/app-route-profile.js';
+import { parseAppRoute } from '../dist/shared/app-route-profile.js';
+import { loadModel } from '../dist/core.js';
 import { parseRouteKinds, routeEnvironment } from '../dist/route-process.js';
 
 // The route engine's tests (internal/hostmatch) read the same cases, so main
@@ -179,12 +180,31 @@ const PUBLIC_KEY_VECTORS = [
   ['dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=', 'hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo='],
   ['WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY='],
 ];
-const wireGuard = privateKey => `[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\n\n` +
+const wireGuard = privateKey => `[Interface]\nPrivateKey = ${privateKey}\nAddress = 10.0.0.2/32\nDNS = 10.0.0.1\n\n` +
   '[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n';
 
-test('a WireGuard route\'s public key is derived from its private key, as wg pubkey prints it', async () => {
-  for (const [privateKey, publicKey] of PUBLIC_KEY_VECTORS) assert.equal(await appRoutePublicKey(parseAppRoute(wireGuard(privateKey))), publicKey);
-  assert.equal(await appRoutePublicKey(parseAppRoute('socks5://proxy.example.test:1080')), null);
+test('a WireGuard route\'s public key is derived from its private key, as wg pubkey prints it', () => {
+  const model = loadModel();
+  for (const [privateKey, publicKey] of PUBLIC_KEY_VECTORS) assert.equal(parseAppRoute(model, wireGuard(privateKey)).publicKey, publicKey);
+  assert.equal(parseAppRoute(model, 'socks5://proxy.example.test:1080').publicKey, null);
+});
+
+// Android's WireGuard admit rules apply to new imports in main too; stored
+// profiles saved before them stay usable.
+test('main admits a WireGuard import only with DNS routed through the peer, and restores older profiles', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-store-'));
+  try {
+    const crypto = encryption(), store = new RouteStore(directory, crypto, () => {});
+    const unrouted = wireGuard(PUBLIC_KEY_VECTORS[0][0]).replace('AllowedIPs = 0.0.0.0/0', 'AllowedIPs = 192.0.2.0/24');
+    assert.deepEqual(await store.add('Tunnel', unrouted), { ok: false, category: 'DNS' });
+    const older = wireGuard(PUBLIC_KEY_VECTORS[0][0]).replace('DNS = 10.0.0.1\n', '');
+    assert.deepEqual(await store.add('Tunnel', older), { ok: false, category: 'DNS' });
+    await writeFile(join(directory, 'route-profiles.bin'), await crypto.encrypt(JSON.stringify({ schema: 1, entries: [
+      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Older', kind: 'wireguard', configuration: older }] })));
+    const listed = await store.list();
+    assert.deepEqual(listed.ok && listed.value.map(({ name, endpoint, publicKey }) => ({ name, endpoint, publicKey })),
+      [{ name: 'Older', endpoint: '203.0.113.1:51820', publicKey: PUBLIC_KEY_VECTORS[0][1] }]);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test('saved WireGuard summaries carry the public key and never the private key', async () => {
@@ -203,7 +223,7 @@ test('saved WireGuard summaries carry the public key and never the private key',
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test('the route store keeps only canonical profiles, encrypted, and returns summaries', async () => {
+test('the route store saves canonical profiles, encrypted, and returns summaries', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'tachiai-route-store-'));
   try {
     let changes = 0;
@@ -237,8 +257,14 @@ test('the route store keeps only canonical profiles, encrypted, and returns summ
     assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
     assert.deepEqual(await store.add('Other', 'http://127.0.0.1:9'), { ok: false, category: 'STORAGE' });
     crypto.state.available = true;
-    await writeFile(join(directory, 'route-profiles.bin'), await crypto.encrypt(JSON.stringify({ schema: 1, entries: [
-      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Raw', kind: 'http-connect', configuration: 'http://127.0.0.1:9 ' }] })));
+    // A stored profile only has to restore as its kind (Android); its
+    // private profile is the restored canonical text.
+    const stored = configuration => crypto.encrypt(JSON.stringify({ schema: 1, entries: [
+      { id: '0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', name: 'Raw', kind: 'http-connect', configuration }] }));
+    await writeFile(join(directory, 'route-profiles.bin'), await stored('http://127.0.0.1:9 '));
+    assert.deepEqual((await store.list()).value.map(({ id, ...rest }) => rest), [{ name: 'Raw', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }]);
+    assert.deepEqual(await store.profile('0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'), { ok: true, value: { kind: 'http-connect', configuration: 'http://127.0.0.1:9' } });
+    await writeFile(join(directory, 'route-profiles.bin'), await stored('socks5://127.0.0.1:9'));
     assert.deepEqual(await store.list(), { ok: false, category: 'STORAGE' });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

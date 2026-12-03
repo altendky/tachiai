@@ -18,7 +18,7 @@ interface DesktopRouteBridge {
   kinds(): Promise<unknown>;
 }
 
-const FAILURES: readonly AppRouteFailure[] = ['SIZE', 'TEXT', 'FORMAT', 'OPTION', 'PEERS', 'VALUE', 'STORAGE', 'LIMIT', 'NAME', 'MISSING', 'CONFLICT', 'KIND'];
+const FAILURES: readonly AppRouteFailure[] = ['SIZE', 'TEXT', 'FORMAT', 'OPTION', 'PEERS', 'VALUE', 'DNS', 'STORAGE', 'LIMIT', 'NAME', 'MISSING', 'CONFLICT', 'KIND'];
 const KINDS: readonly AppRouteKind[] = ['http-connect', 'socks5', 'wireguard', 'openvpn', 'openconnect'];
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const record = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&

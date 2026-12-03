@@ -12,9 +12,9 @@
 // so a new difference or a removed one is noticed. Suites without a legacy
 // TypeScript equivalent are listed in the register's `skipped`.
 //
-// Link parsing on web and desktop now calls the model itself (through the
-// Node build here), so those adapters check the TypeScript wrappers: their
-// projections and refusals.
+// Link parsing and route import/restore on web and desktop now call the model
+// itself (through the Node build here), so those adapters check the
+// TypeScript wrappers: their projections, refusals and error mapping.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire, register } from 'node:module';
@@ -55,6 +55,11 @@ const lowerIntent = intent => intent.toLowerCase();
 const resource = value => ({ kind: value.kind, identity: value.identity, intent: upper(value.intent) });
 const plainResource = value => ({ kind: value.kind, identity: value.identity, intent: value.intent.kind === 'unsupported' ? value.intent.token : value.intent.kind });
 const routeKindToken = kind => ({ httpConnect: 'http-connect' })[kind.kind] ?? (kind.kind === 'unsupported' ? kind.token : kind.kind);
+// The web's kinds; an unsupported model kind has no web spelling.
+const appRouteKind = kind => (routes.APP_ROUTE_KINDS.includes(routeKindToken(kind)) ? routeKindToken(kind) : undefined);
+// The web's import failures as the model's categories: WireGuard's admit
+// detail has its own message (Android's) under the model's Value.
+const routeCategory = error => !(error instanceof routes.AppRouteError) ? 'thrown' : error.category === 'DNS' ? 'value' : error.category.toLowerCase();
 const service = value => value.kind === 'unsupported' ? value.token : value.kind;
 const attempt = async work => { try { return await work(); } catch (error) { return error instanceof TypeError ? 'TypeError' : REFUSED; } };
 
@@ -310,29 +315,29 @@ const adapters = {
       ({ key: record.key, offsetMs: record.offsetMs, enabled: record.enabled, correspondence: record.correspondence })); },
   },
   admit_route_import: {
-    legacy: async ({ bytes: input }) => {
+    legacy: async ({ bytes: input, offered }) => {
       try {
-        const profile = routes.parseAppRoute(bytes(input));
-        return { kind: profile.kind, endpoint: profile.endpoint, publicKey: await routes.appRoutePublicKey(profile) };
-      } catch (error) { return { category: error instanceof routes.AppRouteError ? error.category.toLowerCase() : 'thrown' }; }
+        const profile = routes.parseAppRoute(model, bytes(input), offered.map(appRouteKind).filter(Boolean));
+        return { kind: profile.kind, endpoint: profile.endpoint, publicKey: profile.publicKey };
+      } catch (error) { return { category: routeCategory(error) }; }
     },
     expected: expected => 'error' in expected ? { category: expected.error.category } :
       { kind: routeKindToken(expected.ok.kind), endpoint: expected.ok.endpoint, publicKey: expected.ok.publicKey },
   },
-  // Web and desktop restore a stored profile only when it parses as its kind
-  // and equals the parser's canonical output (drift 25).
+  // Web and desktop restore a stored profile (a string) by parse rules only.
   restore_route: {
     legacy: async ({ kind, configuration }) => {
       try {
-        const value = text(configuration), profile = routes.parseAppRoute(value);
-        if (profile.kind !== routeKindToken(kind) || routes.privateAppRouteConfiguration(profile) !== value) return REFUSED;
-        return { endpoint: profile.endpoint, publicKey: await routes.appRoutePublicKey(profile) };
+        if (!appRouteKind(kind)) return REFUSED;
+        const profile = routes.restoreAppRoute(model, appRouteKind(kind), text(configuration));
+        return { endpoint: profile.endpoint, publicKey: profile.publicKey };
       } catch { return REFUSED; }
     },
     expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : { endpoint: value.endpoint, publicKey: value.publicKey }; },
   },
   reveal_route_configuration: {
-    legacy: async ({ route }) => attempt(() => routes.privateAppRouteConfiguration(routes.parseAppRoute(bytes(route.input.bytes ?? route.input.configuration)))),
+    legacy: async ({ route }) => attempt(() => routes.privateAppRouteConfiguration(routes.parseAppRoute(model, bytes(route.input.bytes),
+      route.input.offered.map(appRouteKind).filter(Boolean)))),
     expected: expected => expected,
   },
   'migrate_from_web_route_inventory [desktop store]': {

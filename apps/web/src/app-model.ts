@@ -1,7 +1,7 @@
 // The shared data model (packages/model) as its own WebAssembly module,
 // tachiai_model_web. The page loads its browser build only where the model
-// is used (app-model-loader.ts); Node can load its Node build, which exports
-// the same functions.
+// is used (app-model-loader.ts); desktop main loads its Node build
+// (apps/desktop/src/core.ts). Both builds export the same functions.
 //
 // Rules for every call: strings must be well-formed UTF-16, because the
 // binding would silently replace a lone surrogate; opaque handles are freed

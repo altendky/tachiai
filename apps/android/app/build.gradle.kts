@@ -258,6 +258,10 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("jna.library.path",
         rootProject.layout.projectDirectory.dir("../../build/core/native/host").asFile.absolutePath)
+    // ModelDifferentialTest runs the shared model's vectors against the legacy Kotlin rules.
+    val modelVectors = rootProject.layout.projectDirectory.dir("../../conformance/model")
+    systemProperty("tachiai.conformance.model", modelVectors.asFile.absolutePath)
+    inputs.dir(modelVectors).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 val verifySharedDebugKeystore = tasks.register<VerifyDebugKeystore>("verifySharedDebugKeystore") {

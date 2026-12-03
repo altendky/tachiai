@@ -789,10 +789,10 @@ desktop: `D/abema-account-store.ts:13-22`.
 
 Source: `A/provider/abema/AbemaPublicResourceParser.kt:25-54`.
 
-1. Raw input 1..=2048 UTF-16 units with no Cc or Cf (BMP rule), checked before
-   trimming.
-2. Trim Unicode white space at both ends, as the Twitch parser does
-   (**Q2**). Android's ABEMA parser trims only ASCII spaces today
+1. Raw input 1..=2048 UTF-16 units.
+2. Trim Unicode white space at both ends, including tab, carriage return and
+   line feed, then refuse any remaining Cc or Cf (BMP rule) (**Q2**). Android's
+   ABEMA parser checks Cc and Cf before trimming and trims only ASCII spaces
    (`trim(' ')`); the web uses JavaScript `trim()`
    (`W/app-public-links.ts:7`).
 3. Scheme `https`, ignoring case. Host `abema.tv`, ignoring case; `www.`,
@@ -824,8 +824,10 @@ native.
 
 Source: `A/provider/twitch/catalog/TwitchCatalogPublicInput.kt:32-50`.
 
-1. Raw input 1..=2048 with no Cc or Cf, checked before trimming; then Kotlin
-   `trim()` (Unicode white space).
+1. Raw input 1..=2048; trim Unicode white space at both ends, including tab,
+   carriage return and line feed, then refuse any remaining Cc or Cf (**Q2**).
+   Android checks Cc and Cf before its Kotlin `trim()` today, so it refuses a
+   trailing tab or line feed.
 2. `[1-9][0-9]{0,31}` is `BroadcasterId`. Any other all-digit input is invalid.
 3. Lowercased (`Locale.ROOT`), `[a-z0-9_]{1,64}` is `Login`. Reserved route
    names are not checked for bare input.
@@ -1153,7 +1155,7 @@ Vectors live in `packages/model/vectors/`, one file per suite:
 | `text` | each limit at max and max+1 in UTF-16 units, surrogate pairs at the boundary, Cc, BMP Cf, supplementary Cf, trim, NBSP |
 | `ids` | canonical UUIDs, uppercase, v3/v4, reserved IDs |
 | `resource` | kind, identity and intent rules, `playback_kind` |
-| `links-abema`, `links-twitch` | every rule and drift case above, including empty userinfo, `:0443`, NBSP, `HTTPS://`, reserved routes, bare IDs and logins |
+| `links-abema`, `links-twitch` | every rule and drift case above, including empty userinfo, `:0443`, NBSP, a trailing tab or line feed, `HTTPS://`, reserved routes, bare IDs and logins |
 | `provider-registry` | limits, case-insensitive uniqueness, reserved IDs, default naming, absent registry |
 | `stream-list`, `quality` | limits, duplicates, lengths, codec spellings, bounds |
 | `viewer-selection` | assign, episode and resolve transitions |
@@ -1219,7 +1221,8 @@ edge cases are settled.
   import. These remove existing differences rather than add new ones
   (#991 principle 8), but they should be named in the switch-over PRs.
 - **Visible effects on Android** from the decisions: links with surrounding
-  Unicode white space or an upper-case scheme are accepted by both parsers
+  Unicode white space (including a trailing tab or newline) or an upper-case
+  scheme are accepted by both parsers
   (**Q2**), Reconnect and Forget revoke Twitch tokens (**Q4**), and full
   stores hold their documented counts (**Q3**).
 
@@ -1294,7 +1297,11 @@ Q1, Q3, Q6, Q7 and Q8 are technical decisions; Q2, Q4 and Q5 are the user's.
   the ABEMA and Twitch link parsers both trim all Unicode white space and
   accept any letter case in the scheme, on every platform. Android's ABEMA
   parser trimmed only ASCII spaces and its Twitch parser refused `HTTPS://`;
-  both now accept these.
+  both now accept these. Trimming includes tab, carriage return and line feed
+  and runs before the control-character check, so a pasted link with a
+  trailing tab or newline is accepted; control or format characters left after
+  trimming are still refused (technical interpretation of "trim all white
+  space", 2026-12-03).
 - **Q3. Capacity (2d, 2g).** The stated counts (64 pair offsets, 32 streams per
   provider, 8 route profiles of at most 8 KiB each) are the real limits, and
   storage is sized so a store full to those counts fits. This fixes Android's
@@ -1321,11 +1328,3 @@ Q1, Q3, Q6, Q7 and Q8 are technical decisions; Q2, Q4 and Q5 are the user's.
   `tachiai-sync` depending on it, for organization. The core's dependency-free
   rule is no longer the reason: #991 Phase 1 may add `serde` to `tachiai-core`
   for wasm marshalling.
-
-### Remaining open
-
-- **Q2 follow-up: control white space.** Step 1 of both parsers refuses Cc
-  before trimming, so tab, line feed and carriage return, which are Unicode
-  white space but also Cc, still refuse a pasted link instead of being trimmed.
-  Trimming them too would move the control check after trimming. This
-  page keeps Android's order until the user decides.

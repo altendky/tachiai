@@ -278,10 +278,6 @@
    "reason": "Drift 36 area: the web reads Twitch OAuth responses up to 64 KiB; Android and the shared rule refuse bodies above 16 KiB."
   },
   {
-   "case": "twitch-validate-response/parse-twitch-validate-response.json :: null login accepted (web refused it)",
-   "reason": "Drift 33: the web refuses login: null in a validate response; Android and the shared rule accept it."
-  },
-  {
    "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",
    "reason": "Drift 34: JSON.parse turns a fractional-looking integer lifetime into a safe integer, which the web accepts; the shared rule refuses it."
   },

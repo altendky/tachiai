@@ -13,7 +13,7 @@
 // TypeScript equivalent are listed in the register's `skipped`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
+import { createRequire, register } from 'node:module';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -32,6 +32,9 @@ const [links, catalog, config, quality, routes, pairOffset, pairRecord, twitchSt
   web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
   desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
 const qualityStore = await web('app-quality-store');
+// The web's Twitch account takes its rules from the shared core (#991); under
+// Node it is given the core's Node module instead of fetching the browser one.
+const twitchCore = createRequire(import.meta.url)('../../build/core/node/tachiai_core_web.js');
 
 // --- vector values -------------------------------------------------------
 
@@ -133,7 +136,7 @@ function twitchController(grant, responses) {
     const answer = responses[path] ?? { status: 200, body: '' };
     return new Response(answer.body, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
   };
-  const account = new twitchAccount.TwitchAppAccount(TWITCH_INSTANCE, { store, fetch, now: () => 0, wallNow: () => NOW });
+  const account = new twitchAccount.TwitchAppAccount(TWITCH_INSTANCE, { store, fetch, now: () => 0, wallNow: () => NOW, core: twitchCore });
   return { account, written };
 }
 const twitchGrant = (fields = {}) => ({ clientId: 'ue6666qo983tsx6so1t0vnawi233wa', userId: '12345', login: null, scopes: ['user:read:follows'],

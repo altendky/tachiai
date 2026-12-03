@@ -30,11 +30,17 @@ pub mod legacy;
 pub mod limits;
 pub mod link;
 pub mod pair_offset;
+pub mod provider;
+pub mod quality;
 pub mod replay_position;
 pub mod resource;
 pub mod route;
 pub mod secret;
+pub mod selection;
+pub mod setup;
+pub mod stream;
 pub mod text;
+pub mod text_settings;
 
 pub use error::{DocumentError, MigrationError, ModelError, Reason, RecordError};
 pub use json::ExtraField;

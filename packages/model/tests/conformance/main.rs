@@ -286,6 +286,7 @@ mod keys;
 mod links;
 mod resource;
 mod routes;
+mod setup;
 
 /// Every area's function table.
 const AREAS: &[(Dispatch, &[&str])] = &[
@@ -297,6 +298,7 @@ const AREAS: &[(Dispatch, &[&str])] = &[
     (links::invoke, links::FUNCTIONS),
     (resource::invoke, resource::FUNCTIONS),
     (routes::invoke, routes::FUNCTIONS),
+    (setup::invoke, setup::FUNCTIONS),
 ];
 
 type Dispatch =

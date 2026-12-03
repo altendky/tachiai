@@ -1,0 +1,46 @@
+{
+  "function": "stream_list_new",
+  "description": "A new empty list.",
+  "cases": [
+    {
+      "name": "ABEMA",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "provider": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "ok": {
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "provider": {
+            "kind": "abema"
+          },
+          "streams": [],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "bad instance",
+      "input": {
+        "instance": "abc",
+        "provider": {
+          "kind": "abema"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instance",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

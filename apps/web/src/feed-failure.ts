@@ -48,7 +48,6 @@ export const FEED_FAILURE_TEXT: Readonly<Record<FeedFailureReason, string>> = {
   'original-player-not-paused': 'The original provider player could not be paused.',
   'cleanup-failed': 'Playback could not be safely stopped. Close and reopen Tachiai.',
   'stopped': 'Playback stopped.',
-  // A settings change during playback (user decision 2026-12-03).
   'provider-removed': 'This provider was removed.',
   'stream-removed': 'This stream was removed.',
 };

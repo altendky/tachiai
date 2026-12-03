@@ -108,9 +108,12 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
   await watch(page).click();
   await expect(status(page)).toHaveText('Checking provider connections…');
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#app-source-list input')).toHaveCount(12);
-  await drive(page, `pickerFake.startup.progress({ phase: 'trying', service: 'twitch', route: 'system', count: 2 })`);
+  // The route engine's status lines (route_startup_status), as Android's.
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 1, count: 2, route: { kind: 'systemNetwork' } }, final: false })`);
   await expect(status(page)).toHaveText('Trying 1 of 2 · System network');
-  await drive(page, `pickerFake.startup.progress({ phase: 'selected', service: 'twitch', route: 'system', count: 2 })`);
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'trying', ordinal: 2, count: 2, route: { kind: 'imported', title: 'Tokyo 2' } }, final: false })`);
+  await expect(status(page)).toHaveText('Trying 2 of 2 · Tokyo 2');
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'using', route: { kind: 'systemNetwork' } }, final: true })`);
   await expect(status(page)).toHaveText('Using System network');
   // A second Watch does nothing while one starts.
   await watch(page).click(); expect(await drive(page, 'pickerFake.watches')).toBe(1);
@@ -134,13 +137,13 @@ test('while Watch starts the picker shows its status, and Back asks before stopp
   await drive(page, 'pickerFake.resolve()');
   await expect(page.locator('#app-recovery')).toBeHidden(); await expect(watch(page)).toBeEnabled(); await expect(status(page)).toBeHidden();
 
-  // A route that fails reports Android's status; ABEMA instances need one route.
+  // A startup that cannot open the viewer keeps its last status line.
   await watch(page).click();
-  await drive(page, `pickerFake.startup.progress({ phase: 'failed', service: 'twitch', route: 'system', count: 1 }); pickerFake.reject(Error('Failed'))`);
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'allFailed' }, final: true }); pickerFake.reject(Error('Failed'))`);
   await expect(status(page)).toHaveText('All configured routes failed');
   await watch(page).click();
-  await drive(page, `pickerFake.startup.progress({ phase: 'routes-differ', service: 'abema' }); pickerFake.reject(Error('Failed'))`);
-  await expect(status(page)).toHaveText('Selected ABEMA instances need available, identical routes. Their WebView proxy is shared.');
+  await drive(page, `pickerFake.startup.progress({ status: { kind: 'stopped' }, final: true }); pickerFake.reject(Error('Failed'))`);
+  await expect(status(page)).toHaveText('Connection stopped');
 
   // Leaving for Providers while Watch starts stops it.
   await watch(page).click(); await expect(status(page)).toHaveText('Checking provider connections…');

@@ -444,26 +444,31 @@ debug route fault trigger and the `routeSwitch` diagnostics:
    owner instead of refusing after any pool change.
 
 The desktop change (step 4) loads the Node build in Electron main and runs the
-engine inside `RouteManager`'s serial queue with `perService` capabilities:
+engine with `perService` capabilities; the host (`route-engine-host.ts`, in
+the web sources so the plain web shares it) queues events and keeps the
+engine's state:
 
 1. The renderer sends full ordered route lists per instance (configuration
-   keys derived in main from the saved profiles, as Android derives them)
-   instead of `assign`'s first-route summary; `route_for(Service)` replaces
-   the `'system'`/route id/`'conflict'` assignment and drives the dispatcher
-   table, `blocks(url)` and `carries` after every step.
-2. Provider attempts run in the renderer: main forwards `TryRoute` to the
-   window that opened the scope and returns a validated `AttemptResult`.
-   `StartRoute`/`StopRoute` start and stop sidecars; `RouteStarted` and
-   `RouteStopped` are queued back as events; `ScheduleWake` becomes a
-   `setTimeout` that queues `Tick`.
+   keys derived in main from the saved profiles) instead of `assign`'s
+   first-route summary; `route_for(Service)` replaces the
+   `'system'`/route id/`'conflict'` assignment and drives the dispatcher
+   table, `blocks(url)` and the providers' identities after every step.
+2. Provider attempts run in main, not in the renderer: a saved route's
+   attempt asks its sidecar for a tunnel to a provider host, and System
+   network is admitted as it is. `StartRoute`/`StopRoute` start and stop
+   sidecars; `RouteStarted` and `RouteStopped` are queued back as events;
+   `ScheduleWake` becomes a `setTimeout` that queues `Tick`.
 3. PR #980's `holds`, `postponed`, `moving` and `hold`/`release` IPC are
-   replaced by `PlaybackStarted`, `FeedFailed`, `FeedReady`, `PlaybackStopped`
-   (on navigation, renderer loss and destroy) and the R12 rules.
-4. Chromium errors and dispatcher refusals map through
+   replaced by the run's events (`PlaybackStarted`, `FeedReady`,
+   `FeedFailed` with the feed engine's burst decision, `FeedHealthy`,
+   `PlaybackPaused`, `StreamRemoved`, `UserRetry`, `FeedsRetired`,
+   `PlaybackStopped` on navigation, renderer loss and destroy) and the R12
+   rules.
+4. Chromium errors and main's refusals map through
    `chromium_transport_evidence`, settled against observed errors (D6); the
-   shared pane, notice and status text come from the same structured values.
-   [Implementation differences](implementation-differences.md#desktop-application)
-   is updated.
+   pane, notice and status text come from the same structured values.
+   [Implementation differences](implementation-differences.md#route-engine-on-web-and-desktop)
+   describes the mechanisms.
 
 The plain web runs the engine on its page with every saved route
 `runnable: false`, replacing the `routes[0] === 'system'` checks with bindings

@@ -407,14 +407,67 @@ export function routeCiphertextUsable(platform: string, ciphertext: Uint8Array, 
   return prefix === 'v11' || allowBasicText && prefix === 'v10';
 }
 
-// Which route each provider uses: the system network, one saved route, or
-// "conflict" when its instances disagree, which refuses its traffic.
-export type RouteAssignment = 'system' | 'conflict' | string;
-export type RouteAssignments = Record<RouteProvider, RouteAssignment>;
-const validAssignment = (value: unknown): value is RouteAssignment => value === 'system' || value === 'conflict' || validRouteId(value);
-export function validRouteAssignments(value: unknown): value is RouteAssignments {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return false;
-  const keys = Object.keys(value).sort();
-  return keys.length === ROUTE_PROVIDERS.length && [...ROUTE_PROVIDERS].sort().every((key, index) => keys[index] === key) &&
-    ROUTE_PROVIDERS.every(provider => validAssignment((value as Record<string, unknown>)[provider]));
+// Plain JSON objects from the page, with exactly these keys.
+const plain = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
+  !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
+const count = (value: unknown, maximum: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum;
+
+// The page's provider instances (Android's limit of 16) with their ordered
+// routes (at most 8 each): 'system' or a saved route's id, each once.
+export const ROUTE_INSTANCE_LIMIT = 16;
+export interface RouteInstanceValue { id: string; service: RouteProvider; routes: string[] }
+export function validRouteInstances(value: unknown): value is RouteInstanceValue[] {
+  return Array.isArray(value) && value.length <= ROUTE_INSTANCE_LIMIT && new Set(value.map(item => (item as { id?: unknown })?.id)).size === value.length &&
+    value.every(item => plain(item, ['id', 'service', 'routes']) && validRouteId(item.id) && validRouteProvider(item.service) &&
+      Array.isArray(item.routes) && item.routes.length <= 8 && new Set(item.routes).size === item.routes.length &&
+      item.routes.every(route => route === 'system' || validRouteId(route)));
 }
+
+// Watch's selected instances, each once, at most two feeds' worth.
+export function validStartupInstances(value: unknown): value is { instanceId: string; service: RouteProvider }[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= 2 && new Set(value.map(item => (item as { instanceId?: unknown })?.instanceId)).size === value.length &&
+    value.every(item => plain(item, ['instanceId', 'service']) && validRouteId(item.instanceId) && validRouteProvider(item.service));
+}
+
+// A run's feeds: A is 0 and B is 1.
+export function validRunFeeds(value: unknown): value is { feed: number; instanceId: string; service: RouteProvider }[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= 2 && new Set(value.map(item => (item as { feed?: unknown })?.feed)).size === value.length &&
+    value.every(item => plain(item, ['feed', 'instanceId', 'service']) && (item.feed === 0 || item.feed === 1) && validRouteId(item.instanceId) &&
+      validRouteProvider(item.service));
+}
+
+// The core's feed failure reasons (FeedFailureReason).
+export const FEED_FAILURE_REASONS = ['loginMissing', 'loginExpired', 'loginUnavailable', 'loginRejected', 'abemaAccountUnavailable',
+  'catalogConnectionRequired', 'catalogUnavailable', 'catalogRateLimited', 'mediaNotFound', 'httpRejected', 'networkFailed',
+  'networkSecurityFailed', 'routeFailed', 'routeSwitching', 'routesExhausted', 'mediaBlocked', 'mediaApprovalRequired', 'unsupportedMedia',
+  'licenseFailed', 'preparationTimeout', 'preparationFailed', 'channelNotAiring', 'channelNotOpen', 'notLiveYet', 'playerFailed', 'replayEnded',
+  'broadcastEnded', 'playbackLimit', 'livePositionFailed', 'liveWindowExpired', 'originalPlayerNotPaused', 'cleanupFailed', 'stopped',
+  'providerRemoved', 'streamRemoved'] as const;
+// A feed's own failure as the page reports it: a closed reason and bounded
+// numbers only. Route names and startup refusals are the engine's, never the page's.
+export function validPageFeedFailure(value: unknown): boolean {
+  if (!plain(value, ['reason', 'httpStatus', 'player', 'transientPreparation', 'scheduledStartEpochMs', 'routes', 'startup'])) return false;
+  return (FEED_FAILURE_REASONS as readonly unknown[]).includes(value.reason) &&
+    (value.httpStatus === null || count(value.httpStatus, 599) && (value.httpStatus as number) >= 100) && value.player === null &&
+    typeof value.transientPreparation === 'boolean' && (value.scheduledStartEpochMs === null || count(value.scheduledStartEpochMs, 99_999_999_999_000)) &&
+    Array.isArray(value.routes) && value.routes.length === 0 && value.startup === null;
+}
+
+// One playback event from the page (route-engine-host RunEvent).
+export function validRunEvent(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
+  switch (event.kind) {
+    case 'feedReady': case 'userRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
+    case 'feedHealthy': return plain(event, ['kind', 'feed', 'sustained']) && feed && typeof event.sustained === 'boolean';
+    case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
+    case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';
+    case 'feedFailed': return plain(event, ['kind', 'feed', 'failure', 'waiting', 'retryable', 'live', 'playedAgoMs']) && feed &&
+      validPageFeedFailure(event.failure) && typeof event.waiting === 'boolean' && typeof event.retryable === 'boolean' && typeof event.live === 'boolean' &&
+      (event.playedAgoMs === null || count(event.playedAgoMs, Number.MAX_SAFE_INTEGER));
+    default: return false;
+  }
+}
+
+// Run, startup and binding numbers main hands out.
+export const validRouteNumber = (value: unknown): value is number => count(value, Number.MAX_SAFE_INTEGER) && (value as number) > 0;

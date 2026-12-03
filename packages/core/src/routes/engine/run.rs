@@ -639,6 +639,41 @@ impl Context<'_> {
         }
     }
 
+    /// `PerService`: once no switch moves it, a selection whose route no
+    /// setup of its service configures any more (a removed route's walk
+    /// found nothing) is dropped, so its transport stops; a held selection
+    /// waits for its switch.
+    pub(super) fn drop_unconfigured_selections(&mut self) {
+        for service in SERVICES {
+            let Some(position) = self
+                .state
+                .selections
+                .iter()
+                .position(|selection| selection.service == service)
+            else {
+                continue;
+            };
+            let configuration = self.state.selections[position]
+                .candidate
+                .configuration
+                .clone();
+            let switching = self.state.runs.iter().any(|run| {
+                run.switch
+                    .as_ref()
+                    .is_some_and(|switch| switch.service == service)
+                    || run.pending.iter().any(|pending| {
+                        run.feeds
+                            .iter()
+                            .any(|feed| feed.feed == pending.feed && feed.service == service)
+                    })
+            });
+            if !switching && !self.shared_configurations(service).contains(&configuration) {
+                self.state.selections.remove(position);
+                self.release(&configuration, RouteHolder::Selection { service });
+            }
+        }
+    }
+
     /// Classify an owner against the current settings: `None` keeps it
     /// (re-pinned), otherwise the change that invalidated it.
     pub(super) fn classify(&mut self, run: usize, owner: usize) -> Option<Option<RouteChangeKind>> {
@@ -670,18 +705,23 @@ impl Context<'_> {
             entry.candidate = candidate;
             return None;
         }
+        // An edit changes the playing route's configuration, so on
+        // `PerService` the edited configuration, not the old one, must be one
+        // every setup configures.
+        let edited = |candidate: &RouteCandidate| {
+            candidate.configuration != "MISSING"
+                && (!per_service
+                    || self
+                        .shared_configurations(service)
+                        .contains(&candidate.configuration))
+        };
         let kind = match &entry.candidate.choice {
-            RouteChoice::Saved { .. } if shared => pool
+            RouteChoice::Saved { .. } if shared || per_service => pool
                 .candidates
                 .iter()
                 .find(|candidate| candidate.choice == entry.candidate.choice)
-                .map_or(RouteChangeKind::Removed, |candidate| {
-                    if candidate.configuration == "MISSING" {
-                        RouteChangeKind::Removed
-                    } else {
-                        RouteChangeKind::Edited
-                    }
-                }),
+                .filter(|candidate| edited(candidate))
+                .map_or(RouteChangeKind::Removed, |_| RouteChangeKind::Edited),
             _ => RouteChangeKind::Removed,
         };
         Some(Some(kind))

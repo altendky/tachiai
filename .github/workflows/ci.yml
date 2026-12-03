@@ -992,6 +992,12 @@ jobs:
           name: core-node-${{ github.sha }}
           path: build/core/node
 
+      # Shared sources desktop main compiles (tsconfig.shared.json) import the
+      # core's types from the browser build's path; both builds declare the
+      # same exported types.
+      - name: Provide the core's types to the shared sources
+        run: mkdir -p build/core/web && cp build/core/node/tachiai_core_web.d.ts build/core/web/
+
       - name: Install the virtual display and Electron's libraries
         if: runner.os == 'Linux'
         run: |

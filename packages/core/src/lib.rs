@@ -16,8 +16,10 @@ uniffi::setup_scaffolding!();
 #[cfg(feature = "wasm")]
 mod wasm;
 
+mod catalog;
 mod feed;
 
+pub use catalog::*;
 pub use feed::*;
 
 /// Observed timing and capabilities of one playback window.

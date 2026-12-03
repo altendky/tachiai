@@ -1,0 +1,62 @@
+{
+  "function": "route_walk_order",
+  "description": "The configured walk order after skipping routes: physical duplicates once, in configured order (FeedRouteRecoveryTest).",
+  "cases": [
+    {
+      "name": "the first route failed",
+      "input": {
+        "configured": ["tokyo-1","tokyo-2","tokyo-3"],
+        "skip": ["tokyo-1"]
+      },
+      "expected": ["tokyo-2","tokyo-3"]
+    },
+    {
+      "name": "two routes failed in one pass",
+      "input": {
+        "configured": ["tokyo-1","tokyo-2","tokyo-3"],
+        "skip": ["tokyo-1","tokyo-2"]
+      },
+      "expected": ["tokyo-3"]
+    },
+    {
+      "name": "every route failed",
+      "input": {
+        "configured": ["tokyo-1","tokyo-2","tokyo-3"],
+        "skip": ["tokyo-1","tokyo-2","tokyo-3"]
+      },
+      "expected": []
+    },
+    {
+      "name": "Retry walks the whole list",
+      "input": {
+        "configured": ["tokyo-1","tokyo-2","tokyo-3"],
+        "skip": []
+      },
+      "expected": ["tokyo-1","tokyo-2","tokyo-3"]
+    },
+    {
+      "name": "after sustained playback only the newly failed route is skipped",
+      "input": {
+        "configured": ["tokyo-1","tokyo-2","tokyo-3"],
+        "skip": ["tokyo-2"]
+      },
+      "expected": ["tokyo-1","tokyo-3"]
+    },
+    {
+      "name": "physical duplicates are tried once",
+      "input": {
+        "configured": ["a","a","b"],
+        "skip": []
+      },
+      "expected": ["a","b"]
+    },
+    {
+      "name": "a single failed route has nowhere to go",
+      "input": {
+        "configured": ["only"],
+        "skip": ["only"]
+      },
+      "expected": []
+    }
+  ]
+}

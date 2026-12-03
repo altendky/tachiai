@@ -1,0 +1,96 @@
+{
+  "function": "route_pane_notice",
+  "description": "The pane during a route switch (routeSwitchMessage, FeedRouteRecoveryTest) and the approved configuration-change wordings of 2026-12-03 (R12). `text` is the English; Android renders the R12 wordings from its adapter change.",
+  "cases": [
+    {
+      "name": "a failed route and the route being tried",
+      "input": {
+        "from": {"kind":"imported","title":"Tokyo 1"},
+        "trying": {"kind":"imported","title":"Tokyo 2"},
+        "change": null
+      },
+      "expected": {"kind":"trying","from":{"kind":"imported","title":"Tokyo 1"},"trying":{"kind":"imported","title":"Tokyo 2"}},
+      "text": "Tokyo 1 isn't responding. Trying Tokyo 2…"
+    },
+    {
+      "name": "a failed route before the next is named",
+      "input": {
+        "from": {"kind":"imported","title":"Tokyo 1"},
+        "trying": null,
+        "change": null
+      },
+      "expected": {"kind":"trying","from":{"kind":"imported","title":"Tokyo 1"},"trying":null},
+      "text": "Tokyo 1 isn't responding. Trying another configured route…"
+    },
+    {
+      "name": "Retry names the route being tried",
+      "input": {
+        "from": null,
+        "trying": {"kind":"imported","title":"Tokyo 1"},
+        "change": null
+      },
+      "expected": {"kind":"trying","from":null,"trying":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "Trying Tokyo 1…"
+    },
+    {
+      "name": "Retry before a route is named",
+      "input": {
+        "from": null,
+        "trying": null,
+        "change": null
+      },
+      "expected": {"kind":"trying","from":null,"trying":null},
+      "text": "Trying configured routes…"
+    },
+    {
+      "name": "System network is named",
+      "input": {
+        "from": {"kind":"systemNetwork"},
+        "trying": {"kind":"imported","title":"Tokyo 1"},
+        "change": null
+      },
+      "expected": {"kind":"trying","from":{"kind":"systemNetwork"},"trying":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "System network isn't responding. Trying Tokyo 1…"
+    },
+    {
+      "name": "an edited route reconnects",
+      "input": {
+        "from": null,
+        "trying": {"kind":"imported","title":"Tokyo 1"},
+        "change": {"kind":"edited","route":{"kind":"imported","title":"Tokyo 1"}}
+      },
+      "expected": {"kind":"routeChanged","route":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "The route Tokyo 1 changed. Reconnecting…"
+    },
+    {
+      "name": "an edited route reconnects before it is tried",
+      "input": {
+        "from": null,
+        "trying": null,
+        "change": {"kind":"edited","route":{"kind":"imported","title":"Tokyo 1"}}
+      },
+      "expected": {"kind":"routeChanged","route":{"kind":"imported","title":"Tokyo 1"}},
+      "text": "The route Tokyo 1 changed. Reconnecting…"
+    },
+    {
+      "name": "a removed route names the route being tried",
+      "input": {
+        "from": null,
+        "trying": {"kind":"imported","title":"Tokyo 2"},
+        "change": {"kind":"removed","route":{"kind":"imported","title":"Tokyo 1"}}
+      },
+      "expected": {"kind":"routeRemoved","route":{"kind":"imported","title":"Tokyo 1"},"trying":{"kind":"imported","title":"Tokyo 2"}},
+      "text": "The route Tokyo 1 was removed. Trying Tokyo 2…"
+    },
+    {
+      "name": "a removed route before the next is named",
+      "input": {
+        "from": null,
+        "trying": null,
+        "change": {"kind":"removed","route":{"kind":"imported","title":"Tokyo 1"}}
+      },
+      "expected": {"kind":"trying","from":null,"trying":null},
+      "text": "Trying configured routes…"
+    }
+  ]
+}

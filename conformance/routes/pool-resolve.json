@@ -1,0 +1,94 @@
+{
+  "function": "route_pool_resolve",
+  "description": "Resolving a pool (ProviderRoutePoolTest): without a proof only the first candidate, with a proof only its exact candidate, and an unavailable candidate fails ProfileMissing.",
+  "cases": [
+    {
+      "name": "no proof resolves the first candidate",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"5329e3db837475321b428c8537fbc4994dff5c166887ea0e066391996878b497","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"},{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}]},
+        "expectedProof": null
+      },
+      "expected": {"kind":"resolved","candidate":{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"}}
+    },
+    {
+      "name": "an exact proof resolves a later candidate",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"5329e3db837475321b428c8537fbc4994dff5c166887ea0e066391996878b497","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"},{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}]},
+        "expectedProof": "a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7"
+      },
+      "expected": {"kind":"resolved","candidate":{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}}
+    },
+    {
+      "name": "an empty pool requires a choice",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"7039a75e7fafb776b07698f2887b2b5b5838579b5e4dbbfeb4a386728de82ddc","candidates":[]},
+        "expectedProof": null
+      },
+      "expected": {"kind":"failed","failure":"choiceRequired"}
+    },
+    {
+      "name": "an empty pool has no owner for a proof",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"7039a75e7fafb776b07698f2887b2b5b5838579b5e4dbbfeb4a386728de82ddc","candidates":[]},
+        "expectedProof": "57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8"
+      },
+      "expected": {"kind":"failed","failure":"ownerMismatch"}
+    },
+    {
+      "name": "a missing first profile never selects the next route",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"dacbfb13cc730d4090e1c3f9520570cf61ffe6a7c682dd5648923de4f1874cb5","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"MISSING","name":{"kind":"imported","title":"Tokyo 1"},"available":false,"proof":"1a5f515fa042d7b4a4af02deb7f2e71d5061e910dd783ef5c8f6b123766858b2","identity":"4da90e17ed7340de6cf836240d2ac7db99fc80c4fe25199bc8729f9b329df361"},{"ordinal":2,"choice":{"kind":"systemNetwork"},"configuration":"SYSTEM","name":{"kind":"systemNetwork"},"available":true,"proof":"8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98","identity":"6bedcef81e9247be341065d91dbcb718f77d8bb343a50f6b5bff8d6a1ad1f5f3"}]},
+        "expectedProof": null
+      },
+      "expected": {"kind":"failed","failure":"profileMissing"}
+    },
+    {
+      "name": "a missing profile's exact proof fails ProfileMissing",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"dacbfb13cc730d4090e1c3f9520570cf61ffe6a7c682dd5648923de4f1874cb5","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"MISSING","name":{"kind":"imported","title":"Tokyo 1"},"available":false,"proof":"1a5f515fa042d7b4a4af02deb7f2e71d5061e910dd783ef5c8f6b123766858b2","identity":"4da90e17ed7340de6cf836240d2ac7db99fc80c4fe25199bc8729f9b329df361"},{"ordinal":2,"choice":{"kind":"systemNetwork"},"configuration":"SYSTEM","name":{"kind":"systemNetwork"},"available":true,"proof":"8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98","identity":"6bedcef81e9247be341065d91dbcb718f77d8bb343a50f6b5bff8d6a1ad1f5f3"}]},
+        "expectedProof": "1a5f515fa042d7b4a4af02deb7f2e71d5061e910dd783ef5c8f6b123766858b2"
+      },
+      "expected": {"kind":"failed","failure":"profileMissing"}
+    },
+    {
+      "name": "System resolves by its exact proof beside a missing route",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"dacbfb13cc730d4090e1c3f9520570cf61ffe6a7c682dd5648923de4f1874cb5","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"MISSING","name":{"kind":"imported","title":"Tokyo 1"},"available":false,"proof":"1a5f515fa042d7b4a4af02deb7f2e71d5061e910dd783ef5c8f6b123766858b2","identity":"4da90e17ed7340de6cf836240d2ac7db99fc80c4fe25199bc8729f9b329df361"},{"ordinal":2,"choice":{"kind":"systemNetwork"},"configuration":"SYSTEM","name":{"kind":"systemNetwork"},"available":true,"proof":"8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98","identity":"6bedcef81e9247be341065d91dbcb718f77d8bb343a50f6b5bff8d6a1ad1f5f3"}]},
+        "expectedProof": "8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98"
+      },
+      "expected": {"kind":"resolved","candidate":{"ordinal":2,"choice":{"kind":"systemNetwork"},"configuration":"SYSTEM","name":{"kind":"systemNetwork"},"available":true,"proof":"8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98","identity":"6bedcef81e9247be341065d91dbcb718f77d8bb343a50f6b5bff8d6a1ad1f5f3"}}
+    },
+    {
+      "name": "an empty proof is no owner",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"5329e3db837475321b428c8537fbc4994dff5c166887ea0e066391996878b497","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"},{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}]},
+        "expectedProof": ""
+      },
+      "expected": {"kind":"failed","failure":"ownerMismatch"}
+    },
+    {
+      "name": "a malformed proof is no owner",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"5329e3db837475321b428c8537fbc4994dff5c166887ea0e066391996878b497","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"},{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}]},
+        "expectedProof": "not-a-proof"
+      },
+      "expected": {"kind":"failed","failure":"ownerMismatch"}
+    },
+    {
+      "name": "a well-formed foreign proof is no owner",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"5329e3db837475321b428c8537fbc4994dff5c166887ea0e066391996878b497","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"},{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}]},
+        "expectedProof": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": {"kind":"failed","failure":"ownerMismatch"}
+    },
+    {
+      "name": "a proof from another pool is no owner",
+      "input": {
+        "pool": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","proof":"5329e3db837475321b428c8537fbc4994dff5c166887ea0e066391996878b497","candidates":[{"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"},{"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"configuration":"key-tokyo-2","name":{"kind":"imported","title":"Tokyo 2"},"available":true,"proof":"a36c949158e0c10a62c78204c5721409c4dff4c58f69a2bd2e5e1fdf5bab1aa7","identity":"41c5c4749ccfbe440cc8eeea7d29f22be70a5ef0ef433f7aefe7af2b3a76e6e6"}]},
+        "expectedProof": "8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98"
+      },
+      "expected": {"kind":"failed","failure":"ownerMismatch"}
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "function": "route_switch_group",
+  "description": "Feeds of one service on the failed route move together; feeds on another route or service keep playing (FeedRouteRecoveryTest).",
+  "cases": [
+    {
+      "name": "two feeds on one route move together",
+      "input": {
+        "slots": [
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"},
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"}
+        ],
+        "failed": 0
+      },
+      "expected": [0,1]
+    },
+    {
+      "name": "another route keeps playing",
+      "input": {
+        "slots": [
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"},
+          {"service":"abema","instanceId":"abema","route":"tokyo-2"}
+        ],
+        "failed": 1
+      },
+      "expected": [1]
+    },
+    {
+      "name": "another provider on the same route keeps playing",
+      "input": {
+        "slots": [
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"},
+          {"service":"twitch","instanceId":"twitch","route":"tokyo-1"}
+        ],
+        "failed": 0
+      },
+      "expected": [0]
+    },
+    {
+      "name": "separate instances sharing a route move together",
+      "input": {
+        "slots": [
+          {"service":"twitch","instanceId":"a","route":"r"},
+          {"service":"twitch","instanceId":"b","route":"r"}
+        ],
+        "failed": 1
+      },
+      "expected": [0,1]
+    },
+    {
+      "name": "a feed without a route is skipped",
+      "input": {
+        "slots": [null,{"service":"abema","instanceId":"abema","route":"tokyo-1"}],
+        "failed": 1
+      },
+      "expected": [1]
+    },
+    {
+      "name": "a failed feed without a route has no group",
+      "input": {
+        "slots": [
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"},
+          null
+        ],
+        "failed": 1
+      },
+      "expected": []
+    },
+    {
+      "name": "an index past the feeds has no group",
+      "input": {
+        "slots": [
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"}
+        ],
+        "failed": 3
+      },
+      "expected": []
+    },
+    {
+      "name": "a negative index has no group",
+      "input": {
+        "slots": [
+          {"service":"abema","instanceId":"abema","route":"tokyo-1"}
+        ],
+        "failed": -1
+      },
+      "expected": []
+    }
+  ]
+}

@@ -177,11 +177,29 @@ run against real providers yet.
     and bearer never leave main; the page gets only status. **Forget**
     deletes the saved grant and keeps the sign-in window's login; **Sign in
     again** also clears that window's cookies, storage and cache first.
-    Nothing is renewed yet, so an expired grant needs **Sign in again**.
     Deleting the provider instance ends its sign-in, deletes its grant and
     clears its sign-in profile. A sign-in ends as cancelled when ABEMA's
     route is replaced (including A → system → A), as Android's owner watch
     ends it.
+  - **Renewal** (#969), ported from Android's renewal operation, timer and
+    renewal job. While the app runs, main renews each saved grant 15, 10
+    and 5 minutes before it expires (never before half its lifetime; the
+    first attempt is retried after 30 seconds and 2 minutes), then at expiry
+    and up to twice after it, 2 and 10 minutes apart. A check (opening the
+    provider or **Check connection**) that finds the grant expired renews it
+    first, showing Android's "Renewing the remembered ABEMA account…", and
+    retries after 2, 5 and 15 seconds. A renewal loads ABEMA's
+    `https://abema.tv/account` in a window that is never shown, with the
+    instance's remembered sign-in profile, over ABEMA's route and under the
+    sign-in window's request policy; it resets nothing, enters nothing and
+    injects no script. The first grant ABEMA's own email request carries
+    (the same observation rule) closes it at once. Main then checks that
+    grant over the route as a sign-in does, keeps it only for the same
+    account with a later expiry, and replaces the saved grant atomically.
+    A failed renewal keeps the grant; an expired one shows **Reconnect
+    needed** until a renewal or a new sign-in succeeds. A sign-in, Forget,
+    deleting the instance, a replaced route or quitting ends a renewal, which
+    then saves nothing.
   - **My List** (`src/abema-my-list.ts`), ported from Android's read-only
     collection adapter. Each validation of the saved account (opening the
     provider, **Check connection** or a new sign-in) reads My List's first

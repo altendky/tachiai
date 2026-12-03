@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AbemaAccountError, accountId, accountToken, validAbemaInstanceId, type AbemaAccountGrant } from './abema-account-policy.js';
 import type { RouteEncryption } from './route-store.js';
@@ -56,6 +56,13 @@ export class AbemaAccountStore {
     } catch { throw new AbemaAccountError('STORAGE_FAILED'); }
   }
   read(instanceId: string): Promise<StoredAbemaAccount | null> { return this.run(() => this.readNow(instanceId)); }
+  // The instances with a saved account file, for the renewal timer at startup.
+  list(): Promise<string[]> {
+    return this.run(async () => {
+      try { return (await readdir(this.directory)).map(name => /^(.+)\.bin$/.exec(name)?.[1]).filter(validAbemaInstanceId).sort(); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw new AbemaAccountError('STORAGE_FAILED'); }
+    });
+  }
   // Saves a verified grant in place of any earlier one.
   // canCommit runs just before the file is replaced; false saves nothing.
   replace(instanceId: string, grant: AbemaAccountGrant, acceptedAtMs: number, canCommit: () => boolean = () => true): Promise<StoredAbemaAccount> {

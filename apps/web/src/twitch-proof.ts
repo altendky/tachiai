@@ -1,9 +1,9 @@
 import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport';
 import type { TwitchMediaDiagnostic } from './twitch-media-diagnostic';
+import { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-app-grant';
 
 // Opt-in, memory-only provider diagnostic. No browser/account persistence API.
-export const TWITCH_PROOF_CLIENT = 'ue6666qo983tsx6so1t0vnawi233wa'; // gitleaks:allow public client identifier
-export const TWITCH_PROOF_SCOPE = 'user:read:follows';
+export { TWITCH_PROOF_CLIENT, TWITCH_PROOF_SCOPE } from './twitch-app-grant';
 export const TWITCH_CASES = {
   'live:virtualjapan': { kind: 'live', resource: 'virtualjapan' },
   'replay:2080217716': { kind: 'replay', resource: '2080217716' },

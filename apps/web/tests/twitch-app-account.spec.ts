@@ -61,7 +61,22 @@ async function fixture(page: Page, flags: Record<string, unknown> = {}) {
       }
       throw Error('Owned endpoint refused');
     };
-    const id = crypto.randomUUID(), store = new TwitchAppAccountStore();
+    // The desktop app's store, over an in-memory stand-in for main's compare-and-set.
+    const memoryMain = () => {
+      const records = new Map<string, any>(), ok = (value: unknown) => structuredClone({ ok: true, value });
+      return { read: async (key: string) => ok(records.get(key) ?? null),
+        replace: async (key: string, expected: string | null, grant: unknown) => {
+          if ((records.get(key)?.revision ?? null) !== expected) return ok(null);
+          const committed = { schema: 1, instanceId: key, revision: crypto.randomUUID(), grant }; records.set(key, committed); return ok(committed);
+        },
+        clear: async (key: string) => {
+          const previous = records.get(key) ?? null; records.set(key, { schema: 1, instanceId: key, revision: crypto.randomUUID(), grant: null });
+          return ok({ previous, unknown: false });
+        },
+        migrate: async () => ok('kept'), subscribe: () => () => {} };
+    };
+    const id = crypto.randomUUID(), store = flags.desktopStore
+      ? new (await import('/harness/src/app-twitch-account-desktop.ts')).DesktopTwitchAccountStore(memoryMain()) : new TwitchAppAccountStore();
     const options = { store, fetch: transport, now: () => clock.mono, wallNow: () => clock.wall };
     const account = new TwitchAppAccount(id, options);
     (window as any).accountTest = { account, id, store, options, clock, counts, flags, gates, revoked, authorization, refreshForms, apiTokens, invalidations: 0, peers: [] };
@@ -746,4 +761,21 @@ test('deleting a provider while its activation is polling saves no late grant', 
   expect(result).toEqual({ polled: 'cancelled', current: false });
   await expect.poll(() => page.evaluate(async () => { const f = (window as any).accountTest; return (await f.store.read(f.id))?.grant ?? null; })).toBeNull();
   expect(await page.evaluate(() => (window as any).accountTest.counts.validate)).toBe(0);
+});
+
+test('the desktop app\'s store keeps the account behaviour: connect, restore, refresh on expiry and Forget', async ({ page }) => {
+  await fixture(page, { desktopStore: true, tokenExpiry: 10 }); await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, { TwitchAppAccount } = await import('/harness/src/twitch-app-account.ts');
+    const connected = (await f.store.read(f.id)).grant.accessToken;
+    await f.account.dispose(); f.account = new TwitchAppAccount(f.id, f.options);
+    const restored = await f.account.restore();
+    f.clock.wall += 11000; f.clock.mono += 11000;
+    const response = await f.account.request('https://api.twitch.tv/helix/users?login=owned_account'), refreshed = (await f.store.read(f.id)).grant;
+    const forgotten = await f.account.forget();
+    return { connected, restored, status: response.status, refreshed: refreshed.accessToken, marker: 'refreshing' in refreshed, refresh: f.counts.refresh,
+      forgotten, saved: (await f.store.read(f.id)).grant, revoked: f.revoked, legacy: (await indexedDB.databases()).map(entry => entry.name) };
+  });
+  expect(result).toEqual({ connected: 'SYNTHETIC_ACCESS', restored: 'connected', status: 200, refreshed: 'SYNTHETIC_RENEWED', marker: false, refresh: 1,
+    forgotten: 'revoked', saved: null, revoked: ['SYNTHETIC_RENEWED'], legacy: [] });
 });

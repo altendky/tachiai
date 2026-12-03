@@ -494,10 +494,10 @@ The picker follows Android's selection, Watch and startup states
 differ. A/B choices are part of the public setup record rather than a
 separate selection store, so a removed choice is emptied in the same write
 that removes its item, and an older record's stale choice when it is read.
-While Watch starts, the page reports its own steps with Android's startup
-texts: it tries only each provider's first route (the desktop carries one
-route per provider), so the status counts the configured routes but never
-tries a later one. ABEMA plays as a guest here, so the account renewal message
+While Watch starts, the picker shows the shared route engine's startup
+status lines (Android's `providerStartupStatus`) as it walks each selected
+instance's routes; see [Route engine on web and desktop](#route-engine-on-web-and-desktop).
+ABEMA plays as a guest here, so the account renewal message
 of Android's startup does not occur. Recovery's Restart relaunches the desktop
 app through its main process (`app.relaunch`, then the normal quit, which
 stops routes first) and reloads the page in a browser; Android restarts its
@@ -521,6 +521,70 @@ resolve to that one SDK instance. The isolated ABEMA child retains the separate
 debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
+
+### Route engine on web and desktop
+
+The web and desktop apps run the shared core's route ownership engine
+([core route ownership](core-route-ownership.md), #991): the desktop in its
+main process on the core's Node build, with one route per provider for the
+whole app (per-service routing, [UX-014](ux-variations.md)); the browser
+build on its page, per instance. The rules are the engine's; these
+mechanisms are each platform's own.
+
+- **Settings.** The page reports every provider instance's ordered routes.
+  Desktop main derives an opaque key for each saved route's configuration,
+  an HMAC with a secret that lives only for that run of the app, and marks
+  kinds the build cannot run ([UX-016](ux-variations.md)), which the walk
+  skips like a missing profile (D4). A browser runs no saved route, so its
+  walk can only select a configured System network, wherever it is listed.
+  Main also reads the saved routes again when the store changes, so a
+  deleted route reaches a playing feed at once.
+- **Walks and attempts.** Watch walks each selected instance's routes in
+  turn and the picker shows each status line. A desktop attempt does not
+  read the provider: main starts the saved route's sidecar and asks it for a
+  tunnel to one of the provider's hosts, closing it at once. An established
+  tunnel admits the route; a refused or failed one is the route's connect
+  failure, so the walk moves on. A System network attempt is admitted
+  without a request. A provider's own refusal (sign-in, region,
+  entitlement) is therefore left to the feed, which reports it with its own
+  message; Android's attempt reads the account and stops the walk there. A
+  desktop provider that has no route yet (its first account, catalog or
+  runtime request after launch or a settings change) walks the same way
+  in main. With per-service routing a Watch walks again from the top unless
+  a playing viewer holds the provider's route (D5).
+- **Startup failures.** A walk that finds no route opens the viewer, where
+  the feed names its route or its startup refusal with no recovery action,
+  as on Android (#955).
+- **Playback.** The viewer reports each feed's ready, failure, a minute of
+  sustained playback, pause and stream removal, and carries out the
+  engine's effects: a switch's retired feeds stop their requests and show
+  the switch's pane with Retry disabled, its retry plays them again, "Now
+  using …" is the viewer's brief notice (an owner announcement, as Android's
+  `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
+  route line. Each feed's automatic retry burst
+  runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
+  route engine, in desktop main or on the page; the viewer's own record of
+  the feed playing in the last five seconds stands in for Android's player
+  samples, and sustained playback resets the burst.
+- **Transport evidence (D6).** Desktop's evidence for a feed failure is the
+  provider's latest Chromium network error, mapped by
+  `chromium_transport_evidence`: the dispatcher's refusal of a route that is
+  starting or failed, and a route's own refusal of a tunnel, reach Chromium
+  as `ERR_TUNNEL_CONNECTION_FAILED`, a connect failure. Main's own refusal of
+  a provider whose route failed (which Chromium reports as blocked by the
+  client) counts as the route refusing. The browser build has no such
+  evidence, so it never switches routes automatically; with only System
+  network runnable it has nowhere to switch to.
+- **Transports.** A saved route's sidecar runs while the engine holds it or
+  an attempt uses it, and is keyed by its configuration, so one saved route
+  that both providers use runs once; its sidecar admits both providers'
+  hosts, and the dispatcher sends it only those of the providers it
+  carries. The browser has no transports.
+- **Bindings.** Account and catalog operations are admitted over a binding
+  to the instance's candidate for the provider's route (R4), refused for
+  good once that instance's routes change; main's ABEMA sign-in and renewal
+  see the provider's route identity change instead, also when only another
+  ABEMA instance's routes change.
 
 ### Desktop application
 
@@ -581,16 +645,17 @@ hardware keys.
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.
-Provider traffic is routed as on Android: whenever a provider's first route
-is an imported route of a kind this build runs, all of its hosts,
-including discovery and account requests, go only through that route. The
-app session's single proxy is a loopback route-dispatcher process. It sends
-each routed provider's hosts to that provider's route-sidecar process,
-refuses them while the route is starting or failed, and sends everything
-else direct. Each process gets fresh loopback proxy credentials. A route
-carries its provider's hosts for the whole app, so both feeds of one provider
-must use the same first route ([UX-014](ux-variations.md)); provider
-instances whose first routes differ refuse that provider's traffic.
+Which route carries a provider is decided by the shared route engine in the
+main process ([Route engine on web and desktop](#route-engine-on-web-and-desktop)):
+all of the provider's hosts, including discovery and account requests, go
+only through the route it chose. The app session's single proxy is a
+loopback route-dispatcher process. It sends each routed provider's hosts to
+its route's route-sidecar process, refuses them while the route is unknown,
+starting or failed, and sends everything else direct, as it sends a provider
+on a configured System network. Each process gets fresh loopback proxy
+credentials. A route carries its provider's hosts for the whole app
+([UX-014](ux-variations.md)); provider instances whose first routes differ
+refuse that provider's traffic.
 
 Twitch grants live in the main process, encrypted with `safeStorage` with the
 same keyring checks as saved routes, as Android keeps them in Keystore-protected
@@ -602,28 +667,16 @@ earlier build kept in the app origin's IndexedDB move to main once and are then
 deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
 [desktop Twitch grant storage](security-and-privacy.md#desktop-twitch-grant-storage--975).
 
-Route changes during playback follow Android (user decision, 2026-12-02): only
-automatic route recovery moves a playing feed, and settings changes apply at
-the next Watch. On Android the playback run owns its route session until every
-dependent feed stops. Desktop has one route per provider for the whole app, so
-Watch instead holds each of its providers' current route, System network or a
-saved route, in main until all of that provider's feeds stop or the viewer
-closes. Main releases a window's holds when its page reloads or navigates,
-its renderer is gone, or it is destroyed. While a provider is held, a change
-to its first route and the deletion of its saved route wait: its dispatcher
-entry and route-sidecar stay, so the playing feeds neither move nor fall back
-to System network, and the change applies once the hold is released. A held
-route stays ready for its playback, while requests that wait for the newly
-chosen saved route, such as its account and Find streams, wait until the
-release, because one provider cannot use two routes at once on desktop.
-This includes System network: on desktop the page's Twitch account, Find
-streams and link lookup and ABEMA's discovery wait for main to report their
-route, System network too, and main's ABEMA account and runtime downloads
-wait as well, so no request goes over a held route it was not chosen for.
-Android binds each connection to its own route session instead, so there an
-account transaction on the new route can run during playback. A route-sidecar
-that exits still fails its provider closed; automatic recovery is
-[#971](https://github.com/altendky/tachiai/issues/971).
+Route changes during playback follow the engine's rules for every platform
+(R12, user decisions 2026-12-03): an unchanged route keeps playing, a
+playing route that was deleted or taken off the list moves its feeds, and a
+removed provider or stream stops its feeds. The playback hold of PR #980,
+which deferred such changes until the feeds stopped, is gone. Desktop saves
+no route edits (an edit is a new route), so the edited-route case only
+arises from the store's other changes. A route-sidecar that exits fails its
+provider closed; playback on it recovers through automatic route recovery,
+and a provider no playback holds walks its routes again when it is next
+needed.
 
 A saved WireGuard route's public key, shown beside it as on Android, is
 derived in the main process with Node's WebCrypto X25519 and sent with the
@@ -786,20 +839,20 @@ continuation tokens over the account bridge. Desktop browses Channels and My
 List through an imported ABEMA route as well as System network; the browser
 build still browses ABEMA only on System network and has no My List.
 
-A Twitch instance whose first route is an imported route uses it on desktop
+A Twitch instance with an imported route uses it on desktop
 ([#968](https://github.com/altendky/tachiai/issues/968)) as Android does
 (`AndroidTwitchProviderCatalog`): its account's activation, polling,
 validation and revocation, its Following, Live channels, search and link
-lookup, and its playback all go over that route, with no System network
+lookup, and its playback all go over Twitch's route, with no System network
 fallback. The page's requests reach Twitch's hosts through the app session's
-route dispatcher like ABEMA's; the account also waits for the route before its
-first check and before each request, and a request is refused, not sent,
-while the route is starting, failed or no longer Twitch's. Android binds each
-connection to the instance's route instead. A playing feed keeps its route
-when its routed instance is deleted, as on Android, through the playback hold
-described above. The Connection section shows **Connected ·** and the route's
-name, as it shows **Connected · System network**. The browser build has
-no route transport, so there a routed Twitch instance still reads "The
+route dispatcher like ABEMA's; the account waits for the route before its
+first check, and each request is admitted over a binding to the instance's
+route first (R4): it is refused, not sent, while the route does not carry
+Twitch, and for good once the instance's routes change, after which the next
+request binds again. Android binds each connection to the instance's route
+instead. The Connection section shows **Connected ·** and the route's name,
+as it shows **Connected · System network**. The browser build has no route
+transport, so there an instance with only imported routes still reads "The
 selected route is unavailable in this browser."; on desktop an instance with
 no route asks "Choose a route to use this provider.", as Android does.
 

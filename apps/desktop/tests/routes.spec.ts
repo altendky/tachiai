@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { childPids as children, executable } from './child-processes.mjs';
+import { APPROVAL_TEXT, approvalWindowBounds } from '../dist/abema-account-policy.js';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
@@ -291,6 +292,50 @@ test.describe('desktop routes', () => {
       await expect(bar.getByRole('button', { name: 'Return to Tachiai', exact: true })).toBeVisible();
       await expect(bar.getByRole('status')).toHaveText(/^(Preparing ABEMA’s browser|If already signed in|ABEMA’s page could not be loaded)/);
       expect(await bar.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe('rgb(255, 255, 255)');
+      // Wide enough for ABEMA's desktop site, within the app window's display.
+      const sizes = await app.evaluate(({ BaseWindow, screen }) => {
+        const windows = BaseWindow.getAllWindows();
+        const signIn = windows.find(candidate => candidate.getTitle() === 'ABEMA sign-in')!;
+        const main = windows.find(candidate => candidate !== signIn)!;
+        const { width, height } = signIn.getBounds();
+        return { window: { width, height }, workArea: screen.getDisplayMatching(main.getBounds()).workArea };
+      });
+      const expected = approvalWindowBounds(sizes.workArea);
+      expect(sizes.window).toEqual({ width: expected.width, height: expected.height });
+      expect(sizes.window.width).toBeGreaterThan(520);
+      // The bar is as tall as its heading and whole status line, as Android's
+      // is, and ABEMA's page starts below it: every status shows whole, in one
+      // or two lines at the default width and at the window's narrowest.
+      const shown = () => bar.evaluate(() => {
+        const status = document.getElementById('status')!;
+        return { text: status.textContent, bottom: status.getBoundingClientRect().bottom, height: innerHeight, width: innerWidth,
+          clipped: status.scrollHeight > status.clientHeight };
+      });
+      const bounds = () => app.evaluate(({ BaseWindow }) => {
+        const window = BaseWindow.getAllWindows().find(candidate => candidate.getTitle() === 'ABEMA sign-in')!;
+        const [bar, page] = window.contentView.children.map(view => view.getBounds());
+        return { bar, page, content: window.getContentBounds() };
+      });
+      const statuses = Object.entries(APPROVAL_TEXT).filter(([key]) => key !== 'title' && key !== 'return').map(([, text]) => text)
+        .sort((a, b) => b.length - a.length);
+      const whole = async (text: string) => {
+        // Main may send its own status meanwhile; this one is shown again until it holds.
+        await app.evaluate(({ webContents }, text) =>
+          webContents.getAllWebContents().find(contents => contents.getURL().startsWith('data:text/html'))!.send('tachiai:abema-approval:status', text), text);
+        const status = await shown(), layout = await bounds();
+        expect(status.text).toBe(text);
+        expect(status.clipped).toBe(false);
+        expect(status.bottom).toBeLessThanOrEqual(status.height);
+        expect(layout.bar.height).toBe(Math.ceil(status.bottom));
+        expect(layout.page.y).toBe(layout.bar.height);
+        expect(layout.page.y + layout.page.height).toBe(layout.content.height);
+        return layout.bar.height;
+      };
+      // Heading 48, padding 16 and two 21.6 px lines.
+      for (const text of statuses) await expect(async () => expect(await whole(text)).toBeLessThanOrEqual(108)).toPass({ timeout: 10000 });
+      await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find(candidate => candidate.getTitle() === 'ABEMA sign-in')!.setSize(360, 820));
+      await expect.poll(async () => (await shown()).width).toBeLessThanOrEqual(360);
+      for (const text of statuses) await expect(async () => { await whole(text); }).toPass({ timeout: 10000 });
       expect((await account('status') as any).canCancel).toBe(true);
       const windows = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({ title: window.getTitle(), menu: window.isMenuBarVisible() })));
       const signIn = windows.filter(window => window.title === 'ABEMA sign-in');

@@ -148,6 +148,47 @@ reconnection; and legacy records carrying the former deadline. No device or real
 account observation of a long-lived grant or real refresh rotation was made for
 this change.
 
+### Web and desktop refresh — 2026-12-02
+
+The user approved porting these rules to the browser and desktop apps, which
+share one implementation (`apps/web/src/twitch-app-account.ts`); the desktop
+app keeps its grants in its app origin's IndexedDB. Until then, a passed
+provider expiry or a Twitch rejection there required reconnecting.
+
+A passed provider-stated expiry, or a 401 from validation or from a Helix
+request, now refreshes the pair with the same public-client form as Android
+(`client_id`, `grant_type=refresh_token`, `refresh_token`; no secret). After
+a Helix 401 the request is repeated once with the refreshed pair. A pair whose
+expiry passes while in use stops counting as connected, but discovery and the
+next request remain admitted so that request refreshes it. Rate limits, edge
+refusals, redirects, 5xx and network failures from validation are temporary:
+they keep the saved pair and require no reconnection.
+
+Before the refresh request the saved record is replaced, by compare-and-set,
+with the same pair carrying a refresh marker. The replacement must validate the
+same client, user and scope within 30 seconds of the refresh starting before it
+atomically replaces the marker, carrying only its own provider-stated bound
+anchored at that refresh (none for zero or an omitted lifetime). Any other
+outcome after the marker leaves it in place, and a marker that outlasts the
+refresh requires reconnecting: Twitch's rejection (for example
+`invalid_grant`), any other non-200 answer, a malformed or mismatched result,
+a late or lost response, a failed commit or a closed page. The old refresh
+token is never sent again. Storage failures before the marker keep the pair.
+Cancelling a viewer or controller does not abort a refresh already sent.
+
+Concurrent users share one refresh: requests of one controller are serialized,
+controllers in one page share the flight for the same stored pair, and a
+per-instance Web Lock covers other tabs and windows of the origin. A user that
+finds another's marker waits for the lock and then uses its result. Reconnect
+replaces a marker and revokes its old access token; Forget clears it.
+
+The web status reuses its existing labels: a lapsed pair shows the existing
+unverified status, and a marker the existing expired-authorization status that
+asks to reconnect. Owned Playwright fixtures cover expiry and 401 refresh,
+single-flight across requests and controllers, rejected, lost, late and
+mismatched refreshes, temporary validation answers, unbounded refreshed pairs
+and credential-free console output. No real Twitch refresh was observed.
+
 ### Earlier bounded local retention — 2026-10-10 to 2026-12-02
 
 From 2026-10-10 until the change above, new connections retained an original

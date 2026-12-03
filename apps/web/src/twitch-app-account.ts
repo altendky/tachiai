@@ -68,6 +68,20 @@ export function admittedTwitchAppApi(url: URL, method: string): boolean {
     url.searchParams.get('live_only') === 'false' && first() && cursor();
 }
 
+// One refresh per stored pair in this page. Web Locks extend the exclusion to
+// other tabs and windows of this origin, so concurrent users share one
+// single-use exchange instead of spending the refresh token twice.
+const refreshes = new Map<string, Promise<TwitchAppStoredAccount | 'changed'>>();
+const pageLocks = new Map<string, Promise<unknown>>();
+function exclusive<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (locks) return locks.request(name, () => work()) as Promise<T>;
+  const next = (pageLocks.get(name) ?? Promise.resolve()).then(work), tail = next.then(() => {}, () => {});
+  pageLocks.set(name, tail); void tail.then(() => { if (pageLocks.get(name) === tail) pageLocks.delete(name); });
+  return next;
+}
+const refreshLock = (instanceId: string) => 'tachiai-twitch-refresh-' + instanceId;
+
 interface Attempt {
   generation: number; abort: AbortController; work?: Promise<unknown>; candidate?: string; reservation?: string;
   committed?: string; adopted?: boolean; cleanup?: Promise<boolean>; tokenRequested?: boolean; tokenParsed?: boolean;
@@ -86,6 +100,10 @@ export class TwitchAppAccount {
   private stored?: TwitchAppStoredAccount;
   private localRecordUncertain = false;
   private validated = false;
+  // Twitch's stated expiry passed after this controller validated the pair.
+  // The next admitted use refreshes it (user decision, 2026-12-02).
+  private lapsed = false;
+  private refreshWaits = 0;
   private monotonicDeadline = 0;
   private deadlineIdentity?: { token: string; user: string };
   private timer?: ReturnType<typeof setTimeout>;
@@ -109,24 +127,32 @@ export class TwitchAppAccount {
     this.fetcher = dependencies.fetch ?? createClosedBrowserFetch(admittedTwitchAppApi);
     this.now = dependencies.now ?? (() => performance.now()); this.wall = dependencies.wallNow ?? (() => Date.now());
     this.unsubscribeStore = this.store.subscribe(instanceId, () => {
-      if (!this.writes && this.stored?.grant) void this.verifyRevision().catch(() => this.invalidate('storage-failed'));
+      if (!this.writes && !this.refreshWaits && this.stored?.grant) void this.verifyRevision().catch(() => this.invalidate('storage-failed'));
     });
   }
   subscribe(changed: () => void): () => void { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
   onInvalidated(changed: () => void): () => void { this.invalidations.add(changed); return () => { this.invalidations.delete(changed); }; }
   private publish() { for (const changed of this.listeners) { try { changed(); } catch {} } }
-  private invalidate(reason: TwitchAppAccountReason) {
-    const previous = this.validated; this.validated = false; clearTimeout(this.timer); this.reason = reason;
+  private invalidate(reason?: TwitchAppAccountReason) {
+    const previous = this.validated; this.validated = false; this.lapsed = false; clearTimeout(this.timer); this.reason = reason;
     if (previous) for (const changed of this.invalidations) { try { changed(); } catch {} }
   }
   current(): boolean {
     if (this.disposed) return false;
     const grant = this.stored?.grant;
     if (this.validated && grant && (this.wall() < grant.savedAtMs || this.wall() >= (grant.providerExpiresAtMs ?? Infinity) ||
-      this.now() >= this.monotonicDeadline)) { this.invalidate('expired'); this.state = 'failed'; this.publish(); }
+      this.now() >= this.monotonicDeadline)) {
+      // A rolled-back clock needs reconnecting; a passed provider expiry only
+      // needs the refresh that the next admitted use performs.
+      const rolledBack = this.wall() < grant.savedAtMs;
+      this.invalidate(rolledBack ? 'expired' : undefined); this.lapsed = !rolledBack; this.state = 'failed'; this.publish();
+    }
     return this.validated && !!grant;
   }
-  userId(): string | undefined { return this.current() ? this.stored?.grant?.userId : undefined; }
+  // The saved pair lapsed at Twitch's stated expiry; a request may refresh it.
+  canRefresh(): boolean { return !this.current() && !this.disposed && this.lapsed && !!this.stored?.grant; }
+  // A refresh must validate the same user, so a lapsed pair keeps its user.
+  userId(): string | undefined { return this.current() || this.canRefresh() ? this.stored?.grant?.userId : undefined; }
   observe(): TwitchAppAccountObservation {
     const connected = this.current(), grant = this.stored?.grant, challenge = this.challenge;
     return { state: this.state, connected, hasSavedGrant: !!grant, ...(connected && grant?.login ? { displayName: grant.login } : {}),
@@ -149,6 +175,8 @@ export class TwitchAppAccount {
     const expected = this.stored;
     if (!expected?.grant) return;
     const value = await this.store.read(this.instanceId);
+    // A refresh of this same pair has started elsewhere; its result notifies again.
+    if (value?.grant?.refreshing && value.grant.accessToken === expected.grant.accessToken) return;
     if (this.stored === expected && value?.revision !== expected.revision) {
       this.invalidate('stale'); this.operation?.abort.abort(); this.state = 'failed'; this.publish(); failure('stale');
     }
@@ -158,7 +186,7 @@ export class TwitchAppAccount {
     const deadline = this.now() + Math.max(0, (grant.providerExpiresAtMs ?? Infinity) - this.wall());
     this.monotonicDeadline = !fresh && this.deadlineIdentity?.token === grant.accessToken && this.deadlineIdentity.user === grant.userId && this.monotonicDeadline > 0 ? Math.min(this.monotonicDeadline, deadline) : deadline;
     this.deadlineIdentity = { token: grant.accessToken, user: grant.userId };
-    this.stored = value; this.localRecordUncertain = false; this.validated = true; this.reason = undefined; this.state = 'connected';
+    this.stored = value; this.localRecordUncertain = false; this.validated = true; this.lapsed = false; this.reason = undefined; this.state = 'connected';
     // No provider-stated expiry means no deadline timer. Longer delays than
     // setTimeout's 32-bit limit are rearmed rather than firing immediately.
     clearTimeout(this.timer);
@@ -235,10 +263,21 @@ export class TwitchAppAccount {
   }
   private async validate(attempt: Attempt, grant: TwitchAppGrant): Promise<TwitchAppGrant> {
     this.active(attempt);
+    return await this.checkToken(grant, false, attempt.abort.signal, () => this.active(attempt)) as TwitchAppGrant;
+  }
+  // With `unauthorized`, Twitch's 401 is returned for the caller to refresh.
+  private async checkToken(grant: TwitchAppGrant, unauthorized: boolean, signal: AbortSignal | undefined,
+    check: () => void): Promise<TwitchAppGrant | 'unauthorized'> {
     if (this.wall() < grant.savedAtMs || this.wall() >= (grant.providerExpiresAtMs ?? Infinity)) failure('expired');
-    const started = this.wall(), response = await this.oauth('validate', undefined, grant.accessToken, attempt.abort.signal);
-    const body = await this.json(response); this.active(attempt);
-    if (response.status !== 200 || body.error != null || body.message != null || body.client_id !== TWITCH_PROOF_CLIENT ||
+    const started = this.wall(), response = await this.oauth('validate', undefined, grant.accessToken, signal);
+    check();
+    if (response.status === 401 && unauthorized) return 'unauthorized';
+    // Only 200 and Twitch's 400/401 answers describe the grant. Rate limits,
+    // edge refusals, redirects and 5xx are temporary and keep the saved pair.
+    if (![200, 400, 401].includes(response.status)) failure('network');
+    if (response.status !== 200) failure('validation-failed');
+    const body = await this.json(response); check();
+    if (body.error != null || body.message != null || body.client_id !== TWITCH_PROOF_CLIENT ||
       !validTwitchAppUser(body.user_id) || grant.userId && body.user_id !== grant.userId ||
       !Array.isArray(body.scopes) || body.scopes.length !== 1 || body.scopes[0] !== TWITCH_PROOF_SCOPE ||
       body.login !== undefined && !validTwitchAppLogin(body.login)) failure('validation-failed');
@@ -248,7 +287,9 @@ export class TwitchAppAccount {
     if (this.wall() >= (value.providerExpiresAtMs ?? Infinity)) failure('expired');
     return value;
   }
-  private async restoreIn(attempt: Attempt): Promise<'connected' | 'disconnected'> {
+  // `unauthorized` names a stored revision whose access token Twitch just
+  // answered 401; that pair is refreshed instead of validated again.
+  private async restoreIn(attempt: Attempt, unauthorized?: string, restarted = false): Promise<'connected' | 'disconnected'> {
     let previous: TwitchAppStoredAccount | undefined;
     try { previous = await this.store.read(this.instanceId); }
     catch { this.active(attempt); this.localRecordUncertain = true; failure('storage-failed'); }
@@ -256,14 +297,88 @@ export class TwitchAppAccount {
     if (!previous?.grant) { this.invalidate('stale'); this.stored = previous; this.reason = undefined; this.state = 'disconnected'; this.publish(); return 'disconnected'; }
     if (this.validated && this.stored?.revision !== previous.revision) this.invalidate('stale');
     this.stored = previous;
-    let checked = await this.validate(attempt, previous.grant); this.active(attempt);
+    // A refresh marker outlasting the refresh lock means its single-use result
+    // was rejected or lost; only reconnecting can replace the pair. Another
+    // user's refresh still in progress is awaited instead.
+    if (previous.grant.refreshing && !restarted) {
+      this.refreshWaits++;
+      try { await exclusive(refreshLock(this.instanceId), async () => {}); } finally { this.refreshWaits--; }
+      this.active(attempt); return this.restoreIn(attempt, undefined, true);
+    }
+    if (previous.grant.refreshing || this.wall() < previous.grant.savedAtMs) failure('expired');
+    // A passed provider-stated expiry or Twitch's 401 refreshes the pair.
+    let base = previous, checked = unauthorized === previous.revision || this.wall() >= (previous.grant.providerExpiresAtMs ?? Infinity) ? 'unauthorized' as const :
+      await this.checkToken(previous.grant, true, attempt.abort.signal, () => this.active(attempt));
+    this.active(attempt);
+    if (checked === 'unauthorized') {
+      const refreshed = await this.awaitRefresh(previous); this.active(attempt);
+      // Another user changed the record first: check what it holds now.
+      if (refreshed === 'changed') { if (restarted) failure('stale'); return this.restoreIn(attempt, undefined, true); }
+      base = refreshed; checked = refreshed.grant!; this.stored = refreshed;
+    }
     if (checked.retiringAccessToken) {
       attempt.retiring = { token: checked.retiringAccessToken, work: this.revoke(checked.retiringAccessToken) };
       if (!await attempt.retiring.work) failure('cleanup-unconfirmed');
       this.active(attempt); checked = { ...checked, retiringAccessToken: null };
     }
-    const committed = await this.write(previous.revision, checked); this.active(attempt);
-    if (!committed) failure('stale'); this.adopt(committed); this.active(attempt); this.publish(); this.active(attempt); return 'connected';
+    const committed = checked === base.grant ? base : await this.write(base.revision, checked); this.active(attempt);
+    if (!committed) failure('stale'); this.adopt(committed, base !== previous); this.active(attempt); this.publish(); this.active(attempt); return 'connected';
+  }
+  private async awaitRefresh(expected: TwitchAppStoredAccount): Promise<TwitchAppStoredAccount | 'changed'> {
+    this.refreshWaits++;
+    try {
+      const key = this.instanceId + '/' + expected.revision;
+      let shared = refreshes.get(key);
+      if (!shared) {
+        const started = exclusive(refreshLock(this.instanceId), () => this.refreshPair(expected));
+        refreshes.set(key, shared = started);
+        void started.catch(() => {}).finally(() => { if (refreshes.get(key) === started) refreshes.delete(key); });
+      }
+      return await shared;
+    } finally { this.refreshWaits--; }
+  }
+  // Twitch's public-client refresh (client_id and refresh_token, no secret).
+  // The refresh token is single-use: a durable marker replaces the old pair
+  // before the request, so a lost, rejected or uncommitted result requires
+  // reconnecting and the old token is never sent again. Failures before the
+  // marker keep the saved pair. The replacement must validate the same
+  // client, user and scope within 30 seconds before it is atomically saved,
+  // carrying only its own Twitch-stated expiry (none for zero or omitted).
+  // Neither cancellation nor a closed controller aborts a sent refresh.
+  private async refreshPair(expected: TwitchAppStoredAccount): Promise<TwitchAppStoredAccount | 'changed'> {
+    const began = this.now();
+    let current: TwitchAppStoredAccount | undefined;
+    try { current = await this.store.read(this.instanceId); } catch { return failure('storage-failed'); }
+    if (!current?.grant) return failure('stale');
+    if (current.revision !== expected.revision) return current.grant.refreshing ? failure('expired') : 'changed';
+    const old = current.grant;
+    if (old.refreshing) return failure('expired');
+    const marker = await this.write(current.revision, { ...old, refreshing: true });
+    if (!marker) return 'changed';
+    try {
+      const inBudget = () => this.now() >= began && this.now() < began + 30000;
+      const requested = this.now(), started = this.wall();
+      const response = await this.oauth('token', { client_id: TWITCH_PROOF_CLIENT, grant_type: 'refresh_token', refresh_token: old.refreshToken });
+      if (!inBudget() || response.status !== 200) failure('expired');
+      const body = await this.json(response);
+      if (!validTwitchAppAccess(body.access_token) || typeof body.token_type !== 'string' || body.token_type.toLowerCase() !== 'bearer' ||
+        !validTwitchAppRefresh(body.refresh_token) || !Array.isArray(body.scope) || body.scope.length !== 1 || body.scope[0] !== TWITCH_PROOF_SCOPE ||
+        body.error != null || body.message != null) failure('invalid-response');
+      const ttl = lifetime(body, false), acceptance = Math.min(began + 30000, requested + (ttl ?? Infinity));
+      const replacement: TwitchAppGrant = { clientId: TWITCH_PROOF_CLIENT, userId: old.userId, login: old.login, scopes: [TWITCH_PROOF_SCOPE],
+        accessToken: body.access_token, refreshToken: body.refresh_token,
+        retiringAccessToken: old.retiringAccessToken === body.access_token ? null : old.retiringAccessToken,
+        savedAtMs: started, validatedAtMs: started, providerExpiresAtMs: ttl === null ? null : started + ttl };
+      if (this.now() >= acceptance) failure('expired');
+      const checked = await this.checkToken(replacement, false, undefined, () => { if (!inBudget()) failure('expired'); }) as TwitchAppGrant;
+      if (this.now() >= acceptance || !inBudget()) failure('expired');
+      const committed = await this.write(marker.revision, checked);
+      if (!committed) failure('stale');
+      return committed;
+    } catch (error) {
+      const reason = error instanceof AccountFailure ? error.reason : undefined;
+      throw new AccountFailure(reason === 'stale' || reason === 'storage-failed' ? reason : 'expired');
+    }
   }
   async restore(): Promise<'connected' | 'disconnected' | 'failed' | 'cancelled'> {
     try { return await this.execute('restoring', attempt => this.restoreIn(attempt)); }
@@ -377,7 +492,7 @@ export class TwitchAppAccount {
     const cancellation = this.cancellation;
     const work = this.queue.then(() => {
       if (this.disposed || cancellation !== this.cancellation || options.signal?.aborted) failure('cancelled');
-      if (!this.current()) failure('validation-failed');
+      if (!this.current() && !this.canRefresh()) failure('validation-failed');
       return this.execute('checking', async attempt => {
       let url: URL; try { url = new URL(input); } catch { return failure('invalid-response'); }
       const method = options.method ?? 'GET';
@@ -385,15 +500,20 @@ export class TwitchAppAccount {
         url.origin === 'https://gql.twitch.tv' && (typeof options.body !== 'string' || options.body.length > 65536) ||
         url.origin === 'https://api.twitch.tv' && options.body !== undefined) failure('invalid-response');
       await this.restoreIn(attempt); this.active(attempt);
-      if (!this.current()) failure('validation-failed'); await this.verifyRevision(); this.active(attempt);
-      const grant = this.stored!.grant!, signal = options.signal ? AbortSignal.any([options.signal, attempt.abort.signal]) : attempt.abort.signal;
-      if (url.pathname === '/helix/channels/followed' && url.searchParams.get('user_id') !== grant.userId) failure('validation-failed');
-      if (signal.aborted) failure('cancelled');
-      const response = await this.http(url.href, { method, body: options.body,
-        headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' + grant.accessToken, 'Client-ID': '', 'Content-Type': 'application/json' } :
-          { Authorization: 'Bearer ' + grant.accessToken, 'Client-ID': TWITCH_PROOF_CLIENT } }, signal, 1048576);
-      this.active(attempt); if (signal.aborted) failure('cancelled'); await this.verifyRevision(); if (!this.current()) failure('expired');
-      this.state = 'connected'; this.publish(); return response;
+      for (let refreshed = false; ; refreshed = true) {
+        if (!this.current()) failure('validation-failed'); await this.verifyRevision(); this.active(attempt);
+        const used = this.stored!, grant = used.grant!, signal = options.signal ? AbortSignal.any([options.signal, attempt.abort.signal]) : attempt.abort.signal;
+        if (url.pathname === '/helix/channels/followed' && url.searchParams.get('user_id') !== grant.userId) failure('validation-failed');
+        if (signal.aborted) failure('cancelled');
+        const response = await this.http(url.href, { method, body: options.body,
+          headers: url.origin === 'https://gql.twitch.tv' ? { Authorization: 'OAuth ' + grant.accessToken, 'Client-ID': '', 'Content-Type': 'application/json' } :
+            { Authorization: 'Bearer ' + grant.accessToken, 'Client-ID': TWITCH_PROOF_CLIENT } }, signal, 1048576);
+        this.active(attempt); if (signal.aborted) failure('cancelled'); await this.verifyRevision(); if (!this.current()) failure('expired');
+        // As Android's catalog does, a Helix 401 refreshes the pair once and
+        // repeats the request; a second 401 is returned to the caller.
+        if (response.status !== 401 || url.origin !== 'https://api.twitch.tv' || refreshed) { this.state = 'connected'; this.publish(); return response; }
+        await this.restoreIn(attempt, used.revision); this.active(attempt);
+      }
     }); });
     this.queue = work.then(() => {}, () => {}); return work;
   }

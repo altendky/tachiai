@@ -11,7 +11,8 @@ import {
   ABEMA_EMAIL_FILTER, AbemaAccountError, abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed,
   abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaGrantDeviceId, abemaProfileResult,
   abemaTrustedEmailPage, accountJsonContentType, accountJsonObject, decodedAbemaGrant, parseAbemaAccountEmailRegistration,
-  parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, APPROVAL_TEXT,
+  parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, APPROVAL_TEXT, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
+  APPROVAL_WINDOW, approvalWindowBounds,
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
@@ -571,6 +572,36 @@ test('the sign-in window\'s texts are Android\'s, verbatim', () => {
   const android = ['feature/connections/AbemaApprovalBrowserActivity.kt', 'feature/connections/AbemaApprovalBrowserRuntime.kt']
     .map(file => readFileSync(new URL(`../../android/app/src/main/kotlin/net/fstab/tachiai/${file}`, import.meta.url), 'utf8')).join('\n');
   for (const text of Object.values(APPROVAL_TEXT)) assert.ok(android.includes(`"${text}"`), text);
+});
+
+test('the sign-in window\'s bar takes its content\'s height, between its heading and half the window', () => {
+  assert.equal(APPROVAL_BAR_MIN_HEIGHT, 48);
+  // Whole CSS pixels times the bar's zoom, rounded up so no line is cut.
+  assert.equal(approvalBarHeight(129.4, 1, 820), 130);
+  assert.equal(approvalBarHeight(194, 1, 820), 194);
+  assert.equal(approvalBarHeight(100, 1.5, 820), 150);
+  // Never shorter than the heading, never more than half the window.
+  assert.equal(approvalBarHeight(0, 1, 820), 48);
+  assert.equal(approvalBarHeight(-20, 1, 820), 48);
+  assert.equal(approvalBarHeight(1000, 1, 820), 410);
+  assert.equal(approvalBarHeight(1000, 1, 481), 240);
+  assert.equal(approvalBarHeight(1000, 1, 60), 48);
+  for (const [reported, zoom] of [[NaN, 1], [Infinity, 1], ['130', 1], [undefined, 1], [null, 1], [130, 0], [130, -1], [130, NaN]])
+    assert.equal(approvalBarHeight(reported, zoom, 820), 48, String(reported));
+});
+
+test('the sign-in window is wide enough for ABEMA\'s desktop site, within 90% of the display\'s work area', () => {
+  assert.deepEqual(APPROVAL_WINDOW, { width: 1280, height: 900, minWidth: 360, minHeight: 480, workAreaShare: 0.9 });
+  // A large display: the full default size, centred in the work area (offset by panels).
+  assert.deepEqual(approvalWindowBounds({ x: 0, y: 32, width: 2560, height: 1408 }), { x: 640, y: 286, width: 1280, height: 900 });
+  // A second display to the left.
+  assert.deepEqual(approvalWindowBounds({ x: -1920, y: 0, width: 1920, height: 1040 }), { x: -1600, y: 70, width: 1280, height: 900 });
+  // Smaller work areas: 90% each way, floored.
+  assert.deepEqual(approvalWindowBounds({ x: 0, y: 0, width: 1280, height: 800 }), { x: 64, y: 40, width: 1152, height: 720 });
+  assert.deepEqual(approvalWindowBounds({ x: 0, y: 0, width: 1011, height: 699 }), { x: 51, y: 35, width: 909, height: 629 });
+  // Never below the window's minimum; a smaller work area keeps its top left.
+  assert.deepEqual(approvalWindowBounds({ x: 10, y: 20, width: 300, height: 400 }), { x: 10, y: 20, width: 360, height: 480 });
+  assert.deepEqual(approvalWindowBounds({ x: 0, y: 0, width: 380, height: 500 }), { x: 10, y: 10, width: 360, height: 480 });
 });
 
 // My List (#882): Android's AbemaMyListProjectionTest fixtures, the request

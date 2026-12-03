@@ -34,7 +34,7 @@ async function boot(page: Page, streams: unknown[] = []) {
       async lookup() { return video('9', 'Looked up video'); },
       async refresh(provider, resource) { t.calls.push({ refresh: resource.identity }); if (t.fail) throw t.fail; return t.refreshed ?? channel(resource.identity, 'Refreshed'); },
       catalog(provider) {
-        return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' },
+        return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: t.collections ?? [{ id: 'following', title: 'Following' },
           { id: 'history', title: 'History', access: 'NOT_VERIFIED' }], initial: 'following', search: true, lookup: t.lookup,
           children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } } :
           { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true, lookup: true };
@@ -242,6 +242,171 @@ test('more than 500 results, or exactly 500 with more, are truncated with Androi
     // Exactly 500 without another page is complete.
     if (last === 4) await expect(message).toHaveCount(0); else await expect(message).toBeVisible();
   }
+});
+
+// Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
+const rows = (page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
+const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);
+
+test('pages list each provider, kind, identity and intent once; only a continuation repeating the one sent is refused', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams'), more = find.getByRole('button', { name: 'More items', exact: true });
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  // The third page leads back to an earlier continuation, which Android accepts;
+  // a page whose continuation is the one its request sent is refused.
+  await t(page, `t.repeats = 0; t.pages = (query, cursor) => {
+    const channel = (id, title) => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability: 'LIVE' });
+    if (cursor === undefined) return { entries: [channel('1', 'One'), channel('2', 'Two'), channel('1', 'One again')], cursor: 'a' };
+    if (cursor === 'a' && t.repeats++ === 0) return { entries: [channel('2', 'Two later'),
+      { resource: { kind: 'video', identity: '2', intent: 'VIDEO' }, title: 'Video two', availability: 'AVAILABLE' }], cursor: 'b' };
+    if (cursor === 'a') return { entries: [channel('4', 'Four')], cursor: 'a' };
+    return { entries: [channel('3', 'Three')], cursor: 'a' }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['One', 'Two']);
+  await more.click();
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two']);
+  await more.click();
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two', 'Three']);
+  await expect(find.locator('.snackbar')).toHaveCount(0);
+  await more.click();
+  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two', 'Three']);
+  await expect(more).toBeVisible();
+});
+
+test('More rebuilds a listing whose continuation may be discarded, keeping its rows until it lists more', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams'), more = find.getByRole('button', { name: 'More items', exact: true }), snackbar = find.locator('.snackbar');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.version = 1; t.pages = (query, cursor) => {
+    const channel = (id, title) => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability: 'LIVE' });
+    if (cursor !== undefined && cursor === t.failOn) throw t.failWith;
+    if ('parent' in query) return { entries: [{ resource: { kind: 'video', identity: '8', intent: 'VIDEO' }, title: 'Nested video', availability: 'AVAILABLE' }] };
+    if (query.collection === 'live') return { entries: [channel('9', 'Live sample')] };
+    if (cursor === undefined) return { entries: [channel('1', 'Followed one v' + t.version), channel('2', 'Followed two')], cursor: 'p2' };
+    if (cursor === 'p2') return { entries: [channel('3', 'Followed three')], cursor: 'p3' };
+    return { entries: [channel('4', 'Followed four')] }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed one v1', 'Followed two']);
+  // A child list is another catalog call; Back shows the listing, whose More
+  // reads it again from its first page while its rows stay.
+  await find.getByRole('button', { name: 'Browse Followed one v1', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Videos from Followed one v1', exact: true })).toBeVisible();
+  await find.getByRole('button', { name: 'Back to Following', exact: true }).click();
+  let from = (await calls(page)).length;
+  await t(page, 't.version = 2; t.hold = true');
+  await more.click();
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toBeVisible();
+  await expect(rows(page)).toHaveText(['Followed one v1', 'Followed two']);
+  await t(page, 't.hold = false; t.resolve()');
+  // A row read again takes the later read.
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2']]);
+  // A kept tab's listing is shown again without a request; its More rebuilds.
+  // A refused continuation during a rebuild keeps the rows.
+  await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  from = (await calls(page)).length;
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
+  expect(await callsSince(page, from)).toEqual([]);
+  await t(page, 't.failOn = "p2"; t.failWith = new t.AppCatalogError("INVALID_INPUT")');
+  await more.click();
+  await expect(snackbar.getByRole('status')).toHaveText('The input or catalog selection is invalid.');
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2']]);
+  // Retry catalog after a failed More rebuilds too, until it lists more than was shown.
+  await t(page, 't.failWith = new t.AppCatalogError("TEMPORARY")');
+  await snackbar.getByRole('button', { name: 'Dismiss stream notice', exact: true }).click();
+  await more.click();
+  await expect(snackbar.getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
+  await t(page, 't.failOn = undefined');
+  from = (await calls(page)).length;
+  await snackbar.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three', 'Followed four']);
+  await expect(more).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2'], [{ collection: 'following' }, 'p3']]);
+});
+
+test('a refused continuation of the shown listing clears every listing and kept tab', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.pages = (query, cursor) => {
+    if (cursor !== undefined && cursor === t.failOn) throw t.failWith;
+    const title = query.collection === 'live' ? 'Live sample' : 'Followed sample';
+    return { entries: [{ resource: { kind: 'broadcaster', identity: query.collection, intent: 'CHANNEL' }, title, availability: 'LIVE' }], cursor: 'next' }; }`);
+  await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(find.getByRole('button', { name: 'More items', exact: true })).toBeVisible();
+  // The provider refuses the listing's continuation.
+  await t(page, 't.failOn = "next"; t.failWith = new t.AppCatalogError("INVALID_INPUT")');
+  await find.getByRole('button', { name: 'More items', exact: true }).click();
+  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The input or catalog selection is invalid.');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(find.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
+  // The kept Live channels listing was cleared with it.
+  const from = (await calls(page)).length;
+  await t(page, 't.failOn = undefined');
+  await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'live' }, null]]);
+});
+
+test('eight child lists stack; a ninth is invalid input and reads nothing', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.pages = query => {
+    const level = 'parent' in query ? Number(query.parent.identity) + 1 : 1;
+    return { entries: [{ resource: { kind: 'broadcaster', identity: String(level), intent: 'CHANNEL' }, title: 'Level ' + level, availability: 'LIVE' }] }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  for (let level = 1; level <= 8; level++) {
+    await find.getByRole('button', { name: 'Browse Level ' + level, exact: true }).click();
+    await expect(find.getByRole('heading', { name: 'Videos from Level ' + level, exact: true })).toBeVisible();
+  }
+  const from = (await calls(page)).length;
+  await find.getByRole('button', { name: 'Browse Level 9', exact: true }).click();
+  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The input or catalog selection is invalid.');
+  await expect(find.getByRole('heading', { name: 'Videos from Level 8', exact: true })).toBeVisible();
+  expect(await callsSince(page, from)).toEqual([]);
+  await expect(find.getByRole('button', { name: 'Back to Videos from Level 7', exact: true })).toBeVisible();
+});
+
+test('a tab keeps its own listing under a child list; the 17 most recently left tabs are kept', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams'), tab = (name: string) => find.getByRole('tab', { name, exact: true });
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  // Leaving from a child list keeps the tab's own listing, its first Back step.
+  await find.getByRole('button', { name: 'Browse Followed sample', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
+  await tab('Live channels').click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  let from = (await calls(page)).length;
+  await tab('Following').click();
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await expect(find.locator('.discovery-header')).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([]);
+  // Following and 18 more collections: leaving the 18th evicts the oldest.
+  await t(page, `t.collections = [{ id: 'following', title: 'Following' }, ...Array.from({ length: 18 }, (_, i) => ({ id: 'c' + (i + 1), title: 'C' + (i + 1) }))];
+    t.changed()`);
+  for (let index = 1; index <= 18; index++) {
+    await tab('C' + index).click();
+    await expect(tab('C' + index)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toHaveCount(0);
+  }
+  // Live channels and Following were evicted; leaving C18 evicts C1.
+  from = (await calls(page)).length;
+  await tab('Following').click();
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toHaveCount(0);
+  await tab('C3').click();
+  await expect(tab('C3')).toHaveAttribute('aria-selected', 'true');
+  await tab('C1').click();
+  await expect(tab('C1')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'c1' }, null]]);
 });
 
 test('configured browsable rows browse their videos; Refresh saves title, availability and length with typed failures', async ({ page }) => {

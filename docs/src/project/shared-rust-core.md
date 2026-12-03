@@ -7,9 +7,10 @@ It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module, and by the web interface's owned-media seek
 commands. The second is the [feed-failure engine](#feed-failures), which
 Android uses for its feed failures, waiting, automatic feed recovery and ended
-feeds. The third is the [route ownership engine](#route-ownership), which no
-platform calls yet. The core does not own players, accounts, route transports,
-networking, secrets, persistence or a user interface.
+feeds, and the web viewer for its feed failures and waiting. The third is the
+[route ownership engine](#route-ownership), which no platform calls yet. The
+core does not own players, accounts, route transports, networking, secrets,
+persistence or a user interface.
 
 ## Direction
 
@@ -261,9 +262,12 @@ gives those outcomes. Android does not yet detect a removed provider, stream or
 route during playback, since its viewer reads the setup only before playback;
 that detection, and the route recovery itself, belong to the route engine.
 
-The web interface still uses its own port (`feed-failure.ts`,
-`feed-waiting.ts`); the JavaScript runner already executes these vectors
-through the browser and Node modules, ready for web to switch.
+The web viewer (and the desktop app, which reuses it) calls the same engine
+through the browser module: `feed-failure.ts` maps the web's kebab-case
+reasons and its observed failures onto the core's records and latch,
+`pair.ts` keeps each feed's waiting state, and `feed-text.ts` renders the
+structured messages with `Intl`. Its text test renders every text vector
+(`app-feed-states.spec.ts`).
 
 ## Route ownership
 

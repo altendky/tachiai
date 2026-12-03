@@ -1,77 +1,102 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { FEED_FAILURE_TEXT, channelNotAiringMessage, feedFailureMessage, feedRecoveryAction, feedViewerMessage,
-  type FeedFailureReason } from '../src/feed-failure';
-import { FeedWaitingState, feedWaitingMessage, feedWaitingSignal, waitingRemaining } from '../src/feed-waiting';
+import { withSavedStreams } from './app-saved-streams';
+import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, reportedObservation, webFeedReason,
+  type FeedObservation } from '../src/feed-failure';
+import { FEED_RECOVERY_LABEL, feedFailureText, feedWaitingText, localFeedClockText, waitingRemainingText } from '../src/feed-text';
 import { feedPane } from '../src/feed-pane';
-import { feedFailureOf, playbackFailureView } from '../src/playback-failure';
-import { twitchAccountFeedReason, twitchCatalogFeedReason, twitchMediaReason } from '../src/twitch-feed-failure';
+import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFailure } from '../src/playback-failure';
+import { shakaPlayerCategory, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
+  twitchRequestReason } from '../src/twitch-feed-failure';
+import type { TimingCore } from '../src/player';
+import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
+import { TITLE_TOKEN, textCases, tokenClock } from '../../../packages/core-web/tests/text-vectors.mjs';
 
-// Feed failure messages and waiting for live shows (#971, #587), as Android.
+// Feed failure messages and waiting for live shows (#971, #587). The shared
+// core decides them (#991); the web maps its classification and renders text.
 
-const kotlin = (path: string) => readFile(fileURLToPath(new URL(`../../android/app/src/main/kotlin/net/fstab/tachiai/presentation/${path}`, import.meta.url)), 'utf8');
-const kebab = (name: string) => name.toLowerCase().replaceAll('_', '-');
-const literals = (text: string) => [...text.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(match => JSON.parse(`"${match[1]}"`) as string).join('');
+// The core's Node module: the same wasm the viewer loads in the browser.
+const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
-test('every feed failure reason and its text match Android\'s PrototypeFailureReason in order', async () => {
-  const source = await kotlin('PrototypeFeedFailure.kt');
-  const body = source.slice(source.indexOf('enum class PrototypeFailureReason'), source.indexOf('\n}\n'))
-    .split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
-  const android = [...body.matchAll(/\n\s+([A-Z_]+)\(((?:\s*"(?:[^"\\]|\\.)*"\s*\+?)+)\),?/g)].map(match => [kebab(match[1]), literals(match[2])]);
-  expect(android.length).toBeGreaterThan(30);
-  expect(Object.entries(FEED_FAILURE_TEXT)).toEqual(android);
-  const labels = [...(await kotlin('FeedRecovery.kt')).matchAll(/[A-Z_]+\("([^"]+)"\)/g)].map(match => match[1]);
-  expect(labels).toEqual(['Go live', 'Retry', 'Check connection', 'Play again', 'Check now']);
+test('the web renders every feed text vector exactly', async () => {
+  const cases = textCases(await loadSuites(fileURLToPath(new URL('../../../conformance/feed', import.meta.url)))) as
+    { file: string; function: string; name: string; expected: any; text: string | null }[];
+  expect(cases.length).toBeGreaterThan(100);
+  const render = (testCase: typeof cases[number]): string | null => {
+    switch (testCase.function) {
+      case 'feed_failure_message': return feedFailureText(testCase.expected, tokenClock);
+      case 'feed_recovery_action': return testCase.expected === null ? null : FEED_RECOVERY_LABEL[testCase.expected as keyof typeof FEED_RECOVERY_LABEL];
+      case 'feed_waiting_message': return feedWaitingText(testCase.expected, TITLE_TOKEN, tokenClock);
+      case 'waiting_remaining': return waitingRemainingText(testCase.expected);
+      default: throw Error(`No renderer for ${testCase.function}`);
+    }
+  };
+  for (const testCase of cases) expect(render(testCase), `${testCase.file}: ${testCase.name}`).toBe(testCase.text);
 });
 
-test('each reason offers Android\'s recovery action, or none', () => {
-  const action = (reason: FeedFailureReason, httpStatus?: number, playerCode?: number) =>
-    feedRecoveryAction({ reason, ...(httpStatus === undefined ? {} : { httpStatus }), ...(playerCode === undefined ? {} : { playerCode }) });
-  const retry: FeedFailureReason[] = ['network-failed', 'network-security-failed', 'preparation-timeout', 'live-position-failed',
-    'media-not-found', 'catalog-rate-limited', 'channel-not-airing', 'channel-not-open', 'route-switching', 'routes-exhausted', 'broadcast-ended'];
-  const special: Partial<Record<FeedFailureReason, string>> = { 'abema-account-unavailable': 'Check connection', 'replay-ended': 'Play again',
-    'not-live-yet': 'Check now', 'live-window-expired': 'Go live', 'player-failed': 'Retry' };
-  for (const reason of Object.keys(FEED_FAILURE_TEXT) as FeedFailureReason[])
-    expect(action(reason), reason).toBe(special[reason] ?? (retry.includes(reason) ? 'Retry' : undefined));
-  expect(action('http-rejected', 503)).toBe('Retry'); expect(action('http-rejected', 429)).toBe('Retry'); expect(action('http-rejected', 408)).toBe('Retry');
-  expect(action('http-rejected', 410)).toBeUndefined(); expect(action('http-rejected')).toBeUndefined();
-  // A sign-in refusal never offers a repeat.
-  expect(action('media-not-found', 403)).toBeUndefined(); expect(action('network-failed', 401)).toBeUndefined();
-  expect(action('player-failed', undefined, 1002)).toBe('Go live'); expect(action('player-failed', undefined, 2001)).toBe('Retry');
-  expect(action('player-failed', undefined, 4001)).toBeUndefined();
-});
-
-test('pane text adds a status and uses Android\'s viewer wording', () => {
-  expect(feedFailureMessage({ reason: 'http-rejected', httpStatus: 503 })).toBe('The provider rejected a playback request. HTTP 503.');
-  expect(feedViewerMessage({ reason: 'network-failed' })).toBe('Playback connection interrupted.');
-  expect(feedViewerMessage({ reason: 'player-failed', playerCode: 1002 })).toBe('Playback fell behind live.');
-  expect(feedViewerMessage({ reason: 'login-expired' })).toBe('The saved Twitch login expired. Reconnect in Providers → Twitch.');
-  const checked = Date.UTC(2026, 10, 21, 15, 10, 36);
-  expect(channelNotAiringMessage({ reason: 'channel-not-open' }, checked, { timeZone: 'UTC', locale: 'en-US' }).replaceAll(' ', ' '))
-    .toBe('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at 3:10:36 PM.');
+test('the web\'s reasons name exactly the core\'s reasons', () => {
+  for (const reason of FEED_FAILURE_REASONS) {
+    expect(webFeedReason(coreFeedReason(reason))).toBe(reason);
+    expect(core.feedFailureIsValid(feedFailure(coreFeedReason(reason)))).toBe(true);
+  }
+  expect(coreFeedReason('abema-account-unavailable')).toBe('abemaAccountUnavailable');
+  expect(new Set(FEED_FAILURE_REASONS.map(coreFeedReason)).size).toBe(35);
 });
 
 test('the web\'s closed failure classification falls back to Android\'s reason for its step', () => {
-  expect(feedFailureOf(undefined)).toEqual({ reason: 'player-failed' });
-  expect(feedFailureOf({ stage: 'timeout' })).toEqual({ reason: 'preparation-timeout' });
-  expect(feedFailureOf({ stage: 'cleanup', phase: 'setup' })).toEqual({ reason: 'cleanup-failed' });
-  expect(feedFailureOf({ stage: 'cancelled' })).toEqual({ reason: 'stopped' });
-  expect(feedFailureOf({ stage: 'media', phase: 'media' })).toEqual({ reason: 'player-failed' });
-  expect(feedFailureOf({ stage: 'unknown', phase: 'setup' })).toEqual({ reason: 'preparation-failed' });
-  expect(feedFailureOf({ stage: 'stream', phase: 'gql', httpStatus: 200 })).toEqual({ reason: 'preparation-failed' });
+  const reason = (value: PlaybackFailure | undefined) => feedFailureOf(value);
+  expect(reason(undefined)).toEqual(feedFailure('playerFailed'));
+  expect(reason({ stage: 'timeout' })).toEqual(feedFailure('preparationTimeout'));
+  expect(reason({ stage: 'cleanup', phase: 'setup' })).toEqual(feedFailure('cleanupFailed'));
+  expect(reason({ stage: 'cancelled' })).toEqual(feedFailure('stopped'));
+  expect(reason({ stage: 'media', phase: 'media' })).toEqual(feedFailure('playerFailed'));
+  expect(reason({ stage: 'unknown', phase: 'setup' })).toEqual(feedFailure('preparationFailed'));
+  expect(reason({ stage: 'stream', phase: 'gql', httpStatus: 200 })).toEqual(feedFailure('preparationFailed'));
   // Only a refusal that names its status shows it.
-  expect(feedFailureOf({ stage: 'media', reason: 'http-rejected', httpStatus: 502 })).toEqual({ reason: 'http-rejected', httpStatus: 502 });
-  expect(feedFailureOf({ stage: 'identity', reason: 'catalog-unavailable', httpStatus: 500 })).toEqual({ reason: 'catalog-unavailable' });
-  expect(feedFailureOf({ stage: 'identity', reason: 'media-not-found', httpStatus: 200 })).toEqual({ reason: 'media-not-found' });
+  expect(reason({ stage: 'media', reason: 'http-rejected', httpStatus: 502 })).toEqual(feedFailure('httpRejected', { httpStatus: 502 }));
+  expect(reason({ stage: 'identity', reason: 'catalog-unavailable', httpStatus: 500 })).toEqual(feedFailure('catalogUnavailable'));
+  expect(reason({ stage: 'identity', reason: 'media-not-found', httpStatus: 200 })).toEqual(feedFailure('mediaNotFound'));
+  // A player failure carries only its neutral category, never an SDK number.
+  expect(reason(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' })))
+    .toEqual(feedFailure('playerFailed', { player: { category: 'behindLiveWindow', code: null } }));
+  expect(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'fell-behind' })).toEqual({ stage: 'media', reason: 'player-failed' });
+  expect(playbackFailureView({ stage: 'media', reason: 'network-failed', playerCategory: 'other' })).toEqual({ stage: 'media', reason: 'network-failed' });
   // A scheduled start crosses the boundary only with not-live-yet, and only bounded.
   const start = Date.UTC(2026, 10, 21);
-  expect(feedFailureOf(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: start })))
-    .toEqual({ reason: 'not-live-yet', scheduledStartMs: start });
+  expect(reason(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: start })))
+    .toEqual(feedFailure('notLiveYet', { scheduledStartEpochMs: start }));
   expect(playbackFailureView({ stage: 'stream', reason: 'media-not-found', scheduledStartMs: start })).toEqual({ stage: 'stream', reason: 'media-not-found' });
   expect(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: 1e17 })).toEqual({ stage: 'stream', reason: 'not-live-yet' });
   expect(playbackFailureView({ stage: 'stream', reason: 'https://example.invalid/?token=x' })).toEqual({ stage: 'stream' });
+  expect(playbackFailureView({ stage: 'stream', reason: 'stream-removed' })).toEqual({ stage: 'stream', reason: 'stream-removed' });
+  // A single failure is recorded as Android's fail(value) records it.
+  expect(failureObservation({ stage: 'cancelled', reason: 'stopped' }).kind).toBe('remember');
+  expect(failureObservation({ stage: 'unknown', phase: 'setup' }).kind).toBe('fallback');
+  expect(failureObservation({ stage: 'account', reason: 'login-expired' }).kind).toBe('terminal');
+});
+
+test('the core\'s latch decides which observed failure a feed reports', () => {
+  const report = (observations: FeedObservation<PlaybackFailure>[]) => reportedObservation(core, observations, feedFailureOf);
+  const network: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'network-failed' };
+  const missing: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'media-not-found', httpStatus: 404 };
+  const refused: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 };
+  const player: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' };
+  const behind: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' };
+  const expired: PlaybackFailure = { stage: 'account', reason: 'login-expired' };
+  expect(report([])).toBeUndefined();
+  expect(report([{ kind: 'terminal', failure: network }])).toBe(network);
+  // A terminal failure supersedes an earlier retryable observation…
+  expect(report([{ kind: 'remember', failure: network }, { kind: 'terminal', failure: expired }])).toBe(expired);
+  expect(report([{ kind: 'remember', failure: network }, { kind: 'terminal', failure: player }])).toBe(player);
+  expect(report([{ kind: 'remember', failure: missing }, { kind: 'terminal', failure: behind }])).toBe(behind);
+  // …but never hides a refusal observed first.
+  expect(report([{ kind: 'remember', failure: refused }, { kind: 'terminal', failure: player }])).toBe(refused);
+  // A fallback fills only an empty latch; a stop after a cause changes nothing.
+  expect(report([{ kind: 'terminal', failure: expired }, { kind: 'fallback', failure: { stage: 'unknown' } }])).toBe(expired);
+  expect(report([{ kind: 'terminal', failure: network }, { kind: 'remember', failure: { stage: 'cancelled', reason: 'stopped' } }])).toBe(network);
 });
 
 test('Twitch refusals map to Android\'s reasons', () => {
@@ -81,179 +106,78 @@ test('Twitch refusals map to Android\'s reasons', () => {
       'stopped', 'cleanup-failed', 'preparation-failed', 'preparation-failed', 'preparation-failed']);
   expect([401, 403, 429, 500, 404, undefined].map(twitchCatalogFeedReason)).toEqual(['catalog-connection-required',
     'catalog-connection-required', 'catalog-rate-limited', 'catalog-unavailable', 'catalog-unavailable', 'catalog-unavailable']);
-  const media = (http: number | undefined, value: object) => twitchMediaReason(http, { checkpoint: 'response', ...value });
-  expect(media(404, { refusal: 'http-status' })).toBe('media-not-found');
-  expect(media(403, { refusal: 'http-status' })).toBe('http-rejected');
-  expect(media(undefined, { refusal: 'policy' })).toBe('media-blocked');
-  expect(media(undefined, { refusal: 'fetch-rejected' })).toBe('network-failed');
-  expect(media(undefined, { refusal: 'fetch-timeout' })).toBe('network-failed');
-  expect(media(undefined, { refusal: 'body-limit' })).toBe('playback-limit');
-  expect(media(undefined, { refusal: 'load-timeout' })).toBe('preparation-timeout');
-  expect(media(undefined, { refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 })).toBe('license-failed');
-  expect(media(undefined, { refusal: 'sdk', sdkCategory: 1, sdkCode: 1002 })).toBe('network-failed');
-  expect(media(undefined, { refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 })).toBe('player-failed');
-});
-
-// FeedWaitingStateTest.kt, with the same timings.
-const epoch = 1_800_000_000_000;
-const waitingState = (jitter = 0) => new FeedWaitingState(bound => Math.min(jitter, bound));
-function dueAt(state: FeedWaitingState, now: number): number {
-  let at = now;
-  while (!state.takeDue(at)) { at += 1000; if (at - now >= 10_000_000) throw Error('never due'); }
-  return at;
-}
-const channel = { kind: 'channel' } as const;
-
-test('only not-live, not-airing, not-open and a live show that ended wait', () => {
-  expect(feedWaitingSignal({ reason: 'not-live-yet', scheduledStartMs: epoch }, true)).toEqual({ kind: 'channel', startEpochMs: epoch });
-  expect(feedWaitingSignal({ reason: 'not-live-yet', scheduledStartMs: epoch }, false)).toEqual({ kind: 'occurrence', startEpochMs: epoch });
-  expect(feedWaitingSignal({ reason: 'channel-not-airing' }, true)).toEqual({ kind: 'channel' });
-  expect(feedWaitingSignal({ reason: 'channel-not-open' }, false)).toEqual({ kind: 'channel', notOpen: true });
-  expect(feedWaitingSignal({ reason: 'broadcast-ended' }, true)).toEqual({ kind: 'channel' });
-  expect(feedWaitingSignal({ reason: 'broadcast-ended' }, false)).toBeUndefined();
-  for (const reason of Object.keys(FEED_FAILURE_TEXT) as FeedFailureReason[])
-    if (!['not-live-yet', 'channel-not-airing', 'channel-not-open', 'broadcast-ended'].includes(reason))
-      expect(feedWaitingSignal({ reason }, true), reason).toBeUndefined();
-});
-
-test('waiting checks every minute, every 15 s near a known start, and never before an occurrence starts', () => {
-  const s = waitingState();
-  s.waiting(channel, true, 0, epoch);
-  expect(s.takeDue(59_999)).toBeUndefined();
-  const check = s.takeDue(60_000)!;
-  expect(s.current(check)).toBe(true);
-  expect(s.takeDue(120_000)).toBeUndefined();
-  s.waiting(channel, false, 61_000, epoch + 61_000);
-  expect(s.current(check)).toBe(false);
-  expect(dueAt(s, 61_000)).toBe(121_000);
-  const start = epoch + 10 * 60_000, known = { kind: 'channel', startEpochMs: start } as const;
-  s.waiting(known, true, 0, epoch); expect(dueAt(s, 0)).toBe(60_000);
-  s.waiting(known, true, 0, start - 150_000); expect(dueAt(s, 0)).toBe(30_000);
-  s.waiting(known, true, 0, start - 120_000); expect(dueAt(s, 0)).toBe(15_000);
-  s.waiting(known, true, 0, start + 120_000); expect(dueAt(s, 0)).toBe(15_000);
-  s.waiting(known, true, 0, start + 121_000); expect(dueAt(s, 0)).toBe(60_000);
-  const occurrence = waitingState(5_000), later = epoch + 30 * 60_000;
-  occurrence.waiting({ kind: 'occurrence', startEpochMs: later }, true, 0, epoch);
-  expect(dueAt(occurrence, 0)).toBeGreaterThanOrEqual(30 * 60_000);
-  occurrence.waiting({ kind: 'occurrence', startEpochMs: later }, true, 0, later + 600_000);
-  const fast = dueAt(occurrence, 0);
-  expect(fast).toBeGreaterThanOrEqual(15_000); expect(fast).toBeLessThanOrEqual(17_000);
-  const far = waitingState();
-  far.waiting({ kind: 'occurrence', startEpochMs: epoch + 5 * 3_600_000 }, true, 0, epoch);
-  expect(far.takeDue(5 * 3_600_000 - 1)).toBeUndefined(); expect(far.takeDue(5 * 3_600_000)).toBeDefined();
-  // Jitter adds at most a tenth of the interval.
-  const jittered = new FeedWaitingState(bound => bound * 5);
-  jittered.waiting(channel, true, 0, epoch); expect(dueAt(jittered, 0)).toBe(66_000);
-});
-
-test('passing failures back off and give up after five; rate limits double; Check now restarts the cadence', () => {
-  const s = waitingState();
-  s.waiting(channel, true, 0, epoch);
-  let now = dueAt(s, 0);
-  const waits: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    expect(s.transientFailure(false, now, epoch + now)).toBe('waiting');
-    const next = dueAt(s, now); waits.push(next - now); now = next;
-  }
-  expect(waits).toEqual([60_000, 60_000, 120_000, 240_000]);
-  expect(s.transientFailure(false, now, epoch + now)).toBe('gave-up');
-  expect(s.active).toBe(false);
-  expect(s.transientFailure(false, now, epoch + now)).toBe('not-waiting');
-  const limited = waitingState();
-  limited.waiting(channel, true, 0, epoch);
-  limited.takeDue(60_000); limited.transientFailure(true, 60_000, epoch + 60_000);
-  expect(dueAt(limited, 60_000) - 60_000).toBe(60_000);
-  limited.transientFailure(true, 120_000, epoch + 120_000);
-  expect(dueAt(limited, 120_000) - 120_000).toBe(120_000);
-  limited.waiting(channel, true, 240_000, epoch + 240_000);
-  expect(dueAt(limited, 240_000) - 240_000).toBe(60_000);
-  const manual = waitingState();
-  manual.waiting(channel, true, 0, epoch);
-  expect(manual.checkNow(10_000)).toBe(true);
-  const check = manual.takeDue(10_000)!;
-  expect(manual.checkNow(10_500)).toBe(false);
-  manual.deferred(check, 11_000);
-  expect(manual.takeDue(25_999)).toBeUndefined(); expect(manual.takeDue(26_000)).toBeDefined();
-});
-
-test('a failure while waiting stays, rechecks the account once, rides out passing problems or leaves', () => {
-  const s = waitingState();
-  expect(s.failed({ reason: 'network-failed' }, true, true, 0, epoch)).toBe(false);
-  expect(s.failed({ reason: 'not-live-yet' }, true, true, 0, epoch)).toBe(true);
-  expect(s.kind).toBe('channel'); expect(s.lastCheckedEpochMs).toBe(epoch);
-  expect(s.failed({ reason: 'abema-account-unavailable' }, true, true, 60_000, epoch + 60_000)).toBe(true);
-  expect(s.accountRecheck).toBe(true); expect(s.takeDue(60_000)).toBeDefined();
-  expect(s.failed({ reason: 'abema-account-unavailable' }, true, true, 61_000, epoch + 61_000)).toBe(false);
-  expect(s.active).toBe(false);
-  s.failed({ reason: 'not-live-yet' }, true, true, 0, epoch);
-  expect(s.failed({ reason: 'http-rejected', httpStatus: 503 }, true, true, 60_000, epoch + 60_000)).toBe(true);
-  expect(s.failed({ reason: 'catalog-rate-limited' }, true, true, 120_000, epoch + 120_000)).toBe(true);
-  expect(s.failed({ reason: 'media-not-found', httpStatus: 403 }, true, true, 180_000, epoch + 180_000)).toBe(false);
-  s.failed({ reason: 'not-live-yet', scheduledStartMs: epoch + 3_600_000 }, false, true, 0, epoch);
-  expect([s.kind, s.startEpochMs]).toEqual(['occurrence', epoch + 3_600_000]);
-  expect(s.failed({ reason: 'login-expired' }, false, true, 1, epoch)).toBe(false);
-  s.failed({ reason: 'channel-not-open' }, true, true, 0, epoch);
-  expect([s.kind, s.notOpen]).toEqual(['channel', true]);
-  s.started(); expect([s.active, s.notOpen, s.lastCheckedEpochMs]).toEqual([false, false, undefined]);
+  // A refused media request, before the player fails.
+  expect(twitchRequestReason(404, 'http-status')).toBe('media-not-found');
+  expect(twitchRequestReason(403, 'http-status')).toBe('http-rejected');
+  expect(twitchRequestReason(undefined, 'policy')).toBe('media-blocked');
+  expect(twitchRequestReason(undefined, 'fetch-rejected')).toBe('network-failed');
+  expect(twitchRequestReason(undefined, 'fetch-timeout')).toBe('network-failed');
+  expect(twitchRequestReason(undefined, 'body-read')).toBe('network-failed');
+  expect(twitchRequestReason(undefined, 'body-limit')).toBe('playback-limit');
+  expect(twitchRequestReason(undefined, 'fetch-aborted')).toBeUndefined();
+  expect(twitchRequestReason(200, undefined)).toBeUndefined();
+  // The player's own failure: a license failure, or the player's with a neutral category.
+  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 })).toBe('license-failed');
+  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 })).toBe('player-failed');
+  expect(shakaPlayerCategory(1, 1002, false)).toBe('ioConnectionFailed');
+  expect(shakaPlayerCategory(1, 1003, false)).toBe('ioConnectionTimeout');
+  expect(shakaPlayerCategory(1, 1001, false)).toBe('ioUnspecified');
+  expect(shakaPlayerCategory(3, 3016, false)).toBe('unspecified');
+  expect(shakaPlayerCategory(undefined, undefined, false)).toBeUndefined();
+  expect(shakaPlayerCategory(1, 1001, true)).toBe('behindLiveWindow');
 });
 
 // FeedWaitingMessageTest.kt: America/New_York, US English; 2026-11-20 21:00 local.
 const zone = { timeZone: 'America/New_York', locale: 'en-US' };
+const local = localFeedClockText(zone);
 const now = Date.parse('2026-11-21T02:00:00Z');
-const clock = (epochMs: number, timeZone = zone.timeZone, locale = zone.locale) =>
-  new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone }).format(epochMs);
-const message = (kind: 'channel' | 'occurrence', start?: number, checked?: number, extra = {}) =>
-  feedWaitingMessage(kind, start, checked, now, { ...zone, ...extra });
+const clock = (epochMs: number) => local.time(epochMs);
+const waiting = (kind: 'channel' | 'occurrence', start?: number, checked?: number, program?: { startEpochMs: number; endEpochMs: number; now: boolean }) =>
+  feedWaitingText(core.feedWaitingMessage(kind, start ?? null, checked ?? null, now, program ?? null, false), '大相撲LIVE 13日目', local);
 
-test('the waiting pane counts down to a known start, names another day and its last check', () => {
-  expect(clock(now).replaceAll(' ', ' ')).toBe('9:00 PM');
+test('local times name another local day, not another UTC day', () => {
+  expect(clock(now).replaceAll(' ', ' ')).toBe('9:00 PM');
+  // 21:00 in New York is already the next day in UTC.
   const start = now + 29 * 60_000 + 30_000;
-  expect(message('channel', start)).toBe(`Not live yet. Starts at ${clock(start)} (in 30 min).`);
-  expect(message('occurrence', now + 45_000)).toBe(`Not live yet. Starts at ${clock(now + 45_000)} (in 45 s).`);
-  const later = now + (2 * 60 + 5) * 60_000;
-  expect(message('channel', later)).toBe(`Not live yet. Starts at ${clock(later)} (in 2 h 5 min).`);
+  expect(waiting('channel', start)).toBe(`Not live yet. Starts at ${clock(start)} (in 30 min).`);
   const afterMidnight = now + (3 * 60 + 5) * 60_000;
-  expect(message('channel', afterMidnight)).toBe(`Not live yet. Starts Sat ${clock(afterMidnight)} (in 3 h 5 min).`);
-  const tomorrow = now + 26 * 3_600_000;
-  expect(message('channel', tomorrow)).toBe(`Not live yet. Starts Sat ${clock(tomorrow)} (in 26 h).`);
-  const passed = now - 5 * 60_000;
-  expect(message('occurrence', passed)).toBe(`Not live yet. Should have started at ${clock(passed)}.`);
-  expect(message('channel')).toBe('Waiting for this channel to go live.');
-  expect(message('occurrence')).toBe('Waiting for this broadcast to start.');
-  expect(message('channel', undefined, undefined, { notOpen: true })).toBe('This channel isn\'t open for viewing right now. Waiting for it to open.');
-  expect(message('occurrence', undefined, undefined, { notOpen: true })).toBe('Waiting for this broadcast to start.');
-  expect(message('channel', undefined, now - 60_000)).toBe(`Waiting for this channel to go live.\nLast checked ${clock(now - 60_000)}`);
-  // A waiting channel's scheduled program sits between them (#560).
-  const next = now + 29 * 60_000, program = { title: '大相撲LIVE 13日目', startEpochMs: next, endEpochMs: next + 3_600_000, now: false };
-  expect(message('channel', undefined, now - 60_000, { program }))
-    .toBe(`Waiting for this channel to go live.\nNext: 大相撲LIVE 13日目 at ${clock(next)} (in 29 min).\nLast checked ${clock(now - 60_000)}`);
+  expect(waiting('channel', afterMidnight)).toBe(`Not live yet. Starts Sat ${clock(afterMidnight)} (in 3 h 5 min).`);
+  expect(waiting('channel', undefined, now - 60_000)).toBe(`Waiting for this channel to go live.\nLast checked ${clock(now - 60_000)}`);
   const end = now + 4 * 3_600_000;
-  expect(message('channel', undefined, undefined, { program: { ...program, startEpochMs: now - 60_000, endEpochMs: end, now: true } }))
+  expect(waiting('channel', undefined, undefined, { startEpochMs: now - 60_000, endEpochMs: end, now: true }))
     .toBe(`Waiting for this channel to go live.\nScheduled now: 大相撲LIVE 13日目 (until Sat ${clock(end)}).`);
-  expect(message('occurrence', undefined, undefined, { program })).toBe('Waiting for this broadcast to start.');
-  expect(feedWaitingMessage('channel', undefined, undefined, now, { timeZone: 'Asia/Tokyo', locale: 'en-GB',
-    program: { ...program, startEpochMs: Date.parse('2026-11-21T02:30:00Z') } })).toBe('Waiting for this channel to go live.\nNext: 大相撲LIVE 13日目 at 11:30 (in 30 min).');
-  expect(['1 s', '59 s', '1 min', '2 min', '59 min', '1 h', '1 h 1 min', '24 h']).toEqual(
-    [1, 59_000, 60_000, 61_000, 59 * 60_000, 3_600_000, 3_600_001, 24 * 3_600_000].map(waitingRemaining));
+  const tokyo = localFeedClockText({ timeZone: 'Asia/Tokyo', locale: 'en-GB' });
+  expect(feedWaitingText(core.feedWaitingMessage('channel', null, null, now,
+    { startEpochMs: Date.parse('2026-11-21T02:30:00Z'), endEpochMs: Date.parse('2026-11-21T03:30:00Z'), now: false }, false), 'Sumo', tokyo))
+    .toBe('Waiting for this channel to go live.\nNext: Sumo at 11:30 (in 30 min).');
+  const checked = Date.UTC(2026, 10, 21, 15, 10, 36);
+  expect(feedFailureText(core.feedFailureMessage(feedFailure('channelNotOpen'), true, checked), localFeedClockText({ timeZone: 'UTC', locale: 'en-US' }))
+    .replaceAll(' ', ' '))
+    .toBe('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at 3:10:36 PM.');
 });
 
 test('the pane shows waiting with Check now, retry progress, or the failure with its action', () => {
   const base = { ready: false, failed: true, retrying: false, busy: false };
-  expect(feedPane({ ...base, waiting: { kind: 'channel', notOpen: false, lastCheckedEpochMs: now } }, now, zone))
+  const pane = (input: Parameters<typeof feedPane>[1]) => feedPane(core, input, now, local);
+  expect(pane({ ...base, waiting: { kind: 'channel', notOpen: false, lastCheckedEpochMs: now } }))
     .toEqual({ hidden: false, text: `Waiting for this channel to go live.\nLast checked ${clock(now)}`, action: { label: 'Check now', enabled: true } });
-  expect(feedPane({ ...base, retrying: true, waiting: { kind: 'occurrence', notOpen: false } }, now, zone).action).toEqual({ label: 'Check now', enabled: false });
-  expect(feedPane({ ...base, failed: false, retrying: true }, now)).toEqual({ hidden: false, text: 'Retrying this feed…', action: { label: 'Retrying…', enabled: false } });
-  expect(feedPane({ ...base, failure: { reason: 'http-rejected', httpStatus: 503 } }, now))
+  expect(pane({ ...base, retrying: true, waiting: { kind: 'occurrence', notOpen: false } }).action).toEqual({ label: 'Check now', enabled: false });
+  expect(pane({ ...base, failed: false, retrying: true })).toEqual({ hidden: false, text: 'Retrying this feed…', action: { label: 'Retrying…', enabled: false } });
+  expect(pane({ ...base, failure: feedFailure('httpRejected', { httpStatus: 503 }) }))
     .toEqual({ hidden: false, text: 'The provider rejected a playback request. HTTP 503.', action: { label: 'Retry', enabled: true } });
-  expect(feedPane({ ...base, busy: true, failure: { reason: 'network-failed' } }, now))
+  expect(pane({ ...base, busy: true, failure: feedFailure('networkFailed') }))
     .toEqual({ hidden: false, text: 'Playback connection interrupted.', action: { label: 'Retry', enabled: false } });
-  expect(feedPane({ ...base, failure: { reason: 'login-rejected' } }, now))
+  expect(pane({ ...base, failure: feedFailure('loginRejected') }))
     .toEqual({ hidden: false, text: 'Twitch rejected the saved login. Reconnect in Providers → Twitch.' });
-  expect(feedPane({ ...base, failure: { reason: 'channel-not-open' }, notAiringCheckedAt: now }, now, zone).text)
-    .toBe(channelNotAiringMessage({ reason: 'channel-not-open' }, now, zone));
-  expect(feedPane({ ...base }, now)).toMatchObject({ text: 'The video player could not continue.', action: { label: 'Retry' } });
-  expect(feedPane({ ...base, failed: false }, now)).toEqual({ hidden: false, text: 'Preparing this feed…' });
-  expect(feedPane({ ...base, failed: false, ready: true }, now).hidden).toBe(true);
+  // A player behind the live window offers Go live (Android's player-code rule).
+  expect(pane({ ...base, failure: feedFailure('playerFailed', { player: { category: 'behindLiveWindow', code: null } }) }))
+    .toEqual({ hidden: false, text: 'Playback fell behind live.', action: { label: 'Go live', enabled: true } });
+  expect(pane({ ...base, failure: feedFailure('streamRemoved') })).toEqual({ hidden: false, text: 'This stream was removed.' });
+  expect(pane({ ...base, failure: feedFailure('channelNotOpen'), notAiringCheckedAt: now }).text)
+    .toBe(`This channel isn't open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at ${local.timeWithSeconds(now)}.`);
+  expect(pane({ ...base })).toMatchObject({ text: 'The video player could not continue.', action: { label: 'Retry' } });
+  expect(pane({ ...base, failed: false })).toEqual({ hidden: false, text: 'Preparing this feed…' });
+  expect(pane({ ...base, failed: false, ready: true }).hidden).toBe(true);
 });
 
 // A scripted provider: each source's loads take the next planned step.
@@ -280,6 +204,7 @@ async function openFeeds(page: Page) {
             state = step === 'ready' ? 'ready' : 'failed'; changed(); return step === 'ready' ? 'completed' : 'failed';
           },
           failure: () => state === 'failed' ? step : undefined,
+          ...(step.observations ? { failureObservations: () => state === 'failed' ? step.observations : [] } : {}),
           play: async () => { if (state !== 'ready') return 'unavailable'; paused = false; changed(); return 'completed'; },
           pause() { paused = true; changed(); }, relativePlan: () => ({ outcome: 'unavailable' }), seekRelative: async () => 'unavailable',
           setGain() {}, setQuality: () => 'unavailable', setQualityPreferences: () => 'unavailable', dispose: async () => {} };
@@ -325,6 +250,23 @@ test('each failed feed shows its reason\'s text and action, named for its feed',
   await watch(page, { A: 'owned:a', B: undefined });
   await expect(page.locator('#message-A span')).toHaveText('The provider could not prepare this feed.');
   await expect(page.locator('#retry-A')).toBeHidden();
+});
+
+test('a player behind the live window offers Go live, and the core\'s latch picks the reported cause', async ({ page }) => {
+  await openFeeds(page);
+  const network = { stage: 'media', phase: 'media', reason: 'network-failed' }, expired = { stage: 'account', phase: 'identity', reason: 'login-expired' };
+  await plan(page, { 'owned:a': [{ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' }],
+    'owned:b': [{ ...network, observations: [{ kind: 'remember', failure: network }, { kind: 'terminal', failure: expired }] }] });
+  await watch(page, { A: 'owned:a', B: 'owned:b' });
+  await expect(page.locator('#message-A span')).toHaveText('Playback fell behind live.');
+  // A later login refusal wins over the earlier passing network failure, as on Android.
+  await expect(page.locator('#message-B span')).toHaveText('The saved Twitch login expired. Reconnect in Providers → Twitch.');
+  await expect(page.locator('#retry-B')).toBeHidden();
+  expect(JSON.parse((await page.locator('#observations').textContent())!).failures.B).toEqual(expired);
+  // Go live reopens the feed at the live edge.
+  await page.getByRole('button', { name: 'A · Owned channel · Go live', exact: true }).click();
+  await expect(page.locator('#message-A')).toBeHidden();
+  expect(await loads(page)).toEqual({ 'owned:a': 2, 'owned:b': 1 });
 });
 
 test('a channel that isn\'t live waits, checks every minute, starts by itself and plays after a user pause', async ({ page }) => {
@@ -421,7 +363,7 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
         return Response.json({ data: own.users ? [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] : [] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
-    await new AppConfigStore().change(config => { const provider = config.providers[1];
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
       config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));

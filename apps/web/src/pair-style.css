@@ -28,6 +28,8 @@ video { object-fit: contain; pointer-events: none; }
 #dock nav, #dock section > div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 #dock section > p { margin: .4rem; }
 #dock section > div { margin: .3rem; }
+/* A Timing row's "Advance <feed>" label sits on its own line above its steps and Mark, as Android's. */
+#advance-A > strong, #advance-B > strong { flex-basis: 100%; }
 #more-menu { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .4rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem; }
 #quality-fields { align-items: stretch !important; }

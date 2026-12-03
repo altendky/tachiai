@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { TimingCore } from '../src/player';
-import { liveNoticeText, playbackClockText, replayResumeText, skipAmountText, skipRefusalText, startOverText,
+import { eventMarkText, liveNoticeText, playbackClockText, replayResumeText, skipAmountText, skipRefusalText, startOverText,
   transportPositionText } from '../src/timing-text';
 import { START_OVER_MS, mediaKey, remoteKey } from '../src/viewer-transport';
 import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
@@ -26,6 +26,7 @@ const RENDERED: Record<string, (value: any) => string | null> = {
   live_notice: value => value === null ? null : liveNoticeText(value),
   replay_resume_notice: value => value === null ? null : replayResumeText(core, value),
   start_over_notice: value => value === null ? null : startOverText(core, value),
+  event_mark_notice: value => eventMarkText(value),
 };
 test('the web renders every timing text vector it shows exactly', async () => {
   const cases = textCases(await loadSuites(fileURLToPath(new URL('../../../conformance/timing', import.meta.url)))) as

@@ -12,9 +12,10 @@ feeds, and the web viewer for its feed failures and waiting. The third is the
 pair offset session and remembered replay positions. The fourth is
 [catalog paging](#catalog-paging), which Android's and the web's Find streams
 use. The fifth is the [route ownership engine](#route-ownership), which no
-platform calls yet.
-The core does not own players, accounts, route transports, networking, secrets,
-persistence or a user interface.
+platform calls yet. The [picker](#picker) holds A/B selection and episode
+resolution for Android's source picker. The core does not own players,
+accounts, route transports, networking, secrets, persistence or a user
+interface.
 
 ## Direction
 
@@ -532,6 +533,7 @@ those tests assert:
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
 | Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice` | `NativeLiveRewind.kt` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded` | `NativeRelativeNudge.kt` |
+| Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` (English in `TimingCore.kt`) |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes, English) |
@@ -557,10 +559,71 @@ positions from these exports (#956): `viewer-transport.ts` maps players and
 keys into the core's values, `pair.ts` carries out the plans and the saver,
 and `timing-text.ts` renders the English, checked against the vectors' `text`
 by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
-`START_OVER_MS`, which is beyond the safe-integer range. Its pair offsets and
-Advance still use its own ports (`pair.ts`, `pair-offset.ts`,
-`player-commands.ts`, #973); the JavaScript runner already executes those
-vectors.
+`START_OVER_MS`, which is beyond the safe-integer range. Its Advance and Mark
+(#973) take their plans, the marks and the Mark line from the core as well:
+`pair.ts` samples both feeds, dispatches the planned targets and keeps the
+marks' state, and `timing-text.ts` renders the Mark line. Its pair offset
+session still uses its own port (`pair-offset.ts`); the JavaScript runner
+already executes those vectors.
+
+The Mark vectors (`conformance/timing/mark`) are not recordings: their
+inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and
+`NativeEventMarksTest`, and their results the core's. Android's adapters call
+the same exports, and its existing tests of both pass unchanged. The Mark
+line carries the marked estimate as signed milliseconds (`offset_ms`,
+positive when A is ahead); each platform shows it to one decimal place of a
+second, rounding half up (Android with `String.format("%.1f")`).
+
+## Picker
+
+`packages/core/src/picker` holds the source picker's rules (#991 phase 3),
+ported from Android's selection with its tests turned into vectors under
+`conformance/picker`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) |
+| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` |
+| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) |
+
+- **Transitions.** The A and B feeds are independent and may name the same
+  stream. Checking another stream replaces a feed's stream and clears its
+  episode; checking the same stream keeps it. Unchecking the feed's stream,
+  or its chosen episode (by identity, not title), empties the feed. There is
+  no default pair.
+- **Removed streams.** When the setup is read, a feed whose stream is gone,
+  or listed more than once under its instance, becomes empty and is never
+  substituted, so Watch is not blocked by a stale choice. An episode stays
+  only while its stream still holds the same collection.
+- **Selection.** Only set feeds are checked, A before B, and the first
+  failing rule fails the whole selection: the stream exists once under its
+  instance, the instance exists once, the stream belongs to the instance's
+  provider, a collection offers episode choice, the stream is not known to be
+  unavailable (an offline Twitch broadcaster may still go live), the instance
+  has a route, and the identity selects a provider path the host has. Both
+  feeds empty is `MissingChoice`.
+- **Episode resolution.** A configured ABEMA series or exact season never
+  plays itself: it plays the ABEMA episode or broadcast chosen under that
+  very collection (#550, #622), with its collection and title, or fails with
+  `EpisodeRequired`.
+- **Capabilities.** Episode choice (Android: API 28 and an episode lister)
+  and the ABEMA episode, channel and broadcast paths are host flags; a
+  missing path refuses its streams as `Unsupported`.
+- **Watch** is enabled when the selection is ready, the setup was read and
+  nothing else holds playback. The selection's reason shows once the setup
+  was first read, followed by "Provider setup must be read successfully
+  before playback." when it could not be read.
+
+Hosts keep their streams, instances, saved selection and storage, and pass
+identities as `CatalogResourceKey` (intents by Android's names, for example
+`COLLECTION`). A ready feed names its stream by index in the streams passed
+in. The vectors' `text` pins Android's English for each reason
+(`PickerTextConformanceTest` in `:app`). The identity grammars catalog
+adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
+Kotlin until the phase 2 resource identity moves in. Swapping the primary
+feed is the viewer's layout, not a picker rule, and stays native. The web
+picker still has its own rules; its switch follows separately.
 
 ## Behavior and platform boundary
 

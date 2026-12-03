@@ -129,10 +129,11 @@ test('a failed source retries fresh while its encrypted partner continues and ti
   });
   expect(result.outcome).toBe('completed'); expect(result.samePartner).toBe(true); expect(result.state.adjustmentValid).toBe(false);
   await playing(page);
-  expect(await page.evaluate(() => window.pair.advance('A', 1000))).toBe('unsupported');
+  // Neither feed can make the whole step, so nothing is held (NO_FULL_STEP).
+  expect(await page.evaluate(() => window.pair.advance('A', 1000))).toBe('outside-window');
   const state = await page.evaluate(() => window.pair.observe());
-  expect(state.requestedAdjustmentMs).toBe(0); expect(state.status).toBe('unsupported');
-  expect(state.feeds.A?.paused).toBe(true); expect(state.feeds.B?.paused).toBe(true);
+  expect(state.requestedAdjustmentMs).toBe(0); expect(state.status).toBe('outside-window');
+  expect(state.feeds.A?.paused).toBe(false); expect(state.feeds.B?.paused).toBe(false);
   expect(await page.evaluate(() => (window as any).providerOwned)).toMatchObject({ source: 2, fresh: 1, revoked: 0 });
 });
 

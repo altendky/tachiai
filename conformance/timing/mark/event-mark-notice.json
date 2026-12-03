@@ -1,0 +1,237 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "alignment": null,
+        "kind": "prompt"
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": false,
+        "markedB": false,
+        "offsetMs": null
+      },
+      "name": "nothing marked prompts for the first mark",
+      "text": "Press Mark in each row when you see or hear the same event. The second mark aligns the feeds."
+    },
+    {
+      "expected": {
+        "alignment": "applied",
+        "kind": "prompt"
+      },
+      "input": {
+        "alignment": "applied",
+        "busy": false,
+        "markedA": false,
+        "markedB": false,
+        "offsetMs": null
+      },
+      "name": "nothing marked keeps the last alignment message (1)",
+      "text": "Alignment applied. Marks cleared; mark another matching event."
+    },
+    {
+      "expected": {
+        "alignment": "notNeededCleared",
+        "kind": "prompt"
+      },
+      "input": {
+        "alignment": "notNeededCleared",
+        "busy": false,
+        "markedA": false,
+        "markedB": false,
+        "offsetMs": null
+      },
+      "name": "nothing marked keeps the last alignment message (2)",
+      "text": "No adjustment needed for these marks. Marks cleared; mark another matching event."
+    },
+    {
+      "expected": {
+        "kind": "marked",
+        "side": "a"
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": true,
+        "markedB": false,
+        "offsetMs": null
+      },
+      "name": "one mark asks for the other feed's (1)",
+      "text": "A marked. Mark B at the same event to align automatically."
+    },
+    {
+      "expected": {
+        "kind": "marked",
+        "side": "b"
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": false,
+        "markedB": true,
+        "offsetMs": null
+      },
+      "name": "one mark asks for the other feed's (2)",
+      "text": "B marked. Mark A at the same event to align automatically."
+    },
+    {
+      "expected": {
+        "kind": "updating"
+      },
+      "input": {
+        "alignment": "requested",
+        "busy": true,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": 25000
+      },
+      "name": "both marked while adjusting is updating",
+      "text": "Updating marked estimate after adjustment…"
+    },
+    {
+      "expected": {
+        "alignment": null,
+        "kind": "waiting"
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": null
+      },
+      "name": "both marked waits for positions (1)",
+      "text": "Waiting for both playback positions to update the marked estimate."
+    },
+    {
+      "expected": {
+        "alignment": "windowUnavailable",
+        "kind": "waiting"
+      },
+      "input": {
+        "alignment": "windowUnavailable",
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": null
+      },
+      "name": "both marked waits for positions (2)",
+      "text": "Full alignment is unavailable in the current playback window."
+    },
+    {
+      "expected": {
+        "alignment": null,
+        "kind": "estimate",
+        "offsetMs": 25000
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": 25000
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (1)",
+      "text": "Marked estimate: A is about 25.0 s ahead of B. Advance B to close the gap. Press a Marked button to clear both marks."
+    },
+    {
+      "expected": {
+        "alignment": "requested",
+        "kind": "estimate",
+        "offsetMs": -1250
+      },
+      "input": {
+        "alignment": "requested",
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": -1250
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (2)",
+      "text": "Alignment requested from the marked event. Marked estimate: B is about 1.3 s ahead of A. Advance A to close the gap. Press a Marked button to clear both marks."
+    },
+    {
+      "expected": {
+        "alignment": "adBlocked",
+        "kind": "estimate",
+        "offsetMs": 1150
+      },
+      "input": {
+        "alignment": "adBlocked",
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": 1150
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (3)",
+      "text": "Alignment refused during an advertisement. Mark again after it finishes. Marked estimate: A is about 1.2 s ahead of B. Advance B to close the gap. Press a Marked button to clear both marks."
+    },
+    {
+      "expected": {
+        "alignment": null,
+        "kind": "estimate",
+        "offsetMs": -49
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": -49
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (4)",
+      "text": "Marked estimate: B is about 0.0 s ahead of A. Advance A to close the gap. Press a Marked button to clear both marks."
+    },
+    {
+      "expected": {
+        "alignment": "notNeeded",
+        "kind": "estimate",
+        "offsetMs": 0
+      },
+      "input": {
+        "alignment": "notNeeded",
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": 0
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (5)",
+      "text": "No adjustment needed for these marks. Marked estimate: About 0.0 s apart. Press a Marked button to clear both marks."
+    },
+    {
+      "expected": {
+        "alignment": "unavailable",
+        "kind": "estimate",
+        "offsetMs": 1050
+      },
+      "input": {
+        "alignment": "unavailable",
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": 1050
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (6)",
+      "text": "The marked estimate is unavailable or too large to align. Marked estimate: A is about 1.1 s ahead of B. Advance B to close the gap. Press a Marked button to clear both marks."
+    },
+    {
+      "expected": {
+        "alignment": null,
+        "kind": "estimate",
+        "offsetMs": -9999950
+      },
+      "input": {
+        "alignment": null,
+        "busy": false,
+        "markedA": true,
+        "markedB": true,
+        "offsetMs": -9999950
+      },
+      "name": "the estimate names the feed ahead and the row that closes the gap (7)",
+      "text": "Marked estimate: B is about 10000.0 s ahead of A. Advance A to close the gap. Press a Marked button to clear both marks."
+    }
+  ],
+  "description": "The Timing panel's line under the Mark buttons. From NativePairViewer's mark result.",
+  "function": "event_mark_notice"
+}

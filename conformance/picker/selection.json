@@ -1,0 +1,1579 @@
+{
+  "function": "picker_selection",
+  "description": "Resolving the A and B feeds to playable streams, including a collection's chosen episode, and the first failing rule otherwise, with Android's English (ConfiguredPrototypeSelectionTest, ConfiguredEpisodeChoiceTest, ConfiguredBroadcasterSelectionTest).",
+  "cases": [
+    {
+      "name": "both feeds may play the same stream",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "the same video under two instances keeps each feed's stream",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000002","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000002","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "only B set leaves A empty",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "only A set leaves B empty",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":null},
+      "text": null
+    },
+    {
+      "name": "both feeds empty asks for a stream",
+      "input": {
+        "assignments": {"a":null,"b":null},
+        "streams": [],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"missingChoice"},
+      "text": "Choose at least one configured stream before opening the viewer."
+    },
+    {
+      "name": "both feeds empty asks for a stream even with streams configured",
+      "input": {
+        "assignments": {"a":null,"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"missingChoice"},
+      "text": "Choose at least one configured stream before opening the viewer."
+    },
+    {
+      "name": "a removed stream is stale",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleItem"},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "a stream is never found through another instance",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleItem"},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "a stream id listed twice under its instance is stale",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"73190284","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleItem"},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "a removed instance is stale",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleInstance"},
+      "text": "A selected provider instance was removed. Choose another instance."
+    },
+    {
+      "name": "an instance listed twice is stale",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleInstance"},
+      "text": "A selected provider instance was removed. Choose another instance."
+    },
+    {
+      "name": "an ABEMA channel under a Twitch instance does not belong to it",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"abema","kind":"channel","identity":"abema-news","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"providerMismatch"},
+      "text": "A selected item does not belong to its provider. Review it in Providers."
+    },
+    {
+      "name": "an instance without a route needs one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":false}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"routeRequired"},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "a video known to be upcoming is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"upcoming"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a video known to be offline is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a video known to be expired is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"expired"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a video known to be unavailable is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unavailable"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a video whose availability is unknown plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a video whose availability is live plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a video whose availability is available plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"available"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a Twitch collection offers no episodes",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "a Twitch video identity that is not a number is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"anotherchannel","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a Twitch video id as a channel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"channel","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a Twitch video id as a broadcast is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a legacy Twitch login channel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "Twitch video id 1 plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"1","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"1","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"1","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "Twitch video id 99999999999999999999 plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"99999999999999999999","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"99999999999999999999","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"99999999999999999999","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "Twitch video id 0 is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"0","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "Twitch video id 01 is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"01","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "Twitch video id 00000000000000000000 is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"00000000000000000000","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "Twitch video id 111111111111111111111 is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"111111111111111111111","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "Twitch video id savedchannel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"savedchannel","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a Twitch video id as a broadcaster is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"123456789","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a Twitch video as a channel intent is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"123456789","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a Twitch video claimed by ABEMA does not belong to its Twitch instance",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"abema","kind":"video","identity":"123456789","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"providerMismatch"},
+      "text": "A selected item does not belong to its provider. Review it in Providers."
+    },
+    {
+      "name": "a saved ABEMA channel plays live beside a Twitch video",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000003","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000004","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000003","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"abema-news","intent":"CHANNEL"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000004","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"987654321","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"channel","identity":"abema-news","intent":"CHANNEL"},"playback":"abemaChannel","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"twitch","kind":"video","identity":"987654321","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "feeds keep their own streams in the order chosen",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000004","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000004","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"987654321","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":1,"resource":{"provider":"twitch","kind":"video","identity":"987654321","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "two exact ABEMA broadcasts play as replays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000006","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000006","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-B/fixture-slot-B","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-B/fixture-slot-B","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "an ABEMA broadcast beside an ABEMA episode",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000007","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000007","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"fixture-slot-A","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"abema","kind":"episode","identity":"fixture-slot-A","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "the same broadcast under two ABEMA instances keeps each instance",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000008","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000008","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"abema","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "the longest broadcast identity plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "broadcast identity fixture-slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel/slot/extra is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel/slot/extra","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel//slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel//slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel/../slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel/../slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel/.slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel/.slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel/-slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel/-slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel/_slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel/_slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity aaaaaaaaaaaaaaaaaaaaaaaa… is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcast identity channel/bbbbbbbbbbbbbbbb… is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"channel/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcast identity as an episode is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"fixture-channel/fixture-slot","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcast identity as a channel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-channel/fixture-slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a slot group is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot_group","identity":"fixture-channel/fixture-slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a slot as a video is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel/fixture-slot","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a slot as a channel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel/fixture-slot","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcast claimed by Twitch does not belong to its ABEMA instance",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"twitch","kind":"slot","identity":"fixture-channel/fixture-slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"providerMismatch"},
+      "text": "A selected item does not belong to its provider. Review it in Providers."
+    },
+    {
+      "name": "a host without the broadcast path refuses broadcasts",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":false}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "broadcasts need neither the episode nor the channel path",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":false,"abemaChannels":false,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcast known to be upcoming is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"upcoming"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcast known to be offline is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcast known to be expired is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"expired"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcast known to be unavailable is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unavailable"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcast that is live plays as a replay",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcast identity as a collection offers no episodes",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel/fixture-slot","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "a broadcast whose instance has no route needs one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":false},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"routeRequired"},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "a broadcast whose instance was removed is stale",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000005","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel-A/fixture-slot-A","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleInstance"},
+      "text": "A selected provider instance was removed. Choose another instance."
+    },
+    {
+      "name": "ABEMA channels under two instances play live",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000010","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000010","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"abema","kind":"channel","identity":"fixture-two","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"abema","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"playback":"abemaChannel","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"abema","kind":"channel","identity":"fixture-two","intent":"CHANNEL"},"playback":"abemaChannel","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a 65-character channel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a channel with a slash is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"other/channel","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a channel as a broadcast is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a channel id as a slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-one","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a channel known to be upcoming is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"availability":"upcoming"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a channel known to be offline is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a channel known to be expired is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"availability":"expired"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a channel known to be unavailable is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"availability":"unavailable"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a host without the channel path refuses channels",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000009","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-one","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":false,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "ABEMA episodes under two instances play as replays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000012","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000012","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"abema","kind":"episode","identity":"fixture-series_p2","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"abema","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"abema","kind":"episode","identity":"fixture-series_p2","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a host without the episode path refuses episodes",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":false,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "an episode id as a slot is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "an annual series kind is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"annualseries","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "an episode as a channel is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a 129-character episode is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "an episode with a path is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"first/../episode","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "an episode known to be upcoming is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"upcoming"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "an episode known to be offline is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "an episode known to be expired is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"expired"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "an episode known to be unavailable is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000011","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8510","intent":"VIDEO"},"availability":"unavailable"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcaster that is offline plays live",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcaster that is unknown plays live",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcaster that is live plays live",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcaster that is available plays live",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"available"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcaster known to be upcoming is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"upcoming"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcaster known to be expired is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"expired"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a broadcaster known to be unavailable is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"unavailable"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "an offline legacy login channel is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000014","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000014","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000014","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "an offline video is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000014","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000014","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000014","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"789","intent":"VIDEO"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "broadcaster feeds keep their streams and instances in order",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000015","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"},{"id":"12345678-1234-1234-1234-000000000015","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":1,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "an ABEMA channel beside a Twitch broadcaster",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000003","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000003","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"abema-news","intent":"CHANNEL"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"channel","identity":"abema-news","intent":"CHANNEL"},"playback":"abemaChannel","kind":"live","collection":null,"episodeTitle":null},"b":{"stream":1,"resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcaster whose instance has no route needs one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":false}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"routeRequired"},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "a broadcaster under an ABEMA instance does not belong to it",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"abema","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"providerMismatch"},
+      "text": "A selected item does not belong to its provider. Review it in Providers."
+    },
+    {
+      "name": "a broadcaster named by a login is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"savedlogin","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by id 0 is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"0","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by id 01 is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"01","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by a 33-digit id is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"111111111111111111111111111111111","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by a broadcaster as a channel kind is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"channel","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by a broadcaster as a video kind is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by a broadcaster as a video intent is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"VIDEO"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster named by a broadcaster as a broadcast is unsupported",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"BROADCAST"},"availability":"live"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a broadcaster as a collection offers no episodes",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"COLLECTION"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "a broadcaster claimed by ABEMA does not belong to its Twitch instance",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000013","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"abema","kind":"broadcaster","identity":"12345678901234567890123456789012","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"providerMismatch"},
+      "text": "A selected item does not belong to its provider. Review it in Providers."
+    },
+    {
+      "name": "a valid stream alone in A ignores an invalid configured stream",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null},"b":null},
+      "text": null
+    },
+    {
+      "name": "a valid stream alone in B ignores an invalid configured stream",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a removed stream in B fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleItem"},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "a removed instance in B fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleInstance"},
+      "text": "A selected provider instance was removed. Choose another instance."
+    },
+    {
+      "name": "a collection in B fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "an unsupported stream in B fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"unsupported","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a missing route in B fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":false}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"routeRequired"},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "a removed stream in A fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleItem"},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "a removed instance in A fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleInstance"},
+      "text": "A selected provider instance was removed. Choose another instance."
+    },
+    {
+      "name": "a collection in A fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "an unsupported stream in A fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"unsupported","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a missing route in A fails beside a valid one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true},{"id":"12345678-1234-1234-1234-123456789abc","provider":"twitch","routeChosen":false}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"routeRequired"},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "A's failure wins over B's",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000017","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleItem"},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "B's failure shows when A plays",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000001","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000016","instance":"12345678-1234-1234-1234-123456789abc","resource":{"provider":"twitch","kind":"video","identity":"2080217716","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"staleInstance"},
+      "text": "A selected provider instance was removed. Choose another instance."
+    },
+    {
+      "name": "a collection plays each feed's chosen episode",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 11日目｜11.18"}}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episodeTitle":"大相撲LIVE 十一月場所 12日目｜11.19"},"b":{"stream":0,"resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8540","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episodeTitle":"大相撲LIVE 十一月場所 11日目｜11.18"}},
+      "text": null
+    },
+    {
+      "name": "a chosen broadcast plays through the broadcast path",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"slot","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"},"title":"大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"}},"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episodeTitle":"大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"},"b":{"stream":0,"resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episodeTitle":"大相撲LIVE 十一月場所 12日目｜11.19"}},
+      "text": null
+    },
+    {
+      "name": "a host without the broadcast path refuses a chosen broadcast",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"slot","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"},"title":"大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":false}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a host without the episode path refuses a chosen episode",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":false,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unsupported"},
+      "text": "Playback for a selected item is not supported yet. It stays configured."
+    },
+    {
+      "name": "a chosen child that is not an episode or broadcast asks for an episode",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"broadcast","identity":"sumo/CQ2AnExAX8s7LT","intent":"BROADCAST"},"title":"大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"episodeRequired"},
+      "text": "Choose an episode for the selected collection with Episodes ›."
+    },
+    {
+      "name": "a collection without a chosen episode asks for one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"episodeRequired"},
+      "text": "Choose an episode for the selected collection with Episodes ›."
+    },
+    {
+      "name": "an episode of another collection asks for one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-73_p1","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"episodeRequired"},
+      "text": "Choose an episode for the selected collection with Episodes ›."
+    },
+    {
+      "name": "a season plays its chosen episode",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p1","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":{"stream":1,"resource":{"provider":"abema","kind":"episode","identity":"394-72_s10_p1","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"episodeTitle":"大相撲LIVE 十一月場所 12日目｜11.19"},"b":null},
+      "text": null
+    },
+    {
+      "name": "a host without episode choice refuses collections",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":false,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "an expired collection is unavailable",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"expired"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"unavailable"},
+      "text": "A selected item is not available now. It stays configured for later."
+    },
+    {
+      "name": "a collection whose instance has no route needs one",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001"},"episode":{"collection":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"episode":{"provider":"abema","kind":"episode","identity":"394-72_s10_p8541","intent":"VIDEO"},"title":"大相撲LIVE 十一月場所 12日目｜11.19"}},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000020","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"series","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"},{"id":"12345678-1234-1234-1234-000000000021","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72/394-72_s10","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":false},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"routeRequired"},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "a Twitch collection is refused",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000022","instance":"00000000-0000-0000-0000-000000000002"},"episode":null},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000022","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"collection","identity":"123","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "an ABEMA genre is refused",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000023","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000023","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"genre","identity":"sumo","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "a season without its series is refused",
+      "input": {
+        "assignments": {"a":{"choice":{"stream":"12345678-1234-1234-1234-000000000024","instance":"00000000-0000-0000-0000-000000000001"},"episode":null},"b":null},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000024","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"season","identity":"394-72","intent":"COLLECTION"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"failed","reason":"collection"},
+      "text": "A collection is selected. Choose a playable item in Providers."
+    },
+    {
+      "name": "a video alone in B plays in B only",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000030","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000030","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"video","identity":"789","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"twitch","kind":"video","identity":"789","intent":"VIDEO"},"playback":"twitchVideo","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a offline broadcaster alone in B plays in B only",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000031","instance":"00000000-0000-0000-0000-000000000002"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000031","instance":"00000000-0000-0000-0000-000000000002","resource":{"provider":"twitch","kind":"broadcaster","identity":"789","intent":"CHANNEL"},"availability":"offline"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"twitch","kind":"broadcaster","identity":"789","intent":"CHANNEL"},"playback":"twitchBroadcaster","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a episode alone in B plays in B only",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000032","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000032","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"episode","identity":"fixture-series_p2","intent":"VIDEO"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"abema","kind":"episode","identity":"fixture-series_p2","intent":"VIDEO"},"playback":"abemaEpisode","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a channel alone in B plays in B only",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000033","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000033","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"channel","identity":"fixture-channel","intent":"CHANNEL"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"abema","kind":"channel","identity":"fixture-channel","intent":"CHANNEL"},"playback":"abemaChannel","kind":"live","collection":null,"episodeTitle":null}},
+      "text": null
+    },
+    {
+      "name": "a broadcast alone in B plays in B only",
+      "input": {
+        "assignments": {"a":null,"b":{"choice":{"stream":"12345678-1234-1234-1234-000000000034","instance":"00000000-0000-0000-0000-000000000001"},"episode":null}},
+        "streams": [{"id":"12345678-1234-1234-1234-000000000034","instance":"00000000-0000-0000-0000-000000000001","resource":{"provider":"abema","kind":"slot","identity":"fixture-channel/fixture-slot","intent":"BROADCAST"},"availability":"unknown"}],
+        "instances": [{"id":"00000000-0000-0000-0000-000000000001","provider":"abema","routeChosen":true},{"id":"00000000-0000-0000-0000-000000000002","provider":"twitch","routeChosen":true}],
+        "capabilities": {"collectionEpisodes":true,"abemaEpisodes":true,"abemaChannels":true,"abemaSlots":true}
+      },
+      "expected": {"kind":"ready","a":null,"b":{"stream":0,"resource":{"provider":"abema","kind":"slot","identity":"fixture-channel/fixture-slot","intent":"BROADCAST"},"playback":"abemaSlot","kind":"replay","collection":null,"episodeTitle":null}},
+      "text": null
+    }
+  ]
+}

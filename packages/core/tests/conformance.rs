@@ -123,6 +123,12 @@ functions! {
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
     startup_rejection_retryable(rejection);
+    // Picker (#991 phase 3).
+    picker_assignments_apply(state, events);
+    picker_collection_episodes(resource);
+    picker_playback(resource);
+    picker_selection(assignments, streams, instances, capabilities);
+    picker_status(failure, setup_loaded, setup_ready, playback_available);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);
@@ -140,6 +146,8 @@ functions! {
     delay_build_remaining_ms(movement_ms, peer_advance_ms, held_advance_ms);
     delay_build_restore_shift_ms(anchor, held, peer);
     delay_build_resumed(held, resume_clock_ms);
+    event_mark_notice(marked_a, marked_b, busy, offset_ms, alignment);
+    event_marks_apply(state, events);
     held_ready(sample);
     live_delay_exceeded(sample, movement_ms);
     live_delay_ms(sample);
@@ -150,6 +158,8 @@ functions! {
     live_plan(feeds);
     live_rewind_span_ms(provider_window_ms, behind_live_ms);
     live_skip_range(sample);
+    mark_alignment(offset_ms, outcome);
+    marked_alignment_plan(a, b, delta_ms);
     nudge_delay_limited(a, b, delta_ms);
     oldest_resume_notice(plan, pair);
     oldest_resume_plan(feeds);

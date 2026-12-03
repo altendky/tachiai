@@ -51,9 +51,9 @@
               <div><button id="mute-A" aria-pressed="false">Mute A</button><button id="centre">Centre mix</button><button id="mute-B" aria-pressed="false">Mute B</button></div>
             </section>
             <section id="timing-panel" hidden aria-label="Timing">
-              <p>Advance a named feed relative to the other. Both remain paused. Requested shifts are not measured synchronization.</p>
-              <div id="advance-A"><strong>Advance A</strong></div>
-              <div id="advance-B"><strong>Advance B</strong></div>
+              <div id="advance-A"><strong id="advance-A-label">Advance A</strong></div>
+              <div id="advance-B"><strong id="advance-B-label">Advance B</strong></div>
+              <p id="mark-result"></p>
               <p id="adjustment"></p>
             </section>
             <section id="status-panel" hidden aria-label="Playback status"><button id="status-copy" aria-label="Copy playback status">Copy</button><pre id="observations"></pre><p id="status-note"></p></section>

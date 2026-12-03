@@ -82,7 +82,7 @@ test('one selected feed plays alone full-stage without pair-only controls, as on
   }), { timeout: 15000 }).toBe(true);
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.created)).toBe(1);
   await expect(page.locator('#pane-A')).toBeHidden(); await expect(page.locator('#pane-B video')).toHaveCount(1);
-  await expect(page.locator('#chip-B')).toHaveText('B · Owned configured stream 1');
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Owned configured stream 1');
   expect(await page.locator('#pane-B').boundingBox()).toEqual(await page.locator('#stage').boundingBox());
   if (await page.locator('#audio').isHidden()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await expect(page.locator('#timing')).toBeHidden();
@@ -144,7 +144,10 @@ test('common Back retires app playback and Forward never restores a retired owne
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.closed)).toBe(0);
   await page.goBack(); await expect(page.locator('#dock')).toBeHidden();
   expect(await page.evaluate(() => (window as any).appViewerOwned.record.closed)).toBe(0);
-  await page.goBack();
+  // The next Back asks "Stop playback?" (#617); its Stop retires playback.
+  await page.goBack(); await expect(page.getByRole('dialog', { name: 'Stop playback?' })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).appViewerOwned.record.closed)).toBe(0);
+  await page.locator('#confirm-stop').click();
   await expect.poll(() => page.evaluate(() => (window as any).appViewerOwned.record.completions)).toBe(1);
   await page.goForward();
   await expect(page.locator('#viewer')).toBeHidden(); await expect(page.locator('video')).toHaveCount(0);

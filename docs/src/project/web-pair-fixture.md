@@ -47,16 +47,36 @@ The controller follows the Android viewer's current pure presentation rules:
   full seek is available, and preserves mix, mute and geometry. Recovery marks
   the previous timing anchor invalid. Current Play intent is rechecked against
   the new slot; a retired session's asynchronous result cannot own its successor.
-- Stop, Sources and hidden/page-retirement signals dispose both slots. Uncertain
+- Stop and hidden/page-retirement signals dispose both slots. Uncertain
   cleanup blocks a replacement presentation. A late load, play or seek completion
   cannot publish an old presentation's state into its successor.
 
-The page exposes the verified Sources, joint transport, Audio, Timing, More and
-Hide subset as diagnostic controls. Header Back, Escape and browser Back unwind
-menu, panel, toolbar and viewer in that order. A playing viewer without a panel/menu hides its toolbar
-after four idle seconds; a panel or pause keeps it available. More contains
-primary swap, Quality and safe playback observations. It does not advertise fake
-Providers, Routes or other unimplemented operations.
+The viewer uses the common [playback overlay](prototype-ux.md#playback-overlay--656-step-1)
+([#972](https://github.com/altendky/tachiai/issues/972)): a top bar with
+**‹ Stop**, **Audio**, **Timing** (pair only) and **⋯**, and **Play/Pause** at
+the bottom, both on black bands at 60%, with no Hide or Sources button and no
+A/B chips on the panes. Play/Pause is disabled until a feed is ready. ⋯ holds
+Playback status, Quality, the layout choice (**Landscape / PiP layout** or
+**Portrait / stacked layout**; **Landscape layout** or **Portrait layout** for
+one feed), Swap primary feed (pair only) and **Stop both** (**Stop playback**
+for one feed). Header Back, Escape and browser Back unwind menu, panel and
+controls in that order; the next one, ‹ Stop and ⋯ Stop ask "Stop playback?"
+with **Keep watching** focused, and Escape or Back on that question keeps
+watching. A playing viewer without a panel or menu hides its controls after
+four idle seconds, unless a control has keyboard focus or a disabled one waits
+to get it back; a panel or pause keeps them. With the controls hidden, an arrow
+key or Enter reveals them without acting: Enter on Play/Pause, the others on the
+last focused bar control, never Stop. Enter on a feed pane's shown Retry acts.
+
+Status is plain text: the play status, the requested adjustment, one route
+line per selected feed (`A route: System network`, or the route's name) and
+each feed's quality, then its note; Copy copies all of it. A change shows as a
+brief notice below the top bar for 3 s, then fades in 300 ms: a new play or
+timing status, including Advance results and refusals, or a feed becoming
+unavailable or ready. The opening state is not announced, and no notice appears
+while Status is open. Screen-reader names use the feed labels, such as
+"Mute A · Fixture A · DASH", and pane messages start with their feed's label.
+It does not advertise fake Providers, Routes or other unimplemented operations.
 
 ### Responsive controls and Fit video
 
@@ -64,28 +84,30 @@ Each adjustment panel has the common Back to playback controls action. Timing
 and Quality, the panels that keep their own space natively, also show the
 **Fit video: on/off** toggle; Audio and Status float over the video. Fit starts on for each new Watch, survives panel
 changes and retry, and changes geometry without playback commands or replacing
-players. Landscape with an open panel uses a bottom-aligned right dock at usable
-widths of at least 640 CSS logical pixels. Its width follows the native formula:
+players. Landscape with an open panel uses a right side sheet below the top bar
+at usable widths of at least 640 CSS logical pixels. Its width follows the native formula:
 the smaller of 360 and the larger of 45% (rounded down) or six 48-pixel toolbar
 targets plus 16 pixels of padding. Thus the minimum takes precedence at 640/641;
-it is not a strict 45% cap. Narrow landscape and portrait use a bottom tray.
-Panel content sizes naturally within a 60%-height scroll cap and available space
-above the fixed toolbar. The diagnostic header remains outside the measured
-usable viewer; no fullscreen or orientation-lock behavior is implied.
+it is not a strict 45% cap. Narrow landscape and portrait use a bottom sheet
+above the transport. Panel content sizes naturally within a 60%-height scroll
+cap and the space between the bars. The diagnostic header remains outside the
+measured usable viewer; no fullscreen or orientation-lock behavior is implied.
+The layout follows the window's shape until ⋯ chooses one for that Watch.
 
 As in the native [playback overlay](prototype-ux.md#playback-overlay--656-step-1),
-the toolbar alone never reserves space, and hidden controls reserve nothing.
-With Timing or Quality open, Fit on reserves the dock in landscape; off allows
-the primary video underneath. Portrait always reserves that dock. Audio and
-Status never reserve. The floating feed avoids the visible dock in every case,
-using the same normalized position within its unobscured range. This bounded
-fixture keeps its existing Hide action and single dock, which holds its toolbar. Resizing, panel changes, Fit and Hide retain media elements, players,
-transport intent, mix/mutes and quality state. Manual orientation and TV-specific
-focus/placement rules are not implemented by this slice.
+the bars alone never reserve space, and hidden controls reserve nothing.
+With Timing or Quality open, Fit on reserves the sheet in landscape; off allows
+the primary video underneath. Portrait always reserves that sheet. Audio and
+Status never reserve. The floating feed stays below the visible top bar and
+clear of the transport and any open sheet, using the same normalized position
+within its unobscured range; a pane's message and recovery button are inset the
+same way. Resizing, panel changes, Fit and hiding retain media elements,
+players, transport intent, mix/mutes and quality state. TV-specific placement
+rules are not implemented by this slice.
 
 Controlled browser regressions cover the 639/640/641 threshold, wide and narrow
 landscape, portrait, large-text scrolling/48-pixel targets, Fit on/off, panel
-changes, Hide/reveal and drag avoidance. They retain actual independent media
+changes, hide/reveal and drag avoidance. They retain actual independent media
 elements/player objects, advancing playback, requested quality and mix state,
 with no toggle-induced play/pause/seek calls. Retry retains Fit; a new Watch
 restores on. Pure layout vectors supplement the real browser checks. These are
@@ -94,8 +116,10 @@ owned media/software observations, not physical display or provider acceptance.
 ### Browser history and retired viewers
 
 Browser traversal follows the common Back order without replacing either player
-while dismissing controls. Sources stops the presentation; Back from Sources can
-leave the fixture through ordinary document history. Opening another panel
+while dismissing controls. Back past the hidden controls asks "Stop playback?"
+as a layer of its own, so Back on it keeps watching; its Stop stops the
+presentation, and Back from Sources can leave the fixture through ordinary
+document history. Opening another panel
 through More does not leave an older panel underneath it in the Back sequence.
 Automatic Hide and the header/Escape actions keep the same navigation layers.
 
@@ -220,7 +244,7 @@ preference; **Auto for this feed** explicitly overrides it for this session.
 **Save stream default** saves only the effective preference for that fixture and
 kind. **Reset stream default** restores that kind's Auto default while retaining
 feed overrides. Duplicate copies share saved defaults and keep independent
-overrides. Retry retains overrides; Stop, Sources, background disposal and a new
+overrides. Retry retains overrides; Stop, background disposal and a new
 Watch clear them. Saving or timing work disables quality changes. Back/Escape
 dismisses the panel through the existing common navigation order.
 

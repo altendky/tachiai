@@ -91,7 +91,7 @@ function untilMediaReady(player: PlayerSession, current: () => boolean): Promise
 // Same bounds/defaults as TwoFeedViewerState; geometry never changes ownership.
 export function pairBounds(width: number, height: number, landscape: boolean, primary: Side,
   floating: Position, aspectA = 16 / 9, aspectB = 16 / 9,
-  floatingRight = width, floatingBottom = height): Record<Side, Rect> {
+  floatingRight = width, floatingBottom = height, floatingTop = 0): Record<Side, Rect> {
   const ratio = (value: number) => Number.isFinite(value) && value > 0 ? value : 16 / 9;
   const a = ratio(aspectA), b = ratio(aspectB);
   if (!landscape) {
@@ -102,9 +102,11 @@ export function pairBounds(width: number, height: number, landscape: boolean, pr
   }
   const secondaryRatio = primary === 'A' ? b : a;
   const right = Math.max(0, Math.min(width, floatingRight)), bottom = Math.max(0, Math.min(height, floatingBottom));
-  const sw = Math.min(right, Math.round(Math.min(right * 0.32, bottom * secondaryRatio * 0.65)));
-  const sh = Math.min(bottom, Math.round(sw / secondaryRatio));
-  const secondary = { left: Math.round((right - sw) * floating.x), top: Math.round((bottom - sh) * floating.y), width: sw, height: sh };
+  // Visible overlay bars and panels bound the floating feed's range (#656).
+  const top = Math.max(0, Math.min(bottom, floatingTop)), range = bottom - top;
+  const sw = Math.min(right, Math.round(Math.min(right * 0.32, range * secondaryRatio * 0.65)));
+  const sh = Math.min(range, Math.round(sw / secondaryRatio));
+  const secondary = { left: Math.round((right - sw) * floating.x), top: top + Math.round((range - sh) * floating.y), width: sw, height: sh };
   const full = { left: 0, top: 0, width, height };
   return primary === 'A' ? { A: full, B: secondary } : { A: secondary, B: full };
 }

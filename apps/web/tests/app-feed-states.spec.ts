@@ -356,7 +356,7 @@ test('a channel that isn\'t live waits, checks every minute, starts by itself an
   await expect.poll(() => loads(page)).toEqual({ 'owned:a': 4, 'owned:b': 1 });
   await expect(page.locator('#message-A')).toBeHidden(); await expect(page.locator('#retry-A')).toBeHidden();
   await expect(page.locator('#transport')).toHaveText('Pause');
-  expect(await page.evaluate(() => JSON.parse(document.getElementById('observations')!.textContent!)))
+  expect(await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))
     .toMatchObject({ desiredPlaying: true, waiting: {}, feeds: { A: { state: 'ready', paused: false }, B: { state: 'ready', paused: false } } });
   // Nothing checks after it went live.
   await page.clock.runFor(10 * 60_000);
@@ -437,8 +437,8 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 1 && videos[0].currentTime > .2 && !videos[0].paused; }), { timeout: 15000 }).toBe(true);
   await expect(page.locator('#message-A')).toBeHidden();
   // A broadcaster that doesn't exist is Android's missing stream, not a wait.
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
   await page.evaluate(() => { (window as any).twitchOffline.users = false; });
   await page.locator('#watch').click();
   await expect(page.locator('#message-A span')).toHaveText('The stream could not be found. A live channel may be offline.');

@@ -54,6 +54,14 @@
 .row-open small { display: block; color: var(--muted); margin-top: 4px; }
 .reorder-handle { touch-action: none; color: var(--muted) !important; cursor: grab !important; }
 .settings-row.dragging { background: var(--surface); border-radius: 10px; }
+.catalog-row { min-height: 72px; border-bottom: 1px solid var(--outline); }
+.tachiai-app .catalog-row button.row-copy { min-height: 48px; padding: 8px 0; border: 0; border-radius: 8px; font: inherit; text-align: left; }
+.catalog-row .row-copy strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-weight: 550; }
+.catalog-row .row-details { display: flex; align-items: flex-start; gap: 4px; margin-top: 3px; }
+.catalog-row .row-details small { margin-top: 0; }
+.catalog-row .row-details small:first-child { flex: 1; min-width: 0; }
+.catalog-row .row-action { flex: none; max-width: 100px; }
+.tachiai-app .catalog-row .icon-button { display: inline-flex; align-items: center; justify-content: center; color: var(--gold); }
 .license-entry { display: block; width: 100%; min-height: 48px; border: 0 !important; padding: 12px 4px !important; text-align: left; overflow-wrap: anywhere; }
 #app-settings h3 { margin: 16px 0 4px; font-size: 1rem; overflow-wrap: anywhere; }
 #app-settings p { overflow-wrap: anywhere; user-select: text; }

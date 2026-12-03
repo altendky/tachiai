@@ -16,6 +16,8 @@ import org.json.JSONObject
  * reflection, following the canonical serde form: records are objects with
  * camelCase fields, fieldless enums are camelCase strings and data-carrying
  * enums are objects tagged by `kind`. No per-function code is needed here.
+ * `:app`'s tests share this file to check their text tables against the
+ * vectors' `text`.
  */
 object ConformanceVectors {
     // UniFFI puts the top-level functions of `tachiai_core.kt` in this class.
@@ -53,6 +55,14 @@ object ConformanceVectors {
     }
 
     fun type(name: String): KClass<*> = Class.forName("$PACKAGE.$name").kotlin
+
+    /** Every vector suite under `conformance/`, with its file. */
+    fun suites(): List<Pair<File, JSONObject>> =
+        property("tachiai.conformance").walkTopDown().filter { it.isFile && it.extension == "json" }.sorted()
+            .map { it to JSONObject(it.readText()) }.toList()
+
+    /** A canonical JSON value (from org.json) as the generated Kotlin type. */
+    fun decode(value: Any?, type: KType): Any? = fromJson(value, type)
 
     /** Every failing case, as a message; empty when all pass. */
     fun run(): List<String> {

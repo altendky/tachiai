@@ -34,6 +34,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // The vector runner, shared with :app's text checks.
+    sourceSets.getByName("test").kotlin.directories += "src/conformance/kotlin"
     publishing {
         singleVariant("release") {
             withSourcesJar()

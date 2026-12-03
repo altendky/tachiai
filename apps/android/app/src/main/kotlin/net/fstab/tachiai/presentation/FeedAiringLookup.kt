@@ -1,90 +1,74 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.FeedAiring
+import net.fstab.tachiai.core.FeedAiringEvent
+import net.fstab.tachiai.core.FeedAiringOutcome
+import net.fstab.tachiai.core.FeedAiringProgram
+import net.fstab.tachiai.core.FeedAiringResult
+import net.fstab.tachiai.core.FeedAiringSlot
+import net.fstab.tachiai.core.FeedAiringState
+import net.fstab.tachiai.core.feedAiringApply
 import net.fstab.tachiai.provider.catalog.CatalogAiring
 import net.fstab.tachiai.provider.catalog.CatalogFailure
 import net.fstab.tachiai.provider.catalog.CatalogResult
+import net.fstab.tachiai.provider.catalog.CatalogScheduledProgram
 
-internal class FeedAiringToken internal constructor() {
+internal class FeedAiringToken internal constructor(internal val id: Long = nextFeedId()) {
     override fun toString() = "FeedAiringToken"
 }
 
 // A waiting channel's scheduled program (#560), from the provider's schedule.
-// Presentation-thread policy only. The waiting pane never waits for it: the
-// caller asks begin() on each refresh of the waiting state, runs at most one
-// lookup at a time on its own worker, and hands the result to complete(),
-// which drops any result but the latest lookup's. An answer is reused until
-// it is stale or its program boundary has passed; failures back off. Lookups
-// never run more often than once a minute, the waiting checks' own cadence.
+// Presentation-thread state for the shared core's lookup policy. The waiting
+// pane never waits for it: the caller asks begin() on each refresh of the
+// waiting state, runs at most one lookup at a time on its own worker, and
+// hands the result to complete(), which drops any result but the latest
+// lookup's. An answer is reused until it is stale or its program boundary has
+// passed; failures back off. Lookups never run more often than once a minute,
+// the waiting checks' own cadence. Program titles stay here.
 internal class FeedAiringLookup {
     companion object {
-        const val MIN_INTERVAL_MS = 60_000L
         const val FRESH_MS = 30 * 60_000L
         const val FAILURE_MS = 5 * 60_000L
-        const val MAX_BACKOFF_MS = 60 * 60_000L
     }
 
-    private var pending: FeedAiringToken? = null
+    private var state: FeedAiringState? = null
+    // The core's answer, whose program titles stay on this side.
     private var answer: CatalogAiring? = null
-    private var startedElapsedMs: Long? = null
-    private var dueElapsedMs: Long? = null
-    // The first wall time at which the answer no longer describes now.
-    private var boundaryEpochMs: Long? = null
-    private var failures = 0
-    // The provider has no schedule for this feed; never ask again.
-    private var unsupported = false
+
+    private fun apply(event: FeedAiringEvent): FeedAiringOutcome {
+        val applied = feedAiringApply(state, listOf(event))
+        state = applied.state
+        return applied.outcomes.single()
+    }
 
     fun begin(nowElapsedMs: Long, nowEpochMs: Long): FeedAiringToken? {
-        if (unsupported || pending != null) return null
-        startedElapsedMs?.let { if (nowElapsedMs - it < MIN_INTERVAL_MS) return null }
-        val boundaryPassed = boundaryEpochMs?.let { nowEpochMs >= it } == true
-        dueElapsedMs?.let { if (nowElapsedMs < it && !boundaryPassed) return null }
-        startedElapsedMs = nowElapsedMs
-        return FeedAiringToken().also { pending = it }
+        val token = FeedAiringToken()
+        val begun = (apply(FeedAiringEvent.Begin(nowElapsedMs, nowEpochMs, token.id)) as FeedAiringOutcome.Begun).lookup
+        return token.takeIf { begun == it.id }
     }
 
     // Whether this was the latest lookup; a superseded result changes nothing.
     fun complete(token: FeedAiringToken, result: CatalogResult<CatalogAiring>, nowElapsedMs: Long, nowEpochMs: Long): Boolean {
-        if (token !== pending) return false
-        pending = null
-        when (result) {
-            is CatalogResult.Value -> {
-                failures = 0
-                answer = result.value
-                boundaryEpochMs = listOfNotNull(result.value.current?.endEpochMs, result.value.next?.startEpochMs)
-                    .filter { it > nowEpochMs }.minOrNull()
-                dueElapsedMs = nowElapsedMs + FRESH_MS
-            }
-            is CatalogResult.Failure -> when (result.reason) {
-                CatalogFailure.UNSUPPORTED -> unsupported = true
-                else -> {
-                    // A previous answer stays shown only while it still applies.
-                    boundaryEpochMs = null
-                    val backoff = (FAILURE_MS shl failures.coerceAtMost(4)).coerceAtMost(MAX_BACKOFF_MS)
-                    failures++
-                    val limited = result.retryAtEpochMs?.let { (it - nowEpochMs).coerceIn(0, MAX_BACKOFF_MS) } ?: 0
-                    dueElapsedMs = nowElapsedMs + maxOf(backoff, limited)
-                }
-            }
+        fun program(value: CatalogScheduledProgram?) = value?.let { FeedAiringProgram(it.startEpochMs, it.endEpochMs) }
+        val core = when (result) {
+            is CatalogResult.Value -> FeedAiringResult.Found(FeedAiring(program(result.value.current), program(result.value.next)))
+            is CatalogResult.Failure -> if (result.reason == CatalogFailure.UNSUPPORTED) FeedAiringResult.Unsupported
+                else FeedAiringResult.Failed(result.retryAtEpochMs)
         }
-        return true
+        val accepted = (apply(FeedAiringEvent.Complete(token.id, core, nowElapsedMs, nowEpochMs)) as FeedAiringOutcome.Accepted).value
+        if (accepted && result is CatalogResult.Value) answer = result.value
+        return accepted
     }
 
     // The scheduled program to show at nowEpochMs, if any: the one on now,
     // otherwise the next one that hasn't started.
     fun program(nowEpochMs: Long): FeedWaitingProgram? {
-        val known = answer ?: return null
-        known.current?.takeIf { nowEpochMs >= it.startEpochMs && nowEpochMs < it.endEpochMs }?.let {
-            return FeedWaitingProgram(it.title, it.startEpochMs, it.endEpochMs, now = true)
-        }
-        return known.next?.takeIf { it.startEpochMs > nowEpochMs }?.let {
-            FeedWaitingProgram(it.title, it.startEpochMs, it.endEpochMs, now = false)
-        }
+        val pick = (apply(FeedAiringEvent.Program(nowEpochMs)) as FeedAiringOutcome.Program).pick ?: return null
+        val known = checkNotNull(answer)
+        val title = checkNotNull(if (pick.slot == FeedAiringSlot.CURRENT) known.current else known.next).title
+        return FeedWaitingProgram(title, pick.program.startEpochMs, pick.program.endEpochMs, now = pick.slot == FeedAiringSlot.CURRENT)
     }
 
     // The known start closest to now, which times the waiting checks.
-    fun start(nowEpochMs: Long): Long? {
-        val known = answer ?: return null
-        return listOfNotNull(known.current?.startEpochMs, known.next?.startEpochMs)
-            .minByOrNull { kotlin.math.abs(it - nowEpochMs) }
-    }
+    fun start(nowEpochMs: Long): Long? = (apply(FeedAiringEvent.Start(nowEpochMs)) as FeedAiringOutcome.Start).epochMs
 }

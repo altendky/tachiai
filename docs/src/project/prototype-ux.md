@@ -153,12 +153,12 @@ three-dot menu. Tap a row to configure it. Dropping a drag saves the order; the
 handle's menu also supports moving earlier or later. Delete asks for confirmation
 and removes that instance and its streams from the configured setup, preserving
 shared routes and other instances. All instances may be removed; an explicitly
-empty registry stays empty, and adding again creates a fresh identity. Removal
-does not yet stop an already-running session; under the
-[settings-change rule](#automatic-route-recovery) decided on 2026-12-03 it will
-stop that session's feeds with "This provider was removed." Removal does not
-erase the instance's other orphaned encrypted records, but it clears its saved
-ABEMA or Twitch account through that provider's Forget path ([#893](https://github.com/altendky/tachiai/issues/893),
+empty registry stays empty, and adding again creates a fresh identity. Under the
+[settings-change rule](#automatic-route-recovery) decided on 2026-12-03,
+removal stops an already-running session's feeds of that instance with "This
+provider was removed." on Android, web and desktop. Removal does not erase the
+instance's other orphaned encrypted records, but it clears its saved ABEMA or
+Twitch account through that provider's Forget path ([#893](https://github.com/altendky/tachiai/issues/893),
 [#924](https://github.com/altendky/tachiai/issues/924)). Missing identities
 cannot start new playback or silently use another account. Configuring an instance opens one detail
 page with name, connection, account actions and stream management, instead of
@@ -1287,12 +1287,12 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   Feeds share a route when they use the same saved route, or System network,
   whichever provider instance configures it, so several instances' feeds move
   together; Android's ABEMA instances always share one route and move together
-  (user decision 2026-12-03). When several instances of that provider share the
-  route, the walk considers only routes each of them configures. A feed already
-  stopped for another reason, such as an ended replay, sign-in or a waiting
-  show, keeps its own message and action; its later Retry uses the group's
-  current route. A route session another feed already holds for the same
-  configuration is shared.
+  (user decision 2026-12-03, implemented on Android). When several instances of
+  that provider share the route, the walk considers only routes each of them
+  configures. A feed already stopped for another reason, such as an ended
+  replay, sign-in or a waiting show, keeps its own message and action; its
+  later Retry uses the group's current route. A route session another feed
+  already holds for the same configuration is shared.
 - **Choosing the next route.** The walk starts at the top of the configured
   order and skips only the routes that failed in the current recovery pass,
   using the startup walk's provider read and availability classification. The
@@ -1304,10 +1304,11 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   continues past it. Opening a new viewer still runs startup selection in
   configured order.
 - **Settings changed during playback.** Decided on 2026-12-03, with the
-  wording approved by the user ("Use these"); not yet implemented
-  ([core route ownership engine](core-route-ownership.md#r12-configuration-change-during-playback)).
-  Route changes move the feeds at once, without the retry burst, under the
-  rules above:
+  wording approved by the user ("Use these"); implemented on Android, web and
+  desktop through the shared
+  [core route ownership engine](core-route-ownership.md#r12-configuration-change-during-playback)
+  ([#991](https://github.com/altendky/tachiai/issues/991)). Route changes move
+  the feeds at once, without the retry burst, under the rules above:
   - **Route edited** (the profile in use changed): the edited route is tried
     first, then the walk continues from the top. The pane says "The route
     Tokyo 1 changed. Reconnecting…".
@@ -1324,7 +1325,9 @@ It replaces the earlier rule that a playback failure stops on its startup route.
     removed." and no recovery action.
 
   Exhaustion and Retry are as below, also with a single configured route. A
-  paused viewer switches when it resumes.
+  paused viewer switches when it resumes. Saved account and catalog
+  connections still stop at any change to their provider's routes and
+  reconnect on their next use.
 - **Exhausted.** When one pass finds no working route, the affected feeds stop
   with **Retry** and a message naming the provider's configured routes in
   order, for example "No configured route is working (Tokyo 1, Tokyo 2).
@@ -1364,7 +1367,8 @@ Closed diagnostics name routes only by configured position, never a name,
 host, key or URL: `routeSwitch from=1 to=2 slots=A,B reason=NETWORK_FAILED`,
 `routeSwitch exhausted from=2 slots=A reason=…`, or `routeSwitch stopped …
 startup=<failure>` under the `TachiaiPrototype` tag. A Retry after exhaustion
-logs `from=NONE … reason=RETRY`.
+logs `from=NONE … reason=RETRY`, and a settings change `from=NONE …
+reason=ROUTE_EDITED` or `reason=ROUTE_REMOVED`.
 
 #### Debug route fault trigger
 

@@ -1,0 +1,46 @@
+{
+  "function": "twitch_lifetime_shape",
+  "description": "The shape of an expires_in field (deviceLifetimeShape; TwitchLifetimeInspectionTest).",
+  "cases": [
+    {
+      "name": "omitted",
+      "input": {"field":{"kind":"omitted"}},
+      "expected": "omitted"
+    },
+    {
+      "name": "null",
+      "input": {"field":{"kind":"null"}},
+      "expected": "null"
+    },
+    {
+      "name": "zero is not permanent validity",
+      "input": {"field":{"kind":"integer","value":0}},
+      "expected": "zero"
+    },
+    {
+      "name": "positive",
+      "input": {"field":{"kind":"integer","value":14400}},
+      "expected": "positive"
+    },
+    {
+      "name": "the largest 32-bit lifetime",
+      "input": {"field":{"kind":"integer","value":2147483647}},
+      "expected": "positive"
+    },
+    {
+      "name": "past 32 bits",
+      "input": {"field":{"kind":"integer","value":2147483648}},
+      "expected": "outOfRange"
+    },
+    {
+      "name": "negative",
+      "input": {"field":{"kind":"integer","value":-1}},
+      "expected": "negative"
+    },
+    {
+      "name": "a fraction or string",
+      "input": {"field":{"kind":"other"}},
+      "expected": "other"
+    }
+  ]
+}

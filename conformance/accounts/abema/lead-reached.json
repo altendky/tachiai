@@ -1,0 +1,46 @@
+{
+  "function": "abema_renewal_lead_reached",
+  "description": "Whether a grant is within its renewal lead (abemaRenewalLeadReached, AbemaAccountReadinessService).",
+  "cases": [
+    {
+      "name": "one millisecond before the lead",
+      "input": {"expiresWallMs":14400000,"nowWallMs":13499999,"leadMs":900000},
+      "expected": false
+    },
+    {
+      "name": "at the lead",
+      "input": {"expiresWallMs":14400000,"nowWallMs":13500000,"leadMs":900000},
+      "expected": true
+    },
+    {
+      "name": "after natural expiry",
+      "input": {"expiresWallMs":14400000,"nowWallMs":14400001,"leadMs":900000},
+      "expected": true
+    },
+    {
+      "name": "a readiness caller without a lead waits for expiry",
+      "input": {"expiresWallMs":14400000,"nowWallMs":14399999,"leadMs":0},
+      "expected": false
+    },
+    {
+      "name": "a readiness caller without a lead at expiry",
+      "input": {"expiresWallMs":14400000,"nowWallMs":14400000,"leadMs":0},
+      "expected": true
+    },
+    {
+      "name": "a lead beyond the policy is the policy's",
+      "input": {"expiresWallMs":14400000,"nowWallMs":13499999,"leadMs":1800000},
+      "expected": false
+    },
+    {
+      "name": "a negative lead is none",
+      "input": {"expiresWallMs":14400000,"nowWallMs":14399999,"leadMs":-5},
+      "expected": false
+    },
+    {
+      "name": "a shorter lead",
+      "input": {"expiresWallMs":14400000,"nowWallMs":14340000,"leadMs":60000},
+      "expected": true
+    }
+  ]
+}

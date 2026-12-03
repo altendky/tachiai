@@ -19,11 +19,19 @@ application, Kotlin provider/player/storage code and Rust timing core.
 | Device-mode detection | TV adaptations use Android's Configuration UI mode; ordinary phone mode uses the shared default path. | Select the applicable system integration inside one application. Detection is not authorization for every UX branch it selects. | [Configuration detection][detection] |
 
 Android implements [automatic route recovery](prototype-ux.md#automatic-route-recovery)
-(#271) with its native route sessions: the cached viewer's process-owned run
-closes the switched-away route session, a fresh provider startup scope validates
-the next route, and ABEMA's process-wide WebView proxy override moves to the new
-route before its feeds retry. The web viewer and Apple have no configured
-routes yet; the approved common UX applies when they do.
+(#271) and the settings changes during playback decided on 2026-12-03 with the
+shared core's route engine ([#991](https://github.com/altendky/tachiai/issues/991),
+[shared Rust core](shared-rust-core.md#route-ownership)), one per process, and
+its native route sessions: the cached viewer's process-owned run closes the
+switched-away route session, a fresh provider startup scope validates the next
+route, and ABEMA's process-wide WebView proxy override moves to the new route
+before its feeds retry. The viewer notices a settings change by reading the
+provider setup again every three seconds while it plays, and by any other
+settings read in the process (a provider page's startup, a media request's
+owner check); a stream removed from its provider's list is noticed by the same
+check. Desktop keeps its interim playback hold until it adopts the engine. The
+web viewer and Apple have no configured routes yet; the approved common UX
+applies when they do.
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -459,7 +467,13 @@ IndexedDB record, and Android's process-local registry is replaced by an
 in-page flight shared per stored pair plus a per-instance Web Lock, so tabs and
 windows of one origin share one refresh and a user arriving during it waits
 for its result. The browser validates the saved pair on each restoration, check
-and request rather than on Android's foreground hourly schedule. Native
+and request rather than on Android's foreground hourly schedule. Its device
+challenge, poll pacing and answers, token and validation answers and the
+authorization endpoints' limits are the shared core's account schedules, as
+on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
+answer, so Android's 10-second connect and 15-second read timeouts become 25
+seconds for the answer to begin and 15 seconds for each later read, within
+the same 30-second budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
@@ -485,13 +499,15 @@ direct connection.
 
 The picker follows Android's selection, Watch and startup states
 ([#967](https://github.com/altendky/tachiai/issues/967)); the mechanisms
-differ. A/B choices are part of the public setup record rather than a
+differ. Both take the A/B transitions, selection, episode resolution, Watch
+and its status lines from the shared core's picker
+([#991](https://github.com/altendky/tachiai/issues/991)). A/B choices are part of the public setup record rather than a
 separate selection store, so a removed choice is emptied in the same write
 that removes its item, and an older record's stale choice when it is read.
-While Watch starts, the page reports its own steps with Android's startup
-texts: it tries only each provider's first route (the desktop carries one
-route per provider), so the status counts the configured routes but never
-tries a later one. ABEMA plays as a guest here, so the account renewal message
+While Watch starts, the picker shows the shared route engine's startup
+status lines (Android's `providerStartupStatus`) as it walks each selected
+instance's routes; see [Route engine on web and desktop](#route-engine-on-web-and-desktop).
+ABEMA plays as a guest here, so the account renewal message
 of Android's startup does not occur. Recovery's Restart relaunches the desktop
 app through its main process (`app.relaunch`, then the normal quit, which
 stops routes first) and reloads the page in a browser; Android restarts its
@@ -515,6 +531,70 @@ resolve to that one SDK instance. The isolated ABEMA child retains the separate
 debug SDK and its existing no-log boundary. Parent/global console functions are
 not replaced. Owned tests demonstrate the original HLS playlist-URL sink and its
 absence in the generated SDK with the same sentinel input.
+
+### Route engine on web and desktop
+
+The web and desktop apps run the shared core's route ownership engine
+([core route ownership](core-route-ownership.md), #991): the desktop in its
+main process on the core's Node build, with one route per provider for the
+whole app (per-service routing, [UX-014](ux-variations.md)); the browser
+build on its page, per instance. The rules are the engine's; these
+mechanisms are each platform's own.
+
+- **Settings.** The page reports every provider instance's ordered routes.
+  Desktop main derives an opaque key for each saved route's configuration,
+  an HMAC with a secret that lives only for that run of the app, and marks
+  kinds the build cannot run ([UX-016](ux-variations.md)), which the walk
+  skips like a missing profile (D4). A browser runs no saved route, so its
+  walk can only select a configured System network, wherever it is listed.
+  Main also reads the saved routes again when the store changes, so a
+  deleted route reaches a playing feed at once.
+- **Walks and attempts.** Watch walks each selected instance's routes in
+  turn and the picker shows each status line. A desktop attempt does not
+  read the provider: main starts the saved route's sidecar and asks it for a
+  tunnel to one of the provider's hosts, closing it at once. An established
+  tunnel admits the route; a refused or failed one is the route's connect
+  failure, so the walk moves on. A System network attempt is admitted
+  without a request. A provider's own refusal (sign-in, region,
+  entitlement) is therefore left to the feed, which reports it with its own
+  message; Android's attempt reads the account and stops the walk there. A
+  desktop provider that has no route yet (its first account, catalog or
+  runtime request after launch or a settings change) walks the same way
+  in main. With per-service routing a Watch walks again from the top unless
+  a playing viewer holds the provider's route (D5).
+- **Startup failures.** A walk that finds no route opens the viewer, where
+  the feed names its route or its startup refusal with no recovery action,
+  as on Android (#955).
+- **Playback.** The viewer reports each feed's ready, failure, a minute of
+  sustained playback, pause and stream removal, and carries out the
+  engine's effects: a switch's retired feeds stop their requests and show
+  the switch's pane with Retry disabled, its retry plays them again, "Now
+  using …" is the viewer's brief notice (an owner announcement, as Android's
+  `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
+  route line. Each feed's automatic retry burst
+  runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
+  route engine, in desktop main or on the page; the viewer's own record of
+  the feed playing in the last five seconds stands in for Android's player
+  samples, and sustained playback resets the burst.
+- **Transport evidence (D6).** Desktop's evidence for a feed failure is the
+  provider's latest Chromium network error, mapped by
+  `chromium_transport_evidence`: the dispatcher's refusal of a route that is
+  starting or failed, and a route's own refusal of a tunnel, reach Chromium
+  as `ERR_TUNNEL_CONNECTION_FAILED`, a connect failure. Main's own refusal of
+  a provider whose route failed (which Chromium reports as blocked by the
+  client) counts as the route refusing. The browser build has no such
+  evidence, so it never switches routes automatically; with only System
+  network runnable it has nowhere to switch to.
+- **Transports.** A saved route's sidecar runs while the engine holds it or
+  an attempt uses it, and is keyed by its configuration, so one saved route
+  that both providers use runs once; its sidecar admits both providers'
+  hosts, and the dispatcher sends it only those of the providers it
+  carries. The browser has no transports.
+- **Bindings.** Account and catalog operations are admitted over a binding
+  to the instance's candidate for the provider's route (R4), refused for
+  good once that instance's routes change; main's ABEMA sign-in and renewal
+  see the provider's route identity change instead, also when only another
+  ABEMA instance's routes change.
 
 ### Desktop application
 
@@ -575,16 +655,17 @@ hardware keys.
 Saved routes live in the main process, encrypted with Electron `safeStorage`;
 the page receives only their summaries. Without a real OS keyring (Linux's
 fixed-key fallback) saved routes are unavailable rather than stored weakly.
-Provider traffic is routed as on Android: whenever a provider's first route
-is an imported route of a kind this build runs, all of its hosts,
-including discovery and account requests, go only through that route. The
-app session's single proxy is a loopback route-dispatcher process. It sends
-each routed provider's hosts to that provider's route-sidecar process,
-refuses them while the route is starting or failed, and sends everything
-else direct. Each process gets fresh loopback proxy credentials. A route
-carries its provider's hosts for the whole app, so both feeds of one provider
-must use the same first route ([UX-014](ux-variations.md)); provider
-instances whose first routes differ refuse that provider's traffic.
+Which route carries a provider is decided by the shared route engine in the
+main process ([Route engine on web and desktop](#route-engine-on-web-and-desktop)):
+all of the provider's hosts, including discovery and account requests, go
+only through the route it chose. The app session's single proxy is a
+loopback route-dispatcher process. It sends each routed provider's hosts to
+its route's route-sidecar process, refuses them while the route is unknown,
+starting or failed, and sends everything else direct, as it sends a provider
+on a configured System network. Each process gets fresh loopback proxy
+credentials. A route carries its provider's hosts for the whole app
+([UX-014](ux-variations.md)); provider instances whose first routes differ
+refuse that provider's traffic.
 
 Twitch grants live in the main process, encrypted with `safeStorage` with the
 same keyring checks as saved routes, as Android keeps them in Keystore-protected
@@ -596,28 +677,16 @@ earlier build kept in the app origin's IndexedDB move to main once and are then
 deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
 [desktop Twitch grant storage](security-and-privacy.md#desktop-twitch-grant-storage--975).
 
-Route changes during playback follow Android (user decision, 2026-12-02): only
-automatic route recovery moves a playing feed, and settings changes apply at
-the next Watch. On Android the playback run owns its route session until every
-dependent feed stops. Desktop has one route per provider for the whole app, so
-Watch instead holds each of its providers' current route, System network or a
-saved route, in main until all of that provider's feeds stop or the viewer
-closes. Main releases a window's holds when its page reloads or navigates,
-its renderer is gone, or it is destroyed. While a provider is held, a change
-to its first route and the deletion of its saved route wait: its dispatcher
-entry and route-sidecar stay, so the playing feeds neither move nor fall back
-to System network, and the change applies once the hold is released. A held
-route stays ready for its playback, while requests that wait for the newly
-chosen saved route, such as its account and Find streams, wait until the
-release, because one provider cannot use two routes at once on desktop.
-This includes System network: on desktop the page's Twitch account, Find
-streams and link lookup and ABEMA's discovery wait for main to report their
-route, System network too, and main's ABEMA account and runtime downloads
-wait as well, so no request goes over a held route it was not chosen for.
-Android binds each connection to its own route session instead, so there an
-account transaction on the new route can run during playback. A route-sidecar
-that exits still fails its provider closed; automatic recovery is
-[#971](https://github.com/altendky/tachiai/issues/971).
+Route changes during playback follow the engine's rules for every platform
+(R12, user decisions 2026-12-03): an unchanged route keeps playing, a
+playing route that was deleted or taken off the list moves its feeds, and a
+removed provider or stream stops its feeds. The playback hold of PR #980,
+which deferred such changes until the feeds stopped, is gone. Desktop saves
+no route edits (an edit is a new route), so the edited-route case only
+arises from the store's other changes. A route-sidecar that exits fails its
+provider closed; playback on it recovers through automatic route recovery,
+and a provider no playback holds walks its routes again when it is next
+needed.
 
 A saved WireGuard route's public key, shown beside it as on Android, is
 derived in the main process with Node's WebCrypto X25519 and sent with the
@@ -696,12 +765,17 @@ before. The grant is not yet used for desktop playback.
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
 renewal operation, readiness retry loop, timer and renewal-job schedule to the
-Electron main process (`apps/desktop/src/abema-account.ts`). The rules are
-Android's: early attempts 15, 10 and 5 minutes before natural expiry (none
-before half the grant's lifetime), the timer's retries 30 seconds and 2
-minutes after its first attempt, then natural expiry; a check that finds the
-grant expired renews it first and relaunches a retryable result after 2, 5 and
-15 seconds within its 90-second limit; one renewal per saved grant and route,
+Electron main process (`apps/desktop/src/abema-account.ts`). Since #991 its
+schedule and classification rules are the shared core's account schedules,
+which Android also runs, called through the core's Node build: early attempts
+15, 10 and 5 minutes before natural expiry (none before half the grant's
+lifetime), then natural expiry and, after a retry-safe failure, two more 2 and
+10 minutes apart; the timer's retries 30 seconds and 2 minutes after its
+attempt; what each result means for the plan; and the readiness retry loop,
+which relaunches a temporary failure or a cancellation the caller did not ask
+for after 2, 5 and 15 seconds, within 90 seconds of the failure and while 20
+seconds of the caller's deadline remain. A check that finds the grant expired
+renews it first through that loop. One renewal per saved grant and route,
 which callers join; a 90-second operation limit; the candidate must be ABEMA's
 own email request's grant from a trusted `abema.tv` page, decode to a later
 expiry, pass the profile and registered-email checks over ABEMA's route and
@@ -725,16 +799,25 @@ instance, so it allows one renewal per device and a manual approval holds the
 browser; desktop profiles are per instance, so it allows one renewal per
 instance, and a sign-in for that instance ends its renewal, which the timer
 then postpones until the sign-in ends. Android's renewal job wakes a process
-that is not running; desktop has no closed-app execution, so one in-process
-plan per saved grant combines the timer and the job's schedule while the app
-runs, and at startup each saved account's plan resumes, running a passed due
-time once at once. After natural expiry the job retries only a failure with
-retryable transport-availability evidence; desktop has no such evidence and
-retries any temporary failure or cancellation, at most three attempts 2 and
-10 minutes apart, as the job does. A renewal uses ABEMA's single app route
-rather than a captured job `Network`, so the timer waits, 30 seconds at a
-time, while the page has not reported its routes or ABEMA instances ask for
-different ones. Closing an Electron window is synchronous in main, so
+that is not running; desktop has no closed-app execution, so both the timer
+and the job run in the main process while the app runs. The job's plan is
+kept, as Android's job ledger keeps it, in an encrypted `safeStorage` file of
+public scheduling metadata (`abema-renewal-jobs.bin`), so a restart continues
+the plan without repeating spent attempts, and a plan that was running when
+the app stopped is interrupted, as after Android's process death. A failed
+ledger read or write stops automatic renewal for that run of the app, as it
+disables Android's jobs and timer; a check still renews. After natural expiry
+the plan retries only a failure with transport evidence that ABEMA was
+unavailable; Android classifies its route transport's evidence, while desktop
+counts a renewal's profile or email request over the route failing before
+ABEMA answered, and has no evidence when the hidden browser fails. A job that
+finds another caller's renewal in flight, or one that just ended, adopts its
+result as its own attempt; Android's job runs on its own `Network` and joins
+only a renewal in flight. A renewal uses ABEMA's single app route
+rather than a captured job `Network`, so the timer and the job wait, 30
+seconds at a time, while a sign-in holds the browser, the page has not
+reported its routes or ABEMA instances ask for different ones; Android's job
+waits for its network constraint instead. Closing an Electron window is synchronous in main, so
 Android's unconfirmed-cleanup result, its clock-regression refusals and its
 closed-constant diagnostics are not ported; desktop logs nothing about a
 renewal. A renewed grant keeps the account connected and My List's access
@@ -766,20 +849,20 @@ continuation tokens over the account bridge. Desktop browses Channels and My
 List through an imported ABEMA route as well as System network; the browser
 build still browses ABEMA only on System network and has no My List.
 
-A Twitch instance whose first route is an imported route uses it on desktop
+A Twitch instance with an imported route uses it on desktop
 ([#968](https://github.com/altendky/tachiai/issues/968)) as Android does
 (`AndroidTwitchProviderCatalog`): its account's activation, polling,
 validation and revocation, its Following, Live channels, search and link
-lookup, and its playback all go over that route, with no System network
+lookup, and its playback all go over Twitch's route, with no System network
 fallback. The page's requests reach Twitch's hosts through the app session's
-route dispatcher like ABEMA's; the account also waits for the route before its
-first check and before each request, and a request is refused, not sent,
-while the route is starting, failed or no longer Twitch's. Android binds each
-connection to the instance's route instead. A playing feed keeps its route
-when its routed instance is deleted, as on Android, through the playback hold
-described above. The Connection section shows **Connected ·** and the route's
-name, as it shows **Connected · System network**. The browser build has
-no route transport, so there a routed Twitch instance still reads "The
+route dispatcher like ABEMA's; the account waits for the route before its
+first check, and each request is admitted over a binding to the instance's
+route first (R4): it is refused, not sent, while the route does not carry
+Twitch, and for good once the instance's routes change, after which the next
+request binds again. Android binds each connection to the instance's route
+instead. The Connection section shows **Connected ·** and the route's name,
+as it shows **Connected · System network**. The browser build has no route
+transport, so there an instance with only imported routes still reads "The
 selected route is unavailable in this browser."; on desktop an instance with
 no route asks "Choose a route to use this provider.", as Android does.
 

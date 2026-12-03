@@ -1,0 +1,510 @@
+{
+  "function": "route_transport_retryable",
+  "description": "Route availability evidence (ProviderTransportFailureTest): DNS and connection failures, or a timeout proven before TLS, and never a local cancellation. Diagnostic exception kinds never take part.",
+  "cases": [
+    {
+      "name": "dns in phase unknown",
+      "input": {
+        "evidence": {"failure":"dns","phase":"unknown","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "dns in phase unknown with local cancellation",
+      "input": {
+        "evidence": {"failure":"dns","phase":"unknown","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "dns in phase dns",
+      "input": {
+        "evidence": {"failure":"dns","phase":"dns","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "dns in phase dns with local cancellation",
+      "input": {
+        "evidence": {"failure":"dns","phase":"dns","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "dns in phase connect",
+      "input": {
+        "evidence": {"failure":"dns","phase":"connect","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "dns in phase connect with local cancellation",
+      "input": {
+        "evidence": {"failure":"dns","phase":"connect","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "dns in phase tls",
+      "input": {
+        "evidence": {"failure":"dns","phase":"tls","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "dns in phase tls with local cancellation",
+      "input": {
+        "evidence": {"failure":"dns","phase":"tls","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "dns in phase request",
+      "input": {
+        "evidence": {"failure":"dns","phase":"request","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "dns in phase request with local cancellation",
+      "input": {
+        "evidence": {"failure":"dns","phase":"request","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "dns in phase response",
+      "input": {
+        "evidence": {"failure":"dns","phase":"response","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "dns in phase response with local cancellation",
+      "input": {
+        "evidence": {"failure":"dns","phase":"response","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "connect in phase unknown",
+      "input": {
+        "evidence": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "connect in phase unknown with local cancellation",
+      "input": {
+        "evidence": {"failure":"connect","phase":"unknown","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "connect in phase dns",
+      "input": {
+        "evidence": {"failure":"connect","phase":"dns","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "connect in phase dns with local cancellation",
+      "input": {
+        "evidence": {"failure":"connect","phase":"dns","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "connect in phase connect",
+      "input": {
+        "evidence": {"failure":"connect","phase":"connect","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "connect in phase connect with local cancellation",
+      "input": {
+        "evidence": {"failure":"connect","phase":"connect","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "connect in phase tls",
+      "input": {
+        "evidence": {"failure":"connect","phase":"tls","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "connect in phase tls with local cancellation",
+      "input": {
+        "evidence": {"failure":"connect","phase":"tls","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "connect in phase request",
+      "input": {
+        "evidence": {"failure":"connect","phase":"request","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "connect in phase request with local cancellation",
+      "input": {
+        "evidence": {"failure":"connect","phase":"request","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "connect in phase response",
+      "input": {
+        "evidence": {"failure":"connect","phase":"response","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "connect in phase response with local cancellation",
+      "input": {
+        "evidence": {"failure":"connect","phase":"response","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase unknown",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"unknown","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase unknown with local cancellation",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"unknown","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase dns",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"dns","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "timeout in phase dns with local cancellation",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"dns","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase connect",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"connect","localCancellation":false}
+      },
+      "expected": true
+    },
+    {
+      "name": "timeout in phase connect with local cancellation",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"connect","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase tls",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"tls","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase tls with local cancellation",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"tls","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase request",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"request","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase request with local cancellation",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"request","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase response",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"response","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "timeout in phase response with local cancellation",
+      "input": {
+        "evidence": {"failure":"timeout","phase":"response","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase unknown",
+      "input": {
+        "evidence": {"failure":"tls","phase":"unknown","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase unknown with local cancellation",
+      "input": {
+        "evidence": {"failure":"tls","phase":"unknown","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase dns",
+      "input": {
+        "evidence": {"failure":"tls","phase":"dns","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase dns with local cancellation",
+      "input": {
+        "evidence": {"failure":"tls","phase":"dns","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase connect",
+      "input": {
+        "evidence": {"failure":"tls","phase":"connect","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase connect with local cancellation",
+      "input": {
+        "evidence": {"failure":"tls","phase":"connect","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase tls",
+      "input": {
+        "evidence": {"failure":"tls","phase":"tls","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase tls with local cancellation",
+      "input": {
+        "evidence": {"failure":"tls","phase":"tls","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase request",
+      "input": {
+        "evidence": {"failure":"tls","phase":"request","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase request with local cancellation",
+      "input": {
+        "evidence": {"failure":"tls","phase":"request","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase response",
+      "input": {
+        "evidence": {"failure":"tls","phase":"response","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "tls in phase response with local cancellation",
+      "input": {
+        "evidence": {"failure":"tls","phase":"response","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase unknown",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"unknown","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase unknown with local cancellation",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"unknown","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase dns",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"dns","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase dns with local cancellation",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"dns","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase connect",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"connect","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase connect with local cancellation",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"connect","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase tls",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"tls","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase tls with local cancellation",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"tls","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase request",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"request","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase request with local cancellation",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"request","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase response",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"response","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "cancelled in phase response with local cancellation",
+      "input": {
+        "evidence": {"failure":"cancelled","phase":"response","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase unknown",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"unknown","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase unknown with local cancellation",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"unknown","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase dns",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"dns","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase dns with local cancellation",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"dns","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase connect",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"connect","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase connect with local cancellation",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"connect","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase tls",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"tls","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase tls with local cancellation",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"tls","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase request",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"request","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase request with local cancellation",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"request","localCancellation":true}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase response",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"response","localCancellation":false}
+      },
+      "expected": false
+    },
+    {
+      "name": "unknown in phase response with local cancellation",
+      "input": {
+        "evidence": {"failure":"unknown","phase":"response","localCancellation":true}
+      },
+      "expected": false
+    }
+  ]
+}

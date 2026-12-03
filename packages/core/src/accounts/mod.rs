@@ -1,0 +1,18 @@
+//! Account schedules: when saved provider grants are renewed, validated or
+//! refreshed, how device authorization paces its polls, and what each
+//! provider answer or attempt result means (#991 phase 3). Ported from
+//! Android's ABEMA renewal and Twitch account code.
+//!
+//! Decisions only. Hosts own the clocks, timers, jobs, browsers, HTTP,
+//! storage and encryption, and carry out the returned plans. No token,
+//! cookie, device code or account identifier enters these functions: hosts
+//! pass the metadata a decision needs (lifetimes, status codes, error codes,
+//! timestamps, and whether a secret is well formed).
+
+mod abema;
+mod twitch;
+mod twitch_device;
+
+pub use abema::*;
+pub use twitch::*;
+pub use twitch_device::*;

@@ -1,15 +1,22 @@
 // Public setup only. Accounts, cookies, grants and route secrets have no fields
 // in this record. Missing records expose the native defaults without a write.
+import { loadPickerCore, pickerApply, pickerLegacyTwitchLive, pickerSetupRead, type PickerCore } from './app-picker';
+
 export type AppService = 'abema' | 'twitch';
 export type AppSide = 'A' | 'B';
 // Validated public profile identities, never a profile's transport or secrets.
 export type AppRouteRef = string;
 export interface AppResource { kind: string; identity: string; intent: 'CHANNEL' | 'BROADCAST' | 'VIDEO' | 'COLLECTION' }
-// Android's CatalogAvailability. Saved streams are UNKNOWN until catalog
-// availability is recorded for them (#970).
+// Android's CatalogAvailability, as the catalog last reported it when the
+// stream was added or refreshed (#970).
 export type AppAvailability = 'UNKNOWN' | 'UPCOMING' | 'LIVE' | 'OFFLINE' | 'AVAILABLE' | 'EXPIRED' | 'UNAVAILABLE';
 export const APP_AVAILABILITIES: readonly AppAvailability[] = ['UNKNOWN', 'UPCOMING', 'LIVE', 'OFFLINE', 'AVAILABLE', 'EXPIRED', 'UNAVAILABLE'];
-export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability }
+// Android's catalog entry bounds (the shared model's limits): a known
+// scheduled start in epoch milliseconds and a listed length in whole seconds.
+export const MAX_SCHEDULED_START_MS = 99_999_999_999_000, MAX_CATALOG_DURATION_SECONDS = 604_800;
+// A stream's known scheduled start and length are optional, display only, and
+// named as in the shared model's configured stream (#970).
+export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability; scheduledStartMs?: number; durationSeconds?: number }
 export interface AppProvider { id: string; service: AppService; defaultName: string; customName: string | null; routes: AppRouteRef[]; streams: AppStream[] }
 // An exact episode chosen from a saved collection for one feed (Android's
 // ConfiguredEpisodeChoice, #550). It is bound to that collection's public
@@ -91,7 +98,12 @@ export function validateAppConfig(raw: unknown): AppConfig {
     ids.add(provider.id);
     const streamIds = new Set<string>(), resources = new Set<string>();
     for (const stream of provider.streams) {
-      if (!exact(stream, ['id', 'title', 'resource', 'availability']) || !uuid(stream.id) || streamIds.has(stream.id) ||
+      const optional = !!stream && typeof stream === 'object' ? ['scheduledStartMs', 'durationSeconds'].filter(key => Object.hasOwn(stream, key)) : [];
+      if (!exact(stream, ['id', 'title', 'resource', 'availability', ...optional]) || !uuid(stream.id) || streamIds.has(stream.id) ||
+        stream.scheduledStartMs !== undefined && !(Number.isSafeInteger(stream.scheduledStartMs) && (stream.scheduledStartMs as number) >= 0 &&
+          (stream.scheduledStartMs as number) <= MAX_SCHEDULED_START_MS) ||
+        stream.durationSeconds !== undefined && !(Number.isSafeInteger(stream.durationSeconds) && (stream.durationSeconds as number) >= 1 &&
+          (stream.durationSeconds as number) <= MAX_CATALOG_DURATION_SECONDS) ||
         typeof stream.title !== 'string' || !validName(stream.title, 160) || !APP_AVAILABILITIES.includes(stream.availability as AppAvailability) ||
         !exact(stream.resource, ['kind', 'identity', 'intent']) || typeof stream.resource.kind !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(stream.resource.kind) ||
         typeof stream.resource.identity !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/.test(stream.resource.identity) ||
@@ -106,7 +118,7 @@ export function validateAppConfig(raw: unknown): AppConfig {
     const names = providers.filter(provider => provider.service === service).map(provider => providerName(provider).toLowerCase());
     if (new Set(names).size !== names.length) throw refused();
   }
-  // A stale selection keeps its exact identity here; resolvedIn empties it.
+  // A stale selection keeps its exact identity here; the picker empties it.
   for (const side of ['A', 'B']) {
     const choice = raw.assignments[side];
     if (choice !== null && (!exact(choice, ['itemId', 'instanceId']) && !(exact(choice, ['itemId', 'instanceId', 'episode']) &&
@@ -118,45 +130,6 @@ export function validateAppConfig(raw: unknown): AppConfig {
 export function configuredSources(config: AppConfig): AppConfiguredSource[] {
   return config.providers.flatMap(provider => provider.streams.map(stream => ({ ...copy(stream), instanceId: provider.id,
     service: provider.service, providerName: providerName(provider), routes: [...provider.routes] })));
-}
-export function resolveChoice(config: AppConfig, choice: AppChoice | null): AppConfiguredSource | undefined {
-  return choice ? configuredSources(config).find(source => source.id === choice.itemId && source.instanceId === choice.instanceId) : undefined;
-}
-// The slot's chosen episode, kept only while its item still holds that
-// collection, as Android drops it otherwise.
-export function choiceEpisode(config: AppConfig, choice: AppChoice | null): AppEpisodeChoice | undefined {
-  const source = resolveChoice(config, choice);
-  return source && choice?.episode && sameResource(source.resource, choice.episode.collection) ? choice.episode : undefined;
-}
-// Android's ConfiguredFeedAssignments.resolvedIn: a removed item leaves its
-// slot empty and is never substituted; an episode is kept only while its item
-// still holds that collection.
-export function resolvedIn(config: AppConfig): AppConfig {
-  const next = copy(config);
-  for (const side of ['A', 'B'] as const) {
-    const choice = next.assignments[side], source = resolveChoice(next, choice);
-    if (!choice) continue;
-    if (!source) next.assignments[side] = null;
-    else if (choice.episode && !sameResource(source.resource, choice.episode.collection)) next.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId };
-  }
-  return next;
-}
-export const resolvedChanged = (config: AppConfig) => JSON.stringify(resolvedIn(config).assignments) !== JSON.stringify(config.assignments);
-// Android's ConfiguredFeedAssignments.assign: changing a slot's item clears
-// its episode; re-checking the same item keeps it; unchecking empties the slot.
-export function assignChoice(config: AppConfig, side: AppSide, choice: AppChoice, checked: boolean): AppConfig {
-  const previous = config.assignments[side], same = previous?.itemId === choice.itemId && previous.instanceId === choice.instanceId;
-  if (checked) config.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId, ...(same && previous.episode ? { episode: previous.episode } : {}) };
-  else if (same) config.assignments[side] = null;
-  return config;
-}
-// Android's assignEpisode: assigns one exact episode under the collection
-// item; unchecking that episode empties the slot.
-export function assignEpisode(config: AppConfig, side: AppSide, choice: AppChoice, episode: AppEpisodeChoice, checked: boolean): AppConfig {
-  const previous = config.assignments[side];
-  if (checked) config.assignments[side] = { itemId: choice.itemId, instanceId: choice.instanceId, episode: structuredClone(episode) };
-  else if (previous?.itemId === choice.itemId && previous.instanceId === choice.instanceId && sameEpisode(previous.episode, episode)) config.assignments[side] = null;
-  return config;
 }
 export function streamTitle(source: AppStream, service: AppService): string {
   const seed = legacy[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));
@@ -189,26 +162,41 @@ export class AppConfigStore {
     void this.database.catch(() => {});
     try { this.channel = new BroadcastChannel('tachiai-app-public-v1'); } catch { /* Writes remain transactional. */ }
   }
-  private async transaction(update?: (current: AppConfig) => AppConfig): Promise<AppConfig> {
+  // The setup read, and whether it held built-in Twitch live entries to drop.
+  private async transaction(picker: PickerCore, update?: (current: AppConfig) => AppConfig): Promise<{ config: AppConfig; legacy: boolean }> {
     const db = await this.database;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('setup', update ? 'readwrite' : 'readonly'), store = tx.objectStore('setup');
-      let result: AppConfig;
+      let result: AppConfig, legacy = false;
       tx.onerror = tx.onabort = () => reject(refused());
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => resolve({ config: result, legacy });
       const read = store.get('config');
       read.onsuccess = () => {
         try {
           result = read.result === undefined ? defaultAppConfig() : validateAppConfig(read.result);
-          // Every write leaves no stale A/B choice behind (resolvedIn).
-          if (update) { result = resolvedIn(validateAppConfig(update(result))); store.put(result, 'config'); }
+          // Unplayable built-in Twitch live entries are dropped, as Android's
+          // configured stream store drops them when read (the core's rule).
+          const kept = (provider: AppProvider) => provider.streams.filter(stream => !pickerLegacyTwitchLive(picker, provider, stream));
+          if (result.providers.some(provider => kept(provider).length !== provider.streams.length)) {
+            legacy = true; result = { ...result, providers: result.providers.map(provider => ({ ...provider, streams: kept(provider) })) };
+          }
+          // Every write leaves no stale A/B choice behind (the core's SetupRead).
+          if (update) {
+            const next = validateAppConfig(update(result));
+            result = pickerApply(picker, next, pickerSetupRead(next)).config; store.put(result, 'config');
+          }
         } catch { tx.abort(); }
       };
     });
   }
-  async read(): Promise<AppConfig> { await this.pending; return this.transaction(); }
+  // A read that drops built-in Twitch live entries saves that once, as
+  // Android's does; the write also empties an A/B choice of one.
+  async read(): Promise<AppConfig> {
+    await this.pending; const { config, legacy } = await this.transaction(await loadPickerCore());
+    return legacy ? this.change(value => value) : config;
+  }
   change(update: (current: AppConfig) => AppConfig): Promise<AppConfig> {
-    const work = this.pending.then(() => this.transaction(update));
+    const work = this.pending.then(async () => (await this.transaction(await loadPickerCore(), update)).config);
     this.pending = work.then(() => {}, () => {});
     return work.then(value => { try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ } return value; });
   }

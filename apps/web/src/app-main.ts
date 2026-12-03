@@ -1,24 +1,27 @@
 import './app-style.css';
-import { AppConfigStore, assignChoice, assignEpisode, choiceEpisode, configuredSources, createProvider, defaultAppConfig, isDefaultProvider, providerName,
-  providerNames, resolveChoice, resolvedChanged, resolvedIn, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource,
+import { AppConfigStore, configuredSources, createProvider, defaultAppConfig, isDefaultProvider, providerName,
+  providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource,
   type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
+import { loadPickerCore, PICKER_SETUP_UNREAD_TEXT, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
+  type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { AppEpisodesError, type AppAccounts } from './app-services';
 import { formatCatalogDuration, PickerCollectionEpisodes } from './app-collection-episodes';
 import { toCanvas } from 'qrcode';
-import { AppStreamDiscovery, catalogAccessExplanation } from './app-discovery';
+import { AppStreamDiscovery, CLOSE, entryDetails, icon, metadataRefreshExplanation, REFRESH } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
-import { desktopAppRoutes } from './app-route-desktop';
+import type { AppRoutes } from './app-route-run';
+import { routeStartupStatusText } from './app-route-text';
+import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
 import { ABEMA_ACCOUNT_HELP, abemaCompactStatus, abemaProgressMessage, abemaStatusMessage, desktopAbemaAccounts, type AbemaAccountView,
   type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
-// One route step of Watch's startup, for Android's route startup status
-// (providerStartupStatus): the provider's first route is tried, of count
-// configured. routes-differ: one provider's feeds use different routes.
-export type AppWatchProgress = { phase: 'trying' | 'selected' | 'failed'; service: AppService; route: string; count: number } |
-  { phase: 'routes-differ'; service: AppService };
+// One status line of Watch's startup walk (the route engine's
+// route_startup_status, Android's providerStartupStatus); final once that
+// instance's walk has ended.
+export interface AppWatchProgress { status: RouteStartupStatus; final: boolean }
 // From Watch until the viewer covers the picker (Android's startingPlayback).
 // Stop aborts the signal; exited reports the viewer closed while its cleanup
 // still runs.
@@ -31,28 +34,31 @@ export interface AppWatchStartup {
 // Supplied by a trusted entry module once normal playback is implemented.
 // Public setup is never interpreted as account, routing or playback authority.
 export interface AppPlayback {
-  // Whether this app plays the configured resource at all (Android's
-  // UNSUPPORTED rule). Accounts and routes are checked after Watch.
-  available(source: AppConfiguredSource): boolean;
   // A or B may be null: one feed plays alone, as on Android (#888).
   watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<void>;
   // Android's recovery category once playback cleanup was not confirmed.
   recovery?(): string | undefined;
   subscribe?(changed: () => void): () => void;
-  configChanged?(sources: readonly AppConfiguredSource[] | undefined): void;
+  // instances: the setup's provider instance ids.
+  configChanged?(sources: readonly AppConfiguredSource[] | undefined, instances?: readonly string[]): void;
+  // The route engine its feeds use, when bootApp is not given one.
+  readonly routes?: AppRoutes;
 }
 // Android's picker texts (PrototypeSourcePicker.kt, PrototypeActivity.kt).
 const SETUP_UNREADABLE = 'Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.';
 const AB_UNSAVED = 'A/B choices could not be saved. Your current choices remain selected.';
-const SELECTION = {
-  missing: 'Choose at least one configured stream before opening the viewer.',
-  stale: 'A selected item was removed. Choose another configured stream.',
-  route: 'Choose the selected provider\'s route in Providers before playback.',
-  unavailable: 'A selected item is not available now. It stays configured for later.',
-  collection: 'A collection is selected. Choose a playable item in Providers.',
-  episode: 'Choose an episode for the selected collection with Episodes ›.',
-  unsupported: 'Playback for a selected item is not supported yet. It stays configured.',
+// Android's provider detail help (ProvidersScreen.kt, TwitchCatalogConnectionScreen.kt).
+const CONNECTION_HELP = 'Routes are tried in this order during startup. Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop. The successful route stays selected for this session. Changes apply to this provider instance’s streams and account requests. System network is used only when explicitly listed and includes any external VPN. Missing profiles require repair. Earlier routes awaiting review are not alternatives.';
+const TWITCH_ACCOUNT_HELP = 'Connect this provider for Following, stream discovery and playback. The connection uses Twitch’s Smart TV identity and requests permission to read the channels you follow. Other provider instances keep their own accounts.\n\n' +
+  'Tachiai’s authorization requests use the saved route. The external consent browser uses its own network and login. Return here after approving; polling pauses while you are away and the original code expiry still applies.\n\n' +
+  'Forget disconnects discovery and playback for this provider. Browser login, configured streams, routes and other provider instances are retained.';
+// Android's catalog notice for each provider (ManageStreamsActivity.kt).
+const CATALOG_NOTICE: Record<AppService, string> = {
+  abema: 'Browse channels and Schedule, search ABEMA, or paste a public link. Open a series or season to choose an episode. Add saves the item to Tachiai, including offline or future content. Playback depends on current provider access. My List and History require a connected ABEMA account.',
+  twitch: 'Connect Twitch account in Providers for Following, channel search, published replays and playback. Live channels is a live listing; search and exact lookup also find offline channels. Without available account access, only bare public Twitch video links can be imported; their metadata and playback are not checked. Adding saves only to Tachiai. Playback availability is checked when opening the viewer.',
 };
+// Android's stream_link drawable.
+const LINK = 'M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7a5,5 0,0 0,0 10h4v-1.9H7A3.1,3.1 0,0 1,3.9 12zM8,13h8v-2H8v2zM17,7h-4v1.9h4a3.1,3.1 0,0 1,0 6.2h-4V17h4a5,5 0,0 0,0 -10z';
 // Android's PrototypeRecoveryKind messages, by category.
 const RECOVERY: Record<string, string> = {
   PLAYBACK_CLEANUP_UNCONFIRMED: 'Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept.',
@@ -105,9 +111,15 @@ async function loadLicenses(): Promise<{ groups: LicenseGroup[]; release?: numbe
 const licenseUrl = (path: string) => './licenses/' + path.split('/').map(encodeURIComponent).join('/');
 
 let started = false;
-export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): Promise<void> {
+// appRoutes: the shared route engine, in desktop main or on this page, which
+// hears every change to the providers' routes.
+export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, appRoutes: AppRoutes | undefined = playback?.routes): Promise<void> {
   if (started) throw Error('App already started.'); started = true;
   const store = new AppConfigStore(), owner = crypto.randomUUID();
+  // The shared core's picker rules (#991). The setup counts as read once
+  // they are loaded too; nothing is listed before.
+  const pickerLoad = loadPickerCore();
+  let picker: PickerCore | undefined;
   let config: AppConfig | undefined, screen = decodeScreen(), writes = 0, watching = false, error = '';
   // The last setup read, shown when a later read fails, as Android keeps its
   // lists; nothing is read yet when both are unset.
@@ -119,11 +131,14 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   // closes, stopping until its cleanup ends.
   let starting: AbortController | undefined, viewing = false, stopping = false, playMessage = '';
   let stopDialog: object | undefined, recoveryDialog: object | undefined, recoveryAcknowledged = false, restarting = false, restartMessage = '';
-  let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined, settingsRequest: AbortController | undefined;
-  let refreshing: string | undefined, updateDialog: object | undefined;
+  let readVersion = 0, navigationVersion = 0, dragCancel: (() => void) | undefined;
+  let updateDialog: object | undefined;
+  // A provider's name or route change that could not be saved: Retry saving
+  // runs it again (Android's ProviderPreferencesController error).
+  let unsaved: ((current: AppConfig) => AppConfig) | undefined, saveFailureDialog: object | undefined;
   let licenses: Promise<{ groups: LicenseGroup[]; release?: number }> | undefined, licenseView: { screen: Screen; value: HTMLElement } | undefined;
   const dialog = element<HTMLDialogElement>('app-dialog'), content = element('app-dialog-content');
-  const routes = new AppRouteSettings(() => render());
+  const routes = new AppRouteSettings(() => render(), (title, text) => info(title, text));
   // Desktop only: ABEMA account connection by email sign-in (#882), with
   // Android's labels, states and help. A browser keeps the placeholder.
   const abemaAccounts = desktopAbemaAccounts();
@@ -139,9 +154,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     if (!provider) return Promise.reject(new AppEpisodesError('ACCESS_REQUIRED'));
     return accounts.episodes!(provider, source.resource, group, cursor, signal);
   }, () => render()) : undefined;
+  // What this app can play (Android's API 28 and episode lister for episode
+  // choice); the shared core refuses the rest.
+  const capabilities = (): PickerCapabilities => ({ collectionEpisodes: !!episodes, abemaEpisodes: true, abemaChannels: true, abemaSlots: true });
   // Whether a saved item is a collection whose episodes can be chosen here.
-  const browsable = (provider: AppProvider | undefined, stream: AppStream) => !!episodes && !!provider &&
-    stream.resource.intent === 'COLLECTION' && accounts?.collectionEpisodes?.(provider, stream.resource) === true;
+  const browsable = (provider: AppProvider | undefined, stream: AppStream) => !!episodes && !!provider && !!picker &&
+    pickerCollectionEpisodes(picker, provider.service, stream.resource);
   // Keyboard focus survives a rebuild of the picker; closing Episodes returns
   // it to that collection's Episodes button.
   let returnFocus: string | undefined;
@@ -155,22 +173,26 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   const busy = () => writes > 0 || watching && !starting || routes.pending;
   const setupReady = () => !!config && !setupFailed;
   // The setup the picker shows: the last one read, or Android's default
-  // instances after a failed first read, with the current A/B choices.
+  // instances after a failed first read, with the current A/B choices, a
+  // removed stream's feed left empty (the core's SetupRead).
   const pickerSetup = (): AppConfig | undefined => {
     const base = config ?? (setupFailed ? lastConfig ?? defaultAppConfig() : undefined);
-    return base && resolvedIn(draft ? { ...base, assignments: structuredClone(draft.assignments) } : base);
+    if (!base || !picker) return undefined;
+    const shown = draft ? { ...base, assignments: structuredClone(draft.assignments) } : base;
+    return pickerApply(picker, shown, pickerSetupRead(shown)).config;
   };
+  const selection = (setup: AppConfig): PickerSelection => pickerSelection(picker!, setup, capabilities());
   const recovery = () => { try { return playback?.recovery?.(); } catch { return undefined; } };
-  const chooseAssignments = (change: (current: AppConfig) => AppConfig) => {
-    const shown = pickerSetup(); if (!shown) return;
-    const next = structuredClone(change(structuredClone(shown)).assignments), revision = ++assignmentRevision;
+  // Applies a choice through the core (none: saves the shown choices).
+  const chooseAssignments = (event?: PickerAssignmentEvent) => {
+    const shown = pickerSetup(); if (!shown || !picker) return;
+    const next = structuredClone((event ? pickerApply(picker, shown, event).config : shown).assignments), revision = ++assignmentRevision;
     draft = { assignments: next, revision }; render();
     void store.change(value => { value.assignments = structuredClone(next); return value; }).then(saved => {
       if (revision !== assignmentRevision) return;
       draft = undefined; assignmentsUnsaved = false; if (config) config = { ...config, assignments: saved.assignments }; render();
     }, () => { if (revision === assignmentRevision) { assignmentsUnsaved = true; render(); } });
   };
-  const available = (source: AppConfiguredSource) => { try { return playback?.available(source) === true; } catch { return false; } };
   const routeLabel = (route: string) => route === 'system' ? 'System network' : routes.label(route);
   const inlineName = (provider: AppProvider) => { const names = providerNames(provider); return [names.primary, names.type].filter(Boolean).join(' · '); };
   const closeMenus = () => {
@@ -178,23 +200,46 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     for (const control of document.querySelectorAll('[aria-expanded]')) control.setAttribute('aria-expanded', 'false');
   };
   const notice = () => { element('app-error').textContent = error; element('app-error').hidden = !error; };
-  const perform = async (update: (current: AppConfig) => AppConfig): Promise<boolean> => {
-    writes++; error = ''; render();
-    try { config = await store.change(update); await desktopAppRoutes()?.assign(config.providers); accounts?.sync(config.providers); playback?.configChanged?.(configuredSources(config)); return true; }
-    catch { error = 'Changes could not be saved. Your previous setup is kept. Try the action again.'; return false; }
+  // How a failed save is reported: the global notice, Android's "Changes
+  // could not be saved" dialog for a provider's name or routes, or by the
+  // caller (configured streams use Find streams' notice, as on Android).
+  const perform = async (update: (current: AppConfig) => AppConfig, report: 'notice' | 'preference' | 'caller' = 'notice'): Promise<boolean> => {
+    writes++; if (report === 'notice') error = ''; render();
+    try { config = await store.change(update); await appRoutes?.settings(config.providers, id => routes.label(id)); accounts?.sync(config.providers);
+      playback?.configChanged?.(configuredSources(config), config.providers.map(provider => provider.id)); return true; }
+    catch {
+      if (report === 'notice') error = 'Changes could not be saved. Your previous setup is kept. Try the action again.';
+      if (report === 'preference') { unsaved = update; queueMicrotask(() => showSaveFailure()); }
+      return false;
+    }
     finally { writes--; render(); }
   };
+  const savePreference = (update: (current: AppConfig) => AppConfig) => { void perform(update, 'preference'); };
+  // A configured stream change, reported in Find streams' notice when it fails.
+  const saveStreams = (update: (current: AppConfig) => AppConfig) => perform(update, discovery ? 'caller' : 'notice')
+    .then(ok => { if (!ok) discovery?.saveFailed(); return ok; });
   const discovery = accounts ? new AppStreamDiscovery(accounts, (provider, entry) => perform(value => {
     const current = value.providers.find(item => item.id === provider.id);
     if (!current || current.service !== provider.service || current.streams.length >= 32 || current.streams.some(stream => samePublicResource(stream.resource, entry.resource))) throw Error('Stream unavailable');
-    current.streams.push({ ...entry, id: crypto.randomUUID() }); return value;
-  }), () => render()) : undefined;
+    current.streams.push({ ...structuredClone(entry), id: crypto.randomUUID() }); return value;
+  }, 'caller'), () => render(), (provider, id, entry) => perform(value => {
+    // Refresh keeps the item's identity, order and choices, and replaces its
+    // title, availability, scheduled start and length (Android's refresh).
+    const current = value.providers.find(item => item.id === provider.id)?.streams.find(item => item.id === id);
+    if (!current || !samePublicResource(current.resource, entry.resource)) throw Error('Stream changed');
+    current.title = entry.title; current.availability = entry.availability;
+    if (entry.scheduledStartMs !== undefined) current.scheduledStartMs = entry.scheduledStartMs; else delete current.scheduledStartMs;
+    if (entry.durationSeconds !== undefined) current.durationSeconds = entry.durationSeconds; else delete current.durationSeconds;
+    return value;
+  }, 'caller')) : undefined;
   const read = async () => {
     const version = ++readVersion;
-    try { const value = await store.read(); if (version === readVersion) await desktopAppRoutes()?.assign(value.providers);
-      if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers); playback?.configChanged?.(configuredSources(value)); render();
-        // A removed choice leaves its slot empty, saved, so Watch never stays blocked (resolvedIn).
-        if (!draft && resolvedChanged(value)) chooseAssignments(current => current); } }
+    try { const value = await store.read(); if (version === readVersion) await appRoutes?.settings(value.providers, id => routes.label(id));
+      const core = picker = await pickerLoad;
+      if (version === readVersion) { config = lastConfig = value; setupFailed = false; accounts?.sync(value.providers);
+        playback?.configChanged?.(configuredSources(value), value.providers.map(provider => provider.id)); render();
+        // A removed choice leaves its slot empty, saved, so Watch never stays blocked (the core's SetupRead).
+        if (!draft && pickerApply(core, value, pickerSetupRead(value)).changed) chooseAssignments(); } }
     catch { if (version === readVersion) { config = undefined; setupFailed = true; playback?.configChanged?.(undefined); accounts?.suspend?.(); render(); } }
   };
   const navigate = async (next: Screen, replace = false) => {
@@ -203,8 +248,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     const version = ++navigationVersion;
     await routes.whenIdle(); if (version !== navigationVersion) return;
     routes.leave();
-    discovery?.leave();
-    settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined;
+    discovery?.leave(); unsaved = undefined;
     dragCancel?.(); closeMenus();
     if (dialog.open) dialog.close();
     // Drain accepted autosaves before another screen adopts public setup.
@@ -222,7 +266,6 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     if (routes.pending) return;
     navigationVersion++;
     discovery?.leave();
-    settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined;
     if (dialog.open) { dialog.close(); return; }
     if (screen.startsWith('episodes/')) returnFocus = 'episodes:' + screen.slice(9);
     const current = history.state?.tachiaiApp;
@@ -296,12 +339,43 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     handle.onpointercancel = handle.onlostpointercapture = () => { if (gesture) cancel(); };
     return anchor;
   };
-  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig, removed?: () => void) => {
+  const removeConfirmation = (title: string, description: string, update: (current: AppConfig) => AppConfig, removed?: () => void,
+    confirm: { text: string; label?: string; save?: (update: (current: AppConfig) => AppConfig) => Promise<boolean> } = { text: 'Delete' }) => {
     openDialog(title, description); const actions = node('div', undefined, 'dialog-actions');
-    actions.append(button('Cancel', () => dialog.close()), button('Delete', () => {
+    actions.append(button('Cancel', () => dialog.close()), button(confirm.text, () => {
       if (busy()) return;
+      // A configured stream's removal closes at once; a failure shows in Find streams' notice.
+      if (confirm.save) { dialog.close(); void confirm.save(update); return; }
       void perform(update).then(ok => { if (ok) { dialog.close(); removed?.(); } else content.append(node('p', 'Deletion could not be saved. Try again.', 'error')); });
-    })); content.append(actions);
+    }, confirm.label ?? confirm.text)); content.append(actions);
+  };
+  // Android's "Changes could not be saved" (ManageStreamsActivity): Retry
+  // saving runs the failed change again; Discard unsaved changes leaves the
+  // provider, as Android's does. Another open dialog, such as the name
+  // editor, which reports the failure itself, closes first.
+  const showSaveFailure = () => {
+    if (!unsaved || saveFailureDialog || dialog.open) return;
+    const flow = {}; saveFailureDialog = flow; const lifetime = new AbortController();
+    const closed = () => { if (dialog.open) return; lifetime.abort(); if (saveFailureDialog === flow) saveFailureDialog = undefined; };
+    dialog.addEventListener('close', closed, { signal: lifetime.signal });
+    openDialog('Changes could not be saved', 'Changes could not be saved. Retry.');
+    const actions = node('div', undefined, 'dialog-actions');
+    const retry = button('Retry saving', () => {
+      const update = unsaved; if (!update || writes > 0) return;
+      retry.disabled = discard.disabled = true;
+      void perform(update, 'caller').then(ok => {
+        if (saveFailureDialog !== flow) return;
+        retry.disabled = discard.disabled = false;
+        if (ok) { unsaved = undefined; dialog.close(); }
+      });
+    });
+    const discard = button('Discard unsaved changes', () => {
+      if (writes > 0) return;
+      unsaved = undefined; dialog.close(); if (screen.startsWith('provider/')) back();
+    });
+    // Like Android's, this dialog is not dismissed by Escape.
+    dialog.addEventListener('cancel', event => event.preventDefault(), { signal: lifetime.signal });
+    actions.append(discard, retry); content.append(actions);
   };
   const editName = (provider: AppProvider) => {
     openDialog('Edit provider name');
@@ -316,7 +390,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       void perform(value => {
         const found = value.providers.find(item => item.id === provider.id); if (!found) throw Error('Provider unavailable');
         found.customName = name || null; return value;
-      }).then(ok => { if (revision === current) hint.textContent = ok ? 'Changes save automatically.' : 'Changes could not be saved. Edit the name to retry.'; });
+      }, 'preference').then(ok => { if (revision === current) hint.textContent = ok ? 'Changes save automatically.' : 'Changes could not be saved. Retry. Close to retry.'; });
     };
     const actions = node('div', undefined, 'dialog-actions'); actions.append(button('Done', () => {
       void store.read().then(() => dialog.close(), () => { hint.textContent = 'Changes could not be read. Try again.'; });
@@ -340,10 +414,12 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
         saving = true; submit.disabled = true; input.disabled = true; feedback.textContent = 'Resolving stream…';
         void (async () => {
           try {
+            // A lookup is a catalog call, as on Android: shown listings' continuations may be discarded.
+            if (metadata) discovery?.catalogCall();
             resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw Error('Invalid link');
-            preview.append(node('strong', resolved.title), node('p', `${resolved.resource.intent === 'COLLECTION' ? 'Show / series · choose an item before playback' : resolved.resource.intent === 'CHANNEL' ? 'Ongoing channel' : resolved.resource.intent === 'BROADCAST' ? 'Specific broadcast' : 'On-demand video'} · Availability unknown`));
+            preview.append(node('strong', resolved.title), node('p', entryDetails(resolved)));
             preview.append(button('Edit link', () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
             const current = config?.providers.find(item => item.id === provider.id);
             feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? 'This stream is already configured.' :
@@ -360,8 +436,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       void perform(value => {
         const current = value.providers.find(item => item.id === provider.id);
         if (!current || current.service !== provider.service || current.streams.length >= 32 || current.streams.some(item => samePublicResource(item.resource, entry.resource))) throw Error('Stream unavailable');
-        current.streams.push({ ...entry, id: crypto.randomUUID() }); return value;
-      }).then(ok => {
+        current.streams.push({ ...structuredClone(entry), id: crypto.randomUUID() }); return value;
+      }, 'caller').then(ok => {
         saving = committing = false; cancel.disabled = false;
         if (ok) dialog.close(); else { submit.disabled = false; feedback.textContent = 'Stream could not be saved. Nothing was replaced. Try again.'; }
       });
@@ -410,7 +486,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
         // Identity only: a provider retitle keeps the row checked.
         checkbox.checked = assigned?.itemId === stream.id && assigned.instanceId === provider.id && sameEpisode(assigned.episode, episode);
         focusKey(checkbox, `episode:${side}:${index === state.entries.length - 1 ? 'last' : entry.resource.kind + '|' + entry.resource.identity}`);
-        checkbox.onchange = () => { const checked = checkbox.checked; chooseAssignments(value => assignEpisode(value, side, choice, episode, checked)); };
+        checkbox.onchange = () => { const checked = checkbox.checked; chooseAssignments(pickerAssignEpisode(provider.service, side, choice, episode, checked)); };
         label.append(checkbox); row.append(label);
       }
       page.append(row);
@@ -452,7 +528,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       // The first route's title, as Android's ProviderSetup.title, once setup is read.
       header.append(copy, node('div', !setupReady() ? '' : provider.routes.length ? routeLabel(provider.routes[0]) : 'Route choice required', 'group-description'));
       for (const side of ['A', 'B'] as const) {
-        const selected = setup.assignments[side]?.instanceId === provider.id && !!resolveChoice(setup, setup.assignments[side]);
+        // A shown feed always names an existing stream (pickerSetup).
+        const selected = setup.assignments[side]?.instanceId === provider.id;
         const indicator = node('div', undefined, 'slot-heading');
         indicator.setAttribute('aria-label', `${inlineName(provider)}: ${selected ? 'a stream is selected' : 'no stream selected'} for feed ${side}`);
         if (selected) indicator.append(node('span', '−', 'selected-slot'));
@@ -466,7 +543,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
         if (choosable) {
           // Each feed's chosen episode, or the request to choose one.
           const chosen = (['A', 'B'] as const).flatMap(side => {
-            const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? choiceEpisode(setup, assigned) : undefined;
+            const assigned = setup.assignments[side], episode = assigned?.itemId === stream.id && assigned.instanceId === provider.id ? assigned.episode : undefined;
             return episode ? [`${side}: ${episode.title}`] : [];
           });
           for (const line of chosen.length ? chosen : ['Collection · choose an episode']) title.append(node('small', line, 'single-line'));
@@ -484,7 +561,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
           // Named by the title as shown (Android's shownTitle).
           checkbox.setAttribute('aria-label', `Assign ${streamTitle(stream, provider.service)}${isDefaultProvider(provider) ? '' : ' using ' + inlineName(provider)} to feed ${side}`);
           checkbox.checked = setup.assignments[side]?.itemId === stream.id && setup.assignments[side]?.instanceId === provider.id;
-          checkbox.onchange = () => { const checked = checkbox.checked; chooseAssignments(value => assignChoice(value, side, { itemId: stream.id, instanceId: provider.id }, checked)); };
+          checkbox.onchange = () => { const checked = checkbox.checked; chooseAssignments(pickerAssign(side, { itemId: stream.id, instanceId: provider.id }, checked)); };
           label.append(checkbox); row.append(label);
         }
         group.append(row);
@@ -505,9 +582,10 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     for (const provider of config.providers) {
       const row = node('div', undefined, 'settings-row'); row.dataset.id = provider.id;
       const open = button('', () => { void navigate(`provider/${provider.id}`); }, 'Configure ' + inlineName(provider), 'row-open');
-      open.append(node('strong', inlineName(provider)), node('small', provider.routes.length ? provider.routes.map(routeLabel).join(' → ') : 'Route choice required'));
+      // The first route's title, as Android's ProviderSetup.title.
+      open.append(node('strong', inlineName(provider)), node('small', provider.routes.length ? routeLabel(provider.routes[0]) : 'Route choice required'));
       row.append(reorderHandle(inlineName(provider), ids, provider.id, list, reorder), open, menuButton('Options for ' + inlineName(provider), [
-        { text: 'Delete provider', disabled: busy(), run: () => removeConfirmation('Delete ' + providerName(provider) + '?',
+        { text: 'Delete…', disabled: busy(), run: () => removeConfirmation('Delete ' + providerName(provider) + '?',
           'Remove this provider and its configured streams from this setup? Shared routes and other providers are kept.', value => {
             if (!value.providers.some(item => item.id === provider.id)) throw Error('Provider unavailable');
             value.providers = value.providers.filter(item => item.id !== provider.id); return value;
@@ -566,32 +644,50 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     main.disabled = showPending ? !(enabled && ready && state.progress !== 'FORGETTING') : !idleActions;
     row.append(main); container.replaceChildren(heading, row);
   };
+  // Android's provider details (ManageStreamsActivity with its header):
+  // Connection, the account, then Configured streams and Find streams.
   const renderProvider = (container: HTMLElement, provider: AppProvider) => {
-    const connection = section('Connection', 'Routes are tried in this order during startup. Only confirmed transport availability failures can try another configured route. System network includes any external VPN and is used only when explicitly listed. Saving a choice does not start a route.');
-    connection.value.append(node('p', accounts?.connectionStatus?.(provider) ?? (accounts?.observe(provider)?.connected ? 'Connected · System network' : 'Not verified'), 'muted'));
+    const connection = section('Connection', CONNECTION_HELP);
+    // The route startup status, on the heading's single line.
+    const status = node('span', accounts?.connectionStatus?.(provider) ?? (provider.routes.length ? 'Waiting for route' : 'Choose a route'), 'section-status');
+    status.setAttribute('role', 'status'); connection.heading.insertBefore(status, connection.heading.lastElementChild);
     const list = node('div'), ids = [...provider.routes];
-    const reorder = (next: string[]) => { void perform(value => {
+    const reorder = (next: string[]) => savePreference(value => {
       const current = value.providers.find(item => item.id === provider.id); if (!current || next.length !== current.routes.length || next.some(id => !current.routes.includes(id))) throw Error('Routes changed');
       current.routes = next; return value;
-    }); };
+    });
     if (!ids.length) list.append(node('p', 'Choose a route.'));
     ids.forEach((route, index) => {
       const row = node('div', undefined, 'settings-row'); row.dataset.id = route;
-      const remove = button('×', () => { if (!busy()) void perform(value => { const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes = current.routes.filter(item => item !== route); return value; }); }, 'Remove route: ' + routeLabel(route), 'icon-button');
-      remove.disabled = busy();
-      row.append(reorderHandle('route: ' + routeLabel(route), ids, route, list, reorder), node('span', `${index + 1}. ${routeLabel(route)}`, 'row-copy'),
-        remove);
+      const remove = button('', () => { if (!busy()) savePreference(value => { const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes = current.routes.filter(item => item !== route); return value; }); }, 'Remove route: ' + routeLabel(route), 'icon-button');
+      remove.append(icon(CLOSE)); remove.disabled = busy();
+      // A saved route that no longer exists asks to be removed or restored.
+      const copy = node('div', undefined, 'row-copy'); copy.append(node('span', `${index + 1}. ${routeLabel(route)}`));
+      if (route !== 'system' && !routes.summaries().some(item => item.id === route)) copy.append(node('small', 'Profile unavailable · remove or restore it', 'route-missing'));
+      row.append(reorderHandle('route: ' + routeLabel(route), ids, route, list, reorder), copy, remove);
       list.append(row);
     }); connection.value.append(list);
+    // Android's Add route menu: System network, then saved routes, without
+    // those already added.
     const addRoute = menuButton('Add ' + serviceTitle(provider.service) + ' route', [
-      ...routes.summaries().map(route => ({ text: route.name, disabled: busy() || provider.routes.includes(route.id) || provider.routes.length >= 8, run: () => { void perform(value => {
-        const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes.push(route.id); return value;
-      }); } })),
-      { text: 'System network', disabled: busy() || provider.routes.includes('system') || provider.routes.length >= 8, run: () => { void perform(value => {
-        const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes.push('system'); return value;
-      }); } }, { text: 'Setup / import routes', run: () => { void navigate('routes'); } },
-    ]); addRoute.querySelector('button')!.textContent = 'Add route'; addRoute.querySelector('button')!.classList.remove('icon-button'); connection.value.append(addRoute);
-    const account = section(serviceTitle(provider.service) + ' account', 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
+      ...[{ id: 'system', name: 'System network' }, ...routes.summaries()].filter(route => !provider.routes.includes(route.id)).map(route => ({ text: route.name,
+        disabled: busy() || provider.routes.length >= 8, run: () => savePreference(value => {
+          const current = value.providers.find(item => item.id === provider.id); if (!current) throw Error('Provider unavailable'); current.routes.push(route.id); return value;
+        }) })),
+      { text: 'Setup / import routes', run: () => { void navigate('routes'); } },
+    ]);
+    const addTrigger = addRoute.querySelector('button')!; addTrigger.textContent = 'Add route'; addTrigger.classList.remove('icon-button'); addTrigger.classList.add('add-route');
+    addRoute.querySelector('.app-menu')!.lastElementChild!.classList.add('menu-divided'); connection.value.append(addRoute);
+    container.append(connection.value);
+    // Without a route there is no account owner, stream list or discovery
+    // (Android's "Choose a route to use this provider.").
+    if (!provider.routes.length) {
+      discovery?.leave();
+      container.append(node('p', 'Account actions will be available when the connection is saved.'), node('p', 'Choose a route to use this provider.'),
+        button('Retry', () => { void read(); }));
+      return;
+    }
+    const account = section(serviceTitle(provider.service) + ' account', provider.service === 'twitch' ? TWITCH_ACCOUNT_HELP : 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
     const accountState = accounts?.observe(provider);
     if (provider.service === 'abema' && abemaAccounts) {
       renderAbemaAccount(account.value, provider, abemaAccounts);
@@ -611,11 +707,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
         const challenge = accountState.challenge, canvas = node('canvas'); canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Twitch activation QR code'); canvas.className = 'activation-qr';
         const link = node('a', 'Open Twitch activation'); link.href = challenge.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
         const code = node('p', 'Your activation code: ' + challenge.code);
-        const reveal = twitchReveal?.id === provider.id ? twitchReveal : undefined; if (reveal) twitchReveal = undefined;
+        // The reveal waits for a QR still shown: a later render replaces this one.
+        const reveal = twitchReveal?.id === provider.id ? twitchReveal : undefined;
         void toCanvas(canvas, challenge.url, { width: 256, margin: 4, errorCorrectionLevel: 'M' }).catch(() => { canvas.hidden = true; }).finally(() => {
           // Once the QR has its size: show the whole activation when it fits,
           // otherwise the code and then the QR itself.
-          if (!reveal || !canvas.isConnected) return;
+          if (!reveal || !canvas.isConnected || twitchReveal !== reveal) return;
+          twitchReveal = undefined;
           if (reveal.focus) cancel.focus({ preventScroll: true });
           for (const target of [link, code, canvas]) target.scrollIntoView({ block: 'nearest' });
         });
@@ -625,46 +723,52 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       const accountRow = node('div', undefined, 'settings-row'), connect = button(provider.service === 'abema' ? 'Connect by email' : 'Connect Twitch', () => {}); connect.disabled = true;
       accountRow.append(node('span', 'Not connected', 'row-copy'), connect); account.value.append(accountRow, node('p', 'Account connection is not available yet.', 'muted'));
     }
-    const streams = section('Configured streams', 'These are public resource identities. An item in this list is not a verified entitlement or a playback session. Removing a stream requires confirmation and does not change the other provider instances.');
-    const add = button('Add link', () => addLink(provider)); add.disabled = busy() || provider.streams.length >= 32; add.classList.add('compact-action'); streams.heading.insertBefore(add, streams.heading.lastElementChild);
+    // Configured streams wait while Find streams reads or saves, as on Android.
+    const streamsBusy = () => busy() || !!discovery?.pending;
+    const capabilities = discovery?.capabilities(provider) ?? accounts?.catalog?.(provider), refreshAccess = discovery?.access(provider) ?? 'NOT_VERIFIED';
+    const refreshHelp = metadataRefreshExplanation(refreshAccess);
+    const streams = section('Configured streams', 'Add items to your selection page. Changes stay in Tachiai and do not change provider favorites.' +
+      ' Drag a handle to reorder, or tap it for move actions. Refresh reloads the same stream’s title, availability and scheduled start; identity, order and quality are retained. It does not start playback or renew your account. Removing asks for confirmation.' +
+      (refreshHelp ? '\n\n' + refreshHelp : '') + '\n\nUp to 32 streams can be configured. Remove an item to add another when the limit is reached.\n\n' + CATALOG_NOTICE[provider.service]);
+    // Add link, with Android's link icon, where the provider looks up links.
+    if (capabilities?.lookup !== false) {
+      const add = button('', () => addLink(provider), 'Add link', 'text-button compact-action'); add.append(icon(LINK, 18), node('span', 'Add link'));
+      add.disabled = streamsBusy() || provider.streams.length >= 32; streams.heading.insertBefore(add, streams.heading.lastElementChild);
+    }
     const streamList = node('div'), streamIds = provider.streams.map(stream => stream.id);
-    const reorderStreams = (next: string[]) => { void perform(value => {
+    const reorderStreams = (next: string[]) => { void saveStreams(value => {
       const current = value.providers.find(item => item.id === provider.id); if (!current || next.length !== current.streams.length || next.some(id => !current.streams.some(stream => stream.id === id))) throw Error('Streams changed');
       current.streams = next.map(id => current.streams.find(stream => stream.id === id)!); return value;
     }); };
-    if (!provider.streams.length) streamList.append(node('p', 'No configured streams.'));
+    if (!provider.streams.length) streamList.append(node('p', 'No configured streams. Add an item below to show it on your selection page.'));
     for (const stream of provider.streams) {
-      const row = node('div', undefined, 'settings-row'); row.dataset.id = stream.id;
-      const copy = node('div', undefined, 'row-copy'); copy.append(node('span', streamTitle(stream, provider.service)), node('small', 'Availability unknown'));
-      const refresh = button('↻', () => {
-        if (!accounts?.refresh || refreshing) return;
-        const request = settingsRequest = new AbortController(), version = navigationVersion;
-        refreshing = stream.id; render();
-        void accounts.refresh(provider, stream.resource, AbortSignal.any([request.signal, AbortSignal.timeout(30000)])).then(async metadata => {
-          if (request.signal.aborted || version !== navigationVersion) return;
-          if (!samePublicResource(metadata.resource, stream.resource)) throw Error('Resource changed');
-          await perform(value => {
-            const current = value.providers.find(item => item.id === provider.id)?.streams.find(item => item.id === stream.id);
-            if (!current || !samePublicResource(current.resource, stream.resource)) throw Error('Stream changed');
-            current.title = metadata.title; return value;
-          });
-        }).catch(() => { if (!request.signal.aborted && version === navigationVersion) error = 'Stream metadata could not be refreshed. Your configured stream is kept.'; })
-          .finally(() => { if (settingsRequest === request) { settingsRequest = undefined; refreshing = undefined; render(); } });
-      }, 'Refresh ' + stream.title, 'icon-button'); refresh.disabled = busy() || !!refreshing || !accounts?.refresh || !(accounts.canDiscover?.(provider) ?? accounts.observe(provider)?.connected === true);
-      row.append(reorderHandle('stream: ' + stream.title, streamIds, stream.id, streamList, reorderStreams), copy, refresh,
-        button('×', () => removeConfirmation('Remove ' + streamTitle(stream, provider.service) + '?', 'Remove this stream from this provider’s configured streams?', value => {
-          const current = value.providers.find(item => item.id === provider.id); if (!current || !current.streams.some(item => item.id === stream.id)) throw Error('Stream unavailable');
-          current.streams = current.streams.filter(item => item.id !== stream.id); return value;
-        }), 'Remove ' + stream.title, 'icon-button')); streamList.append(row);
+      const row = node('div', undefined, 'settings-row configured-row'); row.dataset.id = stream.id;
+      const shown = streamTitle(stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
+      // A browsable item's title and details are one target, its subtitle naming the action.
+      const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
+      copy.append(node('span', shown), node('small', entryDetails(stream, children?.label)));
+      if (children && copy instanceof HTMLButtonElement) {
+        copy.type = 'button'; copy.setAttribute('aria-label', `${children.label} for ${shown}`); copy.disabled = streamsBusy();
+        copy.onclick = () => discovery?.children(stream.resource, stream.title);
+      }
+      const refresh = button('', () => { if (!streamsBusy()) discovery?.refresh(provider, stream); }, 'Refresh metadata for ' + stream.title, 'icon-button');
+      refresh.append(icon(REFRESH));
+      refresh.disabled = streamsBusy() || !accounts?.refresh || refreshAccess !== 'AVAILABLE';
+      const remove = button('', () => removeConfirmation('Remove stream?', `Remove “${shown}” from your configured streams?`, value => {
+        const current = value.providers.find(item => item.id === provider.id); if (!current || !current.streams.some(item => item.id === stream.id)) throw Error('Stream unavailable');
+        current.streams = current.streams.filter(item => item.id !== stream.id); return value;
+      }, undefined, { text: 'Remove', label: 'Confirm remove ' + shown, save: saveStreams }), 'Remove ' + stream.title, 'icon-button');
+      remove.append(icon(CLOSE)); remove.disabled = streamsBusy();
+      const handle = reorderHandle('stream: ' + stream.title, streamIds, stream.id, streamList, reorderStreams);
+      if (streamsBusy()) handle.querySelector('button')!.disabled = true;
+      row.append(handle, copy, refresh, remove); streamList.append(row);
     }
     streams.value.append(streamList);
     // As on Android, the help names each list this instance cannot access and why.
-    const lists = (accounts?.catalog?.(provider)?.collections ?? []).filter(item => item.access !== undefined && item.access !== 'AVAILABLE')
-      .map(item => `\n\n${item.title}: ${catalogAccessExplanation(item.access!)}`).join('');
-    const find = section('Find streams', 'Browse, search or look up items to add to your configured streams. Results use this provider instance’s account and connection.' + lists);
+    const find = section('Find streams', 'Browse, search or look up items to add to your configured streams.' + (discovery?.accessHelp(provider) ?? ''));
     if (discovery) discovery.render(find.value, provider);
     else find.value.append(node('p', 'Stream discovery is not available yet.', 'muted'));
-    container.append(connection.value, account.value, streams.value, find.value);
+    container.append(account.value, streams.value, find.value);
   };
   // Open-source licenses (#879): Tachiai's own license, where the source is,
   // and every notice file this build ships. Entries open their full text.
@@ -706,39 +810,6 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
           () => { if (version === navigationVersion) text.textContent = 'This notice could not be read.'; });
     });
   };
-  // The source a slot plays: its configured item, or for a collection the
-  // chosen episode under it (Android's ConfiguredPlaybackFeed), labeled with
-  // the episode title. Undefined when the slot cannot play as chosen.
-  const feedSource = (setup: AppConfig, side: AppSide): AppConfiguredSource | undefined => {
-    const source = resolveChoice(setup, setup.assignments[side]);
-    if (source?.resource.intent !== 'COLLECTION') return source;
-    const episode = choiceEpisode(setup, setup.assignments[side]);
-    return episode && browsable(setup.providers.find(item => item.id === source.instanceId), source) ?
-      { ...source, resource: structuredClone(episode.episode), title: episode.title } : undefined;
-  };
-  // Android's resolveConfiguredPrototypeSelection: each chosen slot in turn,
-  // A then B, by its rules' order. Undefined when Watch can start.
-  const selectionFailure = (setup: AppConfig): string | undefined => {
-    if (!setup.assignments.A && !setup.assignments.B) return SELECTION.missing;
-    for (const side of ['A', 'B'] as const) {
-      const choice = setup.assignments[side]; if (!choice) continue;
-      const source = resolveChoice(setup, choice); if (!source) return SELECTION.stale;
-      const { intent, kind } = source.resource;
-      if (intent === 'COLLECTION' && !browsable(setup.providers.find(item => item.id === source.instanceId), source)) return SELECTION.collection;
-      // A Twitch channel may come online, so its offline state does not block Watch.
-      const channel = source.service === 'twitch' && intent === 'CHANNEL' && (kind === 'broadcaster' || kind === 'channel');
-      if (['UPCOMING', 'EXPIRED', 'UNAVAILABLE'].includes(source.availability) || source.availability === 'OFFLINE' && !channel) return SELECTION.unavailable;
-      if (!source.routes.length) return SELECTION.route;
-      const feed = feedSource(setup, side); if (!feed) return SELECTION.episode;
-      if (playback && !available(feed)) return SELECTION.unsupported;
-    }
-    return undefined;
-  };
-  // Android's providerStartupStatus, for the steps this app takes.
-  const startupText = (step: AppWatchProgress) => step.phase === 'routes-differ' ? step.service === 'abema' ?
-    'Selected ABEMA instances need available, identical routes. Their WebView proxy is shared.' : 'Playback could not start. Review the selected provider connection.' :
-    step.phase === 'trying' ? `Trying 1 of ${step.count} · ${routeLabel(step.route)}` : step.phase === 'selected' ? `Using ${routeLabel(step.route)}` :
-      step.count > 1 ? 'Connection stopped' : 'All configured routes failed';
   // Android's "Stop playback?" while Watch still starts (#772); Keep watching
   // is focused and dismissing the dialog keeps it starting.
   const stopStarting = () => { starting?.abort(); starting = undefined; playMessage = ''; if (stopDialog && dialog.open) dialog.close(); render(); };
@@ -791,7 +862,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
     const subtitle = element('app-subtitle'); subtitle.textContent = detail ? providerNames(detail).type ?? '' : ''; subtitle.hidden = !subtitle.textContent;
     element('app-back').hidden = picking(screen); element('app-back').setAttribute('aria-label', screen === 'routes' ? 'Back' : screen.startsWith('provider/') ? 'Back to providers' :
       license !== undefined ? 'Back to ' + LICENSES_TITLE.toLowerCase() : 'Back to streams');
-    element('app-help').hidden = screen.startsWith('licenses') || picking(screen);
+    // Android's provider details have no page help; their sections have Info.
+    element('app-help').hidden = screen.startsWith('licenses') || picking(screen) || screen.startsWith('provider/');
     element<HTMLButtonElement>('app-back').disabled = routes.pending;
     element('app-edit-name').hidden = !detail; element<HTMLButtonElement>('app-edit-name').onclick = () => { if (detail) editName(detail); };
     element('app-more').hidden = !picking(screen);
@@ -819,26 +891,30 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list.
-    const shown = pickerSetup(), failure = shown && selectionFailure(shown), code = recovery();
+    const shown = pickerSetup(), code = recovery(), resolved = shown && selection(shown);
     const status = element('app-picker-status');
     status.textContent = [setupFailed ? SETUP_UNREADABLE : playMessage, assignmentsUnsaved ? AB_UNSAVED : ''].filter(Boolean).join('\n'); status.hidden = !status.textContent;
     const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren(); recoveryLine.hidden = !code && !stopping;
     if (code) recoveryLine.append(node('span', `Playback blocked. Recovery category: ${code}.`), button('Recovery options', () => showRecovery(true)));
     else if (stopping) recoveryLine.append(node('span', 'The previous route is still stopping. Please wait.'));
-    element('app-selection-status').textContent = [failure ?? (shown && !playback ? 'Playback is not connected yet.' : ''),
-      setupFailed ? 'Provider setup must be read successfully before playback.' : ''].filter(Boolean).join('\n');
-    // Watch is enabled once the selection resolves, setup is ready and no
-    // recovery or cleanup blocks playback; accounts and routes are checked after it.
-    element<HTMLButtonElement>('watch').disabled = !playback || !shown || !!failure || !setupReady() || !!code || stopping || writes > 0 || routes.pending; notice();
+    // Watch and the selection's status lines are the shared core's: Watch is
+    // enabled once the selection resolves, setup is ready and no recovery or
+    // cleanup blocks playback; accounts and routes are checked after it.
+    const state = resolved && picker!.pickerStatus(resolved.kind === 'failed' ? resolved.reason : null, true, setupReady(),
+      !code && !stopping && writes === 0 && !routes.pending);
+    const lines = state ? pickerStatusLines(state) : setupFailed ? [PICKER_SETUP_UNREAD_TEXT] : [];
+    if (state && !state.selection && !playback) lines.unshift('Playback is not connected yet.');
+    element('app-selection-status').textContent = lines.join('\n');
+    element<HTMLButtonElement>('watch').disabled = !playback || !state?.watch; notice();
     if (code && !viewing && picking(screen)) showRecovery(false);
   };
   element('app-routes').onclick = () => { void navigate('routes'); };
   element('app-providers').onclick = () => { void navigate('providers'); };
   element('app-back').onclick = back;
-  element('app-help').onclick = () => info(screen === 'providers' ? 'Providers' : screen === 'routes' ? 'Routes' : 'Provider settings',
-    screen === 'providers' ? 'Tap a provider to configure it. Drag its handle to save a new order, or use the handle menu. Delete removes that instance and its configured streams after confirmation; shared routes and other instances are kept.' :
-        screen === 'routes' ? 'Import and save routes here, then choose their order in each provider’s Connection section. No route is activated by saving configuration.' :
-          'Names and route choices save automatically. Each instance owns its configured streams, connection choices and account. Use Add link to preview a public resource before saving it.');
+  // Android's page help (ProvidersScreen.kt, ConnectionProfilesScreen.kt).
+  element('app-help').onclick = () => { if (screen === 'providers' || screen === 'routes') info(screen === 'providers' ? 'Providers' : 'Routes', screen === 'providers' ?
+    'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.' :
+    routes.help()); };
   const developer = element('app-menu');
   // Development builds: Developer tools opens the playback harness, as Android's debug builds open theirs.
   if (import.meta.env.DEV) {
@@ -896,12 +972,13 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
   element('app-more').onclick = () => { const show = developer.hidden; closeMenus(); developer.hidden = !show; element('app-more').setAttribute('aria-expanded', String(show)); };
   element('watch').onclick = () => {
     // A second Watch while one starts does nothing, as on Android.
-    const setup = pickerSetup();
-    if (!playback || !setup || !setupReady() || watching || busy() || recovery() || stopping || selectionFailure(setup)) return;
-    const a = feedSource(setup, 'A'), b = feedSource(setup, 'B');
-    const choice = (side: AppSide, source: typeof a): AppChoice | null => {
-      const episode = choiceEpisode(setup, setup.assignments[side]);
-      return source ? { itemId: source.id, instanceId: source.instanceId, ...(episode ? { episode: structuredClone(episode) } : {}) } : null;
+    const setup = pickerSetup(), resolved = setup && selection(setup);
+    if (!playback || !setup || resolved?.kind !== 'ready' || !setupReady() || watching || busy() || recovery() || stopping) return;
+    // Each ready feed names its configured stream; a collection's plays its chosen episode.
+    const sources = configuredSources(setup);
+    const choice = (side: AppSide, feed: typeof resolved.a): AppChoice | null => {
+      const source = feed && sources[feed.stream], episode = setup.assignments[side]?.episode;
+      return source ? { itemId: source.id, instanceId: source.instanceId, ...(feed.collection && episode ? { episode: structuredClone(episode) } : {}) } : null;
     };
     // The picker stays while provider connections are checked (Android's
     // showPicker("Checking provider connections…")); the viewer then covers it.
@@ -911,7 +988,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       signal: controller.signal,
       progress: step => {
         if (starting !== controller) return;
-        playMessage = startupText(step); if (step.phase === 'failed' || step.phase === 'routes-differ') final = playMessage; render();
+        playMessage = routeStartupStatusText(step.status); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
       },
       entered: () => {
         if (starting === controller) starting = undefined;
@@ -928,23 +1005,27 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts): P
       watching = viewing = stopping = false; playMessage = message; render();
     };
     const failed = () => ended(controller.signal.aborted ? '' : final ?? 'Playback could not start. Review the selected provider connection.');
-    try { void playback.watch({ A: choice('A', a), B: choice('B', b) }, configuredSources(setup), startup).then(() => ended(''), failed); }
+    try { void playback.watch({ A: choice('A', resolved.a), B: choice('B', resolved.b) }, sources, startup).then(() => ended(''), failed); }
     catch { failed(); }
   };
   document.addEventListener('click', event => { if (!(event.target as Element).closest('.menu-anchor')) closeMenus(); });
   // A dialog opened again before this close event arrives keeps its content.
-  dialog.addEventListener('close', () => { if (!dialog.open) content.replaceChildren(); });
+  // A save failure waiting behind another dialog shows once that closes.
+  dialog.addEventListener('close', () => { if (!dialog.open) { content.replaceChildren(); queueMicrotask(showSaveFailure); } });
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || dialog.open) return;
     // Back while Watch starts asks before stopping it (#772).
     if (starting) { event.preventDefault(); closeMenus(); confirmStop(); return; }
+    // Back from a provider's child list first, as Android's Back does.
+    if (!watching && screen.startsWith('provider/') && discovery?.back()) { event.preventDefault(); closeMenus(); return; }
     if (!watching) { closeMenus(); if (screen !== 'sources') { event.preventDefault(); back(); } }
   });
-  window.addEventListener('popstate', () => { if (watching) return; const version = ++navigationVersion; discovery?.leave(); settingsRequest?.abort(); settingsRequest = undefined; refreshing = undefined; dragCancel?.(); closeMenus(); if (dialog.open) dialog.close();
+  window.addEventListener('popstate', () => { if (watching) return; const version = ++navigationVersion; discovery?.leave(); unsaved = undefined; dragCancel?.(); closeMenus(); if (dialog.open) dialog.close();
     void routes.whenIdle().then(() => { if (version === navigationVersion) { routes.leave(); screen = decodeScreen(); void read(); } }); });
-  window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); settingsRequest?.abort(); dragCancel?.(); });
+  window.addEventListener('pagehide', () => { navigationVersion++; routes.leave(); discovery?.leave(); dragCancel?.(); });
   window.addEventListener('blur', () => dragCancel?.());
   store.subscribe(() => { dragCancel?.(); void read(); });
   accounts?.subscribe(render); abemaAccounts?.subscribe(render); playback?.subscribe?.(render);
+  void pickerLoad.then(core => { picker = core; render(); }, () => {});
   render(); await read();
 }

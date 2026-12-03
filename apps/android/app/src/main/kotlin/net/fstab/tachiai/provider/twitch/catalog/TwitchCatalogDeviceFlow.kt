@@ -5,6 +5,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import net.fstab.tachiai.core.TwitchDevicePoll
+import net.fstab.tachiai.core.twitchDeviceAcceptance
 import net.fstab.tachiai.provider.twitch.*
 
 internal sealed interface TwitchCatalogAuthorizationResult {
@@ -15,24 +17,6 @@ internal sealed interface TwitchCatalogAuthorizationResult {
         override fun toString() = "TwitchCatalogAuthorizationResult.Approved(redacted)"
     }
     data class Failed(val phase: DeviceAuthPhase, val failure: TwitchCatalogAuthFailure? = null) : TwitchCatalogAuthorizationResult
-}
-
-private enum class CatalogPollError { PENDING, SLOW_DOWN, DENIED, EXPIRED, INVALID, OTHER }
-private fun catalogPollCode(value: Any?) = when (value) {
-    "authorization_pending" -> CatalogPollError.PENDING
-    "slow_down" -> CatalogPollError.SLOW_DOWN
-    "access_denied" -> CatalogPollError.DENIED
-    "expired_token" -> CatalogPollError.EXPIRED
-    "invalid device code", "invalid_device_code" -> CatalogPollError.INVALID
-    else -> null
-}
-private fun catalogPollError(response: DeviceAuthResponse): CatalogPollError {
-    val error = catalogPollCode(response.fields["error"])
-    val message = catalogPollCode(response.fields["message"])
-    if (error != null && message != null && error != message)
-        throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE)
-    if (response.fields.containsKey("error") && error == null) return CatalogPollError.OTHER
-    return error ?: message ?: CatalogPollError.OTHER
 }
 
 private val catalogPollWait: suspend (Long) -> Unit = { delay(it) }
@@ -73,15 +57,14 @@ internal suspend fun requestTwitchCatalogAuthorization(
         currentCoroutineContext().ensureActive()
         if (device.status != 200) return failed(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
         val challenge = parseDeviceChallenge(device)
-        val challengeDeadline = Math.addExact(requestedAt, challenge.expiresMs)
+        val challengeDeadline = deviceDeadlineMs(requestedAt, challenge.expiresMs)
         if (clockMs() >= challengeDeadline) return failed(DeviceAuthPhase.EXPIRED)
         onActivation(challenge.activation)
         var interval = challenge.intervalMs
         while (true) {
-            val remaining = challengeDeadline - clockMs()
-            if (remaining <= 0) return failed(DeviceAuthPhase.EXPIRED)
+            val wait = devicePollWaitMs(challengeDeadline, clockMs(), interval) ?: return failed(DeviceAuthPhase.EXPIRED)
             publish(DeviceAuthPhase.WAITING)
-            waitMs(minOf(interval, remaining))
+            waitMs(wait)
             if (!ready(challengeDeadline, DeviceAuthPhase.WAITING)) return failed(DeviceAuthPhase.EXPIRED)
             val pollRevision = foreground.pauseRevision
             val pollStarted = clockMs()
@@ -97,9 +80,10 @@ internal suspend fun requestTwitchCatalogAuthorization(
             if (response.status == 200) {
                 onResponseShape(twitchCatalogAuthResponseShape(DeviceAuthEndpoint.TOKEN, response.fields))
                 val token = parseTwitchCatalogToken(response)
-                val tokenDeadline = token.expiresInMs?.let { Math.addExact(pollStarted, it) }
-                val acceptanceDeadline = minOf(tokenDeadline ?: Long.MAX_VALUE,
-                    Math.addExact(pollStarted, TWITCH_CATALOG_UNKNOWN_GRANT_VALIDATION_MS))
+                val acceptance = twitchDeviceAcceptance(pollStarted, token.expiresInMs)
+                    ?: throw ArithmeticException("long overflow")
+                val tokenDeadline = acceptance.tokenDeadlineMs
+                val acceptanceDeadline = acceptance.acceptanceDeadlineMs
                 // A successful poll consumes its device code. Background validation
                 // retries use only the worker-local access token, never that code.
                 while (true) {
@@ -131,14 +115,15 @@ internal suspend fun requestTwitchCatalogAuthorization(
                         providerDeadline)
                 }
             }
-            if (response.status != 400) return failed(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
-            when (catalogPollError(response)) {
-                CatalogPollError.PENDING -> Unit
-                CatalogPollError.SLOW_DOWN -> interval = minOf(interval + 5000, challenge.expiresMs)
-                CatalogPollError.DENIED -> return failed(DeviceAuthPhase.DENIED)
-                CatalogPollError.EXPIRED -> return failed(DeviceAuthPhase.EXPIRED)
-                CatalogPollError.INVALID -> return failed(DeviceAuthPhase.INVALID_CODE)
-                CatalogPollError.OTHER -> return failed(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
+            when (devicePollResult(response)) {
+                TwitchDevicePoll.PENDING -> Unit
+                TwitchDevicePoll.SLOW_DOWN -> interval = deviceSlowDownMs(interval, challenge.expiresMs)
+                TwitchDevicePoll.DENIED -> return failed(DeviceAuthPhase.DENIED)
+                TwitchDevicePoll.EXPIRED -> return failed(DeviceAuthPhase.EXPIRED)
+                TwitchDevicePoll.INVALID_CODE -> return failed(DeviceAuthPhase.INVALID_CODE)
+                TwitchDevicePoll.INVALID_RESPONSE -> throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE)
+                TwitchDevicePoll.GRANTED, TwitchDevicePoll.REJECTED ->
+                    return failed(DeviceAuthPhase.REJECTED, TwitchCatalogAuthFailure.REJECTED)
             }
         }
     } catch (error: CancellationException) { throw error }

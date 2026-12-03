@@ -107,6 +107,30 @@ functions! {
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
+    chromium_transport_evidence(error);
+    route_engine_apply(capabilities, state, steps);
+    route_engine_run(capabilities, steps);
+    route_for(state, query);
+    route_pane_notice(from, trying, change);
+    route_pool(instance);
+    route_pool_resolve(pool, expected_proof);
+    route_recovery_pass_apply(state, events);
+    route_startup_status(progress);
+    route_status_line(route, switching, exhausted, trying);
+    route_switch_group(slots, failed);
+    route_switch_wanted(decision, failure, transport, configured_routes);
+    route_transport_feed_failure(failure, transport);
+    route_transport_retryable(evidence);
+    route_walk_order(configured, skip);
+    startup_rejection_retryable(rejection);
+    // Picker (#991 phase 3).
+    picker_assignments_apply(state, events);
+    picker_legacy_twitch_live(instance, stream, resource);
+    configured_legacy_id(instance_id, source);
+    picker_collection_episodes(resource);
+    picker_playback(resource);
+    picker_selection(assignments, streams, instances, capabilities);
+    picker_status(failure, setup_loaded, setup_ready, playback_available);
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);
@@ -191,6 +215,38 @@ functions! {
     viewer_media_skip_ms(key);
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);
+    // Account schedules (#991 phase 3).
+    abema_joined_renewal_outcome(completion);
+    abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_due_times(generation);
+    abema_renewal_due_wall_ms(generation);
+    abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_policy();
+    abema_renewal_reconcile(plan, generation);
+    abema_renewal_retry_apply(config, state, events);
+    abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);
+    abema_renewal_settle(plan, attempt, disposition, wall_ms, retry_safe);
+    abema_renewal_timer_retries(result);
+    abema_renewal_timer_wait_ms(remaining_ms, maximum_wait_ms);
+    abema_renewal_verdict(outcome, attempt_current, transport_retryable);
+    twitch_account_policy();
+    twitch_admission_deadline_ms(began_ms);
+    twitch_auth_failure_reconnects(failure);
+    twitch_device_acceptance(poll_started_ms, token_lifetime_ms);
+    twitch_device_challenge(expires_in, interval);
+    twitch_device_deadline_ms(requested_at_ms, expires_ms);
+    twitch_device_next_interval_ms(interval_ms, expires_ms, backoff);
+    twitch_device_poll(status, error, message);
+    twitch_device_wait(deadline_ms, now_ms, interval_ms);
+    twitch_lifetime_shape(field);
+    twitch_maintenance_due_ms(validated_ms, deadline_ms);
+    twitch_maintenance_retry_at_ms(now_ms);
+    twitch_token_response(response);
+    twitch_validation_deadline_ms(started_ms, provider_deadline_ms);
+    twitch_validation_plan(saved_at_wall_ms, expires_at_wall_ms, now_wall_ms, unauthorized, allow_refresh);
+    twitch_validation_proof(validated_ms, deadline_ms, now_ms);
+    twitch_validation_response(response);
+    twitch_validation_status(status, allow_refresh);
 }
 
 fn camel_case(snake: &str) -> String {

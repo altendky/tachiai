@@ -7,6 +7,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import net.fstab.tachiai.core.TwitchDeviceBackoff
+import net.fstab.tachiai.core.TwitchDevicePoll
+import net.fstab.tachiai.core.TwitchDeviceWait
+import net.fstab.tachiai.core.twitchDeviceChallenge
+import net.fstab.tachiai.core.twitchDeviceDeadlineMs
+import net.fstab.tachiai.core.twitchDeviceNextIntervalMs
+import net.fstab.tachiai.core.twitchDevicePoll
+import net.fstab.tachiai.core.twitchDeviceWait
 
 internal enum class DeviceAuthPhase {
     READY, INVALID_CLIENT_ID, REQUESTING, WAITING, PAUSED, VALIDATING, SUCCEEDED,
@@ -114,36 +122,37 @@ internal fun twitchActivationUri(activation: DeviceActivation): URI {
         "$uri${separator}device-code=${validated.userCode}").verificationUri
 }
 
+// The lifetime (1 to 3,600 s) and interval (1 to 300 s, 5 s when absent) are
+// the shared core's rule (#991).
 internal fun parseDeviceChallenge(response: DeviceAuthResponse): DeviceChallenge {
     val fields = response.fields
     val activation = parseDeviceActivation(fields.boundedString("user_code", 64),
         fields.boundedString("verification_uri", 2048))
-    return DeviceChallenge(
-        fields.boundedString("device_code", 2048), activation,
-        fields.seconds("expires_in", 3600),
-        if (fields.containsKey("interval")) fields.seconds("interval", 300) else 5000,
-    )
+    val deviceCode = fields.boundedString("device_code", 2048)
+    val timing = twitchDeviceChallenge(fields.numberField("expires_in"), fields.numberField("interval"))
+        ?: throw InvalidDeviceResponse()
+    return DeviceChallenge(deviceCode, activation, timing.expiresMs, timing.intervalMs)
 }
 
-private enum class PollError { PENDING, SLOW_DOWN, DENIED, EXPIRED, INVALID, OTHER }
+// A device poll answer's meaning (the shared core's rule, #991). An unknown
+// RFC error cannot be overridden by a recognized message; conflicting
+// recognized codes are malformed.
+internal fun devicePollResult(response: DeviceAuthResponse): TwitchDevicePoll =
+    twitchDevicePoll(response.status, response.fields.codeField("error"), response.fields.codeField("message"))
 
-private fun errorCode(value: Any?): PollError? = when (value) {
-    "authorization_pending" -> PollError.PENDING
-    "slow_down" -> PollError.SLOW_DOWN
-    "access_denied" -> PollError.DENIED
-    "expired_token" -> PollError.EXPIRED
-    "invalid device code", "invalid_device_code" -> PollError.INVALID
-    else -> null
-}
+// The challenge deadline; a deadline past the range is refused like Math.addExact.
+internal fun deviceDeadlineMs(requestedAtMs: Long, expiresMs: Long): Long =
+    twitchDeviceDeadlineMs(requestedAtMs, expiresMs) ?: throw ArithmeticException("long overflow")
 
-private fun pollError(response: DeviceAuthResponse): PollError {
-    val rfc = errorCode(response.fields["error"])
-    val twitch = errorCode(response.fields["message"])
-    if (rfc != null && twitch != null && rfc != twitch) throw InvalidDeviceResponse()
-    // Do not let an unknown RFC error be overridden by a recognized message.
-    if (response.fields.containsKey("error") && rfc == null) return PollError.OTHER
-    return rfc ?: twitch ?: PollError.OTHER
-}
+// The wait before the next poll, or null when the challenge has expired.
+internal fun devicePollWaitMs(deadlineMs: Long, nowMs: Long, intervalMs: Long): Long? =
+    when (val wait = twitchDeviceWait(deadlineMs, nowMs, intervalMs)) {
+        TwitchDeviceWait.Expired -> null
+        is TwitchDeviceWait.Wait -> wait.ms
+    }
+
+internal fun deviceSlowDownMs(intervalMs: Long, expiresMs: Long): Long =
+    twitchDeviceNextIntervalMs(intervalMs, expiresMs, TwitchDeviceBackoff.SLOW_DOWN)
 
 private fun accessToken(response: DeviceAuthResponse, onGrantScope: (DeviceGrantScope) -> Unit,
     inspectSmartTvLifetime: Boolean = false): String {
@@ -257,15 +266,13 @@ internal suspend fun authorizeTwitchDevice(
         currentCoroutineContext().ensureActive()
         if (response.status != 200) return DeviceAuthPhase.REJECTED
         val challenge = parseDeviceChallenge(response)
-        val deadline = Math.addExact(requestedAt, challenge.expiresMs)
+        val deadline = deviceDeadlineMs(requestedAt, challenge.expiresMs)
         var interval = challenge.intervalMs
         if (clockMs() >= deadline) return DeviceAuthPhase.EXPIRED
         onActivation(challenge.activation)
         publish(DeviceAuthPhase.WAITING)
         while (true) {
-            val remaining = deadline - clockMs()
-            if (remaining <= 0) return DeviceAuthPhase.EXPIRED
-            waitMs(minOf(interval, remaining))
+            waitMs(devicePollWaitMs(deadline, clockMs(), interval) ?: return DeviceAuthPhase.EXPIRED)
             currentCoroutineContext().ensureActive()
             if (!ready(deadline, DeviceAuthPhase.WAITING)) return DeviceAuthPhase.EXPIRED
             val revision = foreground.pauseRevision
@@ -278,7 +285,8 @@ internal suspend fun authorizeTwitchDevice(
                 // A timeout may have consumed a one-time grant. Do not claim
                 // approval succeeded; a later invalid-code response is terminal.
                 publish(DeviceAuthPhase.PAUSED)
-                if (error is java.net.SocketTimeoutException) interval = minOf(interval * 2, challenge.expiresMs)
+                if (error is java.net.SocketTimeoutException)
+                    interval = twitchDeviceNextIntervalMs(interval, challenge.expiresMs, TwitchDeviceBackoff.TIMEOUT)
                 continue
             }
             currentCoroutineContext().ensureActive()
@@ -323,14 +331,15 @@ internal suspend fun authorizeTwitchDevice(
                     return result
                 }
             }
-            if (polled.status != 400) return DeviceAuthPhase.REJECTED
-            when (pollError(polled)) {
-                PollError.PENDING -> Unit
-                PollError.SLOW_DOWN -> interval += 5000
-                PollError.DENIED -> return DeviceAuthPhase.DENIED
-                PollError.EXPIRED -> return DeviceAuthPhase.EXPIRED
-                PollError.INVALID -> return DeviceAuthPhase.INVALID_CODE
-                PollError.OTHER -> return DeviceAuthPhase.REJECTED
+            when (devicePollResult(polled)) {
+                TwitchDevicePoll.PENDING -> Unit
+                // Capped at the challenge lifetime, which no wait exceeds.
+                TwitchDevicePoll.SLOW_DOWN -> interval = deviceSlowDownMs(interval, challenge.expiresMs)
+                TwitchDevicePoll.DENIED -> return DeviceAuthPhase.DENIED
+                TwitchDevicePoll.EXPIRED -> return DeviceAuthPhase.EXPIRED
+                TwitchDevicePoll.INVALID_CODE -> return DeviceAuthPhase.INVALID_CODE
+                TwitchDevicePoll.INVALID_RESPONSE -> throw InvalidDeviceResponse()
+                TwitchDevicePoll.GRANTED, TwitchDevicePoll.REJECTED -> return DeviceAuthPhase.REJECTED
             }
         }
     } catch (error: CancellationException) {

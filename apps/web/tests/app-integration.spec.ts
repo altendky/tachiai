@@ -68,7 +68,9 @@ test('Twitch resource parsing and explicit live refusal never dispatch an altern
     return { rejected, entry, failure, requests };
   });
   expect(result.rejected).toEqual(Array(6).fill(true)); expect(result.entry.resource).toEqual({ kind: 'broadcaster', identity: '123', intent: 'CHANNEL' });
-  expect(result.failure).toBe('Error: Twitch resource unavailable.'); expect(result.requests).toEqual(['/helix/users', '/helix/users', '/helix/streams', '/gql']);
+  expect(result.failure).toBe('Error: Twitch resource unavailable.'); expect(result.requests).toEqual(['/helix/users', '/helix/streams', '/helix/users', '/helix/streams', '/gql']);
+  // The looked-up channel is live now, as Android's exact lookup reads it.
+  expect(result.entry.availability).toBe('LIVE');
 });
 
 test('normal stream quality defaults bind instance and item and survive reload', async ({ page }) => {

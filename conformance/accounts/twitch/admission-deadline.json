@@ -1,0 +1,26 @@
+{
+  "function": "twitch_admission_deadline_ms",
+  "description": "A maintenance result's admission window (TwitchCatalogMaintenanceOutcome.forAdmission).",
+  "cases": [
+    {
+      "name": "thirty seconds after the request",
+      "input": {"beganMs":1000},
+      "expected": 31000
+    },
+    {
+      "name": "at zero",
+      "input": {"beganMs":0},
+      "expected": 30000
+    },
+    {
+      "name": "a negative time",
+      "input": {"beganMs":-1},
+      "expected": null
+    },
+    {
+      "name": "near the end of the safe range",
+      "input": {"beganMs":9007199254710991},
+      "expected": 9007199254740991
+    }
+  ]
+}

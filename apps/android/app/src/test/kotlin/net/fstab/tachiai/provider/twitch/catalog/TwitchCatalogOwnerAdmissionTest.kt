@@ -21,20 +21,23 @@ class TwitchCatalogOwnerAdmissionTest {
                 assertFalse(gate.check(readCancelled = { Thread.currentThread().isInterrupted }) { expected ->
                     twitchCatalogOwnerProof({
                         Thread.currentThread().interrupt()
-                        if (failure == "mismatch") capture(changed, expected).proof
+                        if (failure == "mismatch") capture(changed, expected).routes
                         else captureTwitchCatalogRouteOwner(original.id,
-                            { if (reads++ == 0) listOf(original) else listOf(changed) }, { emptyMap() }, expected).proof
+                            { if (reads++ == 0) listOf(original) else listOf(changed) }, { emptyMap() }, expected).routes
                     }, { fail("Verified route failures must reach the gate typed") })
                 })
                 assertTrue(Thread.currentThread().isInterrupted)
                 assertFalse(gate.canContinue())
             } finally { Thread.interrupted() }
-            assertFalse(gate.check { expected -> capture(original, expected).proof })
+            assertFalse(gate.check { expected -> capture(original, expected).routes })
         }
     }
 
     @Test fun unknownInterruptedOwnerReadPreservesTheBindingForFreshFullRevalidation() {
-        val proof = "a".repeat(64)
+        val instance = defaultProviderInstances().first { it.service == PrototypeService.TWITCH }
+            .copy(setup = ProviderSetup(SourceRouteChoice.system))
+        val owner = captureTwitchCatalogRouteOwner(instance.id, { listOf(instance) }, { emptyMap() })
+        val proof = owner.proof
         val gate = ProviderRouteAdmission(proof)
         try {
             assertFalse(gate.check(readCancelled = { Thread.currentThread().isInterrupted }) {
@@ -44,6 +47,6 @@ class TwitchCatalogOwnerAdmissionTest {
             assertTrue(Thread.currentThread().isInterrupted)
             assertTrue(gate.canContinue())
         } finally { Thread.interrupted() }
-        assertTrue(gate.check { proof })
+        assertTrue(gate.check { owner.routes })
     }
 }

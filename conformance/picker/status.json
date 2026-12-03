@@ -1,0 +1,116 @@
+{
+  "function": "picker_status",
+  "description": "Whether Watch is enabled and what the picker shows below its feeds, with Android's English, lines joined by a newline (PrototypeSourcePicker).",
+  "cases": [
+    {
+      "name": "a ready selection with its setup read may watch",
+      "input": {
+        "failure": null,
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":true,"selection":null,"setupUnread":false},
+      "text": null
+    },
+    {
+      "name": "an empty selection says to choose a stream",
+      "input": {
+        "failure": "missingChoice",
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":"missingChoice","setupUnread":false},
+      "text": "Choose at least one configured stream before opening the viewer."
+    },
+    {
+      "name": "a failing selection (staleItem) shows its reason",
+      "input": {
+        "failure": "staleItem",
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":"staleItem","setupUnread":false},
+      "text": "A selected item was removed. Choose another configured stream."
+    },
+    {
+      "name": "a failing selection (routeRequired) shows its reason",
+      "input": {
+        "failure": "routeRequired",
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":"routeRequired","setupUnread":false},
+      "text": "Choose the selected provider's route in Providers before playback."
+    },
+    {
+      "name": "a failing selection (episodeRequired) shows its reason",
+      "input": {
+        "failure": "episodeRequired",
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":"episodeRequired","setupUnread":false},
+      "text": "Choose an episode for the selected collection with Episodes ›."
+    },
+    {
+      "name": "nothing shows until the setup is first read",
+      "input": {
+        "failure": "missingChoice",
+        "setupLoaded": false,
+        "setupReady": false,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":null,"setupUnread":false},
+      "text": null
+    },
+    {
+      "name": "an unread setup blocks Watch and says so",
+      "input": {
+        "failure": null,
+        "setupLoaded": true,
+        "setupReady": false,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":null,"setupUnread":true},
+      "text": "Provider setup must be read successfully before playback."
+    },
+    {
+      "name": "an unread setup and a failing selection both show",
+      "input": {
+        "failure": "staleItem",
+        "setupLoaded": true,
+        "setupReady": false,
+        "playbackAvailable": true
+      },
+      "expected": {"watch":false,"selection":"staleItem","setupUnread":true},
+      "text": "A selected item was removed. Choose another configured stream.\nProvider setup must be read successfully before playback."
+    },
+    {
+      "name": "Watch waits while playback is held",
+      "input": {
+        "failure": null,
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": false
+      },
+      "expected": {"watch":false,"selection":null,"setupUnread":false},
+      "text": null
+    },
+    {
+      "name": "a failure while playback is held still shows",
+      "input": {
+        "failure": "unavailable",
+        "setupLoaded": true,
+        "setupReady": true,
+        "playbackAvailable": false
+      },
+      "expected": {"watch":false,"selection":"unavailable","setupUnread":false},
+      "text": "A selected item is not available now. It stays configured for later."
+    }
+  ]
+}

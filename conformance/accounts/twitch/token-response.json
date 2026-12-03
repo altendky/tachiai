@@ -1,0 +1,111 @@
+{
+  "function": "twitch_token_response",
+  "description": "Classifying a catalog token answer (parseTwitchCatalogToken; TwitchCatalogAuthorizationTest, TwitchCatalogDeviceFlowTest).",
+  "cases": [
+    {
+      "name": "a bearer token with the catalog scope and a lifetime",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"accepted","lifetimeMs":14400000}
+    },
+    {
+      "name": "an omitted lifetime states none",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"omitted"}}},
+      "expected": {"kind":"accepted","lifetimeMs":null}
+    },
+    {
+      "name": "a literal zero lifetime states none",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":0}}},
+      "expected": {"kind":"accepted","lifetimeMs":null}
+    },
+    {
+      "name": "the longest lifetime is not capped",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":2147483647}}},
+      "expected": {"kind":"accepted","lifetimeMs":2147483647000}
+    },
+    {
+      "name": "a null lifetime is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"null"}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a negative lifetime is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":-1}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a fractional lifetime is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"other"}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a lifetime past 32 bits is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":2147483648}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "a token type in another case is bearer",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"Bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"accepted","lifetimeMs":14400000}
+    },
+    {
+      "name": "another token type is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"mac","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "no token type is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":null,"scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "an error field is malformed",
+      "input": {"response":{"status":200,"errorFields":true,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "another status is rejected",
+      "input": {"response":{"status":400,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"rejected"}
+    },
+    {
+      "name": "a server error is rejected",
+      "input": {"response":{"status":500,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"rejected"}
+    },
+    {
+      "name": "no scope list is malformed",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":null,"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "an empty scope list is a scope mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":[],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "an extra scope is a scope mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows","user:read:email"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "another scope is a scope mismatch",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["chat:read"],"credentialsValid":true,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "a scope mismatch is reported before malformed tokens",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["chat:read"],"credentialsValid":false,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"scopeMismatch"}
+    },
+    {
+      "name": "malformed tokens",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":false,"expiresIn":{"kind":"integer","value":14400}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    },
+    {
+      "name": "malformed tokens are reported before a malformed lifetime",
+      "input": {"response":{"status":200,"errorFields":false,"tokenType":"bearer","scope":["user:read:follows"],"credentialsValid":false,"expiresIn":{"kind":"integer","value":-1}}},
+      "expected": {"kind":"failed","failure":"invalidResponse"}
+    }
+  ]
+}

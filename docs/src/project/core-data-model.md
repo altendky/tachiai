@@ -212,8 +212,8 @@ All limits are constants in `limits.rs` and are exported to every binding.
 
 The 500-result rule itself (truncated when more than 500, or exactly 500 with a
 next cursor) is the Phase 3 catalog-paging engine's (`catalog_page_apply`,
-[shared Rust core](shared-rust-core.md#catalog-paging)), which Android uses.
-The web uses `>= 500` (`W/app-discovery.ts:94-95`).
+[shared Rust core](shared-rust-core.md#catalog-paging)), which Android and the
+web (`W/app-catalog-paging.ts`) use.
 
 Per-document byte limits (`MAX_*_DOCUMENT_BYTES`) are not fixed by hand. A
 unit test builds the largest valid document of each type (every count at its

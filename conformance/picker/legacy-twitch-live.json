@@ -1,0 +1,114 @@
+{
+  "function": "picker_legacy_twitch_live",
+  "description": "Whether a saved stream is a former built-in Twitch live entry, which a setup read drops (Android's legacyTwitchLiveSource): its id is that entry's under its own instance and it names that exact login channel.",
+  "cases": [
+    {
+      "name": "the default instance's built-in Izgonnabemei",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": true
+    },
+    {
+      "name": "the default instance's built-in Chillhop Radio",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "34dea2b1-eefd-3337-a9d1-b9171cd0cdae",
+        "resource": {"provider":"twitch","kind":"channel","identity":"chillhopradio","intent":"CHANNEL"}
+      },
+      "expected": true
+    },
+    {
+      "name": "the default instance's built-in Virtual Japan",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "4b8ebc48-a448-39fd-be0f-02aaee86a7da",
+        "resource": {"provider":"twitch","kind":"channel","identity":"virtualjapan","intent":"CHANNEL"}
+      },
+      "expected": true
+    },
+    {
+      "name": "another instance's own built-in entry",
+      "input": {
+        "instance": "12345678-1234-4234-8234-123456789abc",
+        "stream": "e260206e-6ed7-3c86-9ef6-3ad206a2593b",
+        "resource": {"provider":"twitch","kind":"channel","identity":"virtualjapan","intent":"CHANNEL"}
+      },
+      "expected": true
+    },
+    {
+      "name": "a built-in id under another instance is not its entry",
+      "input": {
+        "instance": "12345678-1234-4234-8234-123456789abc",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a built-in id naming another built-in login is kept",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"twitch","kind":"channel","identity":"chillhopradio","intent":"CHANNEL"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a built-in id naming a broadcaster is kept",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"twitch","kind":"broadcaster","identity":"100000001","intent":"CHANNEL"}
+      },
+      "expected": false
+    },
+    {
+      "name": "a login with a random id is kept",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c",
+        "resource": {"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": false
+    },
+    {
+      "name": "the built-in replay is kept",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09",
+        "resource": {"provider":"twitch","kind":"video","identity":"2080217716","intent":"VIDEO"}
+      },
+      "expected": false
+    },
+    {
+      "name": "another intent is kept",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"twitch","kind":"channel","identity":"izgonnabemei","intent":"VIDEO"}
+      },
+      "expected": false
+    },
+    {
+      "name": "another provider is kept",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"abema","kind":"channel","identity":"izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": false
+    },
+    {
+      "name": "the login is compared exactly",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "stream": "2c20ce41-4509-3e0e-9fb0-70b587271f95",
+        "resource": {"provider":"twitch","kind":"channel","identity":"Izgonnabemei","intent":"CHANNEL"}
+      },
+      "expected": false
+    }
+  ]
+}

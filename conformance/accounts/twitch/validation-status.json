@@ -1,0 +1,96 @@
+{
+  "function": "twitch_validation_status",
+  "description": "What a validation request's status means (TwitchCatalogSession.validateInternal; TwitchCatalogSessionTest).",
+  "cases": [
+    {
+      "name": "200 may refresh",
+      "input": {"status":200,"allowRefresh":true},
+      "expected": "answered"
+    },
+    {
+      "name": "200 read-only",
+      "input": {"status":200,"allowRefresh":false},
+      "expected": "answered"
+    },
+    {
+      "name": "400 may refresh",
+      "input": {"status":400,"allowRefresh":true},
+      "expected": "answered"
+    },
+    {
+      "name": "400 read-only",
+      "input": {"status":400,"allowRefresh":false},
+      "expected": "answered"
+    },
+    {
+      "name": "401 may refresh",
+      "input": {"status":401,"allowRefresh":true},
+      "expected": "refresh"
+    },
+    {
+      "name": "401 read-only",
+      "input": {"status":401,"allowRefresh":false},
+      "expected": "authorizationRequired"
+    },
+    {
+      "name": "403 may refresh",
+      "input": {"status":403,"allowRefresh":true},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "403 read-only",
+      "input": {"status":403,"allowRefresh":false},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "429 may refresh",
+      "input": {"status":429,"allowRefresh":true},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "429 read-only",
+      "input": {"status":429,"allowRefresh":false},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "500 may refresh",
+      "input": {"status":500,"allowRefresh":true},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "500 read-only",
+      "input": {"status":500,"allowRefresh":false},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "503 may refresh",
+      "input": {"status":503,"allowRefresh":true},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "503 read-only",
+      "input": {"status":503,"allowRefresh":false},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "302 may refresh",
+      "input": {"status":302,"allowRefresh":true},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "302 read-only",
+      "input": {"status":302,"allowRefresh":false},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "404 may refresh",
+      "input": {"status":404,"allowRefresh":true},
+      "expected": "temporaryFailure"
+    },
+    {
+      "name": "404 read-only",
+      "input": {"status":404,"allowRefresh":false},
+      "expected": "temporaryFailure"
+    }
+  ]
+}

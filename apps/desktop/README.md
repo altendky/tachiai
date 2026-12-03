@@ -233,8 +233,8 @@ run against real providers yet.
   (`tachiai://app/harness/app.html`); preloads do not run in subframes, so
   provider frames never see it. Main checks every bridge call's sender (the
   main frame of an app window showing the app page) and the shape and size
-  of its arguments; the preload also carries the ABEMA account and pair
-  offsets bridges. ABEMA's frames are sandboxed (`allow-scripts
+  of its arguments; the preload also carries the ABEMA account, pair
+  offsets, updates and keep-awake bridges. ABEMA's frames are sandboxed (`allow-scripts
   allow-same-origin`: they keep their own `tachiai://abema` origin, which is
   already separate from the app's, and cannot navigate, open windows or
   submit forms). Navigation away from the app,
@@ -243,6 +243,28 @@ run against real providers yet.
   and the route setup pages on `account.protonvpn.com` and `windscribe.com`,
   open in the default browser. Only fullscreen and media-key permissions are
   granted, and only to the app.
+
+- **Window and keys** (#975), as on Android:
+  - Linux and Windows have no menu bar: Electron's default File, Edit, View,
+    Window and Help menus and their shortcuts are removed. Text fields still
+    cut, copy, paste, select all and undo through Chromium's own editing
+    keys. macOS has no in-window menu bar but always shows an app menu, and
+    its text fields copy and paste only through Edit menu items, so it keeps
+    the standard app menu (About, Hide, Quit), Edit menu and Window menu
+    (Command-W, Command-M) (`src/app-menu.ts`). Unpackaged runs keep the default menu's DevTools
+    shortcut (Ctrl+Shift+I, or Option+Command+I on macOS); packaged builds
+    have no DevTools.
+  - While the viewer is open, also while every feed waits, the display stays
+    awake, as Android's viewer keeps the screen on. The page asks through the
+    keep-awake bridge, and main holds one `powerSaveBlocker`
+    (`prevent-display-sleep`) per app window (`src/keep-awake-ipc.ts`). It
+    ends when the viewer closes (a hidden page retires the viewer), and also
+    when the window's page is replaced or reloaded, its renderer is gone or
+    the window is destroyed.
+  - Media keys and the system's media controls play and pause the pair
+    through its transport (`apps/web/src/viewer-media-keys.ts`), rather than
+    Chromium pausing each video itself. Stop does nothing, as on Android, and
+    seeking does nothing until the viewer can skip (#956).
 
 ## Not done yet
 
@@ -469,6 +491,10 @@ npm test --prefix apps/desktop
   interrupted body and a route that is not ready, one shared fetch for
   concurrent requests, the cache's re-verification and refetch, a preferred
   bundled copy, and that the protocol serves only verified files.
+- `tests/keep-awake.test.mjs` checks that the keep-awake bridge answers only
+  the app's top frame with one boolean, holds one blocker per window and
+  ends it with the window's page, renderer or window, and the application
+  menu for each platform.
 - `tests/updates.test.mjs` checks that the updates bridge answers only the
   app's top frame, that a pre-release opens its own release page, and which
   installs update in the app.
@@ -479,7 +505,9 @@ npm test --prefix apps/desktop
   and without a dispatcher only providers off the system network refuse.
 - `tests/shell.spec.ts` launches Electron through Playwright: the app loads
   from its scheme without Node access, navigation and out-of-root files are
-  refused, storage survives a restart, and the header rule works end to end
+  refused, storage survives a restart, the window has no menu bar while its
+  text fields still copy and paste, the keep-awake blocker is held and ends
+  on a reload, a gone renderer and a closed window, and the header rule works end to end
   against a loopback server (a test entry swaps in a loopback host list).
 - `tests/routes.spec.ts` checks routes end to end: the bridge exists only in
   the app's top frame, saved routes round-trip without their private

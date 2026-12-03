@@ -190,7 +190,11 @@ if (!app.requestSingleInstanceLock()) {
       : development && process.env.TACHIAI_DESKTOP_LICENSES ? { native: resolve(process.env.TACHIAI_DESKTOP_LICENSES) } : undefined;
     installAppProtocol(appSession, webRoot, async request =>
       await serveDesktopLicenses(licenseRoots, request) ?? serveAbemaRuntime(abemaRuntime, request));
-    installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
+    // A provider request's network error is its route's transport evidence
+    // (D6), once the routes exist. The session has one error listener.
+    let requestFailed: ((url: string, error: string) => void) | undefined;
+    installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request),
+      details => requestFailed?.(details.url, details.error));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
     // Saved routes, ABEMA and Twitch accounts and pair offsets share one OS-backed encryption and its checks.
     const encryption = {
@@ -236,8 +240,7 @@ if (!app.requestSingleInstanceLock()) {
     installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
     installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
-    // A provider request's network error is its route's transport evidence (D6).
-    appSession.webRequest.onErrorOccurred(details => routes.observeError(details.url, details.error));
+    requestFailed = (url, error) => routes.observeError(url, error);
     // Only the dispatcher's own proxy challenge is answered (credentials()),
     // for the app session and, for proxy challenges only, ABEMA's sign-in windows.
     app.on('login', (event, contents, _details, authInfo, callback) => {

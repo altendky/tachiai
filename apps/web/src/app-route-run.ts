@@ -2,7 +2,7 @@ import type { AppProvider, AppService } from './app-config';
 import { webFeedReason } from './feed-failure';
 import type { PlaybackFailure } from './playback-failure';
 import type { RunEffect, RunEvent, RunFeedView } from './route-engine-host';
-import type { FailureRoute, FeedFailure, RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
+import type { FailureRoute, FeedFailure, RouteStartupStatus, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
 
 // What the app's playback and accounts need from the shared route engine
 // (core-route-ownership.md), wherever it runs: in the desktop app's main
@@ -19,9 +19,17 @@ export interface AppRoutes {
   // name, once it carries the provider; undefined where routes are per
   // instance (a browser: System network).
   current(service: AppService): { route: string; name: FailureRoute } | undefined;
-  // The status line of the engine's latest walk for a provider and the
-  // instance it walked, where routes are per provider (desktop main).
-  walk?(service: AppService): { instanceId: string; status: RouteStartupStatus } | undefined;
+  // The status line of the engine's latest walk for a provider, the instance
+  // it walked and its place in main's sequence of walk progress, where
+  // routes are per provider (desktop main).
+  walk?(service: AppService): { instanceId: string; status: RouteStartupStatus; progress: number } | undefined;
+  // A provider read failed: the network error of the provider's latest
+  // request that failed since `since` (wall clock) as transport evidence,
+  // where main sees the requests (desktop).
+  evidence?(service: AppService, since: number): Promise<RouteTransportEvidence | undefined>;
+  // That read's route (`ordinal` of the instance's routes) was unavailable:
+  // main walks on from the instance's next route. False when it does not.
+  advance?(instanceId: string, service: AppService, ordinal: number): Promise<boolean>;
   // Whether this app runs saved routes (the desktop app).
   readonly runsSavedRoutes: boolean;
   // An account or catalog operation of an instance, bound to its current

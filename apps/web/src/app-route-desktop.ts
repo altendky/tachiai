@@ -3,7 +3,7 @@ import type { AppRouteSummary } from './app-route-store';
 import type { AppProvider, AppService } from './app-config';
 import { AppRouteRun, type AppRouteAdmission, type AppRoutes, type AppRouteStartup } from './app-route-run';
 import type { RunEffect, RunFeedView } from './route-engine-host';
-import type { FailureRoute, RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
+import type { FailureRoute, RouteStartupStatus, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
 
 // The desktop app's routes bridge (apps/desktop/src/preload.cts). Saved routes
 // live in the desktop main process, encrypted with OS storage; this page only
@@ -19,6 +19,8 @@ interface DesktopRouteBridge {
   settings(instances: unknown): Promise<unknown>;
   ready(provider: AppService): Promise<unknown>;
   current(): Promise<unknown>;
+  evidence?(provider: AppService, since: number): Promise<unknown>;
+  advance?(instanceId: string, provider: AppService, ordinal: number): Promise<unknown>;
   bind(instanceId: string, provider: AppService): Promise<unknown>;
   check(binding: number): Promise<unknown>;
   unbind(binding: number): Promise<unknown>;
@@ -72,11 +74,16 @@ const startupStatus = (value: unknown): RouteStartupStatus | undefined => {
     default: return record(value, ['kind']) ? status : undefined;
   }
 };
-const walkStatus = (value: unknown): { instanceId: string; status: RouteStartupStatus } | undefined => {
-  if (!record(value, ['instanceId', 'status']) || !uuid(value.instanceId)) return undefined;
+const walkStatus = (value: unknown): { instanceId: string; status: RouteStartupStatus; progress: number } | undefined => {
+  if (!record(value, ['instanceId', 'status', 'progress']) || !uuid(value.instanceId) || !Number.isSafeInteger(value.progress) || (value.progress as number) < 1) return undefined;
   const status = startupStatus(value.status);
-  return status && { instanceId: value.instanceId, status };
+  return status && { instanceId: value.instanceId, status, progress: value.progress as number };
 };
+const TRANSPORT_FAILURES = new Set<RouteTransportEvidence['failure']>(['dns', 'connect', 'timeout', 'tls', 'cancelled', 'unknown']);
+const PHASES = new Set<RouteTransportEvidence['phase']>(['unknown', 'dns', 'connect', 'tls', 'request', 'response']);
+const transportEvidence = (value: unknown): RouteTransportEvidence | undefined =>
+  record(value, ['failure', 'phase', 'localCancellation']) && TRANSPORT_FAILURES.has(value.failure as never) && PHASES.has(value.phase as never) &&
+  typeof value.localCancellation === 'boolean' ? value as unknown as RouteTransportEvidence : undefined;
 
 // The route store, and the route engine in main, when the desktop bridge exists.
 export class DesktopAppRoutes implements AppRoutes {
@@ -85,7 +92,7 @@ export class DesktopAppRoutes implements AppRoutes {
   private offered: readonly AppRouteKind[] = [];
   private reported?: { key: string; sent: Promise<void> };
   private routes: Partial<Record<AppService, { route: string; name: FailureRoute }>> = {};
-  private walks: Partial<Record<AppService, { instanceId: string; status: RouteStartupStatus }>> = {};
+  private walks: Partial<Record<AppService, { instanceId: string; status: RouteStartupStatus; progress: number }>> = {};
   readonly runsSavedRoutes = true;
   private readonly listeners = new Set<() => void>();
   private readonly runs = new Map<number, AppRouteRun>();
@@ -157,7 +164,16 @@ export class DesktopAppRoutes implements AppRoutes {
   // its traffic; its walk decides which.
   configured(provider: AppProvider): boolean { return provider.routes.length > 0; }
   current(service: AppService): { route: string; name: FailureRoute } | undefined { return this.routes[service]; }
-  walk(service: AppService): { instanceId: string; status: RouteStartupStatus } | undefined { return this.walks[service]; }
+  walk(service: AppService): { instanceId: string; status: RouteStartupStatus; progress: number } | undefined { return this.walks[service]; }
+  async evidence(service: AppService, since: number): Promise<RouteTransportEvidence | undefined> {
+    try {
+      const result = await this.bridge.evidence?.(service, since);
+      return record(result, ['ok', 'evidence']) && result.ok === true ? transportEvidence(result.evidence) : undefined;
+    } catch { return undefined; }
+  }
+  async advance(instanceId: string, service: AppService, ordinal: number): Promise<boolean> {
+    try { return ok(await this.bridge.advance?.(instanceId, service, ordinal)); } catch { return false; }
+  }
   // Waits until main carries this provider's traffic through its route.
   async ready(service: AppService): Promise<boolean> {
     try { return ok(await this.bridge.ready(service)); } catch { return false; }

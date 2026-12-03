@@ -129,7 +129,9 @@ test('the routes bridge answers only the app window top frame, with exact argume
     remove: async id => (calls.push(['remove', id]), 'removed') };
   const routes = { settings: async value => { calls.push(['settings', value]); }, ready: async (...args) => (calls.push(['ready', ...args]), true),
     current: () => ({ abema: null, twitch: null }),
-    walkStatuses: () => ({ abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' } }, twitch: null }), bind: async (...args) => (calls.push(['bind', ...args]), 3), check: async (...args) => (calls.push(['check', ...args]), true),
+    readEvidence: async (...args) => (calls.push(['evidence', ...args]), { failure: 'dns', phase: 'dns', localCancellation: false }),
+    advance: (...args) => (calls.push(['advance', ...args]), true),
+    walkStatuses: () => ({ abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' }, progress: 3 }, twitch: null }), bind: async (...args) => (calls.push(['bind', ...args]), 3), check: async (...args) => (calls.push(['check', ...args]), true),
     unbind: (...args) => { calls.push(['unbind', ...args]); }, release: prefix => { calls.push(['release', prefix]); },
     startup: async (key, instances, progress) => { calls.push(['startup', key, instances]); progress(instances[0].instanceId, { kind: 'waitingForRoute' }, false); return [{ instanceId: instances[0].instanceId, scope: 4 }]; },
     play: (owner, startup, feeds, sink) => { calls.push(['play', owner, startup, feeds]); sink(9).effects([{ kind: 'notice' }]); return 9; },
@@ -150,8 +152,14 @@ test('the routes bridge answers only the app window top frame, with exact argume
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.kinds)(app), ['socks5', 'wireguard']);
   // Each provider's route, and its latest walk for Connection.
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.current)(app), { abema: null, twitch: null,
-    walks: { abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' } }, twitch: null } });
+    walks: { abema: { instanceId: 'a0000000-0000-4000-8000-000000000001', status: { kind: 'allFailed' }, progress: 3 }, twitch: null } });
   assert.deepEqual(calls, [['list'], ['add', 'Name', 'http://127.0.0.1:9'], ['remove', id], ['settings', instances], ['ready', 'abema']]);
+  calls.length = 0;
+  // A failed read's evidence by provider and time only, and its walk on to the next route.
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.evidence)(app, 'twitch', 1700000000000),
+    { ok: true, evidence: { failure: 'dns', phase: 'dns', localCancellation: false } });
+  assert.deepEqual(await handlers.get(ROUTE_CHANNELS.advance)(app, instance, 'twitch', 1), { ok: true });
+  assert.deepEqual(calls, [['evidence', 'twitch', 1700000000000], ['advance', instance, 'twitch', 1]]);
   calls.length = 0;
   // Bindings, Watch's startup and its run belong to the window that made them.
   assert.deepEqual(await handlers.get(ROUTE_CHANNELS.bind)(app, instance, 'twitch'), { ok: true, binding: 3 });
@@ -194,7 +202,10 @@ test('the routes bridge answers only the app window top frame, with exact argume
     [ROUTE_CHANNELS.remove, app, 'id'], [ROUTE_CHANNELS.remove, app],
     [ROUTE_CHANNELS.ready, app, 'other'], [ROUTE_CHANNELS.ready, app, 'abema', id], [ROUTE_CHANNELS.ready, app],
     [ROUTE_CHANNELS.settings, app, [{ id: instance, service: 'abema', routes: ['direct'] }]], [ROUTE_CHANNELS.settings, app, instances, 'extra'],
-    [ROUTE_CHANNELS.current, app, 'extra'], [ROUTE_CHANNELS.bind, app, 'x', 'twitch'], [ROUTE_CHANNELS.bind, app, instance, 'other'],
+    [ROUTE_CHANNELS.current, app, 'extra'], [ROUTE_CHANNELS.evidence, app, 'abema'], [ROUTE_CHANNELS.evidence, app, 'other', 1],
+    [ROUTE_CHANNELS.evidence, app, 'abema', 'https://owned-abema.localhost/'], [ROUTE_CHANNELS.evidence, app, 'abema', 1.5],
+    [ROUTE_CHANNELS.advance, app, instance, 'abema'], [ROUTE_CHANNELS.advance, app, 'x', 'abema', 1], [ROUTE_CHANNELS.advance, app, instance, 'abema', 0],
+    [ROUTE_CHANNELS.bind, app, 'x', 'twitch'], [ROUTE_CHANNELS.bind, app, instance, 'other'],
     [ROUTE_CHANNELS.check, app, 0], [ROUTE_CHANNELS.check, app, '3'], [ROUTE_CHANNELS.unbind, app, -1],
     [ROUTE_CHANNELS.startup, app, 'token', [{ instanceId: instance, service: 'abema' }]], [ROUTE_CHANNELS.startup, app, token, []],
     [ROUTE_CHANNELS.cancel, app, 'token'], [ROUTE_CHANNELS.play, app, token, [{ feed: 3, instanceId: instance, service: 'abema' }]],

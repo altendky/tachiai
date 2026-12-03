@@ -10,7 +10,7 @@ import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series'
 import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
 import { routeStartupStatusText } from './app-route-text';
-import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress } from '../../../build/core/web/tachiai_core_web.js';
+import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
 
 const messages = {
   disconnected: 'Not connected', restoring: 'Reading saved Twitch account…', requesting: 'Requesting Twitch activation…',
@@ -28,8 +28,9 @@ function status(value: TwitchAppAccountObservation) {
 }
 
 // The shared core's startup status (route_startup_status), as Android's
-// providerStartupStatus reads it.
-type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus'>;
+// providerStartupStatus reads it, and whether a rejection may try the next
+// route (startup_rejection_retryable).
+type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'startupRejectionRetryable'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -45,8 +46,9 @@ function loadStartupCore(): Promise<StartupCore> {
 // (AbemaChannelStartupObservation, twitchStartupRejection): its phase and,
 // once it stopped, the closed reason.
 type StartupRead = { phase: RouteStartupPhase; failure?: ProviderStartupFailure };
-// Android's rejection for a failed ABEMA read. This page sees no transport
-// evidence, only that the request failed.
+// Android's rejection for a request that failed with transport evidence.
+const transportFailure = (evidence: RouteTransportEvidence): ProviderStartupFailure => evidence.failure === 'tls' ? 'tls' : 'transport';
+// Android's rejection for a failed ABEMA read, without transport evidence.
 function abemaStartupFailure(error: unknown): ProviderStartupFailure {
   if (!(error instanceof AbemaAppChannelError)) return 'unknown';
   if (error.category === 'CLEANUP_FAILED') return 'cleanupUnconfirmed';
@@ -81,7 +83,13 @@ function twitchStartupRead(value: TwitchAppAccountObservation, started: boolean)
 export class BrowserAppAccounts implements AppAccounts {
   private readonly store: TwitchAppAccountStorage;
   // `started`: the account's first check over the instance's route has begun.
-  private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string; admission?: AppRouteAdmission; started: boolean }>();
+  // `read`: the transport evidence of its latest request, if that failed.
+  private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string; admission?: AppRouteAdmission; started: boolean;
+    read: { evidence?: RouteTransportEvidence } }>();
+  // Instances whose read showed their route unavailable, while main walks on
+  // from their next route (desktop): the route that failed, and main's walk
+  // progress before it.
+  private readonly moving = new Map<string, { route: string; ordinal: number; name: RouteStartupProgress['route']; after: number; routes: string }>();
   private readonly providers = new Map<string, AppProvider>();
   // An ABEMA instance's public catalog, whether its route has carried a
   // provider read yet (the route startup status Connection shows) or the
@@ -107,6 +115,7 @@ export class BrowserAppAccounts implements AppAccounts {
     twitch?: TwitchAppAccountStorage } = {}) {
     this.store = dependencies.twitch ?? new TwitchAppAccountStore();
     this.loadCore();
+    dependencies.routes?.subscribe(() => this.routesChanged());
     document.addEventListener('visibilitychange', this.schedule);
     window.addEventListener('pageshow', this.schedule);
     window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });
@@ -129,7 +138,7 @@ export class BrowserAppAccounts implements AppAccounts {
   };
   subscribe(changed: () => void) { this.listeners.add(changed); return () => { this.listeners.delete(changed); }; }
   suspend() {
-    this.admitted = false; clearTimeout(this.poll); this.providers.clear();
+    this.admitted = false; clearTimeout(this.poll); this.providers.clear(); this.moving.clear();
     for (const entry of this.entries.values()) { entry.off(); entry.admission?.close(); void entry.account.dispose(); }
     this.entries.clear();
     for (const entry of this.abema.values()) { entry.catalog.close(); entry.series.close(); entry.admission?.close(); } this.abema.clear();
@@ -137,6 +146,8 @@ export class BrowserAppAccounts implements AppAccounts {
   sync(providers: readonly AppProvider[]) {
     this.admitted = true; this.loadCore();
     this.providers.clear(); for (const provider of providers) this.providers.set(provider.id, structuredClone(provider));
+    // A changed route list ends a walk on from a failed read.
+    for (const [id, moving] of this.moving) if (JSON.stringify(this.providers.get(id)?.routes) !== moving.routes) this.moving.delete(id);
     for (const [id, entry] of this.abema) {
       const provider = this.providers.get(id);
       if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); entry.series.close(); entry.admission?.close(); this.abema.delete(id); }
@@ -163,10 +174,12 @@ export class BrowserAppAccounts implements AppAccounts {
       // Each of the account's requests is admitted over the instance's
       // current route first; none is sent over another route.
       const usable = this.configured(provider), admission = usable ? this.dependencies.routes?.admission(provider.id, 'twitch') : undefined;
-      const routed = admission ? this.routed(admission) : undefined;
+      const read: { evidence?: RouteTransportEvidence } = {};
+      const routed = admission ? this.routed(admission, read) : undefined;
       const account = this.dependencies.createAccount?.(provider.id, this.store, routed) ??
         new TwitchAppAccount(provider.id, { store: this.store, ...(routed ? { fetch: routed(createClosedBrowserFetch(admittedTwitchAppApi)) } : {}) });
-      const entry = { account, off: account.subscribe(this.changed), routes: JSON.stringify(provider.routes), admission, started: false };
+      const entry = { account, off: account.subscribe(() => { this.twitchSettled(provider.id); this.changed(); }), routes: JSON.stringify(provider.routes),
+        admission, started: false, read };
       this.entries.set(provider.id, entry);
       const owned = () => this.entries.get(provider.id)?.account === account;
       void (prior.get(provider.id) ?? Promise.resolve()).then(async () => {
@@ -189,7 +202,9 @@ export class BrowserAppAccounts implements AppAccounts {
   // An instance's account transport: each request is admitted over the
   // instance's current route first, and refused, never sent over another
   // route, while that route does not carry it or after its routes changed.
-  private routed(admission: AppRouteAdmission): (transport: typeof fetch) => typeof fetch {
+  // A request that fails keeps its network error as transport evidence
+  // (desktop), before the account hears of the failure.
+  private routed(admission: AppRouteAdmission, read: { evidence?: RouteTransportEvidence }): (transport: typeof fetch) => typeof fetch {
     return transport => async (input, init) => {
       const signal = init?.signal ?? undefined;
       let abort = () => {};
@@ -199,8 +214,62 @@ export class BrowserAppAccounts implements AppAccounts {
         admission.admit(signal).then(resolve, () => resolve(false));
       }).finally(() => signal?.removeEventListener('abort', abort));
       if (!ready || signal?.aborted) throw new TypeError('Route unavailable');
-      return transport(input, init);
+      read.evidence = undefined;
+      const since = Date.now();
+      try { return await transport(input, init); } catch (error) {
+        if (!signal?.aborted) read.evidence = await this.dependencies.routes?.evidence?.('twitch', since);
+        throw error;
+      }
     };
+  }
+  // A Twitch account check that could not reach Twitch, with evidence that
+  // its route was unavailable, moves on as Android's walk does.
+  private twitchSettled(id: string) {
+    const entry = this.entries.get(id), provider = this.providers.get(id), evidence = entry?.read.evidence;
+    if (!entry || !provider || !evidence) return;
+    const value = entry.account.observe();
+    if (value.state !== 'failed' || value.reason !== 'network') return;
+    entry.read.evidence = undefined;
+    void this.moveOn(provider, evidence);
+  }
+  // A read over the provider's route failed with this evidence. When the
+  // core says the route itself was unavailable (startup_rejection_retryable:
+  // DNS, connect or pre-TLS timeout), main walks on from the instance's next
+  // route, and the line follows that walk; after the last route it is
+  // exhausted. Anything else stops at this route.
+  private async moveOn(provider: AppProvider, evidence: RouteTransportEvidence) {
+    const routes = this.dependencies.routes, current = routes?.current(provider.service);
+    if (!routes?.advance || !routes.walk || !current || this.moving.has(provider.id)) return;
+    let core: StartupCore;
+    try { core = await loadStartupCore(); } catch { return; }
+    if (!core.startupRejectionRetryable({ reason: transportFailure(evidence), transport: evidence })) return;
+    const ordinal = provider.routes.indexOf(current.route) + 1, configured = this.providers.get(provider.id);
+    if (!ordinal || !configured || JSON.stringify(configured.routes) !== JSON.stringify(provider.routes)) return;
+    if (this.moving.has(provider.id) || routes.current(provider.service)?.route !== current.route) return;
+    const moving = { route: current.route, ordinal, name: current.name, after: routes.walk(provider.service)?.progress ?? 0, routes: JSON.stringify(provider.routes) };
+    this.moving.set(provider.id, moving); this.changed();
+    if (!await routes.advance(provider.id, provider.service, ordinal) && this.moving.get(provider.id) === moving) { this.moving.delete(provider.id); this.changed(); }
+  }
+  // Once main's walk moves the provider to another route, the instance reads
+  // again over it, as Android's walk reads the provider on each route. The
+  // binding to the old route is dropped first, so the read binds anew.
+  private routesChanged() {
+    const before = this.moving.size;
+    for (const [id, moving] of [...this.moving]) {
+      const provider = this.providers.get(id), current = provider && this.dependencies.routes?.current(provider.service);
+      if (!provider) { this.moving.delete(id); continue; }
+      if (!current || current.route === moving.route) continue;
+      this.moving.delete(id);
+      if (provider.service === 'twitch') {
+        const entry = this.entries.get(id);
+        if (entry) void (entry.admission?.admit() ?? Promise.resolve(true)).then(() => { if (this.entries.get(id) === entry) return entry.account.check(); });
+      } else {
+        const entry = this.abema.get(id);
+        if (entry) { entry.state = 'trying'; void (entry.admission?.admit() ?? Promise.resolve(true)).then(() =>
+          this.publicAbema(provider, catalog => catalog.browse({ collection: 'channels' }, undefined, new AbortController().signal))).catch(() => {}); }
+      }
+    }
+    if (this.moving.size !== before) this.changed();
   }
   // A deleted instance's Forget: it invalidates the account at once, so an
   // in-flight connect, poll or check cannot save, then clears the saved record.
@@ -268,7 +337,14 @@ export class BrowserAppAccounts implements AppAccounts {
     // A browser runs no saved route, so its walk skips every route but a
     // configured System network (D4): without one, none could be tried.
     if (!this.configured(provider)) return line({ phase: 'failed', failure: 'configurationUnavailable', exhausted: true });
-    const routes = this.dependencies.routes, current = routes?.current(provider.service);
+    const routes = this.dependencies.routes, current = routes?.current(provider.service), moving = this.moving.get(provider.id);
+    if (moving) {
+      // Main walks on from the instance's next route: its walk's line, once
+      // that walk has begun; until then, the route whose read just failed.
+      const walk = routes?.walk?.(provider.service);
+      return walk && walk.instanceId === provider.id && walk.progress > moving.after ? routeStartupStatusText(walk.status)
+        : line({ phase: 'trying', ordinal: moving.ordinal, route: moving.name });
+    }
     let ordinal: number, name: RouteStartupProgress['route'];
     if (current) {
       // The provider's one route in the desktop app (UX-014), once it
@@ -324,6 +400,7 @@ export class BrowserAppAccounts implements AppAccounts {
     if (entry.admission && !await entry.admission.admit()) throw Error('Provider connection unavailable.');
     if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
     if (entry.state !== 'verified') { entry.state = 'trying'; this.changed(); }
+    const since = Date.now();
     try {
       const result = await run(entry.catalog);
       if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
@@ -333,10 +410,19 @@ export class BrowserAppAccounts implements AppAccounts {
       // nothing about the route. Any other failure stops the first read, as
       // Android's startup does; once a read has used the route, a later
       // failure is the catalog's own and the route stays in use.
+      // A request that could not reach ABEMA is classified by its network
+      // error (desktop), which may move the read to the next route.
       const category = error instanceof AbemaAppChannelError ? error.category : undefined;
       if (entry.state === 'verified' || this.abema.get(provider.id) !== entry) throw error;
-      if (!['INVALID_INPUT', 'NOT_FOUND', 'CANCELLED'].includes(category ?? '')) { entry.state = 'failed'; entry.failure = abemaStartupFailure(error); this.changed(); }
-      else if (entry.state === 'trying') { entry.state = 'idle'; this.changed(); }
+      if (['INVALID_INPUT', 'NOT_FOUND', 'CANCELLED'].includes(category ?? '')) {
+        if (entry.state === 'trying') { entry.state = 'idle'; this.changed(); }
+        throw error;
+      }
+      const evidence = category === 'NETWORK_FAILED' && (error as AbemaAppChannelError).httpStatus === undefined
+        ? await this.dependencies.routes?.evidence?.('abema', since) : undefined;
+      if (this.abema.get(provider.id) !== entry || (entry.state as string) === 'verified') throw error;
+      entry.state = 'failed'; entry.failure = evidence ? transportFailure(evidence) : abemaStartupFailure(error); this.changed();
+      if (evidence) void this.moveOn(provider, evidence);
       throw error;
     }
   }

@@ -808,11 +808,15 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     // Each provider request records whether the desktop route was ready when it was sent.
     const transport = f.options.fetch, route = crypto.randomUUID();
     f.sent = []; f.routeReady = true; f.readies = []; f.current = { route, name: { kind: 'imported', title: 'Japan' } };
-    f.options.fetch = async (input: string, init: RequestInit) => { f.sent.push(new URL(input).pathname + ' ' + f.routeReady); return transport(input, init); };
+    f.listeners = new Set(); f.advanced = [];
+    f.options.fetch = async (input: string, init: RequestInit) => {
+      f.sent.push(new URL(input).pathname + ' ' + f.routeReady); if (f.unreachable) throw new TypeError('Failed to fetch'); return transport(input, init);
+    };
     // The route engine in main: the instance's route carries Twitch, and
     // each request is admitted over it first.
     f.routes = { runsSavedRoutes: true, configured: (provider: { routes: string[] }) => provider.routes.length > 0, name: (id: string) => id === route ? 'Japan' : undefined,
-      current: () => f.current, walk: () => f.walk, subscribe: () => () => {},
+      current: () => f.current, walk: () => f.walk, subscribe: (listener: () => void) => { f.listeners.add(listener); return () => f.listeners.delete(listener); },
+      evidence: async () => f.evidence, advance: async (...args: unknown[]) => { f.advanced.push(args); return true; },
       ready: async (service: string) => { f.readies.push(service + ' ready'); return f.routeReady; },
       admission: (instanceId: string, service: string) => ({ admit: async () => { f.readies.push(service + ' ' + (instanceId === f.id)); return f.routeReady; }, close() {} }) };
     const create = (routed: boolean) => (id: string, store: unknown, wrap?: (transport: typeof fetch) => typeof fetch) => {
@@ -849,6 +853,26 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
   });
   expect(down).toMatchObject({ checked: 'failed', view: { status: 'Twitch could not be reached. Check the connection and retry.', connected: false, saved: true },
     lookup: 'refused', sent: [], untouched: true, connection: 'Connection stopped', discover: false });
+  // On desktop a check whose request failed with route-unavailability
+  // evidence walks on to the next route, then checks again over it.
+  const moved = await page.evaluate(async () => {
+    const f = (window as any).accountTest; f.routeReady = true; f.unreachable = true;
+    f.evidence = { failure: 'dns', phase: 'dns', localCancellation: false };
+    const checked = await f.peers[0].check();
+    for (let i = 0; i < 100 && !f.advanced.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const lines = [f.manager.connectionStatus(f.provider)];
+    f.walk = { instanceId: f.id, status: { kind: 'trying', ordinal: 2, count: 2, route: { kind: 'systemNetwork' } }, progress: 1000 };
+    lines.push(f.manager.connectionStatus(f.provider));
+    f.unreachable = false; f.current = { route: 'system', name: { kind: 'systemNetwork' } };
+    f.walk = { instanceId: f.id, status: { kind: 'using', route: { kind: 'systemNetwork' } }, progress: 1001 };
+    for (const listener of f.listeners) listener();
+    for (let i = 0; i < 100 && f.manager.connectionStatus(f.provider) !== 'Using System network'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    lines.push(f.manager.connectionStatus(f.provider));
+    f.current = { route: f.provider.routes[0], name: { kind: 'imported', title: 'Japan' } }; f.walk = undefined; f.evidence = undefined;
+    return { checked, advanced: [...f.advanced], lines };
+  });
+  expect(moved).toEqual({ checked: 'failed', advanced: [[await page.evaluate(() => (window as any).accountTest.id), 'twitch', 1]],
+    lines: ['Trying 1 of 2 · Japan', 'Trying 2 of 2 · System network', 'Using System network'] });
   // A browser has no route transport: with only a saved route it keeps its
   // message and sends nothing, and its walk finds no route it can run.
   const browser = await page.evaluate(async () => {

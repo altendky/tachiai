@@ -160,7 +160,7 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
-        .toEqual(['add', 'bind', 'cancel', 'check', 'current', 'event', 'kinds', 'list', 'listen', 'play', 'ready', 'remove', 'settings', 'startup', 'stop',
+        .toEqual(['add', 'advance', 'bind', 'cancel', 'check', 'current', 'event', 'evidence', 'kinds', 'list', 'listen', 'play', 'ready', 'remove', 'settings', 'startup', 'stop',
           'subscribe', 'unbind']);
       expect(await bridge(page, 'kinds')).toEqual(expectedKinds);
       // Unpackaged runs have no update feed, so the streams screen offers no check.
@@ -574,8 +574,14 @@ test.describe('desktop routes', () => {
       expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
 
       proxy.answer.status = 502;
+      const since = Date.now();
       expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
       expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1', 'CONNECT owned-abema.localhost:443 HTTP/1.1']);
+      // The page's failed read gets that request's network error as its
+      // route's transport evidence (the route refused the tunnel: connect),
+      // never its URL; another provider has none.
+      expect(await bridge(page, 'evidence', 'abema', since)).toEqual({ ok: true, evidence: { failure: 'connect', phase: 'connect', localCancellation: false } });
+      expect(await bridge(page, 'evidence', 'twitch', since)).toEqual({ ok: true, evidence: null });
       expect(direct.state.connections).toBe(0);
       // An unrouted host goes direct through the dispatcher, never through the route.
       expect(await routedFetch(app, `https://127.0.0.1:${directPort}/route-check`)).toBe('failed');

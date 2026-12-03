@@ -575,7 +575,7 @@ those tests assert:
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes, English) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
-| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
 | Constants | `timing_constants` | Android's constants, checked equal by `TimingTextConformanceTest` |
 
@@ -590,6 +590,14 @@ cryptography dependency. `NativeMixedPair` keeps its transactions: dispatch,
 admission, session identity, holds and resumes, its status text and the
 reasons a held skip refused, while the rules it judges each poll by are the
 core's.
+
+The Timing panel's requested total ("Requested A relative to B") is the sum
+of the movements the viewer asked for, kept by each platform's pair
+(`NativeMixedPair`, `pair.ts`). What a dispatched pair offset command adds to
+it is `pair_offset_requested_delta_ms`: its movement, except a recovery after
+a feed moved on its own, which restores the relationship and adds nothing
+(user, 2026-12-03). A Timing step that adjusts a recovery while it builds
+delay adds only the step.
 
 The web viewer takes its replay and live transport and remembered replay
 positions from these exports (#956): `viewer-transport.ts` maps players and

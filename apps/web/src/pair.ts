@@ -9,7 +9,7 @@ import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSa
 import { replayResumeText } from './timing-text';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
 import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairSkipPlan, PlaybackItem,
-  PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+  PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -808,7 +808,10 @@ export class PairFixture {
     if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') {
       settle('unavailable', false); this.publish(); return 'unavailable';
     }
-    const adjustment = this.adjustment + deltaMs;
+    // A pair offset command adds what the core's rule says to the requested
+    // total: a recovery restores the relationship and adds nothing.
+    const adjustment = !Number.isSafeInteger(deltaMs) ? NaN : this.adjustment + (command ?
+      this.core.pairOffsetRequestedDeltaMs(command.origin.toLowerCase() as PairOffsetCommandOrigin, deltaMs) : deltaMs);
     if (!Number.isSafeInteger(deltaMs) || !Number.isSafeInteger(adjustment)) {
       this.status = 'invalid'; settle('invalid', false); this.publish(); return 'invalid';
     }

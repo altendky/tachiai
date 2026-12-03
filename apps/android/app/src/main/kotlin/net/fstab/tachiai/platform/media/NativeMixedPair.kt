@@ -79,9 +79,10 @@ internal class NativeMixedPair(
     // hold began; only progress within each clock is compared. movementMs and
     // deltaMs change when Timing steps adjust the build. resumeClockMs is set
     // once the held feed has been sought to its target and asked to play.
+    // requestedMs is what completing it adds to the requested total.
     private class DelayBuild(val side: NativeMixedSide, val held: NativePairMember, val peer: NativePairMember,
-        var movementMs: Long, var deltaMs: Long, val heldClockMs: Long, val peerClockMs: Long, val peerLive: Boolean,
-        val startedMs: Long, val generation: Long) {
+        var movementMs: Long, var deltaMs: Long, var requestedMs: Long, val heldClockMs: Long, val peerClockMs: Long,
+        val peerLive: Boolean, val startedMs: Long, val generation: Long) {
         var remainingMs = -movementMs
         var resumeClockMs: Long? = null
         var resumeStartedMs = 0L
@@ -356,7 +357,7 @@ internal class NativeMixedPair(
             val build = nativeDelayBuildPlan(sa, sb, deltaMs)
             lastDelayBuildPlan = build
             when (build.outcome) {
-                NativeDelayBuildOutcome.BUILD -> return startDelayBuild(build)
+                NativeDelayBuildOutcome.BUILD -> return startDelayBuild(build, build.deltaMs)
                 NativeDelayBuildOutcome.NOT_PLAYING -> {
                     status = DELAY_BUILD_NEEDS_PLAYBACK
                     return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
@@ -381,7 +382,7 @@ internal class NativeMixedPair(
     // Building delay (#618): use the history the feed to delay already has,
     // then hold it on that frame for the rest; the other feed and its audio
     // play on.
-    private fun startDelayBuild(plan: NativeDelayBuildPlan): NativeSeekPlan {
+    private fun startDelayBuild(plan: NativeDelayBuildPlan, requestedMs: Long): NativeSeekPlan {
         val side = checkNotNull(plan.side)
         val peerSide = if (side == NativeMixedSide.A) NativeMixedSide.B else NativeMixedSide.A
         val held = member(side)
@@ -432,8 +433,8 @@ internal class NativeMixedPair(
                 return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
             }
         }
-        delayPending = DelayBuild(side, held, peer, plan.movementMs, plan.deltaMs, heldClock, peerClock, peerLive,
-            clockMs(), expected).also { it.remainingMs = -plan.movementMs - recorded }
+        delayPending = DelayBuild(side, held, peer, plan.movementMs, plan.deltaMs, requestedMs, heldClock, peerClock,
+            peerLive, clockMs(), expected).also { it.remainingMs = -plan.movementMs - recorded }
         busy = true
         status = "Building delay for $side; $peerSide keeps playing."
         return NativeSeekPlan(NativeSeekOutcome.REQUESTED)
@@ -460,9 +461,11 @@ internal class NativeMixedPair(
         val build = delayPending ?: return NativeDelayBuildAdjustment.NOT_BUILDING
         if (closed || build.resumeClockMs != null || deltaMs == 0L) return NativeDelayBuildAdjustment.UNAVAILABLE
         val total: Long
+        val requested: Long
         val movement: Long
         try {
             total = Math.addExact(build.deltaMs, deltaMs)
+            requested = Math.addExact(build.requestedMs, deltaMs)
             movement = if (build.side == NativeMixedSide.A) total else Math.negateExact(total)
         } catch (_: ArithmeticException) { return NativeDelayBuildAdjustment.UNAVAILABLE }
         val heldValue = snapshot(build.held)
@@ -487,6 +490,7 @@ internal class NativeMixedPair(
         }
         build.movementMs = movement
         build.deltaMs = total
+        build.requestedMs = requested
         build.remainingMs = need.coerceAtLeast(0)
         status = if (need > 0) "Building delay for ${build.side}: ${formatDelayBuildRemaining(need)} to go."
             else "Building delay for ${build.side}: resuming."
@@ -549,7 +553,7 @@ internal class NativeMixedPair(
     private fun completeDelayBuild(build: DelayBuild): NativeDelayBuildEnd {
         delayPending = null
         busy = false
-        try { requestedAdjustmentMs = Math.addExact(requestedAdjustmentMs, build.deltaMs) }
+        try { requestedAdjustmentMs = Math.addExact(requestedAdjustmentMs, build.requestedMs) }
         catch (_: ArithmeticException) { requestedAdjustmentValid = false }
         recordSettlement(build.deltaMs)
         val message = "Delay built; ${build.side} resumed."
@@ -666,8 +670,10 @@ internal class NativeMixedPair(
     }
 
     // User-marked alignment may split an exact movement across both windows.
-    // No other timing control acquires this composite behavior.
-    fun alignRelative(deltaMs: Long): NativeSeekPlan {
+    // No other timing control acquires this composite behavior. requestedDeltaMs
+    // is what it adds to the requested total: a pair offset recovery restores
+    // the relationship and adds nothing (the shared core's rule).
+    fun alignRelative(deltaMs: Long, requestedDeltaMs: Long = deltaMs): NativeSeekPlan {
         if (closed || busy) return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         lastAlignmentPlan = null
         val began = generation
@@ -687,7 +693,7 @@ internal class NativeMixedPair(
             val build = nativeDelayBuildPlan(sa, sb, deltaMs)
             lastDelayBuildPlan = build
             when (build.outcome) {
-                NativeDelayBuildOutcome.BUILD -> return startDelayBuild(build)
+                NativeDelayBuildOutcome.BUILD -> return startDelayBuild(build, requestedDeltaMs)
                 NativeDelayBuildOutcome.NOT_PLAYING -> {
                     status = DELAY_BUILD_NEEDS_PLAYBACK
                     return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
@@ -707,7 +713,7 @@ internal class NativeMixedPair(
             } ?: "Marked alignment refused: ${initial.outcome}."
             return NativeSeekPlan(initial.outcome)
         }
-        val adjustment = try { Math.addExact(requestedAdjustmentMs, deltaMs) }
+        val adjustment = try { Math.addExact(requestedAdjustmentMs, requestedDeltaMs) }
             catch (_: ArithmeticException) { return NativeSeekPlan(NativeSeekOutcome.OUTSIDE_WINDOW) }
         val resume = sa?.playWhenReady == true && sb?.playWhenReady == true
         val expected = began + 1

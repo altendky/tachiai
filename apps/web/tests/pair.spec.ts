@@ -537,6 +537,39 @@ test('a refused Advance holds nothing and the pair plays on (#973)', async ({ pa
   expect(result.state.requestedAdjustmentMs).toBe(0);
 });
 
+// The requested total shows what was asked for (user, 2026-12-03). A pair
+// offset recovery after a feed moved on its own dispatches a RECOVERY command
+// through the same marked alignment (Android's PairOffsetDeviationGuard; the
+// web guard is #1034); the core's rule leaves the total unchanged.
+test('a recovery after a feed moved on its own leaves the requested total as requested', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  await pause(page);
+  expect(await page.evaluate(() => window.pair.advance('A', 1000))).toBe('completed');
+  expect((await page.evaluate(() => window.pair.observe())).requestedAdjustmentMs).toBe(1000);
+  const result = await page.evaluate(async () => {
+    const pair = window.pair as any, a = pair.slots.A.current, b = pair.slots.B.current;
+    const gap = () => a.observe().positionMs - b.observe().positionMs;
+    const applied = gap();
+    // A slips 5 s on its own.
+    const seeked = new Promise(resolve => a.video.addEventListener('seeked', resolve, { once: true }));
+    a.video.currentTime += 5;
+    await seeked;
+    const slipped = gap();
+    const recovery = { id: 1, origin: 'RECOVERY', token: {}, deltaMs: -5000, targetEnabled: true, targetOffsetMs: 1000, fallbackOffsetMs: 1000 };
+    const outcome = await pair.adjust('align', recovery.deltaMs, recovery);
+    const state = pair.observe();
+    return { applied, slipped, restored: gap(), outcome, total: state.requestedAdjustmentMs, valid: state.adjustmentValid };
+  });
+  expect(result.outcome).toBe('completed');
+  expect(Math.abs(result.slipped - result.applied - 5000)).toBeLessThanOrEqual(100);
+  expect(Math.abs(result.restored - result.applied)).toBeLessThanOrEqual(200);
+  // 1.0 s as requested, not -4.0 s.
+  expect(result.total).toBe(1000);
+  expect(result.valid).toBe(true);
+  await expect(page.locator('#adjustment')).toHaveText('Requested A relative to B: 1.0 s (not measured).');
+});
+
 test('Advance moves the feed that keeps more live-window headroom, not always the named one (#973)', async ({ page }) => {
   await watch(page);
   await playing(page);

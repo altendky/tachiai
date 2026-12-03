@@ -1,0 +1,32 @@
+[package]
+name = "tachiai-model"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+description = "Typed setup and account records for Tachiai applications, with one canonical form"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/altendky/tachiai"
+readme = "README.md"
+
+[features]
+# Generated Kotlin/Swift bindings through UniFFI (see tachiai-core).
+uniffi = ["dep:uniffi"]
+# WebAssembly exports exchanging plain JavaScript objects, with TypeScript types.
+wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:tsify"]
+
+[dependencies]
+# The binding form of every exported type. Documents use the hand-written
+# canonical codec in `json`, never serde derives, so a secret cannot reach one.
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.152"
+sha2 = { version = "=0.11.1", default-features = false }
+zeroize = { version = "=1.9.1", features = ["alloc"] }
+tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
+uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }
+serde-wasm-bindgen = { version = "=0.6.5", optional = true }
+tsify = { version = "=0.5.8", default-features = false, features = ["js"], optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"

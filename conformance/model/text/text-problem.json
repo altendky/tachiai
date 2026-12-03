@@ -1,0 +1,308 @@
+{
+  "function": "text_problem",
+  "description": "The text rule: 1..=max UTF-16 units, trimmed, no Cc, no BMP Cf; supplementary Cf allowed (Q1).",
+  "cases": [
+    {
+      "name": "plain name passes",
+      "input": {
+        "value": "ABEMA",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": "",
+        "max": 64
+      },
+      "expected": {
+        "kind": "empty"
+      }
+    },
+    {
+      "name": "64 units at max 64",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "65 units at max 64",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "max": 64
+      },
+      "expected": {
+        "kind": "tooLong",
+        "max": 64
+      }
+    },
+    {
+      "name": "surrogate pair ending exactly at the limit",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "surrogate pair crossing the limit",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+        "max": 64
+      },
+      "expected": {
+        "kind": "tooLong",
+        "max": 64
+      }
+    },
+    {
+      "name": "160 Japanese characters at max 160",
+      "input": {
+        "value": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+        "max": 160
+      },
+      "expected": null
+    },
+    {
+      "name": "161 Japanese characters at max 160",
+      "input": {
+        "value": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+        "max": 160
+      },
+      "expected": {
+        "kind": "tooLong",
+        "max": 160
+      }
+    },
+    {
+      "name": "route name at max 48",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "max": 48
+      },
+      "expected": null
+    },
+    {
+      "name": "route name over 48",
+      "input": {
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "max": 48
+      },
+      "expected": {
+        "kind": "tooLong",
+        "max": 48
+      }
+    },
+    {
+      "name": "leading space",
+      "input": {
+        "value": " Tokyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "notTrimmed"
+      }
+    },
+    {
+      "name": "trailing space",
+      "input": {
+        "value": "Tokyo ",
+        "max": 64
+      },
+      "expected": {
+        "kind": "notTrimmed"
+      }
+    },
+    {
+      "name": "trailing no-break space",
+      "input": {
+        "value": "Tokyo ",
+        "max": 64
+      },
+      "expected": {
+        "kind": "notTrimmed"
+      }
+    },
+    {
+      "name": "leading ideographic space",
+      "input": {
+        "value": "　Tokyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "notTrimmed"
+      }
+    },
+    {
+      "name": "inner space",
+      "input": {
+        "value": "To kyo",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "inner no-break space",
+      "input": {
+        "value": "To kyo",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "trailing tab is a control character",
+      "input": {
+        "value": "Tokyo\t",
+        "max": 64
+      },
+      "expected": {
+        "kind": "control"
+      }
+    },
+    {
+      "name": "line feed",
+      "input": {
+        "value": "To\nkyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "control"
+      }
+    },
+    {
+      "name": "NUL",
+      "input": {
+        "value": "To\u0000kyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "control"
+      }
+    },
+    {
+      "name": "DEL",
+      "input": {
+        "value": "Tokyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "control"
+      }
+    },
+    {
+      "name": "NEL (C1)",
+      "input": {
+        "value": "Tokyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "control"
+      }
+    },
+    {
+      "name": "last C1 control",
+      "input": {
+        "value": "Tokyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "control"
+      }
+    },
+    {
+      "name": "zero-width space (BMP Cf)",
+      "input": {
+        "value": "To​kyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "format"
+      }
+    },
+    {
+      "name": "zero-width joiner (BMP Cf)",
+      "input": {
+        "value": "To‍kyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "format"
+      }
+    },
+    {
+      "name": "soft hyphen (BMP Cf)",
+      "input": {
+        "value": "To­kyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "format"
+      }
+    },
+    {
+      "name": "byte-order mark (BMP Cf)",
+      "input": {
+        "value": "﻿Tokyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "format"
+      }
+    },
+    {
+      "name": "directional isolate (BMP Cf)",
+      "input": {
+        "value": "To⁦kyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "format"
+      }
+    },
+    {
+      "name": "U+0890, Cf since Unicode 14",
+      "input": {
+        "value": "To࢐kyo",
+        "max": 64
+      },
+      "expected": {
+        "kind": "format"
+      }
+    },
+    {
+      "name": "flag emoji with supplementary tag characters passes (Q1)",
+      "input": {
+        "value": "🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "supplementary language tag passes (Q1)",
+      "input": {
+        "value": "x󠀁",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "supplementary Kaithi number sign passes (Q1)",
+      "input": {
+        "value": "x𑂽",
+        "max": 64
+      },
+      "expected": null
+    },
+    {
+      "name": "default-name style",
+      "input": {
+        "value": "Twitch 2",
+        "max": 64
+      },
+      "expected": null
+    }
+  ]
+}

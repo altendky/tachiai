@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { withSavedStreams } from './app-saved-streams';
 
 test('normal app prepares duplicate configured Twitch feeds, plays owned bytes and keeps the account on Sources', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
@@ -31,20 +32,20 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
       subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
     calls.invalidate = id => { const owner = calls.owners.get(id).owner; owner.valid = false; for (const cb of owner.invalidations) cb(); };
     const store = new AppConfigStore();
-    await store.change(config => { const provider = config.providers[1], stream = provider.streams[2];
+    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
   await page.goto('app.html');
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  await expect(page.locator('#chip-A')).toHaveText('A · Twitch · Virtual Japan · Live');
+  await expect(page.locator('#mute-A')).toHaveAttribute('aria-label', 'Mute A · Twitch · Virtual Japan · Live');
   await expect(page.locator('.app-header')).toBeHidden();
   if (!await page.locator('#audio').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#audio').click();
   await page.locator('#mute-B').click();
   expect(await page.locator('video').evaluateAll(videos => videos.map(video => (video as HTMLVideoElement).muted))).toEqual([false, true]);
-  await page.locator('#sources').click();
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
   expect(await page.evaluate(() => { const value = (window as any).ownedNormalPlayback; return { retained: value.retained, released: value.released, invalidations: value.invalidations.size, requests: value.requests.sort() }; }))
     .toEqual({ retained: 1, released: 1, invalidations: 0, requests: Array(2).fill(['/helix/users', '/helix/streams', '/gql', '/helix/users']).flat().sort() });
@@ -52,21 +53,24 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
     const { AppConfigStore, createProvider } = await import('/harness/src/app-config.ts');
     const config = await new AppConfigStore().change(value => {
       const next = createProvider(value, 'twitch'), provider = next.providers.at(-1)!;
-      next.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return next;
+      provider.streams.push({ ...value.providers[1].streams[2], id: crypto.randomUUID() });
+      next.assignments.B = { instanceId: provider.id, itemId: provider.streams[0].id }; return next;
     }); return config.assignments.A!.instanceId;
   });
-  await expect(page.locator('#app-source-list input')).toHaveCount(20);
-  await expect(page.getByRole('checkbox', { name: 'Assign Twitch · Virtual Japan · Live using Twitch 2 to feed B', exact: true })).toBeChecked();
+  await expect(page.locator('#app-source-list input')).toHaveCount(14);
+  await expect(page.getByRole('checkbox', { name: 'Assign Virtual Japan · Live using Twitch 2 to feed B', exact: true })).toBeChecked();
   await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  await expect(page.locator('#chip-B')).toHaveText('B · Twitch 2 · Virtual Japan · Live');
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Twitch 2 · Virtual Japan · Live');
   await page.evaluate(id => (window as any).ownedNormalPlayback.invalidate(id), accountA);
-  await expect(page.locator('#retry-A')).toBeVisible(); await expect(page.locator('#viewer')).toBeVisible();
+  // An account retired without a recorded reason is Android's expired login, which offers no action.
+  await expect(page.locator('#message-A span')).toHaveText('The saved Twitch login expired. Reconnect in Providers → Twitch.');
+  await expect(page.locator('#retry-A')).toBeHidden(); await expect(page.locator('#viewer')).toBeVisible();
   await expect(page.locator('#pane-B video')).toHaveCount(1);
   const position = await page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime);
   await expect.poll(() => page.locator('#pane-B video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(position + .1);
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
 });
 
 test('normal app prepares only the one selected Twitch feed and plays it alone', async ({ page, baseURL }) => {
@@ -92,7 +96,7 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
-    await new AppConfigStore().change(config => { const provider = config.providers[1];
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
       config.assignments.A = null; config.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
@@ -100,9 +104,9 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 1 && videos[0].currentTime > .2 && !videos[0].paused; }), { timeout: 15000 }).toBe(true);
   await expect(page.locator('#pane-B video')).toHaveCount(1); await expect(page.locator('#pane-A')).toBeHidden();
-  await expect(page.locator('#chip-B')).toHaveText('B · Twitch · Virtual Japan · Live');
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click();
+  await expect(page.locator('#mute-B')).toHaveAttribute('aria-label', 'Mute B · Twitch · Virtual Japan · Live');
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click();
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0); await expect(page.locator('#watch')).toBeEnabled();
   expect(await page.evaluate(() => { const value = (window as any).ownedSinglePlayback; return { retained: value.retained, released: value.released, requests: value.requests.sort() }; }))
     .toEqual({ retained: 1, released: 1, requests: ['/helix/users', '/helix/streams', '/gql', '/helix/users'].sort() });
@@ -176,6 +180,8 @@ test('the desktop app routes each provider by its first route and waits for it b
       add: async () => ({ ok: false, category: 'STORAGE' }), remove: async () => ({ ok: false, category: 'STORAGE' }),
       assign: async value => { calls.events.push('assign ' + JSON.stringify(value)); return { ok: true }; },
       ready: async (provider, id) => { calls.events.push('ready ' + provider + ' ' + (id === route)); return { ok: true }; }, subscribe: () => () => {},
+      hold: async (session, provider, id) => { calls.events.push('hold ' + provider + ' ' + (id === route)); calls.session = session; return { ok: true }; },
+      release: async (...args) => { calls.events.push('release ' + (args[0] === calls.session) + (args.length > 1 ? ' ' + args[1] : '')); return { ok: true }; },
         kinds: async () => ['http-connect', 'socks5', 'wireguard'] };
     const account = { current: () => true, onInvalidated: () => () => {},
       async request(raw) {
@@ -187,7 +193,7 @@ test('the desktop app routes each provider by its first route and waits for it b
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
     const store = new AppConfigStore();
-    const config = await store.change(config => { const provider = config.providers[1], stream = provider.streams[2];
+    const config = await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     const routes = new DesktopAppRoutes(bridge);
     await routes.summaries();
@@ -198,35 +204,64 @@ test('the desktop app routes each provider by its first route and waits for it b
     calls.source = { ...config.providers[1].streams[2], instanceId: config.providers[1].id, service: 'twitch', providerName: 'Twitch', routes: [route] };
     calls.browser = new BrowserAppPlayback(accounts);
     calls.desktop = new BrowserAppPlayback(accounts, routes);
-    void bootApp(new BrowserAppPlayback(accounts, routes));
+    calls.app = new BrowserAppPlayback(accounts, routes);
+    // Deleting the routed Twitch instance reports Twitch on System network.
+    calls.unrouted = () => { routes.assign(config.providers.map(provider => provider.service === 'twitch' ? { ...provider, routes: ['system'] } : provider));
+      calls.app.configChanged([calls.source]); };
+    void bootApp(calls.app);
   ` }));
   await page.goto('app.html');
   await page.waitForFunction(() => (window as any).ownedDesktopRoutes?.desktop);
-  expect(await page.evaluate(() => { const { browser, desktop, source } = (window as any).ownedDesktopRoutes;
-    return { browser: browser.available(source), reason: browser.unavailableReason(source), desktop: desktop.available(source),
-      openvpn: desktop.available({ ...source, routes: ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'] }),
-      unknown: desktop.available({ ...source, routes: ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60'] }) }; }))
-    .toEqual({ browser: false, reason: 'The selected route is unavailable. Review it in Providers.', desktop: true, openvpn: false, unknown: false });
+  // Routes are checked after Watch, in its startup (Android's route startup
+  // status): a route this app cannot run fails there, before any request.
+  expect(await page.evaluate(async () => { const { browser, desktop, source } = (window as any).ownedDesktopRoutes;
+    const run = async (playback: any, routes: string[]) => {
+      const steps: string[] = [], configured = { ...source, routes };
+      try {
+        await playback.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: null }, [configured],
+          { signal: new AbortController().signal, progress: (step: any) => steps.push(step.phase + ' ' + step.count), entered() {}, exited() {} });
+        return steps;
+      } catch { return [...steps, 'refused']; }
+    };
+    return { supported: [browser.available(source), desktop.available(source)], browser: await run(browser, source.routes),
+      openvpn: await run(desktop, ['0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60', 'system']), unknown: await run(desktop, ['1b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60']) }; }))
+    .toEqual({ supported: [true, true], browser: ['trying 1', 'failed 1', 'refused'], openvpn: ['trying 2', 'failed 2', 'refused'], unknown: ['trying 1', 'failed 1', 'refused'] });
   // One provider's feeds must share its first route: the route carries all its hosts.
   expect(await page.evaluate(async () => { const { desktop, source } = (window as any).ownedDesktopRoutes;
     const other = { ...source, id: crypto.randomUUID(), routes: ['system'] };
     try { await desktop.watch({ A: { itemId: source.id, instanceId: source.instanceId }, B: { itemId: other.id, instanceId: other.instanceId } }, [source, other]); return 'started'; }
     catch { return 'refused'; } })).toBe('refused');
+  // The refused attempts above each released their own session; only what
+  // follows this Watch matters below.
+  const watched: number = await page.evaluate(() => (window as any).ownedDesktopRoutes.events.length);
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
-  if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  // Playback holds Twitch's route, so a route change waits for the next Watch:
+  // the feeds keep playing, and main keeps them on their route.
+  await page.evaluate(() => (window as any).ownedDesktopRoutes.unrouted());
+  const playing = () => page.evaluate(() => [...document.querySelectorAll('video')].map(video => video.currentTime));
+  const before = await playing();
+  await expect.poll(async () => { const now = await playing(); return now.length === 2 && now.every((time, index) => time > before[index] + .3); }, { timeout: 15000 }).toBe(true);
+  expect((await page.evaluate(() => (window as any).ownedDesktopRoutes.events)).slice(watched).filter((event: string) => event.startsWith('release'))).toEqual([]);
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).ownedDesktopRoutes.events.at(-1))).toBe('release true');
   const events: string[] = await page.evaluate(() => (window as any).ownedDesktopRoutes.events);
   const route = await page.evaluate(() => (window as any).ownedDesktopRoutes.route);
   expect(events.filter(event => event.startsWith('assign'))).toEqual([
-    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`]);
+    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`,
+    'assign {"abema":"system","twitch":"system"}']);
   expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
   expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
+  // The hold comes before the route is awaited, and closing the viewer releases it.
+  expect(events.slice(watched).filter(event => /^(hold|release)/.test(event))).toEqual(['hold twitch true', 'release true']);
+  expect(events.indexOf('hold twitch true')).toBeLessThan(events.indexOf('ready twitch true'));
 });
 
 // Provider text and source values a failure must never carry into the Status panel.
 const SECRETS = ['ownedsignature', 'ownedopaquevalue', 'tok3n-provider-secret', 'virtualjapan', 'usher', '://', 'token='];
-async function failedStatus(page: Page, baseURL: string, mode: string, usher = 200) {
+// Each refusal's pane shows Android's text for its reason, with its action or none (#971).
+async function failedStatus(page: Page, baseURL: string, mode: string, pane: { text: string; action?: string }, usher = 200) {
   const origin = new URL(baseURL).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.route('https://usher.ttvnw.net/**', async route => {
@@ -258,52 +293,66 @@ async function failedStatus(page: Page, baseURL: string, mode: string, usher = 2
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
-    await new AppConfigStore().change(config => { const provider = config.providers[1], stream = provider.streams[2];
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
   await page.goto('app.html');
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
-  await expect(page.locator('#retry-A')).toBeVisible({ timeout: 15000 }); await expect(page.locator('#retry-B')).toBeVisible();
-  await expect(page.locator('#message-A span')).toHaveText('Playback failed.');
+  await expect(page.locator('#message-A span')).toHaveText(pane.text, { timeout: 15000 });
+  await expect(page.locator('#message-B span')).toHaveText(pane.text);
+  if (pane.action) await expect(page.getByRole('button', { name: `A · Twitch · Virtual Japan · Live · ${pane.action}`, exact: true })).toBeVisible();
+  else { await expect(page.locator('#retry-A')).toBeHidden(); await expect(page.locator('#retry-B')).toBeHidden(); }
   if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
   await page.locator('#more').click(); await page.locator('#status').click();
   await expect(page.locator('#status-panel')).toBeVisible();
+  // Status is Android's plain text; the closed failure record is read from
+  // the viewer's test hook, which no control shows.
   const text = (await page.locator('#observations').textContent())!;
   for (const secret of SECRETS) expect(text).not.toContain(secret);
-  const state = JSON.parse(text);
+  // One route line per feed (#732), before any quality lines.
+  expect(text.split('\n').slice(0, 4)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).',
+    'A route: System network', 'B route: System network']);
+  const state = (await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))!;
+  for (const secret of SECRETS) expect(JSON.stringify(state.failures)).not.toContain(secret);
   expect(state.failures.B).toEqual(state.failures.A);
   expect(state.feeds.A.state).toBe('failed');
   return state.failures.A;
 }
 
 test('the Status panel names a GQL HTTP refusal without provider text', async ({ page, baseURL }) => {
-  expect(await failedStatus(page, baseURL!, 'gql-status')).toEqual({ stage: 'gql', phase: 'gql', httpStatus: 401 });
+  expect(await failedStatus(page, baseURL!, 'gql-status', { text: 'The provider rejected a playback request. HTTP 401.' }))
+    .toEqual({ stage: 'gql', phase: 'gql', reason: 'http-rejected', httpStatus: 401 });
 });
 
 test('the Status panel reports GQL errors as a boolean only', async ({ page, baseURL }) => {
-  expect(await failedStatus(page, baseURL!, 'gql-errors')).toEqual({ stage: 'gql', phase: 'gql', httpStatus: 200, gqlErrors: true });
+  expect(await failedStatus(page, baseURL!, 'gql-errors', { text: 'The provider could not prepare this feed.' }))
+    .toEqual({ stage: 'gql', phase: 'gql', reason: 'preparation-failed', httpStatus: 200, gqlErrors: true });
 });
 
 test('the Status panel reports a live permission refusal with its closed reason', async ({ page, baseURL }) => {
-  expect(await failedStatus(page, baseURL!, 'forbidden')).toEqual({ stage: 'permission', phase: 'gql', httpStatus: 200, gqlErrors: false,
+  expect(await failedStatus(page, baseURL!, 'forbidden', { text: 'The provider could not prepare this feed.' }))
+    .toEqual({ stage: 'permission', phase: 'gql', reason: 'preparation-failed', httpStatus: 200, gqlErrors: false,
     livePermission: { status: 'forbidden', reason: 'GEOBLOCKED' } });
 });
 
 test('an unknown live permission code becomes the closed reason other', async ({ page, baseURL }) => {
-  expect(await failedStatus(page, baseURL!, 'forbidden-other')).toEqual({ stage: 'permission', phase: 'gql', httpStatus: 200, gqlErrors: false,
+  expect(await failedStatus(page, baseURL!, 'forbidden-other', { text: 'The provider could not prepare this feed.' }))
+    .toEqual({ stage: 'permission', phase: 'gql', reason: 'preparation-failed', httpStatus: 200, gqlErrors: false,
     livePermission: { status: 'forbidden', reason: 'other' } });
 });
 
 test('the Status panel names identity and account refusals', async ({ page, baseURL }) => {
-  expect(await failedStatus(page, baseURL!, 'identity-status')).toEqual({ stage: 'identity', phase: 'identity', httpStatus: 404 });
+  expect(await failedStatus(page, baseURL!, 'identity-status', { text: 'Twitch channel discovery is unavailable. Check its connection in Providers.' }))
+    .toEqual({ stage: 'identity', phase: 'identity', reason: 'catalog-unavailable', httpStatus: 404 });
   await page.unrouteAll({ behavior: 'ignoreErrors' });
-  expect(await failedStatus(page, baseURL!, 'account')).toEqual({ stage: 'account', phase: 'identity' });
+  expect(await failedStatus(page, baseURL!, 'account', { text: 'The provider could not prepare this feed.' }))
+    .toEqual({ stage: 'account', phase: 'identity', reason: 'preparation-failed' });
 });
 
 test('the Status panel exposes the closed media snapshot of a refused media request', async ({ page, baseURL }) => {
-  const failure = await failedStatus(page, baseURL!, 'media', 403);
-  expect(failure).toMatchObject({ stage: 'media', phase: 'media', httpStatus: 403,
+  const failure = await failedStatus(page, baseURL!, 'media', { text: 'The provider rejected a playback request. HTTP 403.' }, 403);
+  expect(failure).toMatchObject({ stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403,
     media: { refusal: 'http-status', requestKind: 'manifest', method: 'GET' } });
   expect(Object.keys(failure.media).every(key => ['checkpoint', 'refusal', 'requestKind', 'method', 'sdkCategory', 'sdkCode'].includes(key))).toBe(true);
 });
@@ -328,8 +377,8 @@ test('the shared deadline is reported as a timeout naming the source or media ph
       media: await run(async () => 'https://usher.ttvnw.net/api/v2/channel/hls/virtualjapan.m3u8?sig=ownedsignature&token=ownedopaquevalue', 3000),
     };
   });
-  expect(result.source).toEqual({ outcome: 'failed', failure: { stage: 'timeout', phase: 'gql' } });
-  expect(result.media).toMatchObject({ outcome: 'failed', failure: { stage: 'timeout', phase: 'media', media: { checkpoint: 'load-timeout', refusal: 'load-timeout' } } });
+  expect(result.source).toEqual({ outcome: 'failed', failure: { stage: 'timeout', phase: 'gql', reason: 'preparation-timeout' } });
+  expect(result.media).toMatchObject({ outcome: 'failed', failure: { stage: 'timeout', phase: 'media', reason: 'preparation-timeout', media: { checkpoint: 'load-timeout', refusal: 'load-timeout' } } });
   expect(JSON.stringify(result)).not.toContain('ownedsignature');
 });
 
@@ -365,7 +414,7 @@ test('the failure serializer copies only closed fields and values', async ({ pag
   });
 });
 
-test('ABEMA admits configured episodes, live channels and broadcast slots once its runtime is ready', async ({ page, baseURL }) => {
+test('ABEMA admits configured episodes, live channels and broadcast slots; its runtime and routes are checked after Watch', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
@@ -377,11 +426,7 @@ test('ABEMA admits configured episodes, live channels and broadcast slots once i
     const sources = [source('episode', '394-72_s10_p8529', 'VIDEO'), source('channel', 'abema-news', 'CHANNEL'), source('slot', 'abema-news/SLOT_1', 'BROADCAST'),
       source('slot', 'abema-news', 'BROADCAST'), source('slot', 'abema-news/SLOT_1/x', 'BROADCAST'), source('slot', 'abema-news/../x', 'BROADCAST'),
       source('channel', 'abema-news', 'BROADCAST'), source('channel', '-x', 'CHANNEL'), source('series', 'x', 'COLLECTION')];
-    const before = sources.map(value => playback.available(value));
-    (playback as any).abemaReady = true;
-    return { before, after: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }),
-      reason: playback.unavailableReason(sources[1]) };
+    return { supported: sources.map(value => playback.available(value)), routed: playback.available({ ...sources[1], routes: ['unknown-route'] }) };
   });
-  expect(result).toEqual({ before: Array(9).fill(false), after: [true, true, true, false, false, false, false, false, false], routed: false,
-    reason: 'ABEMA playback is not available yet.' });
+  expect(result).toEqual({ supported: [true, true, true, false, false, false, false, false, false], routed: true });
 });

@@ -1,0 +1,240 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ViewerStatusNotices, adjustmentText, playStatus, pauseStatus, statusDetails, timingStatus } from '../src/viewer-status';
+
+// The shared viewer's controls, notices, Stop confirmation and Status panel,
+// ported from Android's NativePairViewer and PrototypeActivity (#972).
+
+async function open(page: Page, b: string | null = 'b-hls', size = { width: 900, height: 520 }) {
+  await page.setViewportSize(size); await page.goto('pair.html');
+  await expect(page.locator('#pair-result')).toHaveText('Timing core ready');
+  await page.locator('#source-A-a-dash').check();
+  if (b) await page.locator(`#source-B-${b}`).check();
+  await page.getByRole('button', { name: 'Watch', exact: true }).click();
+}
+async function playing(page: Page, sides: readonly ('A' | 'B')[] = ['A', 'B']) {
+  await expect.poll(() => page.evaluate(sides => {
+    const state = window.pair.observe();
+    return sides.every(side => { const feed = state.feeds[side]; return feed?.state === 'ready' && !feed.paused && (feed.positionMs ?? 0) > 200; });
+  }, sides)).toBe(true);
+}
+async function shownControls(page: Page) {
+  if (!await page.locator('#dock').isVisible()) await page.locator('#stage').click({ position: { x: 300, y: 300 } });
+  await expect(page.locator('#dock')).toBeVisible();
+}
+async function remember(page: Page) {
+  await page.evaluate(() => { (window as any).owned = { A: window.pair.slots.A.current, B: window.pair.slots.B.current }; });
+}
+const retained = (page: Page) => page.evaluate(() => {
+  const owned = (window as any).owned;
+  return owned.A === window.pair.slots.A.current && owned.B === window.pair.slots.B.current && window.pair.observe().mode === 'viewer';
+});
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Stop playback?' });
+
+test('the top bar holds ‹ Stop, Audio, Timing and ⋯ over the video, Play/Pause the bottom band, with no Hide, Sources or pane chips', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const top = page.locator('#top-bar'), bottom = page.locator('#bottom-bar');
+  expect(await top.getByRole('button').evaluateAll(buttons => buttons.map(b => [b.textContent!.trim(), b.getAttribute('aria-label') ?? ''])))
+    .toEqual([['‹ Stop', 'Stop playback'], ['Audio', ''], ['Timing', ''], ['⋯', 'More']]);
+  expect(await bottom.getByRole('button').allTextContents()).toEqual(['Pause']);
+  for (const name of ['Hide', 'Sources']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(page.locator('#stage .chip')).toHaveCount(0);
+  // Black at 60% behind both bars, which float over the full-size video.
+  for (const bar of [top, bottom]) expect(await bar.evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0.6)');
+  const box = (id: string) => page.locator(id).boundingBox();
+  const [viewer, stage, topBox, bottomBox] = await Promise.all(['#viewer', '#stage', '#top-bar', '#bottom-bar'].map(box));
+  expect(stage!.height).toBe(viewer!.height); expect(topBox!.y).toBe(viewer!.y);
+  expect(bottomBox!.y + bottomBox!.height).toBeCloseTo(viewer!.y + viewer!.height, 0);
+  // The floating feed keeps clear of the visible bars; hidden bars free the range.
+  const b = (await box('#pane-B'))!;
+  expect(b.y).toBeGreaterThanOrEqual(topBox!.y + topBox!.height - 1);
+  await page.locator('#stage').click({ position: { x: 300, y: 300 } }); await expect(page.locator('#dock')).toBeHidden();
+  expect((await box('#pane-B'))!.y).toBe(viewer!.y);
+});
+
+test('Play/Pause stays disabled until a feed is ready', async ({ page }) => {
+  await page.goto('pair.html'); await expect(page.locator('#pair-result')).toHaveText('Timing core ready');
+  await page.evaluate(() => {
+    const pair = window.pair as any, slot = pair.slots.A, open = slot.open.bind(slot);
+    (window as any).releaseOpen = undefined;
+    slot.open = (source: unknown) => new Promise(resolve => { (window as any).releaseOpen = () => resolve(open(source)); });
+  });
+  await page.locator('#source-A-a-dash').check();
+  await page.getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect(page.locator('#transport')).toBeDisabled();
+  await page.evaluate(() => (window as any).releaseOpen());
+  await expect(page.locator('#transport')).toBeEnabled({ timeout: 15000 });
+});
+
+test('‹ Stop, ⋯ Stop both, Escape and browser Back ask "Stop playback?" with Keep watching focused', async ({ page, baseURL }) => {
+  await page.goto(new URL('./?viewer-prior=one', baseURL).href);
+  await open(page); await playing(page); await remember(page); await shownControls(page);
+  // ‹ Stop: Keep watching is focused and keeps both players and the controls.
+  await page.getByRole('button', { name: 'Stop playback', exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page)).toContainText('Playback stops and you return to streams.');
+  expect(await dialog(page).getByRole('button').allTextContents()).toEqual(['Keep watching', 'Stop']);
+  await expect(page.getByRole('button', { name: 'Keep watching' })).toBeFocused();
+  await page.getByRole('button', { name: 'Keep watching' }).click();
+  await expect(dialog(page)).toBeHidden(); expect(await retained(page)).toBe(true); await playing(page);
+  // ⋯ Stop both closes the menu and asks; Escape on the question keeps watching.
+  await shownControls(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Stop both', exact: true }).click();
+  await expect(page.locator('#more-menu')).toBeHidden(); await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden(); expect(await retained(page)).toBe(true);
+  // Escape with the controls hidden asks rather than stopping; browser Back on
+  // the question keeps watching, as Back on Android's dialog.
+  await shownControls(page); await page.keyboard.press('Escape'); await expect(page.locator('#dock')).toBeHidden();
+  await page.keyboard.press('Escape'); await expect(dialog(page)).toBeVisible(); expect(await retained(page)).toBe(true);
+  await page.goBack(); await expect(dialog(page)).toBeHidden(); expect(await retained(page)).toBe(true);
+  await expect(page.locator('#dock')).toBeHidden(); await playing(page);
+  // Browser Back from the hidden layer asks too; Stop then returns to streams.
+  await page.goBack(); await expect(dialog(page)).toBeVisible(); expect(await retained(page)).toBe(true);
+  await dialog(page).getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0);
+  await page.goBack(); await expect(page).toHaveURL(/viewer-prior=one$/);
+});
+
+test('a single feed\'s ⋯ says Stop playback; the pair\'s order is Status, Quality, layout, Swap, Stop both', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  expect(await page.locator('#more-menu').getByRole('menuitem').allTextContents())
+    .toEqual(['Playback status', 'Quality', 'Portrait / stacked layout', 'Swap primary feed', 'Stop both']);
+  await page.goto('about:blank');
+  await open(page, null); await playing(page, ['A']); await shownControls(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  expect(await page.locator('#more-menu').getByRole('menuitem').allTextContents())
+    .toEqual(['Playback status', 'Quality', 'Portrait layout', 'Stop playback']);
+  await page.getByRole('menuitem', { name: 'Stop playback', exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
+});
+
+test('the layout choice in ⋯ stacks or floats the pair without replacing either player', async ({ page }) => {
+  await open(page); await playing(page); await remember(page); await shownControls(page);
+  const boxes = () => page.evaluate(() => ['A', 'B'].map(side => document.getElementById(`pane-${side}`)!.getBoundingClientRect().toJSON()));
+  let [a, b] = await boxes(); expect(b.width).toBeLessThan(a.width / 2);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Portrait / stacked layout', exact: true }).click();
+  await expect(page.locator('#more-menu')).toBeHidden();
+  [a, b] = await boxes(); expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1); expect(b.width).toBe(a.width);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Landscape / PiP layout', exact: true }).click();
+  [a, b] = await boxes(); expect(b.width).toBeLessThan(a.width / 2);
+  expect(await retained(page)).toBe(true); await playing(page);
+});
+
+test('status changes, timing results and refusals show as brief notices that fade, but not over Status', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  const notice = page.locator('#viewer-notice');
+  await expect(notice).toHaveAttribute('aria-live', 'polite');
+  // The opening state is not announced.
+  await expect(notice).toHaveText('');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(notice).toHaveText('Paused.'); await expect(notice).toHaveAttribute('data-state', 'shown');
+  await expect(notice).toHaveText('', { timeout: 4500 });
+  await page.getByRole('button', { name: 'Timing', exact: true }).click();
+  await page.getByRole('button', { name: 'Advance A · Fixture A · DASH by 0.5 s relative to B · Fixture B · HLS', exact: true }).click();
+  await expect(notice).toHaveText('Selected held target observed within 100 ms; no frame/audio precision claim.', { timeout: 10000 });
+  // A refusal: no full step in either direction.
+  await page.evaluate(() => { for (const side of ['A', 'B'] as const) (window.pair.slots[side].current as any).relativePlan = () => ({ outcome: 'outside-window' }); });
+  await page.getByRole('button', { name: 'Advance B · Fixture B · HLS by 5 s relative to A · Fixture A · DASH', exact: true }).click();
+  await expect(notice).toHaveText('Relative shift: NO_FULL_STEP; no full step selected.');
+  // A feed that becomes unavailable is named by its letter.
+  await page.evaluate(() => (window.pair.slots.B.current as any).player.dispatchEvent({ type: 'error' }));
+  await expect(notice).toContainText('B unavailable');
+  // Status already shows it: no notice while it is open.
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Playback status', exact: true }).click();
+  await expect(notice).toHaveText('', { timeout: 4500 });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForTimeout(500); await expect(notice).toHaveText('');
+});
+
+test('Status is plain text with the play status, adjustment and per-feed quality, and Copy copies it with its note', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page); await playing(page); await shownControls(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Playback status', exact: true }).click();
+  const text = (await page.locator('#observations').textContent())!;
+  expect(text.split('\n').slice(0, 2)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).']);
+  expect(text).toMatch(/\nA quality:\nVideo: .+; audio: .+\nBandwidth estimate: .+\.\nAvailable tracks: /);
+  expect(text).toContain('\nB quality:\n');
+  // The fixture page has no routes, so there are no route lines.
+  expect(text).not.toContain('route:');
+  expect(text).not.toMatch(/[{}"]/);
+  await expect(page.locator('#status-note')).toHaveText('Requested offsets are not measured synchronization. Live movement is limited to the available window.');
+  await page.evaluate(() => document.addEventListener('click', event => {
+    if ((event.target as Element).id === 'status-copy') document.body.dataset.shownAtCopy = document.getElementById('observations')!.textContent ?? '';
+  }, { capture: true }));
+  await page.getByRole('button', { name: 'Copy playback status' }).click();
+  const shown = await page.evaluate(() => document.body.dataset.shownAtCopy);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(`${shown}\nRequested offsets are not measured synchronization. Live movement is limited to the available window.`);
+});
+
+test('a focused control keeps the overlay; a key reveals it, Select on Play/Pause and others on the last control', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  // Keyboard focus on Audio keeps the overlay past the idle delay.
+  await page.locator('#audio').focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#audio')).toBeFocused();
+  await page.waitForTimeout(4500); await expect(page.locator('#dock')).toBeVisible();
+  // Escape hides it without stopping; an arrow reveals it on the last control without acting.
+  await page.keyboard.press('Escape'); await expect(page.locator('#dock')).toBeHidden();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#dock')).toBeVisible(); await expect(page.locator('#audio')).toBeFocused();
+  await expect(page.locator('#audio-panel')).toBeHidden();
+  await page.keyboard.press('Escape'); await expect(page.locator('#dock')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#dock')).toBeVisible(); await expect(page.locator('#transport')).toBeFocused();
+  expect(await page.evaluate(() => window.pair.observe().desiredPlaying)).toBe(true);
+  // A mouse-revealed overlay still hides after four idle seconds.
+  await page.locator('#stage').click({ position: { x: 300, y: 300 } }); await expect(page.locator('#dock')).toBeHidden();
+  await page.locator('#stage').click({ position: { x: 300, y: 300 } }); await expect(page.locator('#dock')).toBeVisible();
+  await expect(page.locator('#dock')).toBeHidden({ timeout: 6500 });
+});
+
+test('screen-reader text names the feeds and the Audio panel reads out its values', async ({ page }) => {
+  await open(page); await playing(page); await shownControls(page);
+  await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  const a = 'A · Fixture A · DASH', b = 'B · Fixture B · HLS';
+  await expect(page.locator('#overall-label')).toHaveText('Overall · 50%');
+  await expect(page.locator('#mix-label')).toHaveText('Mix A ↔ B · 50% toward B (50% = equal)');
+  await expect(page.getByRole('slider', { name: 'Overall mix volume' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: `Mix: ${a} to ${b}; centre is equal` })).toBeVisible();
+  await page.getByRole('button', { name: `Mix one percent toward ${b}; hold to repeat` }).click();
+  await expect(page.locator('#mix-label')).toHaveText('Mix A ↔ B · 51% toward B (50% = equal)');
+  await page.getByRole('button', { name: `Mix one percent toward ${a}; hold to repeat` }).click();
+  await page.getByRole('button', { name: `Mute ${a}`, exact: true }).click();
+  await expect(page.getByRole('button', { name: `Unmute ${a}`, exact: true })).toHaveText('Unmute A');
+  await page.locator('#overall').fill('72');
+  await expect(page.locator('#overall-label')).toHaveText('Overall · 72%');
+  // A pane message is prefixed with its feed.
+  await page.evaluate(() => (window.pair.slots.B.current as any).player.dispatchEvent({ type: 'error' }));
+  await expect(page.locator('#message-B span')).toHaveAttribute('aria-label', /^B · Fixture B · HLS: .+/);
+  await expect(page.getByRole('button', { name: `${b} · Retry`, exact: true })).toBeVisible();
+});
+
+test('status text and notices follow Android\'s words and rules', () => {
+  expect(adjustmentText(false, true, 0)).toBe('Relative timing requires two playable feeds.');
+  expect(adjustmentText(true, true, 0)).toBe('Requested A relative to B: 0.0 s (not measured).');
+  expect(adjustmentText(true, true, -250)).toBe('Requested A relative to B: -0.25 s (not measured).');
+  expect(adjustmentText(true, true, 5000)).toBe('Requested A relative to B: 5.0 s (not measured).');
+  expect(adjustmentText(true, false, 100)).toBe('Earlier adjustment total is unknown.');
+  expect([playStatus('completed'), playStatus('cancelled'), pauseStatus(true), pauseStatus(false)])
+    .toEqual(['Play requested; no synchronization lock.', undefined, 'Paused.', 'Pause refused; Stop required.']);
+  expect(timingStatus('completed', 100)).toBe('Selected held target observed within 50 ms; no frame/audio precision claim.');
+  expect(timingStatus('ad-blocked', 100)).toBe('Relative shift: AD_BLOCKED; no full step selected.');
+  expect(statusDetails('Paused.', 'Requested A relative to B: 0.0 s (not measured).', [['A', 'Tokyo 2'], ['B', undefined]], []))
+    .toBe('Paused.\nRequested A relative to B: 0.0 s (not measured).\nA route: Tokyo 2');
+  const notices = new ViewerStatusNotices();
+  // The opening state is not a change.
+  expect(notices.observe('Play requested; no synchronization lock.', [['A', false], ['B', true]], 0)).toBeUndefined();
+  expect(notices.observe('Paused.', [['A', true], ['B', true]], 10)).toBe('A ready\nPaused.');
+  expect(notices.observe('Paused.', [['A', true], ['B', false]], 20)).toBe('B unavailable');
+  expect(notices.observe('Paused.', [['A', true], ['B', false]], 30)).toBeUndefined();
+  // A held announcement leads changes within its 3 s.
+  notices.hold('Now using Tokyo 2', 100);
+  expect(notices.observe('Paused.', [['A', true], ['B', true]], 2000)).toBe('Now using Tokyo 2\nB ready');
+  expect(notices.observe('Play requested; no synchronization lock.', [['A', true], ['B', true]], 3200)).toBe('Play requested; no synchronization lock.');
+});

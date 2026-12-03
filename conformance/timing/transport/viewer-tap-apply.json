@@ -1,0 +1,364 @@
+{
+  "function": "viewer_tap_apply",
+  "description": "Phone video taps. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "single tap waits for adouble tap that skips by half (1)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1000,
+            "leftHalf": true,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 1000,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "deferToggle"
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (2)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 1000,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1200,
+            "leftHalf": true,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": 1200
+        },
+        "outcomes": [
+          "skipBack"
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (3)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": 1200
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1450,
+            "leftHalf": false,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": 1450
+        },
+        "outcomes": [
+          "skipForward"
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (4)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": 1450
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1700,
+            "leftHalf": false,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": 1700
+        },
+        "outcomes": [
+          "skipForward"
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (5)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": 1700
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 2100,
+            "leftHalf": false,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 2100,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "deferToggle"
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (6)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 2100,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "deferredDone"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (7)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 2300,
+            "leftHalf": false,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 2300,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "deferToggle"
+        ]
+      }
+    },
+    {
+      "name": "single tap waits for adouble tap that skips by half (8)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 2300,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 2700,
+            "leftHalf": false,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 2700,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "deferToggle"
+        ]
+      }
+    },
+    {
+      "name": "taps act at once without skipping (1)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1000,
+            "leftHalf": true,
+            "skippable": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "toggleNow"
+        ]
+      }
+    },
+    {
+      "name": "taps act at once without skipping (2)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1100,
+            "leftHalf": true,
+            "skippable": false
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "toggleNow"
+        ]
+      }
+    },
+    {
+      "name": "taps act at once without skipping (3)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1200,
+            "leftHalf": true,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 1200,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "deferToggle"
+        ]
+      }
+    },
+    {
+      "name": "taps act at once without skipping (4)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 1200,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "reset"
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "taps act at once without skipping (5)",
+      "input": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": null,
+          "lastSkipMs": null
+        },
+        "events": [
+          {
+            "kind": "tap",
+            "nowMs": 1300,
+            "leftHalf": true,
+            "skippable": true
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "windowMs": 300,
+          "pendingTapMs": 1300,
+          "lastSkipMs": null
+        },
+        "outcomes": [
+          "deferToggle"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,286 @@
+{
+  "function": "valid_replay_position_key",
+  "description": "Whether a stored key has the form of [`replay_position_key`]. From the Android tests: ReplayPositionStoreTest, ReplayPositionsTest.",
+  "cases": [
+    {
+      "name": "corrupt or unreadable records read empty and the next save replaces them (1)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "expected": true
+    },
+    {
+      "name": "corrupt or unreadable records read empty and the next save replaces them (2)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "expected": true
+    },
+    {
+      "name": "missing record reads empty and round trip keeps most recent first",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000003"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (1)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (2)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000004"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (3)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000005"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (4)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000006"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (5)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000007"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (6)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (7)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000009"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (8)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000000a"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (9)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000000b"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (10)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000000c"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (11)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000000d"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (12)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000000e"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (13)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000000f"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (14)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000010"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (15)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000011"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (16)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000012"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (17)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000013"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (18)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (19)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000015"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (20)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000016"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (21)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000017"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (22)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000018"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (23)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000019"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (24)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000001a"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (25)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000001b"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (26)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000001c"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (27)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000001d"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (28)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000001e"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (29)",
+      "input": {
+        "candidate": "000000000000000000000000000000000000000000000000000000000000001f"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (30)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000020"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (31)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000021"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (32)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000022"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (33)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000023"
+      },
+      "expected": true
+    },
+    {
+      "name": "cap keeps the most recent items and fits the private record (34)",
+      "input": {
+        "candidate": "0000000000000000000000000000000000000000000000000000000000000024"
+      },
+      "expected": true
+    },
+    {
+      "name": "invalid keys and positions are refused before reading$lambda$0 (1)",
+      "input": {
+        "candidate": "invalid"
+      },
+      "expected": false
+    },
+    {
+      "name": "invalid keys and positions are refused before reading$lambda$0 (2)",
+      "input": {
+        "candidate": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1"
+      },
+      "expected": false
+    },
+    {
+      "name": "key hashes only the item identity",
+      "input": {
+        "candidate": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf"
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
 import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
+import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
@@ -15,6 +17,9 @@ import { installProviderCors } from './provider-cors.js';
 import { installRouteIpc, ROUTE_CHANNELS } from './route-ipc.js';
 import { RouteManager } from './route-manager.js';
 import { RouteStore } from './route-store.js';
+import { installRecoveryIpc } from './recovery-ipc.js';
+import { installTwitchAccountIpc } from './twitch-account-ipc.js';
+import { TwitchAccountStore } from './twitch-account-store.js';
 import { installUpdateIpc } from './update-ipc.js';
 import { Updates } from './updates.js';
 import {
@@ -135,6 +140,10 @@ function createWindow(target: Session): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
+  // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
+  if (development) contents.on('before-input-event', (event, input) => {
+    if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }
+  });
   contents.once('destroyed', () => { appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
   void window.loadURL(APP_ENTRY);
   return window;
@@ -164,6 +173,9 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    // No menu bar on Linux and Windows; macOS keeps its standard app menu (app-menu.ts).
+    const menu = applicationMenuTemplate(process.platform);
+    Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu) : null);
     hardenSession(session.defaultSession);
     const appSession = session.fromPartition(APP_PARTITION);
     hardenSession(appSession);
@@ -176,7 +188,7 @@ if (!app.requestSingleInstanceLock()) {
       await serveDesktopLicenses(licenseRoots, request) ?? serveAbemaRuntime(abemaRuntime, request));
     installProviderCors(appSession, APP_ORIGIN, corsUrlPatterns(PROVIDER_CORS_RULES), request => admitCors(request));
     const checked = (data: Buffer) => { if (!routeCiphertextUsable(process.platform, data, allowBasicText)) throw Error('Weak encryption'); return data; };
-    // Saved routes, ABEMA accounts and pair offsets share one OS-backed encryption and its checks.
+    // Saved routes, ABEMA and Twitch accounts and pair offsets share one OS-backed encryption and its checks.
     const encryption = {
       available: async () => routeEncryptionUsable(process.platform, await safeStorage.isAsyncEncryptionAvailable(),
         process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : undefined, allowBasicText),
@@ -196,6 +208,7 @@ if (!app.requestSingleInstanceLock()) {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
+    installTwitchAccountIpc(ipcMain, appWindows, new TwitchAccountStore(app.getPath('userData'), encryption));
     // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
     const started = accounts;
     void accountStore.list().then(ids => started.start(ids)).catch(() => {});
@@ -203,8 +216,13 @@ if (!app.requestSingleInstanceLock()) {
     // Through the app session, so ABEMA's route and request guard apply.
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),
       fetch: abemaRuntimeFetch ? electronRuntimeFetch(options => net.request(options), auth => routes.credentials(auth), appSession) : undefined,
-      admitted: url => !routes.blocks(url) });
+      // Not over a route that playback holds after ABEMA's route changed.
+      admitted: url => !routes.blocks(url) && !routes.moving(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
+    // Quitting stops the routes first (will-quit); the new instance starts
+    // once this one has exited.
+    installRecoveryIpc(ipcMain, appWindows, { restart: () => { app.relaunch(); app.quit(); return { ok: true }; } });
+    installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     // Only the dispatcher's own proxy challenge is answered (credentials()),
     // for the app session and, for proxy challenges only, ABEMA's sign-in windows.

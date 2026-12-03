@@ -1,0 +1,387 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { withSavedStreams } from './app-saved-streams';
+import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, reportedObservation, webFeedReason,
+  type FeedObservation } from '../src/feed-failure';
+import { FEED_RECOVERY_LABEL, feedFailureText, feedWaitingText, localFeedClockText, waitingRemainingText } from '../src/feed-text';
+import { feedPane } from '../src/feed-pane';
+import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFailure } from '../src/playback-failure';
+import { shakaPlayerCategory, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
+  twitchRequestReason } from '../src/twitch-feed-failure';
+import type { TimingCore } from '../src/player';
+import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
+import { TITLE_TOKEN, textCases, tokenClock } from '../../../packages/core-web/tests/text-vectors.mjs';
+
+// Feed failure messages and waiting for live shows (#971, #587). The shared
+// core decides them (#991); the web maps its classification and renders text.
+
+// The core's Node module: the same wasm the viewer loads in the browser.
+const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
+
+test('the web renders every feed text vector exactly', async () => {
+  const cases = textCases(await loadSuites(fileURLToPath(new URL('../../../conformance/feed', import.meta.url)))) as
+    { file: string; function: string; name: string; expected: any; text: string | null }[];
+  expect(cases.length).toBeGreaterThan(100);
+  const render = (testCase: typeof cases[number]): string | null => {
+    switch (testCase.function) {
+      case 'feed_failure_message': return feedFailureText(testCase.expected, tokenClock);
+      case 'feed_recovery_action': return testCase.expected === null ? null : FEED_RECOVERY_LABEL[testCase.expected as keyof typeof FEED_RECOVERY_LABEL];
+      case 'feed_waiting_message': return feedWaitingText(testCase.expected, TITLE_TOKEN, tokenClock);
+      case 'waiting_remaining': return waitingRemainingText(testCase.expected);
+      default: throw Error(`No renderer for ${testCase.function}`);
+    }
+  };
+  for (const testCase of cases) expect(render(testCase), `${testCase.file}: ${testCase.name}`).toBe(testCase.text);
+});
+
+test('the web\'s reasons name exactly the core\'s reasons', () => {
+  for (const reason of FEED_FAILURE_REASONS) {
+    expect(webFeedReason(coreFeedReason(reason))).toBe(reason);
+    expect(core.feedFailureIsValid(feedFailure(coreFeedReason(reason)))).toBe(true);
+  }
+  expect(coreFeedReason('abema-account-unavailable')).toBe('abemaAccountUnavailable');
+  expect(new Set(FEED_FAILURE_REASONS.map(coreFeedReason)).size).toBe(35);
+});
+
+test('the web\'s closed failure classification falls back to Android\'s reason for its step', () => {
+  const reason = (value: PlaybackFailure | undefined) => feedFailureOf(value);
+  expect(reason(undefined)).toEqual(feedFailure('playerFailed'));
+  expect(reason({ stage: 'timeout' })).toEqual(feedFailure('preparationTimeout'));
+  expect(reason({ stage: 'cleanup', phase: 'setup' })).toEqual(feedFailure('cleanupFailed'));
+  expect(reason({ stage: 'cancelled' })).toEqual(feedFailure('stopped'));
+  expect(reason({ stage: 'media', phase: 'media' })).toEqual(feedFailure('playerFailed'));
+  expect(reason({ stage: 'unknown', phase: 'setup' })).toEqual(feedFailure('preparationFailed'));
+  expect(reason({ stage: 'stream', phase: 'gql', httpStatus: 200 })).toEqual(feedFailure('preparationFailed'));
+  // Only a refusal that names its status shows it.
+  expect(reason({ stage: 'media', reason: 'http-rejected', httpStatus: 502 })).toEqual(feedFailure('httpRejected', { httpStatus: 502 }));
+  expect(reason({ stage: 'identity', reason: 'catalog-unavailable', httpStatus: 500 })).toEqual(feedFailure('catalogUnavailable'));
+  expect(reason({ stage: 'identity', reason: 'media-not-found', httpStatus: 200 })).toEqual(feedFailure('mediaNotFound'));
+  // A player failure carries only its neutral category, never an SDK number.
+  expect(reason(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' })))
+    .toEqual(feedFailure('playerFailed', { player: { category: 'behindLiveWindow', code: null } }));
+  expect(playbackFailureView({ stage: 'media', reason: 'player-failed', playerCategory: 'fell-behind' })).toEqual({ stage: 'media', reason: 'player-failed' });
+  expect(playbackFailureView({ stage: 'media', reason: 'network-failed', playerCategory: 'other' })).toEqual({ stage: 'media', reason: 'network-failed' });
+  // A scheduled start crosses the boundary only with not-live-yet, and only bounded.
+  const start = Date.UTC(2026, 10, 21);
+  expect(reason(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: start })))
+    .toEqual(feedFailure('notLiveYet', { scheduledStartEpochMs: start }));
+  expect(playbackFailureView({ stage: 'stream', reason: 'media-not-found', scheduledStartMs: start })).toEqual({ stage: 'stream', reason: 'media-not-found' });
+  expect(playbackFailureView({ stage: 'stream', reason: 'not-live-yet', scheduledStartMs: 1e17 })).toEqual({ stage: 'stream', reason: 'not-live-yet' });
+  expect(playbackFailureView({ stage: 'stream', reason: 'https://example.invalid/?token=x' })).toEqual({ stage: 'stream' });
+  expect(playbackFailureView({ stage: 'stream', reason: 'stream-removed' })).toEqual({ stage: 'stream', reason: 'stream-removed' });
+  // A single failure is recorded as Android's fail(value) records it.
+  expect(failureObservation({ stage: 'cancelled', reason: 'stopped' }).kind).toBe('remember');
+  expect(failureObservation({ stage: 'unknown', phase: 'setup' }).kind).toBe('fallback');
+  expect(failureObservation({ stage: 'account', reason: 'login-expired' }).kind).toBe('terminal');
+});
+
+test('the core\'s latch decides which observed failure a feed reports', () => {
+  const report = (observations: FeedObservation<PlaybackFailure>[]) => reportedObservation(core, observations, feedFailureOf);
+  const network: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'network-failed' };
+  const missing: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'media-not-found', httpStatus: 404 };
+  const refused: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 403 };
+  const player: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'ioUnspecified' };
+  const behind: PlaybackFailure = { stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' };
+  const expired: PlaybackFailure = { stage: 'account', reason: 'login-expired' };
+  expect(report([])).toBeUndefined();
+  expect(report([{ kind: 'terminal', failure: network }])).toBe(network);
+  // A terminal failure supersedes an earlier retryable observation…
+  expect(report([{ kind: 'remember', failure: network }, { kind: 'terminal', failure: expired }])).toBe(expired);
+  expect(report([{ kind: 'remember', failure: network }, { kind: 'terminal', failure: player }])).toBe(player);
+  expect(report([{ kind: 'remember', failure: missing }, { kind: 'terminal', failure: behind }])).toBe(behind);
+  // …but never hides a refusal observed first.
+  expect(report([{ kind: 'remember', failure: refused }, { kind: 'terminal', failure: player }])).toBe(refused);
+  // A fallback fills only an empty latch; a stop after a cause changes nothing.
+  expect(report([{ kind: 'terminal', failure: expired }, { kind: 'fallback', failure: { stage: 'unknown' } }])).toBe(expired);
+  expect(report([{ kind: 'terminal', failure: network }, { kind: 'remember', failure: { stage: 'cancelled', reason: 'stopped' } }])).toBe(network);
+});
+
+test('Twitch refusals map to Android\'s reasons', () => {
+  expect(['network', 'expired', 'stale', 'invalidated', 'storage-failed', 'validation-failed', 'denied', 'cancelled',
+    'cleanup-unconfirmed', 'invalid-response', 'busy', undefined].map(reason => twitchAccountFeedReason(reason as never)))
+    .toEqual(['network-failed', 'login-expired', 'login-expired', 'login-expired', 'login-unavailable', 'login-rejected', 'login-rejected',
+      'stopped', 'cleanup-failed', 'preparation-failed', 'preparation-failed', 'preparation-failed']);
+  expect([401, 403, 429, 500, 404, undefined].map(twitchCatalogFeedReason)).toEqual(['catalog-connection-required',
+    'catalog-connection-required', 'catalog-rate-limited', 'catalog-unavailable', 'catalog-unavailable', 'catalog-unavailable']);
+  // A refused media request, before the player fails.
+  expect(twitchRequestReason(404, 'http-status')).toBe('media-not-found');
+  expect(twitchRequestReason(403, 'http-status')).toBe('http-rejected');
+  expect(twitchRequestReason(undefined, 'policy')).toBe('media-blocked');
+  expect(twitchRequestReason(undefined, 'fetch-rejected')).toBe('network-failed');
+  expect(twitchRequestReason(undefined, 'fetch-timeout')).toBe('network-failed');
+  expect(twitchRequestReason(undefined, 'body-read')).toBe('network-failed');
+  expect(twitchRequestReason(undefined, 'body-limit')).toBe('playback-limit');
+  expect(twitchRequestReason(undefined, 'fetch-aborted')).toBeUndefined();
+  expect(twitchRequestReason(200, undefined)).toBeUndefined();
+  // The player's own failure: a license failure, or the player's with a neutral category.
+  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 6, sdkCode: 6007 })).toBe('license-failed');
+  expect(twitchPlayerReason({ checkpoint: 'sdk', refusal: 'sdk', sdkCategory: 3, sdkCode: 3016 })).toBe('player-failed');
+  expect(shakaPlayerCategory(1, 1002, false)).toBe('ioConnectionFailed');
+  expect(shakaPlayerCategory(1, 1003, false)).toBe('ioConnectionTimeout');
+  expect(shakaPlayerCategory(1, 1001, false)).toBe('ioUnspecified');
+  expect(shakaPlayerCategory(3, 3016, false)).toBe('unspecified');
+  expect(shakaPlayerCategory(undefined, undefined, false)).toBeUndefined();
+  expect(shakaPlayerCategory(1, 1001, true)).toBe('behindLiveWindow');
+});
+
+// FeedWaitingMessageTest.kt: America/New_York, US English; 2026-11-20 21:00 local.
+const zone = { timeZone: 'America/New_York', locale: 'en-US' };
+const local = localFeedClockText(zone);
+const now = Date.parse('2026-11-21T02:00:00Z');
+const clock = (epochMs: number) => local.time(epochMs);
+const waiting = (kind: 'channel' | 'occurrence', start?: number, checked?: number, program?: { startEpochMs: number; endEpochMs: number; now: boolean }) =>
+  feedWaitingText(core.feedWaitingMessage(kind, start ?? null, checked ?? null, now, program ?? null, false), '大相撲LIVE 13日目', local);
+
+test('local times name another local day, not another UTC day', () => {
+  expect(clock(now).replaceAll(' ', ' ')).toBe('9:00 PM');
+  // 21:00 in New York is already the next day in UTC.
+  const start = now + 29 * 60_000 + 30_000;
+  expect(waiting('channel', start)).toBe(`Not live yet. Starts at ${clock(start)} (in 30 min).`);
+  const afterMidnight = now + (3 * 60 + 5) * 60_000;
+  expect(waiting('channel', afterMidnight)).toBe(`Not live yet. Starts Sat ${clock(afterMidnight)} (in 3 h 5 min).`);
+  expect(waiting('channel', undefined, now - 60_000)).toBe(`Waiting for this channel to go live.\nLast checked ${clock(now - 60_000)}`);
+  const end = now + 4 * 3_600_000;
+  expect(waiting('channel', undefined, undefined, { startEpochMs: now - 60_000, endEpochMs: end, now: true }))
+    .toBe(`Waiting for this channel to go live.\nScheduled now: 大相撲LIVE 13日目 (until Sat ${clock(end)}).`);
+  const tokyo = localFeedClockText({ timeZone: 'Asia/Tokyo', locale: 'en-GB' });
+  expect(feedWaitingText(core.feedWaitingMessage('channel', null, null, now,
+    { startEpochMs: Date.parse('2026-11-21T02:30:00Z'), endEpochMs: Date.parse('2026-11-21T03:30:00Z'), now: false }, false), 'Sumo', tokyo))
+    .toBe('Waiting for this channel to go live.\nNext: Sumo at 11:30 (in 30 min).');
+  const checked = Date.UTC(2026, 10, 21, 15, 10, 36);
+  expect(feedFailureText(core.feedFailureMessage(feedFailure('channelNotOpen'), true, checked), localFeedClockText({ timeZone: 'UTC', locale: 'en-US' }))
+    .replaceAll(' ', ' '))
+    .toBe('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at 3:10:36 PM.');
+});
+
+test('the pane shows waiting with Check now, retry progress, or the failure with its action', () => {
+  const base = { ready: false, failed: true, retrying: false, busy: false };
+  const pane = (input: Parameters<typeof feedPane>[1]) => feedPane(core, input, now, local);
+  expect(pane({ ...base, waiting: { kind: 'channel', notOpen: false, lastCheckedEpochMs: now } }))
+    .toEqual({ hidden: false, text: `Waiting for this channel to go live.\nLast checked ${clock(now)}`, action: { label: 'Check now', enabled: true } });
+  expect(pane({ ...base, retrying: true, waiting: { kind: 'occurrence', notOpen: false } }).action).toEqual({ label: 'Check now', enabled: false });
+  expect(pane({ ...base, failed: false, retrying: true })).toEqual({ hidden: false, text: 'Retrying this feed…', action: { label: 'Retrying…', enabled: false } });
+  expect(pane({ ...base, failure: feedFailure('httpRejected', { httpStatus: 503 }) }))
+    .toEqual({ hidden: false, text: 'The provider rejected a playback request. HTTP 503.', action: { label: 'Retry', enabled: true } });
+  expect(pane({ ...base, busy: true, failure: feedFailure('networkFailed') }))
+    .toEqual({ hidden: false, text: 'Playback connection interrupted.', action: { label: 'Retry', enabled: false } });
+  expect(pane({ ...base, failure: feedFailure('loginRejected') }))
+    .toEqual({ hidden: false, text: 'Twitch rejected the saved login. Reconnect in Providers → Twitch.' });
+  // A player behind the live window offers Go live (Android's player-code rule).
+  expect(pane({ ...base, failure: feedFailure('playerFailed', { player: { category: 'behindLiveWindow', code: null } }) }))
+    .toEqual({ hidden: false, text: 'Playback fell behind live.', action: { label: 'Go live', enabled: true } });
+  expect(pane({ ...base, failure: feedFailure('streamRemoved') })).toEqual({ hidden: false, text: 'This stream was removed.' });
+  expect(pane({ ...base, failure: feedFailure('channelNotOpen'), notAiringCheckedAt: now }).text)
+    .toBe(`This channel isn't open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at ${local.timeWithSeconds(now)}.`);
+  expect(pane({ ...base })).toMatchObject({ text: 'The video player could not continue.', action: { label: 'Retry' } });
+  expect(pane({ ...base, failed: false })).toEqual({ hidden: false, text: 'Preparing this feed…' });
+  expect(pane({ ...base, failed: false, ready: true }).hidden).toBe(true);
+});
+
+// A scripted provider: each source's loads take the next planned step.
+async function openFeeds(page: Page) {
+  const origin = new URL(test.info().project.use.baseURL as string).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { createAppViewer } from '/harness/src/app-viewer.ts';
+    import { ProviderDefaultQuality } from '/harness/src/provider-quality.ts';
+    const own = window.feedStates = { plans: {}, loads: {}, hold: false, release: [] };
+    const sources = [{ id: 'owned:a', label: 'Owned channel', kind: 'provider', channel: true },
+      { id: 'owned:b', label: 'Owned broadcast', kind: 'provider', channel: false }];
+    own.viewer = createAppViewer({ sources, qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },
+      lifecycle: { canWatch: () => true, retire: async () => {} },
+      factory: (source, _core, changed) => {
+        own.loads[source.id] = (own.loads[source.id] ?? 0) + 1;
+        const step = (own.plans[source.id] ?? []).shift() ?? 'ready';
+        let state = 'loading', paused = true;
+        const observe = () => ({ id: source.id, state, paused, seeking: false, width: 0, height: 0, volume: 1, muted: true, seekable: false,
+          qualities: [], quality: new ProviderDefaultQuality().snapshot(), playheadFormats: { basis: 'last-sdk-buffered-playhead' } });
+        return { surface: document.createElement('div'), observe,
+          load: async () => {
+            if (own.hold) await new Promise(resolve => own.release.push(resolve));
+            state = step === 'ready' ? 'ready' : 'failed'; changed(); return step === 'ready' ? 'completed' : 'failed';
+          },
+          failure: () => state === 'failed' ? step : undefined,
+          ...(step.observations ? { failureObservations: () => state === 'failed' ? step.observations : [] } : {}),
+          play: async () => { if (state !== 'ready') return 'unavailable'; paused = false; changed(); return 'completed'; },
+          pause() { paused = true; changed(); }, relativePlan: () => ({ outcome: 'unavailable' }), seekRelative: async () => 'unavailable',
+          setGain() {}, setQuality: () => 'unavailable', setQualityPreferences: () => 'unavailable', dispose: async () => {} };
+      },
+      onEnter() { document.querySelector('.app-header').hidden = true; }, onExit() { document.querySelector('.app-header').hidden = false; } });
+    own.watch = selection => { void own.viewer.watch(selection).catch(() => {}); };
+  ` }));
+  await page.goto('app.html');
+  await expect.poll(() => page.evaluate(() => !!(window as any).feedStates)).toBe(true);
+}
+const plan = (page: Page, plans: Record<string, unknown[]>) => page.evaluate(value => { Object.assign((window as any).feedStates.plans, value); }, plans);
+const watch = (page: Page, selection: Record<string, string | undefined>) => page.evaluate(value => (window as any).feedStates.watch(value), selection);
+const loads = (page: Page) => page.evaluate(() => ({ ...(window as any).feedStates.loads }));
+const pageClock = (page: Page, epochMs: number, style: 'short' | 'medium' = 'short') =>
+  page.evaluate(([value, timeStyle]) => new Intl.DateTimeFormat(undefined, { timeStyle: timeStyle as 'short' }).format(value as number), [epochMs, style] as const);
+test.afterEach(async ({ page }) => {
+  if (!page.isClosed()) await page.evaluate(() => (window as any).feedStates?.viewer.stop().catch(() => {}));
+});
+
+test('each failed feed shows its reason\'s text and action, named for its feed', async ({ page }) => {
+  await openFeeds(page);
+  await plan(page, { 'owned:a': [{ stage: 'media', phase: 'media', reason: 'http-rejected', httpStatus: 503 }],
+    'owned:b': [{ stage: 'account', phase: 'identity', reason: 'login-expired', accountReason: 'expired' }] });
+  await page.evaluate(() => { (window as any).feedStates.hold = true; });
+  await watch(page, { A: 'owned:a', B: 'owned:b' });
+  await expect(page.locator('#message-A span')).toHaveText('Preparing this feed…');
+  await page.evaluate(() => { const own = (window as any).feedStates; own.hold = false; for (const resolve of own.release.splice(0)) resolve(); });
+  await expect(page.locator('#message-A span')).toHaveText('The provider rejected a playback request. HTTP 503.');
+  await expect(page.getByRole('button', { name: 'A · Owned channel · Retry', exact: true })).toBeVisible();
+  await expect(page.locator('#message-B span')).toHaveText('The saved Twitch login expired. Reconnect in Providers → Twitch.');
+  await expect(page.locator('#retry-B')).toBeHidden();
+  // Retry shows its progress, disabled, until the fresh attempt settles.
+  await page.evaluate(() => { (window as any).feedStates.hold = true; });
+  await page.getByRole('button', { name: 'A · Owned channel · Retry', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'A · Owned channel · Retrying…', exact: true })).toBeDisabled();
+  await expect(page.locator('#message-A span')).toHaveText('Retrying this feed…');
+  await page.evaluate(() => { const own = (window as any).feedStates; own.hold = false; for (const resolve of own.release.splice(0)) resolve(); });
+  await expect(page.locator('#message-A')).toBeHidden(); await expect(page.locator('#retry-A')).toBeHidden();
+  expect(await loads(page)).toEqual({ 'owned:a': 2, 'owned:b': 1 });
+  // A failure with no classification still names a reason: its preparation, without an action.
+  await page.evaluate(() => (window as any).feedStates.viewer.stop());
+  await plan(page, { 'owned:a': [{ stage: 'unknown', phase: 'setup' }] });
+  await watch(page, { A: 'owned:a', B: undefined });
+  await expect(page.locator('#message-A span')).toHaveText('The provider could not prepare this feed.');
+  await expect(page.locator('#retry-A')).toBeHidden();
+});
+
+test('a player behind the live window offers Go live, and the core\'s latch picks the reported cause', async ({ page }) => {
+  await openFeeds(page);
+  const network = { stage: 'media', phase: 'media', reason: 'network-failed' }, expired = { stage: 'account', phase: 'identity', reason: 'login-expired' };
+  await plan(page, { 'owned:a': [{ stage: 'media', phase: 'media', reason: 'player-failed', playerCategory: 'behindLiveWindow' }],
+    'owned:b': [{ ...network, observations: [{ kind: 'remember', failure: network }, { kind: 'terminal', failure: expired }] }] });
+  await watch(page, { A: 'owned:a', B: 'owned:b' });
+  await expect(page.locator('#message-A span')).toHaveText('Playback fell behind live.');
+  // A later login refusal wins over the earlier passing network failure, as on Android.
+  await expect(page.locator('#message-B span')).toHaveText('The saved Twitch login expired. Reconnect in Providers → Twitch.');
+  await expect(page.locator('#retry-B')).toBeHidden();
+  expect(((await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation())) as any).failures.B).toEqual(expired);
+  // Go live reopens the feed at the live edge.
+  await page.getByRole('button', { name: 'A · Owned channel · Go live', exact: true }).click();
+  await expect(page.locator('#message-A')).toBeHidden();
+  expect(await loads(page)).toEqual({ 'owned:a': 2, 'owned:b': 1 });
+});
+
+test('a channel that isn\'t live waits, checks every minute, starts by itself and plays after a user pause', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-21T02:00:00Z') });
+  await openFeeds(page);
+  const offline = { stage: 'stream', phase: 'stream', reason: 'not-live-yet', httpStatus: 200 };
+  await plan(page, { 'owned:a': [offline, offline, offline] });
+  await watch(page, { A: 'owned:a', B: 'owned:b' });
+  await expect(page.locator('#pane-B')).toBeVisible(); await expect(page.locator('#message-B')).toBeHidden();
+  const first = await page.evaluate(() => Date.now());
+  await expect(page.locator('#message-A span')).toHaveText(`Waiting for this channel to go live.\nLast checked ${await pageClock(page, first)}`, { useInnerText: true });
+  const check = page.getByRole('button', { name: 'A · Owned channel · Check now', exact: true });
+  await expect(check).toBeEnabled();
+  // The user pauses the playing partner; the waiting feed's show then starts.
+  if (!await page.locator('#transport').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await expect(page.locator('#transport')).toHaveText('Pause'); await page.locator('#transport').click();
+  await page.clock.pauseAt(first + 500);
+  await page.clock.runFor(57_000);
+  expect(await loads(page)).toEqual({ 'owned:a': 1, 'owned:b': 1 });
+  // A minute plus at most 10% jitter: one check, the partner untouched.
+  await page.clock.runFor(9_000);
+  await expect.poll(() => loads(page)).toEqual({ 'owned:a': 2, 'owned:b': 1 });
+  await expect(page.locator('#message-A span')).toContainText('Waiting for this channel to go live.');
+  // Check now checks at once and restarts the cadence.
+  await check.click();
+  await expect.poll(() => loads(page)).toEqual({ 'owned:a': 3, 'owned:b': 1 });
+  await check.click();
+  await expect.poll(() => loads(page)).toEqual({ 'owned:a': 4, 'owned:b': 1 });
+  await expect(page.locator('#message-A')).toBeHidden(); await expect(page.locator('#retry-A')).toBeHidden();
+  await expect(page.locator('#transport')).toHaveText('Pause');
+  expect(await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation()))
+    .toMatchObject({ desiredPlaying: true, waiting: {}, feeds: { A: { state: 'ready', paused: false }, B: { state: 'ready', paused: false } } });
+  // Nothing checks after it went live.
+  await page.clock.runFor(10 * 60_000);
+  expect(await loads(page)).toEqual({ 'owned:a': 4, 'owned:b': 1 });
+});
+
+test('a broadcast that hasn\'t started counts down and isn\'t checked before its start', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-21T02:00:00Z') });
+  await openFeeds(page);
+  await page.clock.pauseAt(new Date('2026-11-21T02:00:01Z'));
+  const start = Date.parse('2026-11-21T02:30:01Z');
+  await plan(page, { 'owned:b': [{ stage: 'stream', phase: 'slot', reason: 'not-live-yet', scheduledStartMs: start, httpStatus: 200 }] });
+  await watch(page, { A: undefined, B: 'owned:b' });
+  const checked = await page.evaluate(() => Date.now());
+  await expect(page.locator('#message-B span')).toHaveText(
+    `Not live yet. Starts at ${await pageClock(page, start)} (in 30 min).\nLast checked ${await pageClock(page, checked)}`, { useInnerText: true });
+  await expect(page.getByRole('button', { name: 'B · Owned broadcast · Check now', exact: true })).toBeEnabled();
+  await page.clock.runFor(29 * 60_000);
+  await expect(page.locator('#message-B span')).toContainText('(in 1 min).');
+  expect(await loads(page)).toEqual({ 'owned:b': 1 });
+  // The first check comes at its start, delayed by at most 10% jitter.
+  await page.clock.runFor(4 * 60_000);
+  await expect.poll(() => loads(page)).toEqual({ 'owned:b': 2 });
+  await expect(page.locator('#message-B')).toBeHidden();
+});
+
+test('passing failures while waiting give up after five checks and show the failure with Retry', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-21T02:00:00Z') });
+  await openFeeds(page);
+  await page.clock.pauseAt(new Date('2026-11-21T02:00:01Z'));
+  const network = { stage: 'stream', phase: 'stream', reason: 'network-failed' };
+  await plan(page, { 'owned:a': [{ stage: 'stream', phase: 'channel', reason: 'channel-not-open' }, network, network, network, network, network] });
+  await watch(page, { A: 'owned:a', B: undefined });
+  await expect(page.locator('#message-A span')).toContainText('This channel isn\'t open for viewing right now. Waiting for it to open.');
+  for (let i = 0; i < 20 && (await loads(page))['owned:a'] < 6; i++) await page.clock.runFor(60_000);
+  await expect.poll(() => loads(page)).toEqual({ 'owned:a': 6 });
+  await expect(page.locator('#message-A span')).toHaveText('Playback connection interrupted.');
+  await expect(page.getByRole('button', { name: 'A · Owned channel · Retry', exact: true })).toBeEnabled();
+  await page.clock.runFor(30 * 60_000);
+  expect(await loads(page)).toEqual({ 'owned:a': 6 });
+});
+
+test('a Twitch channel that is offline waits, then plays once it is live', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin, media = fileURLToPath(new URL('../build/public/media/a/', import.meta.url));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.route('https://usher.ttvnw.net/**', async route => {
+    const url = new URL(route.request().url()), name = url.pathname.endsWith('/virtualjapan.m3u8') ? 'master.m3u8' : url.pathname.split('/').at(-1)!;
+    if (!/^(?:master|media_[01])\.m3u8$|^(?:init-stream[01]\.m4s|chunk-stream[01]-[0-9]{5}\.m4s)$/.test(name)) return route.abort();
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': origin },
+      contentType: name.endsWith('.m3u8') ? 'application/x-mpegURL' : 'video/mp4', body: await readFile(resolve(media, name)) });
+  });
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts', route => route.fulfill({ contentType: 'application/javascript', body: `
+    import { bootApp } from '/harness/src/app-main.ts';
+    import { BrowserAppPlayback } from '/harness/src/app-playback.ts';
+    import { AppConfigStore } from '/harness/src/app-config.ts';
+    const own = window.twitchOffline = { live: false, users: true, requests: [] };
+    const account = { current: () => true, onInvalidated: () => () => {},
+      async request(raw) {
+        const url = new URL(raw); own.requests.push(url.pathname);
+        if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
+          signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
+        if (url.pathname === '/helix/streams') return Response.json({ data: own.live ? [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }] : [], pagination: {} });
+        return Response.json({ data: own.users ? [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] : [] });
+      } };
+    const accounts = { get: () => account, subscribe: () => () => {} };
+    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+      config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
+    void bootApp(new BrowserAppPlayback(accounts));
+  ` }));
+  await page.goto('app.html');
+  await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
+  await expect(page.locator('#message-A span')).toContainText('Waiting for this channel to go live.\nLast checked ', { useInnerText: true });
+  const check = page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Check now', exact: true });
+  await expect(check).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).twitchOffline.requests)).toEqual(['/helix/users', '/helix/streams']);
+  await page.evaluate(() => { (window as any).twitchOffline.live = true; });
+  await check.click();
+  await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 1 && videos[0].currentTime > .2 && !videos[0].paused; }), { timeout: 15000 }).toBe(true);
+  await expect(page.locator('#message-A')).toBeHidden();
+  // A broadcaster that doesn't exist is Android's missing stream, not a wait.
+  if (!await page.locator('#stop').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.locator('#stop').click(); await page.locator('#confirm-stop').click(); await expect(page.locator('video')).toHaveCount(0);
+  await page.evaluate(() => { (window as any).twitchOffline.users = false; });
+  await page.locator('#watch').click();
+  await expect(page.locator('#message-A span')).toHaveText('The stream could not be found. A live channel may be offline.');
+  await expect(page.getByRole('button', { name: 'A · Twitch · Virtual Japan · Live · Retry', exact: true })).toBeEnabled();
+});

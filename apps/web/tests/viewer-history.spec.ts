@@ -27,6 +27,15 @@ async function sources(page: Page) {
   await expect(page.locator('video')).toHaveCount(0);
   await expect(page.locator('#watch')).toBeEnabled();
 }
+// ‹ Stop and Back past the hidden controls ask "Stop playback?" (#617).
+async function stop(page: Page) {
+  await page.locator('#stop').click();
+  await page.locator('#confirm-stop').click();
+}
+async function confirmStop(page: Page) {
+  await expect(page.getByRole('dialog', {name: 'Stop playback?'})).toBeVisible();
+  await page.locator('#confirm-stop').click();
+}
 async function retained(page: Page) {
   expect(await page.evaluate(() => {
     const prior = (window as any).historyOwnedPlayers;
@@ -57,7 +66,7 @@ test('actual browser Back unwinds the common layers, retires once and leaves to 
   await expect(page.locator('#dock')).toBeVisible(); await retained(page);
   await page.goBack();
   await expect(page.locator('#dock')).toBeHidden(); await retained(page); await playing(page);
-  await page.goBack(); await sources(page);
+  await page.goBack(); await confirmStop(page); await sources(page);
   await page.goBack(); await expect(page).toHaveURL(/history-prior=second$/);
   await page.goBack(); await expect(page).toHaveURL(/history-prior=first$/);
 });
@@ -73,7 +82,7 @@ test('menu to another panel has only one panel Back layer and header/Escape shar
   await page.locator('#timing').click(); await layer(page, 'panel', 'timing');
   await page.keyboard.press('Escape'); await layer(page, 'controls');
   await page.locator('#back').click(); await layer(page, 'hidden'); await retained(page);
-  await page.goBack(); await sources(page);
+  await page.goBack(); await confirmStop(page); await sources(page);
 });
 
 test('automatic Hide and explicit reveal keep one current controls layer', async ({page, baseURL}) => {
@@ -82,14 +91,14 @@ test('automatic Hide and explicit reveal keep one current controls layer', async
   await page.locator('#pane-A').click({position: {x: 20, y: 50}});
   await expect(page.locator('#dock')).toBeVisible(); await layer(page, 'controls');
   await page.goBack(); await expect(page.locator('#dock')).toBeHidden(); await retained(page);
-  await page.goBack(); await sources(page);
+  await page.goBack(); await confirmStop(page); await sources(page);
   await page.goBack(); await expect(page).toHaveURL(/history-prior=second$/);
 });
 
 test('Forward through every retired viewer entry stays Sources and Back skips only its owned retired chain', async ({page, baseURL}) => {
   await arrive(page, baseURL!); await watch(page);
   await page.locator('#audio').click(); await page.locator('#more').click(); await layer(page, 'menu', 'audio');
-  await page.locator('#sources').click(); await sources(page); await layer(page, 'sources');
+  await stop(page); await sources(page); await layer(page, 'sources');
   for (let i = 0; i < 4; i++) {
     await page.goForward(); await sources(page); await layer(page, 'sources');
   }
@@ -106,7 +115,7 @@ test('rapid Back/Forward cannot admit Watch while a retired player is still disp
     player.dispose = async () => {await gate; await ordinary();};
     (window as any).releaseHistoryDisposal = release;
   });
-  await page.locator('#sources').click();
+  await stop(page);
   await expect(page.locator('#picker')).toBeVisible(); await expect(page.locator('#watch')).toBeDisabled();
   await layer(page, 'sources');
   await page.goForward(); await page.goForward();
@@ -161,7 +170,7 @@ test('a current rewind acknowledges its anchor before an older suspended rewind 
   await layer(page, 'controls');
   await expect(page.locator('#watch')).toBeEnabled();
   await page.goBack(); await layer(page, 'hidden');
-  await page.goBack(); await sources(page);
+  await page.goBack(); await confirmStop(page); await sources(page);
 });
 
 test('a retired rewind delivered after resume stays Sources and cannot suppress the next actual Back', async ({page, baseURL}) => {
@@ -186,7 +195,7 @@ test('a retired rewind delivered after resume stays Sources and cannot suppress 
   await page.goBack(); await expect(page).toHaveURL(/history-prior=second$/);
 });
 
-test('queued Sources Back cannot carry into a fresh Watch after direct-entry rewind', async ({page, baseURL}) => {
+test('queued Stop Back cannot carry into a fresh Watch after direct-entry rewind', async ({page, baseURL}) => {
   await page.goto(new URL('pair.html', baseURL!).href);
   await expect(page.getByRole('status')).toHaveText('Timing core ready'); await watch(page);
   await page.evaluate(() => {
@@ -198,7 +207,7 @@ test('queued Sources Back cannot carry into a fresh Watch after direct-entry rew
       ordinary(requests[0]);
     };
   });
-  await page.locator('#sources').click();
+  await stop(page);
   await expect(page.locator('#picker')).toBeVisible();
   await page.locator('#back').click(); await page.locator('#back').click(); await page.locator('#back').click();
   await expect.poll(() => page.evaluate(() => {
@@ -223,7 +232,7 @@ test('panel branches keep the live tab registry bounded to the reachable owned c
   }
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('tachiai-fixture-history-v1')!).entries.length)).toBeLessThanOrEqual(5);
   await page.locator('#audio').click(); await page.locator('#more').click(); await layer(page, 'menu', 'audio');
-  await page.locator('#sources').click(); await sources(page);
+  await stop(page); await sources(page);
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('tachiai-fixture-history-v1')!).entries.length)).toBe(5);
   await page.goForward(); await sources(page);
   await page.goForward(); await sources(page);
@@ -262,7 +271,7 @@ test('direct entry has no synthetic Sources trap after a retired Forward entry',
   const prior = {available: nativeHistory.currentIndex > 0, url: previous?.url};
   console.log(JSON.stringify({evidence: 'owned direct-entry history', previous: prior.available,
     previousKind: prior.url === 'about:blank' ? 'initial-blank' : prior.url ? 'owned-page' : 'none'}));
-  await watch(page); await page.locator('#sources').click(); await sources(page);
+  await watch(page); await stop(page); await sources(page);
   await page.goForward(); await sources(page);
   await page.goBack({waitUntil: 'commit'});
   if (prior.available) {
@@ -289,7 +298,7 @@ test('a genuinely BFCache-restored retired document stays Sources until fresh Wa
   try {
     await test.step('play and explicitly retire the owned presentation', async () => {
       await arrive(page, baseURL!); await watch(page);
-      await page.locator('#sources').click(); await sources(page);
+      await stop(page); await sources(page);
     });
     const identity = await page.evaluate(() => (window as any).historyDocumentIdentity);
     await test.step('leave to the real prior document', async () => {

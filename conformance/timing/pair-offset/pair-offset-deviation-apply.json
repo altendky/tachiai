@@ -1,0 +1,3234 @@
+{
+  "function": "pair_offset_deviation_apply",
+  "description": "Recovers an applied pair offset after a feed moved on its own (on the SHIELD, ABEMA's player jumped 16 s toward live after a commercial pod). From the Android tests: PairOffsetDeviationGuardTest.",
+  "cases": [
+    {
+      "name": "tick (1)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": null,
+          "intentRevision": -1,
+          "settlementRevision": -1,
+          "reference": null,
+          "previous": null,
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1200
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (2)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1400
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (3)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1600
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (4)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1800
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (5)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (6)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2200
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (7)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2400
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (8)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2600
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (9)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2800
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (10)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 3000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (11)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 1,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 28000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 3200
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 1,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -24800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -8800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 3200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "tick (12)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 1,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -24800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -8800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 3200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 1,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 28000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 3400
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 1,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -24800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -8800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 3200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (1)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": null,
+          "intentRevision": -1,
+          "settlementRevision": -1,
+          "reference": null,
+          "previous": null,
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 200
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (2)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 400
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (3)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 600
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (4)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 800
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (5)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (6)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": null,
+          "previous": {
+            "a": {
+              "clockMs": -43800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -11800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 200
+          },
+          "steady": false,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1200
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (7)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1400
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (8)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1600
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (9)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 1800
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (10)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2000
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (11)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2200
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt$step (12)",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "events": [
+          {
+            "kind": "observe",
+            "pair": 1,
+            "intentRevision": 0,
+            "settlementRevision": 0,
+            "active": true,
+            "a": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 44000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "b": {
+              "positionMs": 20000,
+              "durationMs": 50000,
+              "bufferedMs": 50000,
+              "liveOffsetMs": 12000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 0,
+              "defaultPositionMs": null,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            },
+            "nowMs": 2400
+          }
+        ]
+      },
+      "expected": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "steady": true,
+          "deviatingSinceMs": null,
+          "lastAttemptMs": null,
+          "attempts": []
+        },
+        "outcomes": [
+          null
+        ]
+      }
+    }
+  ]
+}

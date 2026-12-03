@@ -107,7 +107,7 @@ test.describe('desktop routes', () => {
   test.beforeEach(async () => { userData = await mkdtemp(join(tmpdir(), 'tachiai-routes-')); });
   test.afterEach(async () => { await rm(userData, { recursive: true, force: true, maxRetries: 5 }); });
 
-  test('the routes, pair offsets, Twitch account, updates and recovery bridges exist only in the app top frame', async () => {
+  test('the routes, pair offsets, replay positions, Twitch account, updates and recovery bridges exist only in the app top frame', async () => {
     const app = await launch(userData);
     try {
       const page = await ready(app);
@@ -118,6 +118,7 @@ test.describe('desktop routes', () => {
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.updates).sort())).toEqual(['check', 'download', 'restart', 'supported']);
       expect(await page.evaluate(() => (window as any).tachiaiDesktop.updates.supported())).toBe(false);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.pairOffsets).sort())).toEqual(['read', 'save']);
+      expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.replayPositions).sort())).toEqual(['forget', 'read', 'record']);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.recovery))).toEqual(['restart']);
       // Restart relaunches the app and quits it, through the normal quit.
       await app.evaluate(({ app }) => {
@@ -139,9 +140,10 @@ test.describe('desktop routes', () => {
       const child = page.frames().find(frame => frame.url() === 'tachiai://abema/harness/abema-app-worker-host.html')!;
       expect(await child.evaluate(() => ({ own: typeof (window as any).tachiaiDesktop,
         reach: [() => (parent as any).tachiaiDesktop, () => (top as any).tachiaiDesktop.routes, () => (top as any).tachiaiDesktop.updates,
-          () => (top as any).tachiaiDesktop.pairOffsets, () => (top as any).tachiaiDesktop.twitchAccount, () => (top as any).tachiaiDesktop.recovery].map(read => {
+          () => (top as any).tachiaiDesktop.pairOffsets, () => (top as any).tachiaiDesktop.replayPositions, () => (top as any).tachiaiDesktop.twitchAccount,
+          () => (top as any).tachiaiDesktop.recovery].map(read => {
           try { return typeof read(); } catch { return 'blocked'; }
-        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked'] });
+        }) }))).toEqual({ own: 'undefined', reach: ['blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked'] });
       const leaks = await app.evaluate(async ({ app, BrowserWindow, session }) => ({ quic: app.commandLine.hasSwitch('disable-quic'),
         webrtc: BrowserWindow.getAllWindows()[0].webContents.getWebRTCIPHandlingPolicy(),
         proxy: await session.fromPartition('persist:tachiai').resolveProxy('https://example.com/') }));
@@ -214,6 +216,31 @@ test.describe('desktop routes', () => {
       expect(await offsets(page, 'read', key)).toEqual({ ok: false, category: 'STORAGE' });
       expect(await offsets(page, 'save', key, { offsetMs: 0, enabled: true })).toEqual({ ok: false, category: 'STORAGE' });
     } finally { await app.close(); }
+  });
+
+  test('replay positions round-trip in OS-encrypted storage, only the asked items', async () => {
+    const first = 'ab'.repeat(32), second = 'cd'.repeat(32);
+    const positions = (page: Page, method: string, ...args: unknown[]) => page.evaluate(async ({ method, args }) => {
+      try { return await (window as any).tachiaiDesktop.replayPositions[method](...args); } catch { return 'refused'; }
+    }, { method, args });
+    for (const step of ['save', 'reopen'] as const) {
+      const app = await launch(userData);
+      try {
+        const page = await ready(app);
+        if (step === 'save') {
+          expect(await positions(page, 'read', [first])).toEqual({ ok: true, value: [] });
+          expect(await positions(page, 'record', [{ item: first, positionMs: 8045000 }, { item: second, positionMs: 0 }])).toEqual({ ok: true, value: null });
+          expect(await positions(page, 'record', [{ item: first, positionMs: 604800001 }])).toBe('refused');
+          expect(await positions(page, 'read', ['../replay-positions.bin'])).toBe('refused');
+        } else {
+          expect(await positions(page, 'read', [second])).toEqual({ ok: true, value: [{ item: second, positionMs: 0 }] });
+          expect(await positions(page, 'forget', [second])).toEqual({ ok: true, value: null });
+          expect(await positions(page, 'read', [first, second])).toEqual({ ok: true, value: [{ item: first, positionMs: 8045000 }] });
+          const stored = (await readFile(join(userData, 'replay-positions.bin'))).toString('latin1');
+          expect(stored).not.toContain(first); expect(stored).not.toContain('8045000');
+        }
+      } finally { await app.close(); }
+    }
   });
 
   test('Twitch grants are kept encrypted in main, and former IndexedDB records move there once', async () => {

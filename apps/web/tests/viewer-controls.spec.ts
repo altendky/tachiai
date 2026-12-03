@@ -30,12 +30,13 @@ const retained = (page: Page) => page.evaluate(() => {
 });
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Stop playback?' });
 
-test('the top bar holds ‹ Stop, Audio, Timing and ⋯ over the video, Play/Pause the bottom band, with no Hide, Sources or pane chips', async ({ page }) => {
+test('the top bar holds ‹ Stop, Audio, Timing and ⋯ over the video, the skips and Play/Pause the bottom band, with no Hide, Sources or pane chips', async ({ page }) => {
   await open(page); await playing(page); await shownControls(page);
   const top = page.locator('#top-bar'), bottom = page.locator('#bottom-bar');
   expect(await top.getByRole('button').evaluateAll(buttons => buttons.map(b => [b.textContent!.trim(), b.getAttribute('aria-label') ?? ''])))
     .toEqual([['‹ Stop', 'Stop playback'], ['Audio', ''], ['Timing', ''], ['⋯', 'More']]);
-  expect(await bottom.getByRole('button').allTextContents()).toEqual(['Pause']);
+  // A replay's transport (#655): ⏪ 1 min, ⏪ 10 s, Play/Pause, 10 s ⏩, 1 min ⏩.
+  expect(await bottom.getByRole('button').allTextContents()).toEqual(['⏪ 1 min', '⏪ 10 s', 'Pause', '10 s ⏩', '1 min ⏩']);
   for (const name of ['Hide', 'Sources']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   await expect(page.locator('#stage .chip')).toHaveCount(0);
   // Black at 60% behind both bars, which float over the full-size video.
@@ -96,16 +97,16 @@ test('‹ Stop, ⋯ Stop both, Escape and browser Back ask "Stop playback?" with
   await page.goBack(); await expect(page).toHaveURL(/viewer-prior=one$/);
 });
 
-test('a single feed\'s ⋯ says Stop playback; the pair\'s order is Status, Quality, layout, Swap, Stop both', async ({ page }) => {
+test('a single feed\'s ⋯ says Stop playback; the pair\'s order is Start over, Status, Quality, layout, Swap, Stop both', async ({ page }) => {
   await open(page); await playing(page); await shownControls(page);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   expect(await page.locator('#more-menu').getByRole('menuitem').allTextContents())
-    .toEqual(['Playback status', 'Quality', 'Portrait / stacked layout', 'Swap primary feed', 'Stop both']);
+    .toEqual(['Start over', 'Playback status', 'Quality', 'Portrait / stacked layout', 'Swap primary feed', 'Stop both']);
   await page.goto('about:blank');
   await open(page, null); await playing(page, ['A']); await shownControls(page);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   expect(await page.locator('#more-menu').getByRole('menuitem').allTextContents())
-    .toEqual(['Playback status', 'Quality', 'Portrait layout', 'Stop playback']);
+    .toEqual(['Start over', 'Playback status', 'Quality', 'Portrait layout', 'Stop playback']);
   await page.getByRole('menuitem', { name: 'Stop playback', exact: true }).click();
   await expect(dialog(page)).toBeVisible();
 });

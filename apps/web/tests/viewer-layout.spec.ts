@@ -107,7 +107,8 @@ test('narrow landscape avoids bottom controls with fit off and drag uses the uno
   // between the top bar and the bottom sheet (#656). At 560×420 that travel
   // was a few pixels, or none with the CI runner's fonts, where a zero range
   // places the feed at the top, as Android's FloatingPosition.fromPixels does.
-  await open(page, 600, 540);
+  // The replay's position row (#655) makes the bottom band taller.
+  await open(page, 630, 600);
   await page.getByRole('button', { name: 'Timing', exact: true }).click(); await page.locator('#fit-video').click();
   let b = await boxes(page); expect(b.side).toBe('bottom'); expect(b.stage.height).toBe(b.viewer.height); expect(b.b.bottom).toBeLessThanOrEqual(b.dock.y + 1);
   expect(b.dock.y - b.top.bottom - b.b.height).toBeGreaterThan(16);
@@ -130,7 +131,7 @@ test('real 639/640/641 side-sheet thresholds and wide underlay drag retain norma
     await expect.poll(async () => (await boxes(page)).stage.width).toBe(width - 304);
     b = await boxes(page); expect(b.dock.width).toBe(304); expect(b.stage.right).toBe(b.dock.x);
     // The bars keep 48 px targets across the viewer; the sheet's steps stay inside it.
-    for (const button of await page.locator('#dock .overlay-bar button').all()) {
+    for (const button of await page.locator('#dock .overlay-bar button:visible').all()) {
       const target = (await button.boundingBox())!;
       expect(target.width).toBeGreaterThanOrEqual(48);
       expect(target.height).toBeGreaterThanOrEqual(48);
@@ -163,7 +164,7 @@ test('portrait and large text keep fixed 48px toolbar targets, capped scroll bod
     const body = document.getElementById('panel-body')!, viewer = document.getElementById('viewer')!, dock = document.getElementById('dock')!;
     body.scrollTop = body.scrollHeight;
     return { cap: body.getBoundingClientRect().height, height: viewer.getBoundingClientRect().height, scrolling: body.scrollTop > 0,
-      targets: [...dock.querySelectorAll('.overlay-bar button')].map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })) };
+      targets: [...dock.querySelectorAll<HTMLElement>('.overlay-bar button')].filter(e => e.getClientRects().length > 0).map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })) };
   });
   expect(Number.isInteger(read.height)).toBe(false);
   expect(read.cap).toBeLessThanOrEqual(Math.floor(read.height * .6)); expect(read.scrolling).toBe(true);

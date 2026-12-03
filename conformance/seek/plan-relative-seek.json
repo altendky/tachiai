@@ -1,0 +1,464 @@
+{
+  "function": "plan_relative_seek",
+  "description": "Relative seek planning: clamping never reverses the requested direction.",
+  "cases": [
+    {
+      "name": "delta 5000 from 20000",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 25000
+      }
+    },
+    {
+      "name": "delta -5000 from 20000",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": -5000
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 15000
+      }
+    },
+    {
+      "name": "delta 0 from 20000",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 0
+      },
+      "expected": {
+        "kind": "noChange",
+        "targetMs": 20000
+      }
+    },
+    {
+      "name": "delta -30000 from 20000",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": -30000
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "delta 100000 from 20000",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 100000
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "absent snapshot is unavailable",
+      "input": {
+        "context": null,
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown position is unavailable",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown duration is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "zero duration is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 0,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "negative duration is unavailable",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": -1,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "unknown position precedes an advertisement",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "deltaMs": 1
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "an advertisement precedes missing seek capability",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "deltaMs": 1
+      },
+      "expected": {
+        "kind": "adBlocked"
+      }
+    },
+    {
+      "name": "missing seek capability is unsupported",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": false,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 1
+      },
+      "expected": {
+        "kind": "unsupported"
+      }
+    },
+    {
+      "name": "largest safe forward delta clamps to the end",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 9007199254740991
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "largest safe backward delta clamps to the start",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": -9007199254740991
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "stale position -5000 cannot reverse delta -5000",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": -5000
+      },
+      "expected": {
+        "kind": "outsideWindow"
+      }
+    },
+    {
+      "name": "stale position 65000 cannot reverse delta 5000",
+      "input": {
+        "context": {
+          "positionMs": 65000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "outsideWindow"
+      }
+    },
+    {
+      "name": "stale position -5000 cannot reverse delta 0",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 0
+      },
+      "expected": {
+        "kind": "outsideWindow"
+      }
+    },
+    {
+      "name": "stale position 65000 cannot reverse delta 0",
+      "input": {
+        "context": {
+          "positionMs": 65000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 0
+      },
+      "expected": {
+        "kind": "outsideWindow"
+      }
+    },
+    {
+      "name": "stale position -5000 may move toward the window by 1",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 1
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "stale position -5000 may move toward the window by 5000",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": 5000
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 0
+      }
+    },
+    {
+      "name": "stale position 65000 may move toward the window by -1",
+      "input": {
+        "context": {
+          "positionMs": 65000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": -1
+      },
+      "expected": {
+        "kind": "clamped",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "stale position 65000 may move toward the window by -5000",
+      "input": {
+        "context": {
+          "positionMs": 65000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        },
+        "deltaMs": -5000
+      },
+      "expected": {
+        "kind": "requested",
+        "targetMs": 60000
+      }
+    },
+    {
+      "name": "an advertisement precedes stale direction checks",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": true
+        },
+        "deltaMs": -1
+      },
+      "expected": {
+        "kind": "adBlocked"
+      }
+    }
+  ]
+}

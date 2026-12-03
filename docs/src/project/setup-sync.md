@@ -335,4 +335,8 @@ The user accepted these proposals as a starting point on 2026-11-29:
   change.
 - **D6:** the canonical model and merge engine live in the shared Rust
   workspace, as the separate `tachiai-sync` crate, so `tachiai-core` stays
-  dependency-free.
+  dependency-free. Since 2026-12-03 `tachiai-core` depends on `serde` for its
+  canonical form ([shared Rust core](shared-rust-core.md#dependencies)), so
+  that reason no longer holds; phase 2 of
+  [#991](https://github.com/altendky/tachiai/issues/991) brings this schema in
+  line with the core's types.

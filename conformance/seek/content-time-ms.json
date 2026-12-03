@@ -1,0 +1,166 @@
+{
+  "function": "content_time_ms",
+  "description": "Checked content-clock derivation from a window origin.",
+  "cases": [
+    {
+      "name": "origin plus window position",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": 1020000
+    },
+    {
+      "name": "a slid window keeps the same content clock",
+      "input": {
+        "context": {
+          "positionMs": 15000,
+          "durationMs": 60000,
+          "windowStartMs": 1005000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": 1020000
+    },
+    {
+      "name": "unknown origin has no clock",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": null,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "unknown position has no clock",
+      "input": {
+        "context": {
+          "positionMs": null,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "negative origin has no clock",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "windowStartMs": -1,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "negative position can still give a nonnegative clock",
+      "input": {
+        "context": {
+          "positionMs": -5000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": 995000
+    },
+    {
+      "name": "clock may be exactly zero",
+      "input": {
+        "context": {
+          "positionMs": -1000000,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": 0
+    },
+    {
+      "name": "negative sum has no clock",
+      "input": {
+        "context": {
+          "positionMs": -1000001,
+          "durationMs": 60000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "clock does not need seekability, live state or admission",
+      "input": {
+        "context": {
+          "positionMs": 20000,
+          "durationMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": false,
+          "seekable": false,
+          "canSeekDefault": false,
+          "playingAd": true
+        }
+      },
+      "expected": 1020000
+    },
+    {
+      "name": "largest safe origin",
+      "input": {
+        "context": {
+          "positionMs": 0,
+          "durationMs": 60000,
+          "windowStartMs": 9007199254740991,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false
+        }
+      },
+      "expected": 9007199254740991
+    }
+  ]
+}

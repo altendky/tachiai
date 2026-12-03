@@ -3,28 +3,21 @@ import type { CommandResult, Observation, RelativePlan, TimingCore } from './pla
 // Shared owned/ad-free media commands. This does not grant provider seeking.
 export function relativePlan(core: TimingCore, observation: Observation, deltaMs: bigint, signal?: AbortSignal): RelativePlan {
   if (observation.state !== 'ready') return { outcome: 'unavailable' };
-  const integer = (value?: number) => value === undefined ? undefined : BigInt(value);
-  const context = new core.SeekContext(integer(observation.positionMs), integer(observation.durationMs),
-    integer(observation.windowStartMs), undefined, observation.live === true, observation.seekable, false, false);
   try {
-    const plan = context.planRelativeSeek(deltaMs);
-    try {
-      switch (plan.kind) {
-        case core.SeekPlanKind.NoChange: return { outcome: 'unchanged' };
-        case core.SeekPlanKind.Unavailable: return { outcome: 'unavailable' };
-        case core.SeekPlanKind.Unsupported: return { outcome: 'unsupported' };
-        case core.SeekPlanKind.AdBlocked: return { outcome: 'ad-blocked' };
-        case core.SeekPlanKind.OutsideWindow: return { outcome: 'outside-window' };
-        default: {
-          const target = plan.targetMs;
-          if (target === undefined || target > BigInt(Number.MAX_SAFE_INTEGER) || target < BigInt(Number.MIN_SAFE_INTEGER)) return { outcome: 'invalid' };
-          return { outcome: plan.kind === core.SeekPlanKind.Requested ? 'requested' : 'clamped',
-            targetMs: target, originMs: observation.live ? observation.windowStartMs : 0 };
-        }
-      }
-    } finally { plan.free(); }
+    // Core integers are safe-integer numbers; anything else is refused there.
+    const plan = core.planRelativeSeek({ positionMs: observation.positionMs ?? null, durationMs: observation.durationMs ?? null,
+      windowStartMs: observation.windowStartMs ?? null, defaultPositionMs: null, live: observation.live === true,
+      seekable: observation.seekable, canSeekDefault: false, playingAd: false }, Number(deltaMs));
+    switch (plan.kind) {
+      case 'noChange': return { outcome: 'unchanged' };
+      case 'unavailable': return { outcome: 'unavailable' };
+      case 'unsupported': return { outcome: 'unsupported' };
+      case 'adBlocked': return { outcome: 'ad-blocked' };
+      case 'outsideWindow': return { outcome: 'outside-window' };
+      case 'requested': case 'clamped':
+        return { outcome: plan.kind, targetMs: BigInt(plan.targetMs), originMs: observation.live ? observation.windowStartMs : 0 };
+    }
   } catch { return { outcome: signal?.aborted ? 'cancelled' : 'invalid' }; }
-  finally { context.free(); }
 }
 
 export function dispatchRelativeSeek(plan: RelativePlan, deltaMs: bigint, fullStep: boolean,

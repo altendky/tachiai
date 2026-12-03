@@ -1,0 +1,1086 @@
+{
+  "function": "target_settled",
+  "description": "Whether a moved feed's clock (content time for a live target, else its position) is within `tolerance_ms` of its target, with its clock kind unchanged. From the Android tests: NativeDelayBuildTest, NativeMarkedAlignmentTest, NativeMixedPairRecoveryTest, NativeMixedPairTest, NativeTimingSettlementTest, PairOffsetPlaybackTest.",
+  "cases": [
+    {
+      "name": "advance steps use history then build and never push alive feed past its live point (1)",
+      "input": {
+        "sample": {
+          "positionMs": 5000,
+          "durationMs": 18000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": 15000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999980000,
+          "defaultPositionMs": 10000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1699999985000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "advance steps use history then build and never push alive feed past its live point (2)",
+      "input": {
+        "sample": {
+          "positionMs": 0,
+          "durationMs": 18000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": 20000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999980000,
+          "defaultPositionMs": 10000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1699999980000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "paused pair stays paused and live window slide preserves both clock targets (1)",
+      "input": {
+        "sample": {
+          "positionMs": 2050,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1001000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1002050,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": false
+    },
+    {
+      "name": "paused pair stays paused and live window slide preserves both clock targets (2)",
+      "input": {
+        "sample": {
+          "positionMs": 2050,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1002050,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "buffer or window proof lost before resume refuses the selected expired target (1)",
+      "input": {
+        "sample": {
+          "positionMs": -1000,
+          "durationMs": 60000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1016000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1015000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "buffer or window proof lost before resume refuses the selected expired target (2)",
+      "input": {
+        "sample": {
+          "positionMs": -1000,
+          "durationMs": 60000,
+          "bufferedMs": -1000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1016000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1015000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "interior targets survive a window slide before the second dispatch",
+      "input": {
+        "sample": {
+          "positionMs": 56950,
+          "durationMs": 60000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9001000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 9057950,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "second selected target is rechecked immediately before its Play call",
+      "input": {
+        "sample": {
+          "positionMs": -1000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9036000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 9035000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "selected buffered continuation supports both timing operations but never an explicit Play",
+      "input": {
+        "sample": {
+          "positionMs": -1000,
+          "durationMs": 60000,
+          "bufferedMs": 5000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1016000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1015000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "confirmed composite target may continue buffered data after its window slides",
+      "input": {
+        "sample": {
+          "positionMs": -950,
+          "durationMs": 60000,
+          "bufferedMs": -500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1003000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1002050,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "both target clocks must settle before either resumes and manual nudge stays unchanged",
+      "input": {
+        "sample": {
+          "positionMs": 56950,
+          "durationMs": 60000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 9057950,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": false
+    },
+    {
+      "name": "paused expired composite target never publishes a settlement even with buffered data",
+      "input": {
+        "sample": {
+          "positionMs": -950,
+          "durationMs": 60000,
+          "bufferedMs": 10000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1003000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1002050,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "authority or focus loss during settlement never resumes (1)",
+      "input": {
+        "sample": {
+          "positionMs": 2050,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 2050,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "authority or focus loss during settlement never resumes (2)",
+      "input": {
+        "sample": {
+          "positionMs": 57950,
+          "durationMs": 60000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 57950,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "subsequent nudges do not restore an invalid anchor or erase history",
+      "input": {
+        "sample": {
+          "positionMs": 25000,
+          "durationMs": 60000,
+          "bufferedMs": 0,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 50000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1025000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "ordinary expired target cannot resume without its buffer and playback window (1)",
+      "input": {
+        "sample": {
+          "positionMs": -500,
+          "durationMs": 48000,
+          "bufferedMs": null,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1004000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1003500,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "ordinary expired target cannot resume without its buffer and playback window (2)",
+      "input": {
+        "sample": {
+          "positionMs": -500,
+          "durationMs": 48000,
+          "bufferedMs": -500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1004000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1003500,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "ordinary expired target is rechecked after focus before either feed resumes",
+      "input": {
+        "sample": {
+          "positionMs": -500,
+          "durationMs": 48000,
+          "bufferedMs": 500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1004000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1003500,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "tenth-second relative settlement uses fifty ms while historical shifts retain one hundred (1)",
+      "input": {
+        "sample": {
+          "positionMs": 19951,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 19900,
+        "liveClock": false,
+        "toleranceMs": 50
+      },
+      "expected": false
+    },
+    {
+      "name": "tenth-second relative settlement uses fifty ms while historical shifts retain one hundred (2)",
+      "input": {
+        "sample": {
+          "positionMs": 19950,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 19900,
+        "liveClock": false,
+        "toleranceMs": 50
+      },
+      "expected": true
+    },
+    {
+      "name": "new shift pause play and timeout cancel earlier automatic restoration",
+      "input": {
+        "sample": {
+          "positionMs": 19000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 19000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "live mode change and ads cannot settle an earlier transaction (1)",
+      "input": {
+        "sample": {
+          "positionMs": 25000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1025000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": false
+    },
+    {
+      "name": "live mode change and ads cannot settle an earlier transaction (2)",
+      "input": {
+        "sample": {
+          "positionMs": 25000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1025000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "relative B fallback has equivalent ledger sign and joint resume",
+      "input": {
+        "sample": {
+          "positionMs": 15000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1015000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "peer clock jump while pausing cannot create a continuation proof for another point",
+      "input": {
+        "sample": {
+          "positionMs": 21000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 21000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "volume is independent bounded and does not cancel held transaction",
+      "input": {
+        "sample": {
+          "positionMs": 25000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 25000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "ordinary second target losing its buffer after first feed play cannot resume or settle",
+      "input": {
+        "sample": {
+          "positionMs": -500,
+          "durationMs": 30000,
+          "bufferedMs": 500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9004000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 9003500,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "live relative position alone cannot settle a sliding window seek (1)",
+      "input": {
+        "sample": {
+          "positionMs": 25000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1002000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1025000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": false
+    },
+    {
+      "name": "live relative position alone cannot settle a sliding window seek (2)",
+      "input": {
+        "sample": {
+          "positionMs": 23100,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1002000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1025000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "all five relative steps dispatch exactly in both directions and source kinds (1)",
+      "input": {
+        "sample": {
+          "positionMs": 19900,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 19900,
+        "liveClock": false,
+        "toleranceMs": 50
+      },
+      "expected": true
+    },
+    {
+      "name": "all five relative steps dispatch exactly in both directions and source kinds (2)",
+      "input": {
+        "sample": {
+          "positionMs": 20100,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 20100,
+        "liveClock": false,
+        "toleranceMs": 50
+      },
+      "expected": true
+    },
+    {
+      "name": "clamping records only accepted movement and never reverses direction",
+      "input": {
+        "sample": {
+          "positionMs": 60000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 60000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "direct historical shift retains its hundred millisecond resume tolerance",
+      "input": {
+        "sample": {
+          "positionMs": -525,
+          "durationMs": 60000,
+          "bufferedMs": 500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1005000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1004400,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "each member shifts its own unrelated clock and scalar has relative sign (1)",
+      "input": {
+        "sample": {
+          "positionMs": 46000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 46000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "each member shifts its own unrelated clock and scalar has relative sign (2)",
+      "input": {
+        "sample": {
+          "positionMs": 41000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 41000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "settlement waits for paused READY peer and only resumes jointly playing pair",
+      "input": {
+        "sample": {
+          "positionMs": 25101,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 25000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": false
+    },
+    {
+      "name": "unchanged position cannot settle a tenth-second request or redispatch on timeout",
+      "input": {
+        "sample": {
+          "positionMs": 20000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 19900,
+        "liveClock": false,
+        "toleranceMs": 50
+      },
+      "expected": false
+    },
+    {
+      "name": "live settlement follows stable content clock across moving window",
+      "input": {
+        "sample": {
+          "positionMs": 13000,
+          "durationMs": 60000,
+          "bufferedMs": 30000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1002000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 1015000,
+        "liveClock": true,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "only observed completion publishes a signed relative movement once",
+      "input": {
+        "sample": {
+          "positionMs": 21000,
+          "durationMs": 60000,
+          "bufferedMs": 40000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 21000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    },
+    {
+      "name": "poll",
+      "input": {
+        "sample": {
+          "positionMs": 65000,
+          "durationMs": 120000,
+          "bufferedMs": 100000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": false,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "targetClockMs": 65000,
+        "liveClock": false,
+        "toleranceMs": 100
+      },
+      "expected": true
+    }
+  ]
+}

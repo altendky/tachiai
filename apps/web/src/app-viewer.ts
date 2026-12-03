@@ -12,6 +12,8 @@ export interface AppViewerOptions {
   qualityStore: QualityStore;
   lifecycle: PairLifecycle;
   pairOffsets?: PairOffsets;
+  // A selected feed's current route name for Status (#732).
+  routeName?(sourceId: string): string | undefined;
   onEnter?(): void;
   onExit?(result: AppViewerExit): void;
 }

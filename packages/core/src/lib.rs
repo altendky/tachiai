@@ -18,9 +18,11 @@ mod wasm;
 
 mod feed;
 mod routes;
+mod timing;
 
 pub use feed::*;
 pub use routes::*;
+pub use timing::*;
 
 /// Observed timing and capabilities of one playback window.
 ///

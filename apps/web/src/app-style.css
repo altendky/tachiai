@@ -106,7 +106,9 @@
 .discovery-controls [aria-selected="true"] { color: var(--gold); border-color: var(--gold); }
 .discovery-controls label { display: flex; flex: 1; flex-direction: column; align-items: stretch; padding: 0; gap: 4px; }
 .discovery-controls input { min-height: 48px; font: inherit; padding: 8px; background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; }
-.tachiai-app #dock, .tachiai-app #more-menu { background: var(--surface); }
-.tachiai-app :is(.chip, .message) { color: #e8ecee; }
+.tachiai-app :is(#panel-body, #more-menu, #viewer-notice) { background: var(--surface); color: var(--text); }
+.tachiai-app .message { color: #e8ecee; }
+/* The bars' light text stays legible on their dark band in both themes (#656). */
+.tachiai-app .overlay-bar button:hover:not(:disabled) { background: rgb(255 255 255 / 12%); }
 .account-progress { flex: none; width: 16px; height: 16px; border: 2px solid var(--muted); border-top-color: var(--gold); border-radius: 50%; animation: account-progress 1s linear infinite; }
 @keyframes account-progress { to { transform: rotate(360deg); } }

@@ -16,7 +16,7 @@ import {
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
 import { AbemaAccountStore } from '../dist/abema-account-store.js';
-import { AbemaAccounts } from '../dist/abema-account.js';
+import { ABEMA_RENEWAL_EARLY_STEPS_MS, ABEMA_RENEWAL_LEAD_MS, AbemaAccounts, abemaRenewalEarlyDueTimes } from '../dist/abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
 import { ABEMA_MY_LIST_RESPONSE, ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, myListJsonContentType, parseAbemaMyList } from '../dist/abema-my-list.js';
 import { APP_ENTRY } from '../dist/policy.js';
@@ -227,6 +227,19 @@ function clock() {
       now += ms;
       for (const [id, timer] of [...timers].sort((a, b) => a[1].at - b[1].at)) if (timer.at <= now && timers.delete(id)) timer.run();
     },
+    // Runs every timer due within `ms`, in order and at its own time,
+    // including those scheduled meanwhile, letting promises settle between.
+    async flow(ms) {
+      const end = now + ms;
+      for (;;) {
+        for (let i = 0; i < 6; i++) await settle();
+        const [id, timer] = [...timers].sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+        if (!timer || timer.at > end) break;
+        now = Math.max(now, timer.at); timers.delete(id); timer.run();
+      }
+      now = end;
+      for (let i = 0; i < 6; i++) await settle();
+    },
   };
 }
 function memoryStore() {
@@ -248,6 +261,15 @@ function host(replies = {}) {
   const value = {
     attempt: undefined, windows: 0, closes: 0, resets: 0, requests: [], lists: [], openResult: true, currentRoute: 'system',
     route: () => value.currentRoute, cleared: [],
+    // Automatic renewals: each hidden browser's attempt and when it began;
+    // `renewWith` answers it (a grant, undefined, 'hang' or a function).
+    renewals: [], renewWith: undefined, assigned: true, routeAssigned: () => value.assigned,
+    async renew(attempt, signal) {
+      value.renewals.push({ attempt, at: value.clock?.now() });
+      const answer = typeof value.renewWith === 'function' ? await value.renewWith(attempt, signal) : value.renewWith;
+      if (answer === 'hang') return new Promise(resolve => signal.addEventListener('abort', () => resolve(undefined)));
+      return answer;
+    },
     async clear(id) { value.cleared.push(id); },
     async open(attempt, fresh) {
       if (!value.openResult) return undefined;
@@ -271,6 +293,7 @@ function host(replies = {}) {
 const settle = () => new Promise(resolve => setImmediate(resolve));
 async function accounts(replies, store = memoryStore()) {
   const time = clock(), window = host(replies);
+  window.clock = time;
   let changes = 0;
   const value = new AbemaAccounts(store, window, () => { changes++; }, time);
   value.status(INSTANCE);
@@ -501,13 +524,15 @@ test('checking validates the saved account; expiry needs reconnection; Forget de
   await settle(); await settle();
   assert.equal(view().status, 'CONNECTED');
   assert.equal(store.records.get(INSTANCE).userId, USER);
-  // Expiry: no renewal yet, so the page shows Reconnect needed.
+  // Expiry after renewals that failed: the saved grant is kept and needs reconnection.
   const before = changes();
   time.advance(3_600_000);
   assert.ok(changes() > before);
   assert.deepEqual([view().status, view().expired, view().connected], ['RECONNECT_REQUIRED', true, false]);
-  assert.equal(await value.check(INSTANCE), false);
-  assert.equal(view().status, 'RECONNECT_REQUIRED');
+  const checking = value.check(INSTANCE);
+  await time.flow(90_000);
+  assert.equal(await checking, false);
+  assert.deepEqual([view().status, view().saved], ['RECONNECT_REQUIRED', true]);
   assert.equal(await value.forget(INSTANCE), true);
   assert.deepEqual([view().status, view().saved, view().progress], ['MISSING', false, 'IDLE']);
   assert.equal(store.records.size, 0);
@@ -803,4 +828,233 @@ test('each request accepts Android\'s content types: My List also takes utf8, th
     assert.equal(accountJsonContentType(type), true, type);
   for (const type of [undefined, 'application/json; charset=utf8', 'application/json; charset="utf8"', 'text/html', 'application/json;'])
     assert.equal(accountJsonContentType(type), false, String(type));
+});
+
+// Automatic renewal (#969), ported from Android's timer, renewal job, readiness
+// retry loop and renewal operation. A saved grant accepted an hour ago that
+// expires in an hour (EXPIRY); its early due times are 15, 10 and 5 minutes before.
+const EXPIRY = NOW + 3_600_000;
+const later = (hours = 4) => token({ exp: NOW / 1000 + hours * 3600 });
+function saved(store = memoryStore()) {
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(token(), USER, NOW), acceptedAtMs: NOW - 3_600_000, generation: 1 });
+  return store;
+}
+// Expired without any renewal having run: the timer waits for a route meanwhile.
+async function expired(replies) {
+  const run = await accounts(replies, saved());
+  run.window.assigned = false;
+  run.time.advance(3_600_001);
+  await settle();
+  return run;
+}
+
+test('early due times are 15, 10 and 5 minutes before expiry, never before half the lifetime', () => {
+  assert.deepEqual([ABEMA_RENEWAL_LEAD_MS, ...ABEMA_RENEWAL_EARLY_STEPS_MS], [900_000, 900_000, 600_000, 300_000]);
+  assert.deepEqual(abemaRenewalEarlyDueTimes(NOW - 3_600_000, EXPIRY), [EXPIRY - 900_000, EXPIRY - 600_000, EXPIRY - 300_000]);
+  assert.deepEqual(abemaRenewalEarlyDueTimes(NOW, NOW + 1_200_000), [NOW + 600_000, NOW + 900_000]);
+  assert.deepEqual(abemaRenewalEarlyDueTimes(NOW, NOW + 60_000), [NOW + 30_000]);
+});
+
+test('the timer renews a saved grant 15 minutes before expiry in the hidden browser; the account stays connected', async () => {
+  const store = saved();
+  const { value, window, time, view } = await accounts({}, store);
+  assert.equal(await value.check(INSTANCE, true), true); await settle();
+  assert.deepEqual([view().status, view().myList], ['CONNECTED', 'AVAILABLE']);
+  const renewed = later();
+  window.renewWith = attempt => {
+    assert.equal(attempt.instanceId, INSTANCE); assert.ok(attempt.current());
+    return decodedAbemaGrant(renewed, USER, time.now());
+  };
+  window.requests.length = 0; window.lists.length = 0;
+  await time.flow(EXPIRY - 900_001 - NOW);
+  assert.equal(window.renewals.length, 0);
+  await time.flow(1);
+  assert.deepEqual(window.renewals.map(renewal => renewal.at), [EXPIRY - 900_000]);
+  // The candidate's profile and registered email are verified over the route before it is saved.
+  assert.deepEqual(window.requests, [{ path: `/v1/users/${USER}`, bearer: renewed }, { path: `/v1/users/${USER}/email`, bearer: renewed }]);
+  const record = store.records.get(INSTANCE);
+  assert.deepEqual([record.bearer, record.generation, record.acceptedAtMs], [renewed, 2, EXPIRY - 900_000]);
+  assert.deepEqual([view().status, view().progress, view().busy, view().myList, view().expired], ['CONNECTED', 'IDLE', false, 'AVAILABLE', false]);
+  assert.equal(window.renewals[0].attempt.current(), false);
+  // My List follows the renewed grant without a new proof.
+  assert.equal((await value.myList(INSTANCE, null)).ok, true);
+  assert.equal(window.lists.length, 0);
+  assert.equal((await value.myList(INSTANCE, null)).ok, true);
+  assert.deepEqual(window.requests.at(-1), { path: '/v1/mylist', bearer: renewed });
+  // The old expiry passes without any effect; the new grant has its own plan.
+  await time.flow(EXPIRY + 60_000 - time.now());
+  assert.deepEqual([view().status, window.renewals.length], ['CONNECTED', 1]);
+  await time.flow(NOW + 4 * 3_600_000 - 900_000 - time.now());
+  assert.equal(window.renewals.length, 2);
+});
+
+test('failed renewals keep the grant and follow Android\'s schedule: the timer\'s retries, the later early steps, then expiry and two retries', async () => {
+  const store = saved();
+  const { value, window, time, view } = await accounts({}, store);
+  assert.equal(await value.check(INSTANCE, true), true);
+  await time.flow(3 * 3_600_000);
+  // Each attempt is the readiness path's: relaunched after 2, 5 and 15 seconds.
+  const burst = seconds => [seconds, seconds + 2, seconds + 7, seconds + 22];
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - EXPIRY) / 1000), [-900, -848, -706, -600, -300, 0, 142, 764].flatMap(burst));
+  assert.deepEqual([store.records.get(INSTANCE).generation, view().saved, view().status, view().expired], [1, true, 'RECONNECT_REQUIRED', true]);
+});
+
+test('a check that finds the grant expired renews it first, showing Renewing the remembered ABEMA account…', async () => {
+  const { value, window, time, view, store } = await expired();
+  assert.deepEqual([window.renewals.length, view().expired], [0, true]);
+  let release;
+  window.renewWith = () => new Promise(resolve => { release = resolve; });
+  const checking = value.check(INSTANCE, true);
+  await settle();
+  assert.deepEqual([view().progress, view().busy, window.renewals.length], ['RENEWING', true, 1]);
+  const renewed = later();
+  release(decodedAbemaGrant(renewed, USER, time.now()));
+  assert.equal(await checking, true);
+  await settle();
+  assert.deepEqual([view().status, view().progress, view().busy, view().expired, view().myList], ['CONNECTED', 'IDLE', false, false, 'AVAILABLE']);
+  assert.deepEqual([store.records.get(INSTANCE).bearer, store.records.get(INSTANCE).generation], [renewed, 2]);
+  // The renewal verified the candidate, then the check validated the saved account.
+  assert.deepEqual(window.requests.map(request => request.path), [`/v1/users/${USER}`, `/v1/users/${USER}/email`, `/v1/users/${USER}`,
+    `/v1/users/${USER}/email`, '/v1/mylist']);
+  assert.ok(window.requests.every(request => request.bearer === renewed));
+});
+
+test('a check\'s failed renewal is relaunched after 2, 5 and 15 seconds, then the expired account needs reconnection', async () => {
+  const { value, window, time, view, store } = await expired();
+  const start = time.now();
+  const checking = value.check(INSTANCE);
+  await settle();
+  assert.equal(view().progress, 'RENEWING');
+  await time.flow(30_000);
+  assert.equal(await checking, false);
+  assert.deepEqual(window.renewals.map(renewal => (renewal.at - start) / 1000), [0, 2, 7, 22]);
+  assert.deepEqual([view().status, view().progress, view().saved, store.records.get(INSTANCE).generation], ['RECONNECT_REQUIRED', 'IDLE', true, 1]);
+  // Another check within 10 seconds of that failure is answered with it: no
+  // browser opens. Later, it renews again.
+  const again = value.check(INSTANCE);
+  await time.flow(30_000);
+  assert.equal(await again, false);
+  assert.equal(window.renewals.length, 4 + 3);
+});
+
+test('only the same registered account with a later expiry replaces the grant', async () => {
+  // Through a check: a different registered account asks the user to choose
+  // (not retried); a storage failure is not retried either.
+  const other = token({ sub: 'other_user', exp: NOW / 1000 + 4 * 3600 });
+  for (const [replies, renewWith, attempts, fail] of [
+    [{ profile: { status: 200, body: '{"profile":{"userId":"other_user"}}' } }, now => decodedAbemaGrant(other, 'other_user', now), 1],
+    [{}, now => decodedAbemaGrant(later(), USER, now), 1, 'replace'],
+    [{ profile: { status: 401 } }, now => decodedAbemaGrant(later(), USER, now), 4],
+    [{ email: { status: 200, body: '{"email":null}' } }, now => decodedAbemaGrant(later(), USER, now), 4],
+    [{ email: 'fail' }, now => decodedAbemaGrant(later(), USER, now), 4],
+    [{}, now => ({ ...decodedAbemaGrant(later(), USER, now), expiresAtMs: now + 1 }), 4],
+  ]) {
+    const { value, window, time, view, store } = await expired(replies);
+    store.fail = fail;
+    window.renewWith = () => renewWith(time.now());
+    const checking = value.check(INSTANCE);
+    await time.flow(30_000);
+    assert.equal(await checking, false);
+    store.fail = undefined;
+    assert.deepEqual([window.renewals.length, store.records.get(INSTANCE).bearer, view().status], [attempts, token(), 'RECONNECT_REQUIRED'], JSON.stringify(replies));
+  }
+  // Through the timer: a candidate that does not expire later is not saved.
+  const store = saved();
+  const { window, time } = await accounts({}, store);
+  window.renewWith = () => decodedAbemaGrant(token(), USER, time.now());
+  await time.flow(EXPIRY - 900_000 - NOW + 1_000);
+  assert.ok(window.renewals.length >= 1);
+  assert.deepEqual([store.records.get(INSTANCE).generation, store.calls.includes('replace')], [1, false]);
+});
+
+test('callers join one renewal; an unexpired grant never waits for it', async () => {
+  const store = saved();
+  const { value, window, time, view } = await accounts({}, store);
+  let release;
+  window.renewWith = () => new Promise(resolve => { release = resolve; });
+  await time.flow(EXPIRY - 900_000 - NOW);
+  assert.equal(window.renewals.length, 1);
+  // An early renewal in flight: a check proceeds at once.
+  assert.equal(await value.check(INSTANCE), true);
+  assert.deepEqual([view().status, view().progress, window.renewals.length], ['CONNECTED', 'IDLE', 1]);
+  release(undefined);
+  await settle();
+  // Past expiry, a check joins the renewal the timer started.
+  const { value: expiredValue, window: expiredWindow, time: expiredTime, view: expiredView, store: expiredStore } = await expired();
+  let resolveRenewal;
+  expiredWindow.renewWith = () => new Promise(resolve => { resolveRenewal = resolve; });
+  expiredWindow.assigned = true;
+  await expiredTime.flow(30_000);
+  assert.equal(expiredWindow.renewals.length, 1);
+  const checking = expiredValue.check(INSTANCE);
+  await settle();
+  assert.deepEqual([expiredView().progress, expiredWindow.renewals.length], ['RENEWING', 1]);
+  resolveRenewal(decodedAbemaGrant(later(), USER, expiredTime.now()));
+  assert.equal(await checking, true);
+  assert.deepEqual([expiredView().status, expiredStore.records.get(INSTANCE).generation, expiredWindow.renewals.length], ['CONNECTED', 2, 1]);
+});
+
+test('a sign-in, Forget, a changed route or the app closing ends a renewal without saving it', async () => {
+  for (const how of ['connect', 'forget', 'route', 'close', 'remove']) {
+    const store = saved();
+    const { value, window, time } = await accounts({}, store);
+    let release, aborted = false;
+    window.renewWith = (_attempt, signal) => { signal.addEventListener('abort', () => { aborted = true; }); return new Promise(resolve => { release = resolve; }); };
+    await time.flow(EXPIRY - 900_000 - NOW);
+    const attempt = window.renewals[0].attempt;
+    assert.ok(attempt.current(), how);
+    if (how === 'connect') assert.equal(await value.connect(INSTANCE), true);
+    if (how === 'forget') await value.forget(INSTANCE);
+    if (how === 'route') window.currentRoute = 'other#2';
+    if (how === 'close') value.close();
+    if (how === 'remove') await value.remove(INSTANCE);
+    assert.equal(attempt.current(), false, how);
+    if (how !== 'route') assert.ok(aborted, how);
+    release(decodedAbemaGrant(later(), USER, time.now()));
+    await settle(); await settle(); await settle();
+    assert.ok(!store.calls.includes('replace'), how);
+    assert.equal(window.requests.filter(request => request.bearer !== token()).length, 0, how);
+  }
+  // Forget while the replacement is being written: nothing is kept.
+  const store = saved();
+  const { value, window, time, view } = await accounts({}, store);
+  window.renewWith = () => decodedAbemaGrant(later(), USER, time.now());
+  store.beforeCommit = async () => { await value.forget(INSTANCE); };
+  await time.flow(EXPIRY - 900_000 - NOW);
+  assert.deepEqual([store.records.size, view().saved, view().status], [0, false, 'MISSING']);
+});
+
+test('a sign-in in progress or an unassigned route postpones the timer without spending its attempt', async () => {
+  const store = saved();
+  const { value, window, time } = await accounts({}, store);
+  window.assigned = false;
+  await time.flow(EXPIRY - 900_000 - NOW + 60_000);
+  assert.equal(window.renewals.length, 0);
+  window.assigned = true;
+  assert.equal(await value.connect(INSTANCE), true);
+  await time.flow(60_000);
+  assert.equal(window.renewals.length, 0);
+  window.attempt.closed();
+  await time.flow(30_000);
+  assert.equal(window.renewals.length, 1);
+  assert.ok(window.renewals[0].at <= EXPIRY - 900_000 + 150_000);
+});
+
+test('startup schedules every saved account; the store lists only valid saved instances', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tachiai-abema-renewal-'));
+  try {
+    const encrypt = { available: async () => true, encrypt: async text => Buffer.from(text), decrypt: async data => data.toString() };
+    const store = new AbemaAccountStore(directory, encrypt);
+    assert.deepEqual(await store.list(), []);
+    await store.replace(INSTANCE, decodedAbemaGrant(token(), USER, NOW), NOW - 3_600_000);
+    await writeFile(join(directory, 'abema-accounts', 'not-an-instance.bin'), 'x');
+    await writeFile(join(directory, 'abema-accounts', `${INSTANCE}.bin.tmp`), 'x');
+    assert.deepEqual(await store.list(), [INSTANCE]);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+  const time = clock(), window = host();
+  window.clock = time;
+  const value = new AbemaAccounts(saved(), window, () => {}, time);
+  await value.start([INSTANCE, 'not-an-instance']);
+  await time.flow(EXPIRY - 900_000 - NOW);
+  assert.deepEqual(window.renewals.map(renewal => renewal.at), [EXPIRY - 900_000]);
 });

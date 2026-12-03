@@ -191,10 +191,14 @@ if (!app.requestSingleInstanceLock()) {
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     installRouteIpc(ipcMain, appWindows, store, routes);
     approvals = new AbemaApprovalBrowsers(routes, development, windowIcon());
-    accounts = new AbemaAccounts(new AbemaAccountStore(app.getPath('userData'), encryption), approvals, () => {
+    const accountStore = new AbemaAccountStore(app.getPath('userData'), encryption);
+    accounts = new AbemaAccounts(accountStore, approvals, () => {
       for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ABEMA_ACCOUNT_CHANNELS.changed);
     });
     installAbemaAccountIpc(ipcMain, appWindows, accounts);
+    // Every saved ABEMA account's renewal is scheduled while the app runs (#969).
+    const started = accounts;
+    void accountStore.list().then(ids => started.start(ids)).catch(() => {});
     installPairOffsetIpc(ipcMain, appWindows, new PairOffsetStore(app.getPath('userData'), encryption));
     // Through the app session, so ABEMA's route and request guard apply.
     abemaRuntime = new AbemaRuntimeStore({ cache: join(app.getPath('userData'), RUNTIME_CACHE), bundled: join(webRoot, RUNTIME_DIRECTORY),

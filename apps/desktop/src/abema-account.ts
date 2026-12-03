@@ -14,7 +14,13 @@ import { ABEMA_MY_LIST_RESPONSE, abemaMyListRetryAt, abemaMyListUrl, parseAbemaM
 // state machine is tested with plain Node.
 
 export type AbemaAccountStatus = 'MISSING' | 'UNVERIFIED' | 'CONNECTED' | 'RECONNECT_REQUIRED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'STORAGE_FAILED';
-export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'WAITING_APPROVAL' | 'FORGETTING';
+// RENEWING: a check found the saved grant expired and waits for its renewal
+// (Android's readiness observing a renewal in flight or waiting to retry).
+export type AbemaAccountProgress = 'IDLE' | 'READING' | 'PREPARING' | 'CHECKING' | 'RENEWING' | 'WAITING_APPROVAL' | 'FORGETTING';
+// Android's AbemaAutomaticRenewalResult, plus the readiness answers READY (no
+// renewal is due) and FAILURE (the saved record cannot be renewed).
+export type AbemaRenewalResult = 'SUCCESS' | 'INTERACTION_REQUIRED' | 'CANCELLED' | 'TEMPORARY_FAILURE' | 'STORAGE_FAILURE';
+type AbemaReadiness = AbemaRenewalResult | 'READY' | 'FAILURE';
 // My List's access, Android's CatalogAccess for the collection
 // (AbemaCollectionAccountBinding.kt). CHECKING is the first page's proof in
 // progress, while Android's capabilities are still loading.
@@ -52,6 +58,13 @@ export interface AbemaApprovalAttempt {
   refused(): void;
 }
 export interface AbemaApprovalWindow { close(): void }
+// One automatic renewal, as the hidden browser sees it.
+export interface AbemaRenewalAttempt {
+  readonly instanceId: string;
+  // Whether this renewal may still capture: not ended, before its deadline,
+  // the same saved grant and route, and no sign-in or Forget since it began.
+  current(): boolean;
+}
 // A 429 carries its Retry-After header, for My List.
 export interface AbemaApprovalReply { status: number; body?: string; retryAfter?: string }
 // What a 200 must be: at most `limit` bytes of a content type `contentType` accepts.
@@ -70,6 +83,15 @@ export interface AbemaApprovalHost {
   route(): string;
   // Clears a deleted instance's sign-in browser profile.
   clear(instanceId: string): Promise<void>;
+  // Android's AbemaRenewalBrowserService: ABEMA's account page in a hidden,
+  // unattached browser with the instance's remembered sign-in profile, over
+  // ABEMA's route, never reset and with nothing entered. It resolves with the
+  // first grant ABEMA's own email request carries, once the browser has
+  // closed, or undefined when the page fails, refuses or is aborted.
+  renew(attempt: AbemaRenewalAttempt, signal: AbortSignal): Promise<AbemaAccountGrant | undefined>;
+  // Whether ABEMA's traffic has a route yet: not while the page has not
+  // reported its routes or ABEMA instances ask for different ones.
+  routeAssigned(): boolean;
 }
 export interface AbemaAccountStorage {
   read(instanceId: string): Promise<StoredAbemaAccount | null>;
@@ -89,6 +111,41 @@ const REQUEST_MS = 15_000;
 // Android's collection request limit (AbemaMyListHttpTransport.kt).
 const MY_LIST_MS = 30_000;
 const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
+
+// Automatic renewal (#969), ported from Android: AbemaAutomaticRenewal.kt,
+// AbemaRenewalJobLedger.kt, AbemaRenewalTimer.kt, AbemaRenewalRetryLoop.kt,
+// AbemaRenewalReadinessCoordinator.kt and AbemaAccountRenewalOperation.kt.
+// Renewal starts this long before natural expiry; the early attempts are
+// 15, 10 and 5 minutes before it, none before half the grant's lifetime.
+export const ABEMA_RENEWAL_LEAD_MS = 15 * 60_000;
+export const ABEMA_RENEWAL_EARLY_STEPS_MS: readonly number[] = [ABEMA_RENEWAL_LEAD_MS, 10 * 60_000, 5 * 60_000];
+// One renewal's limit (Android's browser and readiness limit).
+const RENEWAL_MS = 90_000;
+// The readiness retry loop: waits before each relaunch of a retryable result,
+// which must leave this much of the caller's deadline.
+const RENEWAL_RETRY_BACKOFF_MS = [2_000, 5_000, 15_000];
+const RENEWAL_RETRY_MINIMUM_ATTEMPT_MS = 20_000;
+// A temporary failure is replayed to other callers this long; other failures a minute.
+const RENEWAL_TEMPORARY_REPLAY_MS = 10_000;
+const RENEWAL_REPLAY_MS = 60_000;
+// The timer: retries of the first due attempt, how long a held attempt waits
+// before looking again, and the longest wait before the clock is read again.
+const RENEWAL_TIMER_RETRY_MS = [30_000, 120_000];
+const RENEWAL_TIMER_RECHECK_MS = 30_000;
+const RENEWAL_TIMER_MAXIMUM_WAIT_MS = 5 * 60_000;
+// Attempts at and after natural expiry (Android's renewal job): at most three,
+// the second 2 minutes and the third 10 minutes after the one before.
+const RENEWAL_EXPIRY_ATTEMPTS = 3;
+const RENEWAL_EXPIRY_RETRY_MS = [120_000, 600_000];
+
+// Android's abemaRenewalEarlyDueTimes: earliest first, none before half the lifetime.
+export function abemaRenewalEarlyDueTimes(acceptedAtMs: number, expiresAtMs: number): number[] {
+  const half = acceptedAtMs + Math.floor((expiresAtMs - acceptedAtMs) / 2);
+  return [...new Set(ABEMA_RENEWAL_EARLY_STEPS_MS.map(step => Math.max(half, expiresAtMs - step)))];
+}
+// The same saved grant: Android's renewal scope compares these fields, not object identity.
+const sameRecord = (a: StoredAbemaAccount | null | undefined, b: StoredAbemaAccount | null | undefined) => !!a && !!b &&
+  a.userId === b.userId && a.bearer === b.bearer && a.expiresAtMs === b.expiresAtMs && a.acceptedAtMs === b.acceptedAtMs && a.generation === b.generation;
 // The app keeps at most 16 provider instances; this bounds what the page can ask for.
 const MAXIMUM_INSTANCES = 32;
 
@@ -114,7 +171,34 @@ interface MyList {
   continuation?: { token: string; next: string };
   abort?: AbortController;
 }
+// The renewal in flight for one saved grant on one route; every caller joins it.
+interface Renewal {
+  record: StoredAbemaAccount;
+  route: string;
+  epoch: number;
+  abort: AbortController;
+  ended: boolean;
+  expired: boolean;
+  promise: Promise<AbemaRenewalResult>;
+}
+// The latest renewal's result for a grant and route, replayed briefly.
+interface Renewed { record: StoredAbemaAccount; route: string; result: AbemaRenewalResult; at: number }
+// The timer's plan for one saved grant generation.
+interface RenewalPlan {
+  record: StoredAbemaAccount;
+  dues: number[];
+  // The current step's due time, and when the timer next fires.
+  step: number;
+  at: number;
+  timerRetries: number;
+  expiryAttempts: number;
+  handle?: unknown;
+  attempting: boolean;
+  // Nothing more is attempted for this generation.
+  stopped: boolean;
+}
 interface Entry {
+  id: string;
   status: AbemaAccountStatus;
   progress: AbemaAccountProgress;
   busy: boolean;
@@ -136,6 +220,9 @@ interface Entry {
   list?: MyList;
   // My List requests run one at a time, in order.
   lists: Promise<unknown>;
+  renewal?: Renewal;
+  renewed?: Renewed;
+  plan?: RenewalPlan;
 }
 
 export class AbemaAccounts {
@@ -150,15 +237,17 @@ export class AbemaAccounts {
     if (!validAbemaInstanceId(instanceId)) throw new AbemaAccountError('REFUSED');
     let entry = this.entries.get(instanceId);
     if (entry) { this.entries.delete(instanceId); this.entries.set(instanceId, entry); }
-    // Idle entries are only a cache of the saved account: the least recently
-    // used one makes room, and is read again when next asked for.
+    // Idle entries without a saved account are only a cache: the least
+    // recently used one makes room, and is read again when next asked for.
+    // One with a saved account keeps its renewal plan.
     if (!entry && this.entries.size >= MAXIMUM_INSTANCES) {
-      const idle = [...this.entries].find(([, value]) => value.loaded && !value.busy && !value.forgetting && !value.flow && !value.pending && !value.abort);
+      const idle = [...this.entries].find(([, value]) => value.loaded && !value.busy && !value.forgetting && !value.flow && !value.pending && !value.abort &&
+        !value.renewal && !value.record);
       if (!idle) throw new AbemaAccountError('REFUSED');
-      this.clock.clearTimeout(idle[1].expiry); idle[1].run++; this.dropList(idle[1]); this.entries.delete(idle[0]);
+      this.clock.clearTimeout(idle[1].expiry); this.dropPlan(idle[1]); idle[1].run++; this.dropList(idle[1]); this.entries.delete(idle[0]);
     }
     if (!entry) {
-      entry = { status: 'MISSING', progress: 'READING', busy: true, forgetting: false, record: null, loaded: false, validated: false,
+      entry = { id: instanceId, status: 'MISSING', progress: 'READING', busy: true, forgetting: false, record: null, loaded: false, validated: false,
         run: 0, epoch: 0, flow: false, lists: Promise.resolve() };
       this.entries.set(instanceId, entry);
       entry.loading = this.load(instanceId, entry);
@@ -177,6 +266,7 @@ export class AbemaAccounts {
   private adopt(entry: Entry, record: StoredAbemaAccount | null) {
     entry.record = record; entry.validated = false; this.dropList(entry);
     this.clock.clearTimeout(entry.expiry); entry.expiry = undefined;
+    if (this.entries.get(entry.id) === entry) this.schedule(entry);
   }
   // A connected account stops being usable at its expiry; the page is told.
   private watchExpiry(entry: Entry) {
@@ -251,7 +341,25 @@ export class AbemaAccounts {
     if (!entry.loaded) await entry.loading;
     const run = this.begin(entry, initial ? 'READING' : 'CHECKING');
     if (run === undefined) return false;
-    const began = this.clock.now(), deadline = began + CHECK_MS, epoch = entry.epoch;
+    const epoch = entry.epoch;
+    try {
+      // Android's readiness before the account loads: an expired saved grant
+      // is renewed first (Renewing the remembered ABEMA account…), joining
+      // any renewal in flight; whatever its result, the check then runs.
+      const record = entry.record;
+      if (record && this.clock.now() >= record.expiresAtMs) {
+        await this.ready(entry, 0, this.clock.now() + RENEWAL_MS, () => entry.run === run && entry.epoch === epoch, () => {
+          if (entry.run === run && entry.progress !== 'RENEWING') { entry.progress = 'RENEWING'; this.publish(); }
+        });
+        if (entry.run !== run || entry.epoch !== epoch) throw new AbemaAccountError('CANCELLED');
+        if (entry.progress === 'RENEWING') { entry.progress = initial ? 'READING' : 'CHECKING'; this.publish(); }
+      }
+    } catch (error) {
+      if (entry.run === run) this.failed(entry, error instanceof AbemaAccountError ? error.category : 'TEMPORARY');
+      this.finishRun(entry, run);
+      return false;
+    }
+    const began = this.clock.now(), deadline = began + CHECK_MS;
     const checkTime = () => { const now = this.clock.now(); if (now < began || now >= deadline) throw new AbemaAccountError('TIME_LIMIT_REACHED'); };
     entry.validated = false; this.dropList(entry);
     if (entry.status === 'CONNECTED') entry.status = 'UNVERIFIED';
@@ -290,6 +398,225 @@ export class AbemaAccounts {
     return [reply.status, reply.status === 200 ? reply.body : undefined];
   }
 
+  // Android's foreground readiness (AndroidAbemaRenewalReadiness.reserve)
+  // and its retry loop. Within `leadMs` of natural expiry the saved grant is
+  // renewed, joining any renewal in flight; before it the answer is READY at
+  // once, even while an early renewal runs. A temporary failure, or a
+  // cancellation the caller did not ask for, is relaunched after 2, 5 and 15
+  // seconds, at most three times, while at least 20 seconds of the caller's
+  // deadline remain. `renewing` runs once a renewal is in flight or waiting.
+  private async ready(entry: Entry, leadMs: number, deadline: number, current: () => boolean, renewing: () => void): Promise<AbemaReadiness> {
+    let retries = 0, relaunch = false;
+    for (;;) {
+      if (!current()) return 'CANCELLED';
+      const record = entry.record;
+      if (!record || this.clock.now() < record.expiresAtMs - leadMs) return 'READY';
+      const work = this.renew(entry, leadMs, deadline, relaunch);
+      if (entry.renewal) renewing();
+      const result = await work;
+      if (result === 'SUCCESS' || result === 'READY' || !current()) return result;
+      if (result !== 'TEMPORARY_FAILURE' && result !== 'CANCELLED' || retries >= RENEWAL_RETRY_BACKOFF_MS.length) return result;
+      const now = this.clock.now(), due = (entry.renewed?.at ?? now) + RENEWAL_RETRY_BACKOFF_MS[retries];
+      if (deadline - RENEWAL_RETRY_MINIMUM_ATTEMPT_MS < Math.max(due, now)) return 'TEMPORARY_FAILURE';
+      renewing();
+      await new Promise<void>(resolve => { this.clock.setTimeout(resolve, Math.max(0, due - now)); });
+      retries++; relaunch = true;
+    }
+  }
+
+  // Android's coordinator and AbemaAccountRenewalOperation: one renewal per
+  // saved grant and route, which every caller joins; a changed grant or route
+  // supersedes it. A recent failure for the same grant is replayed instead of
+  // starting again (a temporary one for 10 seconds, unless the retry loop
+  // relaunches it; others for a minute). A sign-in in progress holds the
+  // browser, so no renewal starts.
+  private renew(entry: Entry, leadMs: number, deadline: number, relaunch = false): Promise<AbemaReadiness> {
+    const record = entry.record, route = this.host.route(), now = this.clock.now();
+    const existing = entry.renewal;
+    if (existing && !existing.ended) {
+      if (sameRecord(existing.record, record) && existing.route === route && existing.epoch === entry.epoch) return existing.promise;
+      this.endRenewal(entry);
+    }
+    if (!record || entry.forgetting || !entry.loaded) return Promise.resolve('READY');
+    if (now < record.expiresAtMs - leadMs) return Promise.resolve('READY');
+    const last = entry.renewed;
+    if (last && sameRecord(last.record, record) && last.route === route && now >= last.at &&
+      now - last.at < (last.result === 'TEMPORARY_FAILURE' ? RENEWAL_TEMPORARY_REPLAY_MS : RENEWAL_REPLAY_MS) &&
+      !(relaunch && last.result === 'TEMPORARY_FAILURE')) return Promise.resolve(last.result);
+    if (deadline <= now) return Promise.resolve('FAILURE');
+    if (entry.pending) return Promise.resolve('TEMPORARY_FAILURE');
+    // A previously accepted record whose token still decodes to its saved expiry.
+    let consistent = false;
+    try { consistent = now >= record.acceptedAtMs && decodedAbemaGrant(record.bearer, record.userId, record.acceptedAtMs).expiresAtMs === record.expiresAtMs; } catch {}
+    if (!consistent) return Promise.resolve('FAILURE');
+    const renewal: Renewal = { record, route, epoch: entry.epoch, abort: new AbortController(), ended: false, expired: false, promise: Promise.resolve('CANCELLED') };
+    entry.renewal = renewal;
+    renewal.promise = this.runRenewal(entry, renewal, Math.min(now + RENEWAL_MS, deadline)).then(result => {
+      renewal.ended = true;
+      if (entry.renewal === renewal) entry.renewal = undefined;
+      // A renewal its owner cancelled did not fail (Android's retireCancelled).
+      if (result === 'SUCCESS' || renewal.abort.signal.aborted && !renewal.expired) { if (sameRecord(entry.renewed?.record, record)) entry.renewed = undefined; }
+      // As Android's coordinator remembers it, a cancellation is a temporary failure.
+      else entry.renewed = { record, route, result: result === 'CANCELLED' ? 'TEMPORARY_FAILURE' : result, at: this.clock.now() };
+      this.publish();
+      return result;
+    });
+    return renewal.promise;
+  }
+  // Cancels the renewal in flight, if any; it adopts nothing afterwards.
+  private endRenewal(entry: Entry) {
+    const renewal = entry.renewal;
+    if (!renewal) return;
+    entry.renewal = undefined;
+    renewal.abort.abort();
+  }
+
+  // The operation: the hidden browser's candidate must decode, name an
+  // identity the profile confirms with a registered email over ABEMA's route,
+  // belong to the saved account (a different registered account needs the
+  // user to choose it) and expire later; then it replaces the saved grant
+  // atomically, unless the grant, route or epoch changed first.
+  private async runRenewal(entry: Entry, renewal: Renewal, deadline: number): Promise<AbemaRenewalResult> {
+    const { record, route, abort, epoch } = renewal, instanceId = entry.id;
+    const current = () => !renewal.ended && !abort.signal.aborted && entry.renewal === renewal && entry.epoch === epoch && !entry.forgetting &&
+      !entry.pending && sameRecord(entry.record, record) && this.host.route() === route && this.clock.now() < deadline;
+    const timer = this.clock.setTimeout(() => { renewal.expired = true; abort.abort(); }, Math.max(0, deadline - this.clock.now()));
+    const stopped = (): AbemaRenewalResult => renewal.expired || this.clock.now() >= deadline ? 'TEMPORARY_FAILURE' : 'CANCELLED';
+    try {
+      // The host may answer at once; the operation's state is set before it runs.
+      await Promise.resolve();
+      if (!current()) return stopped();
+      let grant: AbemaAccountGrant | undefined;
+      try { grant = await this.host.renew({ instanceId, current }, abort.signal); } catch { grant = undefined; }
+      if (!current()) return stopped();
+      if (!grant) return 'TEMPORARY_FAILURE';
+      if (decodedAbemaGrant(grant.bearer, grant.userId, this.clock.now()).expiresAtMs !== grant.expiresAtMs) return 'CANCELLED';
+      const candidate = grant;
+      const eligible = () => current() && this.clock.now() < candidate.expiresAtMs;
+      const ask = async (url: string) => {
+        if (!eligible()) throw new AbemaAccountError('CANCELLED');
+        const reply = await this.renewalRequest(instanceId, url, candidate.bearer, abort.signal, deadline);
+        if (!eligible()) throw new AbemaAccountError('CANCELLED');
+        return this.reply(reply);
+      };
+      const profile = abemaProfileResult(...await ask(abemaProfileUrl(candidate.userId)));
+      if (profile.kind !== 'identity' || profile.id !== candidate.userId) return 'TEMPORARY_FAILURE';
+      const email = abemaEmailResult(...await ask(abemaEmailUrl(candidate.userId)));
+      if (email !== 'REGISTERED') return 'TEMPORARY_FAILURE';
+      if (profile.id !== record.userId) return eligible() ? 'INTERACTION_REQUIRED' : 'CANCELLED';
+      if (!eligible()) return 'TEMPORARY_FAILURE';
+      if (candidate.expiresAtMs <= record.expiresAtMs) return 'TEMPORARY_FAILURE';
+      const stored = await this.store.replace(instanceId, candidate, this.clock.now(), eligible);
+      if (entry.epoch === epoch && sameRecord(entry.record, record)) this.adoptRenewed(entry, stored);
+      return 'SUCCESS';
+    } catch (error) {
+      if (error instanceof AbemaAccountError && error.category === 'STORAGE_FAILED') return 'STORAGE_FAILURE';
+      if (error instanceof AbemaAccountError && error.category === 'CANCELLED') return current() ? 'CANCELLED' : stopped();
+      return current() ? 'TEMPORARY_FAILURE' : stopped();
+    } finally { this.clock.clearTimeout(timer); }
+  }
+  // One account request for a renewal: its own 15-second limit within the renewal's.
+  private async renewalRequest(instanceId: string, url: string, bearer: string, signal: AbortSignal, deadline: number): Promise<AbemaApprovalReply> {
+    const abort = new AbortController(), stop = () => abort.abort();
+    if (signal.aborted) throw new AbemaAccountError('CANCELLED');
+    signal.addEventListener('abort', stop, { once: true });
+    const timer = this.clock.setTimeout(stop, Math.max(0, Math.min(REQUEST_MS, deadline - this.clock.now())));
+    try {
+      const reply = await this.host.request(instanceId, url, bearer, abort.signal);
+      if (abort.signal.aborted) throw new AbemaAccountError('CANCELLED');
+      return reply;
+    } catch (error) {
+      if (error instanceof AbemaAccountError && error.category !== 'CANCELLED') throw error;
+      throw new AbemaAccountError(abort.signal.aborted ? 'CANCELLED' : 'TEMPORARY');
+    } finally { this.clock.clearTimeout(timer); signal.removeEventListener('abort', stop); }
+  }
+  // The direct same-account successor, whose profile and email the renewal
+  // verified over the current route: the account stays connected and My
+  // List's access follows the new expiry (Android keeps the leases).
+  private adoptRenewed(entry: Entry, stored: StoredAbemaAccount) {
+    const previous = entry.record, list = entry.list;
+    entry.record = stored; entry.validated = true; entry.status = 'CONNECTED';
+    if (list && sameRecord(list.record, previous) && list.route === this.host.route()) list.record = stored;
+    // A check in progress proves My List itself once it has validated.
+    else if (!entry.busy) this.proveMyList(entry.id, entry);
+    this.watchExpiry(entry); this.schedule(entry);
+    this.publish();
+  }
+
+  // Android's pre-expiry timer and renewal job, both in this process: while
+  // the app runs, each saved grant is renewed at its first early due time
+  // (retried 30 seconds and 2 minutes after a temporary failure), then at the
+  // later early steps, then at natural expiry and up to twice after it (2 and
+  // 10 minutes later) after a temporary failure. A sign-in, Forget or an
+  // unassigned route postpones an attempt by 30 seconds without spending it.
+  // A storage failure, a different account at expiry or an exhausted plan
+  // stops it; a new grant generation gets a new plan.
+  private schedule(entry: Entry) {
+    const record = entry.record, plan = entry.plan;
+    if (plan && sameRecord(plan.record, record)) return;
+    this.dropPlan(entry);
+    if (!record) return;
+    const dues = abemaRenewalEarlyDueTimes(record.acceptedAtMs, record.expiresAtMs).filter(due => due < record.expiresAtMs);
+    const first = dues[0] ?? record.expiresAtMs;
+    const next: RenewalPlan = { record, dues, step: first, at: first, timerRetries: 0, expiryAttempts: 0, attempting: false, stopped: false };
+    entry.plan = next;
+    this.arm(entry, next);
+  }
+  private dropPlan(entry: Entry) {
+    const plan = entry.plan;
+    if (!plan) return;
+    entry.plan = undefined;
+    this.clock.clearTimeout(plan.handle); plan.handle = undefined;
+  }
+  private arm(entry: Entry, plan: RenewalPlan) {
+    this.clock.clearTimeout(plan.handle);
+    const wait = Math.max(0, Math.min(plan.at - this.clock.now(), RENEWAL_TIMER_MAXIMUM_WAIT_MS));
+    plan.handle = this.clock.setTimeout(() => { plan.handle = undefined; this.due(entry, plan); }, wait);
+  }
+  private due(entry: Entry, plan: RenewalPlan) {
+    if (entry.plan !== plan || plan.attempting || plan.stopped || this.entries.get(entry.id) !== entry) return;
+    const now = this.clock.now();
+    if (now < plan.at) { this.arm(entry, plan); return; }
+    if (!entry.loaded || entry.pending || entry.forgetting || !this.host.routeAssigned()) {
+      plan.at = now + RENEWAL_TIMER_RECHECK_MS; this.arm(entry, plan); return;
+    }
+    const early = now < plan.record.expiresAtMs;
+    if (!early) plan.expiryAttempts++;
+    plan.attempting = true;
+    void this.ready(entry, ABEMA_RENEWAL_LEAD_MS, now + RENEWAL_MS, () => entry.plan === plan, () => {}).then(result => {
+      plan.attempting = false;
+      if (entry.plan === plan) this.after(entry, plan, result, early);
+    });
+  }
+  private after(entry: Entry, plan: RenewalPlan, result: AbemaReadiness, early: boolean) {
+    const now = this.clock.now(), record = plan.record;
+    if (result === 'SUCCESS' && !sameRecord(entry.record, record)) return;
+    const stop = () => { plan.stopped = true; this.clock.clearTimeout(plan.handle); plan.handle = undefined; };
+    if (result === 'STORAGE_FAILURE' || result === 'FAILURE') { stop(); return; }
+    const retryable = result === 'TEMPORARY_FAILURE' || result === 'CANCELLED';
+    if (early) {
+      if (plan.step === plan.dues[0] && retryable && plan.timerRetries < RENEWAL_TIMER_RETRY_MS.length) {
+        plan.at = now + RENEWAL_TIMER_RETRY_MS[plan.timerRetries++];
+      } else {
+        // An early attempt that did not renew tries the next early step, then natural expiry.
+        plan.step = plan.dues.find(due => due > now && due > plan.step) ?? record.expiresAtMs;
+        plan.at = plan.step;
+      }
+    } else {
+      if (!retryable || plan.expiryAttempts >= RENEWAL_EXPIRY_ATTEMPTS) { stop(); return; }
+      plan.step = plan.at = Math.max(now, plan.step) + RENEWAL_EXPIRY_RETRY_MS[plan.expiryAttempts - 1];
+    }
+    this.arm(entry, plan);
+  }
+
+  // At startup, every saved account's renewal plan, as Android reconciles its
+  // timer and jobs with the saved grants.
+  async start(instanceIds: readonly string[]): Promise<void> {
+    for (const instanceId of instanceIds.filter(validAbemaInstanceId).slice(0, MAXIMUM_INSTANCES)) {
+      try { await this.entry(instanceId).loading; } catch {}
+    }
+  }
+
   // Opens ABEMA's account page in the sign-in window (Connect by email, or
   // Open account once connected). Sign in again first clears that window's
   // browser storage, so ABEMA asks for a sign-in.
@@ -298,6 +625,8 @@ export class AbemaAccounts {
     if (!entry.loaded) await entry.loading;
     const run = this.begin(entry, 'PREPARING');
     if (run === undefined) return false;
+    // A sign-in holds the browser: an automatic renewal in flight ends.
+    this.endRenewal(entry);
     entry.flow = true; this.publish();
     const now = this.clock.now();
     const pending: Pending = { nonce: randomBytes(16).toString('hex'), deadline: now + SIGN_IN_MS, ended: false, route: this.host.route() };
@@ -527,6 +856,7 @@ export class AbemaAccounts {
     entry.abort?.abort();
     if (entry.pending) this.end(entry, entry.pending);
     entry.flow = false; entry.forgetting = true; entry.busy = false;
+    this.endRenewal(entry); entry.renewed = undefined;
     this.adopt(entry, null); entry.status = 'MISSING'; entry.progress = 'FORGETTING'; entry.loaded = true;
     this.publish();
     try { await this.store.forget(instanceId); }
@@ -548,7 +878,7 @@ export class AbemaAccounts {
     if (entry) {
       entry.run++; entry.epoch++; entry.abort?.abort(); this.dropList(entry);
       if (entry.pending) this.end(entry, entry.pending);
-      this.clock.clearTimeout(entry.expiry);
+      this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropPlan(entry);
       this.entries.delete(instanceId);
     }
     let removed = true;
@@ -563,7 +893,7 @@ export class AbemaAccounts {
     for (const entry of this.entries.values()) {
       entry.run++; entry.abort?.abort(); this.dropList(entry);
       if (entry.pending) this.end(entry, entry.pending);
-      this.clock.clearTimeout(entry.expiry);
+      this.clock.clearTimeout(entry.expiry); this.endRenewal(entry); this.dropPlan(entry);
     }
   }
 }

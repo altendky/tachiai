@@ -6,14 +6,31 @@ import net.fstab.tachiai.platform.media.NativePlaybackTransportFailure
 import net.fstab.tachiai.presentation.*
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.reflect.typeOf
+import net.fstab.tachiai.core.ConformanceVectors
+import net.fstab.tachiai.core.RouteEffect
+import net.fstab.tachiai.core.RouteEvent
+import net.fstab.tachiai.core.RouteStep
+import net.fstab.tachiai.core.RouteStepResult
+import net.fstab.tachiai.core.RoutingCapabilities
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // #991: the shared core's route engine vectors (conformance/routes), run
-// against the Kotlin classes it replaces. Where Android's behaviour is meant
-// to stay the same, the Kotlin result must match the core's expected result.
-// Cases that exercise an approved change (core-route-ownership.md D3, D4, R12)
-// or a state Kotlin cannot construct are listed in `skipped` with the reason.
+// against Android's adapter. Where Android keeps a Kotlin class of its own
+// (pools, retryability, the startup walk's leases and receipts), its result
+// must match the core's expected result; the viewer's feed failures and
+// transport evidence must reach the recovery trigger as the vectors state
+// them. Every engine suite must also reach its owners intact through
+// Android's process-wide facade (RouteOwnershipEngine).
+//
+// Cases that exercise a state Kotlin cannot construct are listed in `skipped`
+// with the reason. Android no longer has its own recovery group, walk order
+// or pass (switch-group, walk-order, recovery-pass): those are the engine's,
+// and they differ on purpose from Android before the engine (D3 groups feeds
+// on one configuration across instances; R12 changes playback after a
+// settings change). ViewerRouteRunTest checks them through the viewer's run.
 class RouteEngineDifferentialTest {
     private val root = File(checkNotNull(System.getProperty("tachiai.conformance")), "routes")
     private fun cases(file: String): List<JSONObject> = JSONObject(File(root, file).readText()).getJSONArray("cases")
@@ -131,48 +148,57 @@ class RouteEngineDifferentialTest {
             input.getInt("configuredRoutes"))
     })
 
-    @Test fun `switch groups match Android`() = check("switch-group.json", { input ->
-        val slots = input.getJSONArray("slots")
-        routeSwitchGroup((0 until slots.length()).map { index ->
-            (slots.get(index) as? JSONObject)?.let {
-                FeedRouteSlot(service(it.getString("service")), it.getString("instanceId"), it.getString("route"))
-            }
-        }, input.getInt("failed")).map(Int::toLong)
-    })
-
-    @Test fun `walk order matches Android`() = check("walk-order.json", { input ->
-        routeWalkOrder(strings(input.getJSONArray("configured")), strings(input.getJSONArray("skip")).toSet())
-    })
-
-    @Test fun `recovery passes match Android`() = check("recovery-pass.json", { input ->
-        val walk = FeedRouteWalk()
-        (input.nullable("state") as JSONObject?)?.getJSONArray("passes")?.let { passes ->
-            for (index in 0 until passes.length()) passes.getJSONObject(index).let { pass ->
-                strings(pass.getJSONArray("failed")).forEach { walk.automatic(pass.getString("key"), it) }
+    // Android's process-wide facade hands each effect to the owner of its
+    // scope or run, or returns it to the caller: together they are exactly the
+    // engine's effects, each owner's in the engine's order, with the same
+    // answers. Every route_engine_run suite (startup, binding, plan, recovery,
+    // holds, config-change) passes through it.
+    @Suppress("UNCHECKED_CAST")
+    @Test fun `every engine effect reaches its owner through the process facade`() {
+        val failures = mutableListOf<String>()
+        var checked = 0
+        for ((file, suite) in ConformanceVectors.suites()) {
+            if (file.parentFile.name != "routes" || suite.getString("function") != "route_engine_run") continue
+            val cases = suite.getJSONArray("cases")
+            for (index in 0 until cases.length()) {
+                val case = cases.getJSONObject(index)
+                val where = "${file.name}: ${case.getString("name")}"
+                val input = case.getJSONObject("input")
+                val capabilities = ConformanceVectors.decode(input.getJSONObject("capabilities"),
+                    typeOf<RoutingCapabilities>()) as RoutingCapabilities
+                val steps = ConformanceVectors.decode(input.getJSONArray("steps"), typeOf<List<RouteStep>>()) as List<RouteStep>
+                val expected = ConformanceVectors.decode(case.getJSONArray("expected"),
+                    typeOf<List<RouteStepResult>>()) as List<RouteStepResult>
+                val engine = RouteOwnershipEngine(capabilities = capabilities)
+                val carried = mutableListOf<Pair<RouteCaller, RouteEffect>>()
+                fun owner(key: RouteCaller) = object : RouteEffectOwner {
+                    override fun carry(effects: List<RouteEffect>) { effects.forEach { carried += key to it } }
+                }
+                steps.forEachIndexed { at, step ->
+                    when (val event = step.event) {
+                        is RouteEvent.ScopeOpened -> engine.registerScope(event.scope, owner(RouteCaller.Scope(event.scope)))
+                        is RouteEvent.PlaybackStarted -> engine.registerRun(event.run, owner(RouteCaller.Run(event.run)))
+                        else -> Unit
+                    }
+                    carried.clear()
+                    val returned = engine.apply(step.nowMs, step.event)
+                    val answers = step.queries.map(engine::query)
+                    val want = expected[at]
+                    val got = returned + carried.map { it.second }
+                    if (got.map(Any::toString).sorted() != want.effects.map(Any::toString).sorted())
+                        failures += "$where step $at: effects $got, expected ${want.effects}"
+                    for (key in carried.map { it.first }.distinct()) {
+                        val mine = carried.filter { it.first == key }.map { it.second }
+                        if (want.effects.filter { it in mine } != mine) failures += "$where step $at: $key out of order"
+                    }
+                    if (answers != want.answers) failures += "$where step $at: answers $answers, expected ${want.answers}"
+                }
+                checked++
             }
         }
-        val events = input.getJSONArray("events")
-        (0 until events.length()).map { index ->
-            val event = events.getJSONObject(index)
-            when (event.getString("kind")) {
-                "automatic" -> "skip ${walk.automatic(event.getString("key"), event.getString("failedRoute")).toList()}"
-                "manual" -> "skip ${walk.manual(event.getString("key")).toList()}"
-                "sustained" -> { walk.sustained(event.getString("key")); "done" }
-                "active" -> "answer ${walk.active(event.getString("key"))}"
-                else -> { walk.clear(); "done" }
-            }
-        }
-    }, { case ->
-        val outcomes = case.getJSONObject("expected").getJSONArray("outcomes")
-        (0 until outcomes.length()).map { index ->
-            val outcome = outcomes.getJSONObject(index)
-            when (outcome.getString("kind")) {
-                "skip" -> "skip ${strings(outcome.getJSONArray("routes"))}"
-                "answer" -> "answer ${outcome.getBoolean("value")}"
-                else -> "done"
-            }
-        }
-    })
+        assertTrue(checked > 100)
+        assertEquals(emptyList<String>(), failures)
+    }
 
     @Test fun `the startup walk matches ProviderRouteStartup`() = check("startup.json", { input -> StartupHarness(input).run() },
         { case -> coreStartup(case) }, skipped = mapOf(

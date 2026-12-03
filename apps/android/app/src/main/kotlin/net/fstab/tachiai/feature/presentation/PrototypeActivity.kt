@@ -137,13 +137,11 @@ import net.fstab.tachiai.platform.network.AbemaWebViewRoute
 import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.network.RouteSessionRegistry
 import net.fstab.tachiai.platform.network.RoutePreparation
-import net.fstab.tachiai.platform.network.revalidateProviderInstanceRoutes
 import net.fstab.tachiai.platform.network.ProviderInstanceRoutePlan
 import net.fstab.tachiai.platform.network.ProviderEffectiveRoute
 import net.fstab.tachiai.platform.network.ProviderRouteStartup
 import net.fstab.tachiai.platform.network.ProviderStartupResult
 import net.fstab.tachiai.platform.network.ProviderStartupStopped
-import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.platform.network.attemptedRoute
 import net.fstab.tachiai.platform.network.ProviderStartupCleanupAdmission
 import net.fstab.tachiai.platform.network.ProviderStartupScopeCleanup
@@ -151,18 +149,31 @@ import net.fstab.tachiai.platform.network.androidProviderRouteStartup
 import net.fstab.tachiai.platform.network.captureProviderInstanceRoutePools
 import net.fstab.tachiai.platform.network.effectiveRoutePlan
 import net.fstab.tachiai.platform.network.providerStartupStatus
-import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupPhase
 import net.fstab.tachiai.platform.network.captureProviderRoutePool
 import net.fstab.tachiai.platform.network.routeConfigurationKey
 import net.fstab.tachiai.platform.network.androidProviderRouteSwitchStartup
-import net.fstab.tachiai.presentation.FeedRouteSlot
-import net.fstab.tachiai.presentation.FeedRouteWalk
-import net.fstab.tachiai.presentation.routeSwitchGroup
-import net.fstab.tachiai.presentation.routeSwitchMessage
-import net.fstab.tachiai.presentation.routeSwitchNotice
-import net.fstab.tachiai.presentation.routeSwitchWanted
-import net.fstab.tachiai.presentation.feedRouteLabel
+import net.fstab.tachiai.core.CleanupAdmission
+import net.fstab.tachiai.core.OwnerRead
+import net.fstab.tachiai.core.RetryKind
+import net.fstab.tachiai.core.RouteDiagnostic
+import net.fstab.tachiai.core.RouteEffect
+import net.fstab.tachiai.core.RouteEvent
+import net.fstab.tachiai.core.RouteFeedFailureInput
+import net.fstab.tachiai.core.RouteFeedSlot
+import net.fstab.tachiai.core.RouteNotice
+import net.fstab.tachiai.core.RouteSwitchEnd
+import net.fstab.tachiai.core.RouteSwitchReason
+import net.fstab.tachiai.core.RunScope
+import net.fstab.tachiai.core.ViewerStop
+import net.fstab.tachiai.core.FeedAutoRecoveryDecision as CoreRecoveryDecision
+import net.fstab.tachiai.platform.network.RouteOwnershipEngine
+import net.fstab.tachiai.platform.network.androidRouteSettingsRead
+import net.fstab.tachiai.platform.network.toCore
+import net.fstab.tachiai.platform.network.toRouteService
+import net.fstab.tachiai.presentation.routeFeedTransport
+import net.fstab.tachiai.presentation.routeNoticeText
+import net.fstab.tachiai.presentation.toCore
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativePlaybackAudioGroup
 import net.fstab.tachiai.platform.media.NativePlaybackBudget
@@ -174,7 +185,6 @@ import net.fstab.tachiai.platform.media.PrototypeFeedSession
 import net.fstab.tachiai.presentation.PrototypePlayBarrier
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.routeFailedFeed
-import net.fstab.tachiai.presentation.routesExhaustedFeed
 import net.fstab.tachiai.presentation.providerStartupFeedFailure
 import net.fstab.tachiai.presentation.FeedRetryState
 import net.fstab.tachiai.presentation.ViewerRetryIntentPolicy
@@ -359,33 +369,27 @@ open class PrototypeActivity : ComponentActivity() {
     private val catchUpDeadline = LongArray(2)
     private var feedRetries = List(2) { FeedRetryState() }
     private var automaticRecovery = List(2) { FeedAutoRecoveryState() }
-    // Automatic playback route recovery (#271). Main-thread state; the worker
-    // reads only the immutable switch record and its cancellation flag.
-    private class RouteSwitch(val key: String, val service: PrototypeService, val slots: List<Int>,
-        val instances: List<String>, val previous: Map<String, ProviderEffectiveRoute>, val from: String?,
-        val fromOrdinal: Int?, val skip: Set<String>, val reason: String, val run: Long,
-        val owned: CachedViewerCleanupCoordinator.Run, val manual: Boolean, val deadline: Long) {
-        val cancelled = AtomicBoolean()
-        var connecting = false
-        var trying: String? = null
-    }
-    private class ExhaustedRoutes(val key: String, val service: PrototypeService, val slots: List<Int>,
-        val instances: List<String>, val previous: Map<String, ProviderEffectiveRoute>)
-    private class RouteTry(val from: String?, val to: String)
-    private sealed interface RouteSwitchOutcome {
-        class Ready(val owners: Map<String, ProviderEffectiveRoute>, val routes: Map<String, RouteSession>) : RouteSwitchOutcome
-        data object Exhausted : RouteSwitchOutcome
-        // route: the configured route it stopped on, when known; startup: a
-        // provider startup's own rejection, when that is what stopped it.
-        class Stopped(val reason: ProviderStartupFailure, val route: SourceRouteChoice? = null,
-            val startup: ProviderStartupRejection? = null) : RouteSwitchOutcome
-    }
-    private class RouteSwitchResult(val closed: List<Pair<RouteSession, Boolean>>, val outcome: RouteSwitchOutcome)
-    private var routeSwitch: RouteSwitch? = null
-    private val pendingRouteSwitches = mutableListOf<Int>()
-    private val routeTries = arrayOfNulls<RouteTry>(2)
-    private val exhaustedRoutes = arrayOfNulls<ExhaustedRoutes>(2)
-    private val routeWalk = FeedRouteWalk()
+    // Automatic playback route recovery (#271) and configuration changes
+    // during playback (R12) are the process route engine's (#991): this run's
+    // effects reach carryRouteEffects on main. Main-thread state.
+    private var routeRun: ViewerRouteRun? = null
+    private var routePlan: ProviderInstanceRoutePlan? = null
+    private val routeEffects = ArrayDeque<Pair<ViewerRouteRun, List<RouteEffect>>>()
+    private var carryingRoutes = false
+    // A switch's feeds being retired, until their cleanup is confirmed.
+    private var routeRetiring: RouteEffect.RetireFeeds? = null
+    // A switch's walks, selected owners and started routes, until its feeds retry.
+    private val switchWalks = mutableMapOf<String, ProviderRouteStartup>()
+    private val switchOwners = mutableMapOf<String, ProviderEffectiveRoute>()
+    private val switchRoutes = mutableMapOf<String, RouteSession>()
+    // Which feeds the engine knows are playing, and which streams it knows left.
+    private val routeReadySent = BooleanArray(2)
+    private val streamRemovedSent = BooleanArray(2)
+    private var lastRouteSettingsCheck = 0L
+    private val routeSettingsChecking = AtomicBoolean()
+    private var repinningRoutes = false
+    // Settings and stream checks during playback (R12) never wait behind a walk.
+    private val routeSettingsWorker = Executors.newSingleThreadExecutor()
     // A feed whose show isn't live yet, or whose live show ended, waits and
     // rechecks (#587). Its checks are ordinary feed retries.
     private var waiting = List(2) { FeedWaitingState() }
@@ -850,6 +854,13 @@ open class PrototypeActivity : ComponentActivity() {
         handler.post(ticker)
     }
 
+    // The process route engine plans the run (R5, R6): it revalidates each
+    // instance's selected route against a fresh settings read, checks ABEMA's
+    // shared route and holds the routes, which are created here. Its plan
+    // failures arrive as FailFeeds and its shared route as ApplySharedRoute.
+    private fun newRouteRun(): ViewerRouteRun = ViewerRouteRun(RouteOwnershipEngine.process, SystemClock::elapsedRealtime,
+        { action -> handler.post(action) }, { Looper.myLooper() == Looper.getMainLooper() }, ::carryRouteEffects)
+
     private fun prepareRoutes(selected: ConfiguredPlaybackSelection, sharedBudget: NativePlaybackBudget, run: Long, setup: LinearLayout,
         capturedPlan: ProviderInstanceRoutePlan) {
         val preparation = RoutePreparation(diagnostics).also { routePreparation = it }
@@ -858,18 +869,21 @@ open class PrototypeActivity : ComponentActivity() {
         routeDiagnostics = diagnostics
         routesPending = true
         recoveryState.notifyChanged()
+        val routeRun = newRouteRun().also { this.routeRun = it; routePlan = capturedPlan }
+        val settingsRead = androidRouteSettingsRead(this)
         worker.execute {
             try {
             val scopes = synchronized(startupLock) { startupScopes.toMap() }
-            val plan = revalidateProviderInstanceRoutes(selected, capturedPlan,
-                { providerInstanceStore(this).read { legacyProviderSettings(this) } }, connectionProfileStore(this)::snapshot)
-            if (!plan.abemaCompatible) {
+            val started = routeRun.start(selected.slots.mapIndexedNotNull { index, feed -> feed?.let {
+                RouteFeedSlot(routeRun.feed(index), it.instanceId, it.service.toRouteService())
+            } }, scopes.map { (id, scope) -> RunScope(id, scope.scopeId) }, settingsRead)
+            val stop = started.filterIsInstance<RouteEffect.StopViewer>().firstOrNull()
+            if (stop != null) {
                 handler.post {
                     ownedRun?.let { cachedCleanup.prepared(it, preparation.cleanupConfirmed) }
                     routesPending = false
                     recoveryState.notifyChanged()
-                    if (sharedBudget.active && epoch.get() == run) stopToPicker(
-                        "Selected ABEMA instances need available, identical routes. Their WebView proxy is shared; no route or playback was started.")
+                    if (sharedBudget.active && epoch.get() == run) stopToPicker(viewerStopMessage(stop.reason, starting = true))
                 }
                 return@execute
             }
@@ -886,19 +900,25 @@ open class PrototypeActivity : ComponentActivity() {
                     }).also { route -> cachedCleanup.route(ownedRun, route, partial) }
                 }
             }
-            val results = selected.feeds.distinctBy { it.instanceId }.associate { feed -> feed.instanceId to
-                runCatching {
+            // StartRoute: one session per held configuration, shared by its
+            // instances. Instances the plan failed have no route.
+            val owners = routeRun.state?.owners.orEmpty()
+            val results = selected.feeds.distinctBy { it.instanceId }.mapNotNull { feed ->
+                val owner = owners.firstOrNull { it.instanceId == feed.instanceId } ?: return@mapNotNull null
+                feed.instanceId to runCatching {
                     check(scopes[feed.instanceId]?.canContinue() == true)
-                    val profile = checkNotNull(plan.profiles[feed.instanceId]).getOrThrow()
+                    val effective = checkNotNull(capturedPlan.effective[feed.instanceId]).getOrThrow()
+                    check(effective.proof == owner.candidate.proof)
+                    val profile = effective.profile
                     if (feed.service == PrototypeService.ABEMA && !useCachedAbema && profile != null)
                         error("Historical page comparison has no imported route support")
-                    registry.acquire(profile)
+                    effective to registry.acquire(profile)
                 }
-            }
+            }.toMap()
             handler.post {
                 ownedRun?.let { cachedCleanup.prepared(it, preparation.cleanupConfirmed) }
-                val created = results.mapNotNull { it.value.getOrNull() }.distinct()
-                val startupStopped = plan.effective.any { (id, owner) -> owner.isSuccess && scopes[id]?.canContinue() != true }
+                val created = results.mapNotNull { it.value.getOrNull()?.second }.distinct()
+                val startupStopped = results.any { (id, result) -> result.isSuccess && scopes[id]?.canContinue() != true }
                 if (!sharedBudget.active || epoch.get() != run || isDestroyed || isFinishing || !preparation.cleanupConfirmed ||
                     startupStopped || (ownedRun != null && !cachedCleanup.current(ownedRun))) {
                     if (ownedRun != null) {
@@ -906,7 +926,7 @@ open class PrototypeActivity : ComponentActivity() {
                         routesPending = false
                         recoveryState.notifyChanged()
                         if (startupStopped && sharedBudget.active && epoch.get() == run && !isDestroyed && !isFinishing)
-                            stopToPicker("The provider connection stopped. Check its routes and retry.")
+                            stopToPicker(viewerStopMessage(ViewerStop.PROVIDER_CONNECTION_STOPPED, starting = true))
                         return@post
                     }
                     closeRoutesAsync(created) { accepted ->
@@ -917,36 +937,40 @@ open class PrototypeActivity : ComponentActivity() {
                                 stopToPicker("Route cleanup could not be confirmed. Use Recovery options to restart.")
                         }
                         else if (startupStopped && sharedBudget.active && epoch.get() == run && !isDestroyed && !isFinishing)
-                            stopToPicker("The provider connection stopped. Check its routes and retry.")
+                            stopToPicker(viewerStopMessage(ViewerStop.PROVIDER_CONNECTION_STOPPED, starting = true))
                         updateRecoveryState(); recoveryState.notifyChanged()
                     }
                     return@post
                 }
                 routesPending = false
                 recoveryState.notifyChanged()
-                routes = results.mapNotNull { (provider, result) -> result.getOrNull()?.let { provider to it } }.toMap()
-                routeProfiles = plan.profiles.filterKeys { it in routes }
-                routeOwners = plan.effective.mapNotNull { (id, result) -> result.getOrNull()?.takeIf { id in routes }?.let { id to it } }.toMap()
+                val ready = results.mapNotNull { (id, result) -> result.getOrNull()?.let { id to it } }.toMap()
+                routes = ready.mapValues { (_, value) -> value.second }
+                routeOwners = ready.mapValues { (_, value) -> value.first }
+                routeProfiles = routeOwners.mapValues { (_, owner) -> Result.success(owner.profile) }
                 routeChoices = routeOwners.mapValues { (_, owner) -> owner.choice }
+                // A route that could not be created fails its feeds here.
                 results.filterValues { it.isFailure }.keys.forEach { instanceId ->
-                    val route = plan.attemptedRoute(instanceId) ?: capturedPlan.attemptedRoute(instanceId)
-                    val startup = plan.startupRejection(instanceId) ?: capturedPlan.startupRejection(instanceId)
+                    val route = capturedPlan.attemptedRoute(instanceId)
+                    val startup = capturedPlan.startupRejection(instanceId)
                     selected.slots.forEachIndexed { index, feed -> if (feed != null && feed.instanceId == instanceId)
                         failFeed(index, providerStartupFeedFailure(feed.service, startup, route)) }
                 }
+                // The plan's failures, then Twitch, then ABEMA behind its shared route.
+                carryRouteEffects(routeRun, started.filterIsInstance<RouteEffect.FailFeeds>())
                 createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.TWITCH))
-                val abema = selected.feeds.firstOrNull { it.service == PrototypeService.ABEMA }?.let { routes[it.instanceId] }
-                if (useCachedAbema && abema != null) {
+                val apply = started.filterIsInstance<RouteEffect.ApplySharedRoute>().firstOrNull()
+                val abema = apply?.let { routeForKey(it.route) }
+                if (apply != null && useCachedAbema && abema != null) {
                     checkNotNull(ownedRun).let(cachedCleanup::proxyWillChange)
                     var completed = false
                     fun complete(accepted: Boolean) {
                         if (completed) return
                         completed = true
-                        if (sharedBudget.active && epoch.get() == run) {
-                            if (!accepted) selected.slots.forEachIndexed { index, source ->
-                                if (source?.service == PrototypeService.ABEMA) failFeed(index, routeFailedFeed(routeChoices[source.instanceId]))
-                            }
-                            else createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.ABEMA))
+                        if (sharedBudget.active && epoch.get() == run && this.routeRun === routeRun) {
+                            // A refused route fails the ABEMA feeds (the engine's FailFeeds).
+                            routeRun.send(RouteEvent.SharedRouteApplied(routeRun.run, null, accepted))
+                            if (accepted) createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.ABEMA))
                         }
                     }
                     try { ViewerMainSteps.time("startRouteInstall") { webRoute.install(abema, ::complete, diagnostics) } }
@@ -959,7 +983,11 @@ open class PrototypeActivity : ComponentActivity() {
                             diagnostics.report(FailureStage.ROUTE_INSTALL_TIMEOUT)
                         complete(false)
                     }, 3_000)
-                } else createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.ABEMA))
+                } else {
+                    // The page comparison installs no proxy.
+                    if (apply != null) routeRun.send(RouteEvent.SharedRouteApplied(routeRun.run, null, true))
+                    createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.ABEMA))
+                }
             }
             } catch (error: Throwable) {
                 if (ownedRun == null) throw error
@@ -972,6 +1000,22 @@ open class PrototypeActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // The session the run holds for a route configuration (the engine's RouteKey).
+    private fun routeKey(instanceId: String): String? = routes[instanceId]?.let {
+        routeProfiles[instanceId]?.getOrNull()?.let(::routeConfigurationKey) ?: SYSTEM_ROUTE_KEY
+    }
+    private fun routeForKey(key: String): RouteSession? =
+        switchRoutes[key] ?: routes.keys.firstOrNull { routeKey(it) == key }?.let(routes::get)
+
+    private fun viewerStopMessage(reason: ViewerStop, starting: Boolean): String = when (reason) {
+        ViewerStop.ROUTES_INCOMPATIBLE ->
+            "Selected ABEMA instances need available, identical routes. Their WebView proxy is shared; no route or playback was started."
+        ViewerStop.PROVIDER_CONNECTION_STOPPED -> "The provider connection stopped. Check its routes and retry."
+        ViewerStop.CLEANUP_UNCONFIRMED -> if (!starting && routeRetiring != null)
+            "Playback cleanup could not be confirmed. Use Recovery options to restart."
+            else "Route cleanup could not be confirmed. Use Recovery options to restart."
     }
 
     private fun createFeeds(selected: ConfiguredPlaybackSelection, sharedBudget: NativePlaybackBudget, run: Long, setup: LinearLayout,
@@ -1009,7 +1053,8 @@ open class PrototypeActivity : ComponentActivity() {
                 val abemaOwnership = if (source.service == PrototypeService.ABEMA && useCachedAbema)
                     checkNotNull(routeOwners[source.instanceId]).let { owner ->
                         androidAbemaEpisodePlaybackOwnership(this, owner.effectiveInstance, owner.profile,
-                            feedActive, feedDiagnostics(index), expectedProof = owner.proof)
+                            feedActive, feedDiagnostics(index), expectedProof = owner.proof,
+                            followRun = routeRun?.let { routeOwnerCheck(it, index, source.instanceId, owner) })
                     } else null
                 val session = ViewerMainSteps.time("startFeedSession") { when (source.service) {
                     PrototypeService.ABEMA -> if (useCachedAbema) CachedPrototypeAbemaSession(this, replay, feedActive, events,
@@ -1118,7 +1163,9 @@ open class PrototypeActivity : ComponentActivity() {
             applyDebugRouteFaults()
             processAutomaticRecovery()
             processWaitingChecks()
-            processRouteSwitch()
+            processRouteRetirement()
+            processRouteSettings()
+            repinRouteOwners()
             processFeedRetries(currentBudget)
             if (budget !== currentBudget) return
             sessions.forEachIndexed { index, host ->
@@ -1280,7 +1327,7 @@ open class PrototypeActivity : ComponentActivity() {
                         ?.let { "Resuming at ${formatPlaybackTime(it)}…" } ?: "Preparing this feed…" else null
             }, feedRecovery = { side ->
                 val index = side.ordinal
-                if (routeSwitch?.slots?.contains(index) == true || index in pendingRouteSwitches)
+                if (routeRun?.moving(index) == true)
                     ViewerFeedRecovery("Retrying…", false)
                 else if (waiting[index].active && canRetryFeed(index))
                     ViewerFeedRecovery(FeedRecoveryAction.CHECK_NOW.label, !feedRetries[index].retrying)
@@ -1874,6 +1921,8 @@ open class PrototypeActivity : ComponentActivity() {
         desiredPlaying = playing
         playbackIntentReason = reason
         if (playbackIntentRevision < Long.MAX_VALUE) playbackIntentRevision++
+        // A paused or held viewer starts no route switch (R7, R12).
+        routeRun?.paused(explicitPlaybackHeld())
     }
 
     private fun recordPlaybackHealth(index: Int, reason: PlaybackHealthReason) {
@@ -2224,9 +2273,13 @@ open class PrototypeActivity : ComponentActivity() {
         if (selection?.slots?.getOrNull(index)?.service == PrototypeService.TWITCH) PrototypeFailureReason.LOGIN_EXPIRED
         else PrototypeFailureReason.PREPARATION_FAILED)
 
-    private fun failFeed(index: Int, failure: PrototypeFeedFailure, transientAccountReadiness: Boolean = false) {
+    // `fromEngine`: the route engine decided this failure (FailFeeds), so it
+    // is not reported back to it.
+    private fun failFeed(index: Int, failure: PrototypeFeedFailure, transientAccountReadiness: Boolean = false,
+        fromEngine: Boolean = false) {
         if (selection?.slots?.getOrNull(index) == null) return
         if (failures[index] != null) return
+        routeReadySent[index] = false
         val member = sessions.getOrNull(index)?.member ?: playback?.member(NativeMixedSide.entries[index])
         val snapshot = runCatching { member?.diagnosticSnapshot() }.getOrNull()
         val now = SystemClock.elapsedRealtime()
@@ -2264,11 +2317,6 @@ open class PrototypeActivity : ComponentActivity() {
             FeedAutoRecoveryDecision.EXHAUSTED -> recordPlaybackHealth(index, PlaybackHealthReason.AUTO_RETRY_EXHAUSTED)
             FeedAutoRecoveryDecision.SKIPPED -> Unit
         }
-        // #271: only an exhausted burst of route transport failures moves the
-        // feed's route group to another configured route.
-        val switchRoute = !waitingNow && canRetryFeed(index) && !disposing &&
-            routeSwitchWanted(autoDecision, failure, transport, configuredRouteCount(index))
-        routeTries[index] = null
         failures[index] = failure
         // Play again starts an ended replay from its beginning, not its last position.
         if (failure.reason == PrototypeFailureReason.REPLAY_ENDED) feedRetries[index].forgetReplay()
@@ -2300,11 +2348,17 @@ open class PrototypeActivity : ComponentActivity() {
             }
         }
         if (NativeMixedSide.entries.all { playback?.member(it) == null }) focus?.release()
-        if (switchRoute && !cleanupFailed && budget?.active == true) beginRouteSwitch(index)
+        // #271, R7: the engine moves the feed's route group to another
+        // configured route once its automatic retry burst of route transport
+        // failures is exhausted.
+        val routeRun = routeRun
+        if (!fromEngine && routeRun != null) routeRun.send(RouteEvent.FeedFailed(routeRun.run, routeRun.feed(index),
+            RouteFeedFailureInput(failure.toCore(), transport?.let(::routeFeedTransport),
+                CoreRecoveryDecision.valueOf(autoDecision.name), waitingNow, canRetryFeed(index) && !disposing)))
         // A waiting feed still needs its routes for its next check, and a
         // route switch its run.
         if (selectedSlotIndices().all { failures[it] != null } && failures.none { it?.recoveryAction() != null } &&
-            selectedSlotIndices().none { waiting[it].active } && routeSwitch == null && pendingRouteSwitches.isEmpty()) releaseRoutes()
+            selectedSlotIndices().none { waiting[it].active } && this.routeRun?.switching != true) releaseRoutes()
         updateProgress()
         viewer?.refresh()
         updateRecoveryState()
@@ -2368,13 +2422,18 @@ open class PrototypeActivity : ComponentActivity() {
         budget?.active == true && cachedRun?.let(cachedCleanup::current) == true &&
         (selection?.slots?.getOrNull(index)?.instanceId?.let(routes::containsKey) == true ||
             // A feed whose configured routes all failed (#271) retries them from the top.
-            exhaustedRoutes[index] != null && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED)
+            routeRun?.exhausted(index) == true && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED)
 
     private fun requestFeedRetry(index: Int, automatic: FeedAutoRecoveryRequest? = null, waitingCheck: Boolean = false): Boolean {
         if (automatic != null && !automaticRecovery[index].current(automatic)) return false
-        if (routeSwitch?.slots?.contains(index) == true || index in pendingRouteSwitches) return false
-        if (automatic == null && !waitingCheck && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED)
-            return retryRoutesFromTop(index)
+        if (routeRun?.moving(index) == true) return false
+        // Retry after exhaustion walks the configured order from the top again.
+        if (automatic == null && !waitingCheck && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED) {
+            val routeRun = routeRun ?: return false
+            if (!canRetryFeed(index)) return false
+            routeRun.send(RouteEvent.UserRetry(routeRun.run, routeRun.feed(index)))
+            return routeRun.moving(index)
+        }
         // A waiting check may follow a passing failure that has no user action of its own.
         if (!canRetryFeed(index) || !waitingCheck && failures[index]?.recoveryAction() == null ||
             !feedRetries[index].request()) return false
@@ -2407,255 +2466,278 @@ open class PrototypeActivity : ComponentActivity() {
         return true
     }
 
-    // Automatic playback route recovery (#271; user decisions 2026-11-26).
-    // Feeds of one provider type on the failed route move together: each is
-    // retired with confirmed cleanup, the switched-away route closes, a fresh
+    // Automatic playback route recovery (#271; user decisions 2026-11-26) and
+    // configuration changes during playback (R12; user decisions 2026-12-03)
+    // are the process route engine's (#991 R7-R12). Feeds on one saved route
+    // or on System network move together, whichever instance they belong to
+    // (D3). Each effect is carried out by the code that did it before: feeds
+    // retire with confirmed cleanup, the switched-away route closes, a fresh
     // startup walk validates the next configured route through the provider,
     // and the feeds retry through the existing feed recovery path.
-    private fun configuredRouteCount(index: Int): Int {
-        val source = selection?.slots?.getOrNull(index) ?: return 0
-        return routeOwners[source.instanceId]?.candidateProofs?.size ?: 0
-    }
-
     private fun routeOrdinal(owner: ProviderEffectiveRoute) = owner.candidateProofs.indexOf(owner.proof) + 1
 
     private fun routeSlotNames(slots: List<Int>) = slots.joinToString(",") { NativeMixedSide.entries[it].name }
 
-    private fun beginRouteSwitch(index: Int) {
-        val selected = selection ?: return
-        val source = selected.slots.getOrNull(index) ?: return
-        val owner = routeOwners[source.instanceId] ?: return
-        val owned = cachedRun ?: return
-        if (routeSwitch != null) {
-            if (index !in pendingRouteSwitches) pendingRouteSwitches += index
-            viewer?.refresh(); return
-        }
-        pendingRouteSwitches.remove(index)
-        // Only playing, preparing or automatically recovering feeds move. A feed
-        // stopped for another reason (ended, sign-in, policy, waiting) keeps its
-        // own failure and user action; its later Retry uses the current route.
-        val slots = routeSwitchGroup(selected.slots.map { feed ->
-            feed?.let { routeOwners[it.instanceId]?.let { route -> FeedRouteSlot(it.service, it.instanceId, route.routeIdentity) } }
-        }, index).filter { slot -> slot == index || slot in pendingRouteSwitches ||
-            !waiting[slot].active && (failures[slot] == null || automaticRecovery[slot].pending != null ||
-                automaticRecovery[slot].automaticAttemptActive) }
-        val instances = (listOf(source.instanceId) + slots.mapNotNull { selected.slots[it]?.instanceId }).distinct()
-        val previous = instances.associateWith { checkNotNull(routeOwners[it]) }
-        startRouteSwitch(RouteSwitch(source.instanceId, source.service, slots, instances, previous, owner.choice.title,
-            routeOrdinal(owner), routeWalk.automatic(source.service.name, owner.routeIdentity),
-            failures[index]?.reason?.name ?: "UNKNOWN", epoch.get(), owned, manual = false,
-            deadline = SystemClock.elapsedRealtime() + 20_000))
-    }
-
-    // Retry after exhaustion walks the configured order from the top again.
-    private fun retryRoutesFromTop(index: Int): Boolean {
-        val record = exhaustedRoutes[index] ?: return false
-        val owned = cachedRun ?: return false
-        if (routeSwitch != null || !canRetryFeed(index)) return false
-        val slots = record.slots.filter { exhaustedRoutes[it] === record &&
-            failures[it]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED }
-        routeWalk.manual(record.service.name)
-        startRouteSwitch(RouteSwitch(record.key, record.service, slots, record.instances, record.previous, null, null,
-            emptySet(), "RETRY", epoch.get(), owned, manual = true, deadline = SystemClock.elapsedRealtime() + 20_000))
-        return true
-    }
-
-    private fun startRouteSwitch(switch: RouteSwitch) {
-        routeSwitch = switch
-        pendingRouteSwitches.removeAll(switch.slots)
-        switch.slots.forEach { if (routeSwitch === switch) retireForRouteSwitch(it) }
-        if (routeSwitch !== switch) return
+    // Effects reach main in order; one emitted while another is carried out
+    // waits for it.
+    private fun carryRouteEffects(routeRun: ViewerRouteRun, effects: List<RouteEffect>) {
+        routeEffects.addLast(routeRun to effects)
+        if (carryingRoutes) return
+        carryingRoutes = true
+        try {
+            while (routeEffects.isNotEmpty()) {
+                val (owner, batch) = routeEffects.removeFirst()
+                if (this.routeRun === owner) carryRouteBatch(owner, batch)
+            }
+        } finally { carryingRoutes = false }
         viewer?.refresh(); updateProgress()
-        processRouteSwitch()
     }
 
-    private fun retireForRouteSwitch(index: Int) {
-        automaticRecovery[index].cancel()
-        routeTries[index] = null; exhaustedRoutes[index] = null
-        if (retryAccountCheck?.index == index) { retryAccountCheck = null; accountReadiness.cancelCheck() }
-        // A playing sibling, or a retry already preparing, stops through the
-        // ordinary failed-slot cleanup; a queued retry is withdrawn.
-        if (failures[index] == null) failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_SWITCHING))
-        else { feedRetries[index].invalidate(); retryPlaybackIntent.cancel(index); retryPlaybackJoins[index] = null }
-        if (selection?.slots?.getOrNull(index) != null && failures[index] != null)
-            failures[index] = PrototypeFeedFailure(PrototypeFailureReason.ROUTE_SWITCHING)
+    private fun carryRouteBatch(routeRun: ViewerRouteRun, effects: List<RouteEffect>) {
+        val announced = mutableSetOf<String>()
+        var switchEnded = false
+        for (effect in effects) {
+            if (this.routeRun !== routeRun || disposing) return
+            when (effect) {
+                is RouteEffect.FailFeeds -> effect.feeds.mapNotNull(routeRun::slot).forEach { index ->
+                    val instanceId = selection?.slots?.getOrNull(index)?.instanceId ?: return@forEach
+                    // The engine's failure replaces the feed's current one.
+                    failures[index] = null
+                    failFeed(index, effect.failure.toPrototype(routePlan?.startupRejection(instanceId)), fromEngine = true)
+                }
+                is RouteEffect.RetireFeeds -> retireForRouteSwitch(routeRun, effect)
+                is RouteEffect.StopRoute -> stopSwitchRoute(routeRun, effect.route)
+                is RouteEffect.RetireScopes -> retireRouteScopes(effect.instanceIds.toSet())
+                is RouteEffect.ReadSettings -> readSwitchSettings(routeRun)
+                is RouteEffect.AwaitScopeCleanup -> awaitSwitchCleanup(routeRun, effect)
+                is RouteEffect.TryRoute -> walkSwitchRoute(routeRun, effect)
+                is RouteEffect.StartRoute -> startSwitchRoute(routeRun, effect.route)
+                is RouteEffect.ApplySharedRoute -> applySwitchRoute(routeRun, effect)
+                is RouteEffect.RetryFeeds -> retryRouteSwitch(routeRun, effect)
+                is RouteEffect.StopViewer -> {
+                    if (effect.reason == ViewerStop.CLEANUP_UNCONFIRMED && routeRetiring == null) cleanupFailed = true
+                    stopToPicker(viewerStopMessage(effect.reason, starting = false))
+                    return
+                }
+                // Once a moved feed is ready again, a brief notice names its
+                // route, once per route.
+                is RouteEffect.Notice -> (effect.notice as? RouteNotice.NowUsing)?.let { notice ->
+                    val text = routeNoticeText(notice)
+                    if (announced.add(text)) viewer?.announce(text)
+                }
+                is RouteEffect.Diagnostic -> {
+                    logRouteDiagnostic(routeRun, effect.diagnostic)
+                    if (effect.diagnostic.end != RouteSwitchEnd.SWITCHED) switchEnded = true
+                }
+                // A switch walk's progress, results and cancellation are its walker's.
+                else -> Unit
+            }
+        }
+        if (switchEnded) endSwitchWalks()
     }
 
-    private fun processRouteSwitch() {
-        val switch = routeSwitch
-        if (switch == null) {
-            val index = pendingRouteSwitches.firstOrNull() ?: return
-            pendingRouteSwitches.removeAt(0)
-            if (failures[index] != null && canRetryFeed(index)) beginRouteSwitch(index)
-            else viewer?.refresh()
-            return
+    // Closed diagnostics as before: ordinals and slots, never route names.
+    private fun logRouteDiagnostic(routeRun: ViewerRouteRun, diagnostic: RouteDiagnostic) {
+        val slots = routeSlotNames(diagnostic.feeds.mapNotNull(routeRun::slot))
+        val reason = when (val value = diagnostic.reason) {
+            is RouteSwitchReason.Feed -> value.reason.name
+            RouteSwitchReason.Retry -> "RETRY"
+            RouteSwitchReason.RouteEdited -> "ROUTE_EDITED"
+            RouteSwitchReason.RouteRemoved -> "ROUTE_REMOVED"
         }
-        if (switch.connecting) return
-        if (epoch.get() != switch.run || cachedRun !== switch.owned || !cachedCleanup.current(switch.owned)) {
-            if (epoch.get() == switch.run) finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
-            else routeSwitch = null
-            return
-        }
-        if (!switch.slots.all { cachedCleanup.feedClosed(switch.owned, it) }) {
-            if (SystemClock.elapsedRealtime() >= switch.deadline)
-                stopToPicker("Playback cleanup could not be confirmed. Use Recovery options to restart.")
-            return
-        }
-        switch.slots.forEach { cachedCleanup.retireClosedFeed(switch.owned, it) }
-        connectRouteSwitch(switch)
+        val from = diagnostic.fromOrdinal ?: "NONE"
+        Log.d("TachiaiPrototype", when (diagnostic.end) {
+            RouteSwitchEnd.SWITCHED -> "routeSwitch from=$from to=${diagnostic.toOrdinal} slots=$slots reason=$reason"
+            RouteSwitchEnd.EXHAUSTED -> "routeSwitch exhausted from=$from slots=$slots reason=$reason"
+            RouteSwitchEnd.STOPPED -> "routeSwitch stopped from=$from slots=$slots reason=$reason" +
+                (diagnostic.startup?.let { " startup=${it.name}" } ?: "")
+        })
     }
 
-    private fun connectRouteSwitch(switch: RouteSwitch) {
-        val selected = selection ?: return
-        val preparation = routePreparation
-        if (preparation == null || !cachedCleanup.producing(switch.owned)) {
-            finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED)); return
+    private fun routeSwitchActive(routeRun: ViewerRouteRun) =
+        this.routeRun === routeRun && resumed.get() && !isFinishing && !isDestroyed && !disposing
+
+    // R10 step 1: playing members already failed (FailFeeds); a queued retry
+    // is withdrawn, and each feed's cleanup is confirmed before its route closes.
+    private fun retireForRouteSwitch(routeRun: ViewerRouteRun, effect: RouteEffect.RetireFeeds) {
+        routeRetiring = effect
+        effect.feeds.mapNotNull(routeRun::slot).forEach { index ->
+            automaticRecovery[index].cancel()
+            if (retryAccountCheck?.index == index) { retryAccountCheck = null; accountReadiness.cancelCheck() }
+            if (failures[index] == null) failFeed(index, PrototypeFeedFailure(PrototypeFailureReason.ROUTE_SWITCHING), fromEngine = true)
+            else { feedRetries[index].invalidate(); retryPlaybackIntent.cancel(index); retryPlaybackJoins[index] = null }
+            if (selection?.slots?.getOrNull(index) != null && failures[index] != null)
+                failures[index] = PrototypeFeedFailure(PrototypeFailureReason.ROUTE_SWITCHING)
         }
-        switch.connecting = true
-        // The switched-away route closes once nothing outside the group uses it,
-        // so a new route with the same tunnel identity can start.
-        val outside = selectedSlotIndices().filter { it !in switch.slots }
-            .mapNotNull { selected.slots[it]?.instanceId?.let(routes::get) }
-        val closing = switch.instances.mapNotNull { routes[it] }.distinct().filter { route -> outside.none { it === route } }
-        val ids = switch.instances.toSet()
-        val shared = selectedSlotIndices().mapNotNull { selected.slots[it]?.instanceId }.filter { it !in ids }.distinct()
-            .mapNotNull { id -> routes[id]?.let { route ->
-                (routeProfiles[id]?.getOrNull()?.let(::routeConfigurationKey) ?: "SYSTEM") to route } }.toMap()
+        processRouteRetirement()
+    }
+
+    // The engine's deadline stops the viewer when cleanup stays unconfirmed.
+    private fun processRouteRetirement() {
+        val routeRun = routeRun ?: return
+        val retiring = routeRetiring ?: return
+        val owned = cachedRun
+        val slots = retiring.feeds.mapNotNull(routeRun::slot)
+        // Without the cached coordinator, a failed feed closed at once.
+        if (owned != null) {
+            if (!slots.all { cachedCleanup.feedClosed(owned, it) }) return
+            slots.forEach { cachedCleanup.retireClosedFeed(owned, it) }
+        }
+        routeRetiring = null
+        routeRun.send(RouteEvent.FeedsRetired(routeRun.run, retiring.switch, true))
+    }
+
+    // R10 step 2: the switched-away route closes once nothing outside the
+    // group uses it, so a new route with the same tunnel identity can start.
+    // A whole-run release closes every route in releaseRoutes instead.
+    private fun stopSwitchRoute(routeRun: ViewerRouteRun, key: String) {
+        if (routeRun.state?.released == true) return
+        val route = routeForKey(key)
+        val owned = cachedRun
+        if (route == null || owned == null) { routeRun.send(RouteEvent.RouteStopped(key, route == null)); return }
+        switchRoutes.remove(key)
+        val reporter = diagnostics
+        try {
+            routeSwitchWorker.execute {
+                val confirmed = reporter.cleanupAll(FailureStage.ROUTE_CLOSE) { route.close() }
+                handler.post {
+                    cachedCleanup.retireRoute(owned, route, confirmed)
+                    if (this.routeRun === routeRun) routeRun.send(RouteEvent.RouteStopped(key, confirmed))
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { routeRun.send(RouteEvent.RouteStopped(key, false)) }
+    }
+
+    private fun retireRouteScopes(ids: Set<String>) {
         routes = routes - ids; routeOwners = routeOwners - ids; routeProfiles = routeProfiles - ids; routeChoices = routeChoices - ids
         val oldScopes = synchronized(startupLock) {
             startupScopes.filterKeys { it in ids }.also { startupScopes = startupScopes - ids }
         }
         oldScopes.forEach { (id, scope) -> ProviderStartupScopeCleanup.retire(id, scope) }
-        val reporter = diagnostics
-        fun active() = !switch.cancelled.get() && epoch.get() == switch.run && resumed.get() && !isFinishing && !isDestroyed
+    }
+
+    // R10 step 3: a fresh owner read.
+    private fun readSwitchSettings(routeRun: ViewerRouteRun) {
+        val read = androidRouteSettingsRead(this)
+        try { routeSwitchWorker.execute { routeRun.sendRead(read) { listOf(RouteEvent.SettingsObserved(it)) } } }
+        catch (_: java.util.concurrent.RejectedExecutionException) {
+            routeRun.send(RouteEvent.SettingsObserved(OwnerRead.Cancelled))
+        }
+    }
+
+    // R10 step 4: the instance's previous startup scope's cleanup.
+    private fun awaitSwitchCleanup(routeRun: ViewerRouteRun, effect: RouteEffect.AwaitScopeCleanup) {
+        fun active() = routeSwitchActive(routeRun)
         try {
             routeSwitchWorker.execute {
-                val closed = closing.map { route -> route to reporter.cleanupAll(FailureStage.ROUTE_CLOSE) { route.close() } }
-                val outcome = if (closed.any { !it.second }) RouteSwitchOutcome.Stopped(ProviderStartupFailure.CLEANUP_UNCONFIRMED)
-                    else runCatching { connectRouteSwitchOnWorker(switch, preparation, shared, ::active) }
-                        .getOrElse { RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN) }
-                handler.post { completeRouteSwitch(switch, preparation, RouteSwitchResult(closed, outcome)) }
+                val admission = when (ProviderStartupScopeCleanup.awaitReady(effect.instanceId,
+                    SystemClock.elapsedRealtime() + 45_000L, ::active)) {
+                    ProviderStartupCleanupAdmission.READY -> CleanupAdmission.READY
+                    ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED -> CleanupAdmission.CLEANUP_UNCONFIRMED
+                    else -> CleanupAdmission.CANCELLED
+                }
+                routeRun.send(RouteEvent.ScopeCleanupReady(effect.switch, effect.instanceId, admission))
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            completeRouteSwitch(switch, preparation, RouteSwitchResult(emptyList(),
-                RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED)))
+            routeRun.send(RouteEvent.ScopeCleanupReady(effect.switch, effect.instanceId, CleanupAdmission.CANCELLED))
         }
     }
 
-    // Worker only. Fresh pools, a startup walk per instance with real provider
-    // validation, then this run's route sessions. No System fallback is added.
-    private fun connectRouteSwitchOnWorker(switch: RouteSwitch, preparation: RoutePreparation,
-        shared: Map<String, RouteSession>, active: () -> Boolean): RouteSwitchOutcome {
-        fun instances() = providerInstanceStore(this).read { legacyProviderSettings(this) }
-        val pools = switch.instances.associateWith { id ->
-            runCatching { captureProviderRoutePool(id, switch.service, ::instances, connectionProfileStore(this)::snapshot) }
-                .getOrNull()?.takeIf { it.proof == switch.previous[id]?.poolProof }
-                ?: return RouteSwitchOutcome.Stopped(ProviderStartupFailure.REVOKED)
-        }
-        val primary = switch.instances.first()
-        val others = switch.instances.drop(1).map { id -> pools.getValue(id).candidates.map { it.routeIdentity }.toSet() }
-        // Every feed in the group moves to one route that each instance configures.
-        val skip = switch.skip + pools.getValue(primary).candidates.map { it.routeIdentity }
-            .filter { identity -> others.any { identity !in it } }
-        val owners = linkedMapOf<String, ProviderEffectiveRoute>()
-        val registeredScopes = mutableListOf<Pair<String, ProviderRouteStartup>>()
-        fun abandon(outcome: RouteSwitchOutcome): RouteSwitchOutcome {
-            registeredScopes.forEach { (id, scope) ->
-                synchronized(startupLock) { if (startupScopes[id] === scope) startupScopes = startupScopes - id }
-                ProviderStartupScopeCleanup.retire(id, scope)
-            }
-            return outcome
-        }
-        for (id in switch.instances) {
-            val pool = pools.getValue(id)
-            val chosen = owners[primary]?.routeIdentity
-            val instanceSkip = if (chosen == null) skip else pool.candidates.map { it.routeIdentity }.filter { it != chosen }.toSet()
-            when (ProviderStartupScopeCleanup.awaitReady(id, SystemClock.elapsedRealtime() + 45_000L, active)) {
-                ProviderStartupCleanupAdmission.READY -> Unit
-                ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED ->
-                    return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CLEANUP_UNCONFIRMED))
-                else -> return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
-            }
-            val startup = androidProviderRouteSwitchStartup(this, pool, instanceSkip) { progress ->
-                if (id == primary && progress.phase == ProviderStartupPhase.TRYING) handler.post {
-                    if (routeSwitch === switch) { switch.trying = progress.label; viewer?.refresh() }
+    // R10 step 5: the engine's walk for one instance, through the existing
+    // provider attempts on a startup built on the engine's scope. No System
+    // fallback is added.
+    private fun walkSwitchRoute(routeRun: ViewerRouteRun, attempt: RouteEffect.TryRoute) {
+        val id = attempt.instanceId
+        val service = selection?.slots?.firstOrNull { it?.instanceId == id }?.service ?: return
+        val settingsRead = androidRouteSettingsRead(this)
+        fun active() = routeSwitchActive(routeRun)
+        try {
+            routeSwitchWorker.execute {
+                fun instances() = providerInstanceStore(this).read { legacyProviderSettings(this) }
+                val walked = RouteOwnershipEngine.process.read { state -> state?.scopes?.firstOrNull { it.scope == attempt.scope }?.pool?.proof }
+                val pool = runCatching { captureProviderRoutePool(id, service, ::instances, connectionProfileStore(this)::snapshot) }
+                    .getOrNull()?.takeIf { it.proof == walked }
+                if (pool == null || !active()) {
+                    // The list changed since the engine read it: a fresh read
+                    // restarts the walk on the new list (R12); otherwise it stops.
+                    routeRun.sendRead(settingsRead) { read -> listOf(RouteEvent.AttemptResult(attempt.scope, attempt.attempt,
+                        net.fstab.tachiai.core.AttemptOutcome.Rejected(net.fstab.tachiai.core.StartupRejection(
+                            net.fstab.tachiai.core.ProviderStartupFailure.CANCELLED, null)), read)) }
+                    return@execute
+                }
+                val startup = androidProviderRouteSwitchStartup(this, pool, attempt)
+                val previous = synchronized(startupLock) {
+                    if (!active()) null else startupScopes[id].also { startupScopes = startupScopes + (id to startup) }
+                }
+                previous?.takeIf { it !== startup }?.let { ProviderStartupScopeCleanup.retire(id, it) }
+                if (synchronized(startupLock) { startupScopes[id] !== startup }) {
+                    ProviderStartupScopeCleanup.retire(id, startup); return@execute
+                }
+                val result = when (service) {
+                    PrototypeService.ABEMA -> prepareAndroidAbemaViewerStartup(this, startup, ::active)
+                    PrototypeService.TWITCH -> prepareAndroidTwitchCatalogStartup(this, id, startup, ::active)
+                }
+                // Main learns the walk's owner before the engine's next effects.
+                val owner = (result as? ProviderStartupResult.Ready)?.owner ?: (result as? ProviderStartupResult.HeldForMutation)?.owner
+                handler.post {
+                    if (this.routeRun !== routeRun) return@post
+                    switchWalks[id] = startup
+                    if (owner != null) switchOwners[id] = owner
+                }
+                if (!startup.settle(result)) {
+                    synchronized(startupLock) { if (startupScopes[id] === startup) startupScopes = startupScopes - id }
+                    ProviderStartupScopeCleanup.retire(id, startup)
+                    handler.post { if (switchWalks[id] === startup) switchWalks.remove(id); switchOwners.remove(id) }
                 }
             }
-            val registered = synchronized(startupLock) {
-                if (!active()) false else { startupScopes = startupScopes + (id to startup); true }
-            }
-            if (!registered) {
-                ProviderStartupScopeCleanup.retire(id, startup)
-                return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
-            }
-            registeredScopes += id to startup
-            val result = when (switch.service) {
-                PrototypeService.ABEMA -> prepareAndroidAbemaViewerStartup(this, startup, active)
-                PrototypeService.TWITCH -> prepareAndroidTwitchCatalogStartup(this, id, startup, active)
-                else -> startup.holdFirstForMutation()
-            }
-            when (result) {
-                is ProviderStartupResult.Ready -> owners[id] = result.owner
-                is ProviderStartupResult.HeldForMutation -> owners[id] = result.owner
-                is ProviderStartupResult.Failed -> return abandon(
-                    if (id == primary && startup.progress.exhausted) RouteSwitchOutcome.Exhausted
-                    else RouteSwitchOutcome.Stopped(result.failure.reason, pool.attemptedRoute(startup.progress), result.failure))
-            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            routeRun.send(RouteEvent.AttemptResult(attempt.scope, attempt.attempt, net.fstab.tachiai.core.AttemptOutcome.Rejected(
+                net.fstab.tachiai.core.StartupRejection(net.fstab.tachiai.core.ProviderStartupFailure.CANCELLED, null)),
+                OwnerRead.Cancelled))
         }
-        if (!active()) return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
-        val registry = RouteSessionRegistry { profile ->
-            var partial: CachedViewerRouteBackend? = null
-            shared[profile?.let(::routeConfigurationKey) ?: "SYSTEM"] ?: RouteSession.createRetained(profile, preparation, ownBackend = { backend ->
-                CachedViewerRouteBackend(backend).also {
-                    partial = it
-                    cachedCleanup.route(switch.owned, it)
-                }
-            }).also { route -> cachedCleanup.route(switch.owned, route, partial) }
-        }
-        val created = runCatching { owners.mapValues { (_, owner) -> registry.acquire(owner.profile) } }
-            .getOrElse { return abandon(RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN)) }
-        return RouteSwitchOutcome.Ready(owners, created)
     }
 
-    private fun completeRouteSwitch(switch: RouteSwitch, preparation: RoutePreparation, result: RouteSwitchResult) {
-        result.closed.forEach { (route, confirmed) -> cachedCleanup.retireRoute(switch.owned, route, confirmed) }
-        cachedCleanup.prepared(switch.owned, preparation.cleanupConfirmed)
-        if (routeSwitch !== switch) return
-        if (epoch.get() != switch.run || cachedRun !== switch.owned || !cachedCleanup.current(switch.owned)) {
-            if (epoch.get() == switch.run) finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.CANCELLED))
-            else routeSwitch = null
-            return
+    // R10 step 6: this run's session for a newly chosen route.
+    private fun startSwitchRoute(routeRun: ViewerRouteRun, key: String) {
+        val owner = switchOwners.values.firstOrNull { it.candidate.configuration == key }
+        val preparation = routePreparation
+        val owned = cachedRun
+        if (owner == null || preparation == null || owned == null || !cachedCleanup.producing(owned)) {
+            routeRun.send(RouteEvent.RouteStarted(key, false)); return
         }
-        val outcome = result.outcome
-        if (result.closed.any { !it.second } || !preparation.cleanupConfirmed ||
-            outcome is RouteSwitchOutcome.Stopped && outcome.reason == ProviderStartupFailure.CLEANUP_UNCONFIRMED) {
-            routeSwitch = null; cleanupFailed = true
-            stopToPicker("Route cleanup could not be confirmed. Use Recovery options to restart.")
-            return
+        try {
+            routeSwitchWorker.execute {
+                val route = runCatching {
+                    check(routeSwitchActive(routeRun))
+                    var partial: CachedViewerRouteBackend? = null
+                    RouteSession.createRetained(owner.profile, preparation, ownBackend = { backend ->
+                        CachedViewerRouteBackend(backend).also {
+                            partial = it
+                            cachedCleanup.route(owned, it)
+                        }
+                    }).also { route -> cachedCleanup.route(owned, route, partial) }
+                }.getOrNull()
+                handler.post {
+                    if (route != null) switchRoutes[key] = route
+                    if (this.routeRun === routeRun) routeRun.send(RouteEvent.RouteStarted(key, route != null))
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { routeRun.send(RouteEvent.RouteStarted(key, false)) }
+    }
+
+    // R10 step 7: ABEMA's helper WebViews share one process-wide proxy override.
+    private fun applySwitchRoute(routeRun: ViewerRouteRun, effect: RouteEffect.ApplySharedRoute) {
+        val route = routeForKey(effect.route)
+        val owned = cachedRun
+        if (!useCachedAbema || route == null || owned == null) {
+            routeRun.send(RouteEvent.SharedRouteApplied(routeRun.run, effect.switch, !useCachedAbema)); return
         }
-        if (outcome !is RouteSwitchOutcome.Ready) { finishRouteSwitch(switch, outcome); return }
-        routes = routes + outcome.routes; routeOwners = routeOwners + outcome.owners
-        routeProfiles = routeProfiles + outcome.owners.mapValues { (_, owner) -> Result.success(owner.profile) }
-        routeChoices = routeChoices + outcome.owners.mapValues { (_, owner) -> owner.choice }
-        if (BuildConfig.DEBUG) outcome.owners.forEach { (id, owner) ->
-            if (DebugRouteFaults.faulted(owner.routeIdentity)) outcome.routes[id]?.debugFault = true
-        }
-        val owner = outcome.owners.getValue(switch.key)
-        val label = owner.choice.title
-        switch.trying = label
-        Log.d("TachiaiPrototype", "routeSwitch from=${switch.fromOrdinal ?: "NONE"} to=${routeOrdinal(owner)} " +
-            "slots=${routeSlotNames(switch.slots)} reason=${switch.reason}")
-        if (switch.service != PrototypeService.ABEMA) { retryRouteSwitch(switch, label); return }
-        // ABEMA's helper WebViews share one process-wide proxy override.
-        val route = outcome.routes.getValue(switch.key)
-        cachedCleanup.proxyWillChange(switch.owned)
+        cachedCleanup.proxyWillChange(owned)
         var completed = false
         fun complete(accepted: Boolean) {
             if (completed) return
             completed = true
-            if (routeSwitch !== switch || epoch.get() != switch.run) return
-            if (accepted) retryRouteSwitch(switch, label)
-            else finishRouteSwitch(switch, RouteSwitchOutcome.Stopped(ProviderStartupFailure.UNKNOWN, owner.choice))
+            if (this.routeRun === routeRun) routeRun.send(RouteEvent.SharedRouteApplied(routeRun.run, effect.switch, accepted))
         }
         try { webRoute.install(route, ::complete, diagnostics) }
         catch (error: Throwable) {
@@ -2663,80 +2745,159 @@ open class PrototypeActivity : ComponentActivity() {
             complete(false)
         }
         handler.postDelayed({
-            if (!completed && routeSwitch === switch) diagnostics.report(FailureStage.ROUTE_INSTALL_TIMEOUT)
+            if (!completed && this.routeRun === routeRun) diagnostics.report(FailureStage.ROUTE_INSTALL_TIMEOUT)
             complete(false)
         }, 3_000)
     }
 
-    // Each feed's first attempt on the new route uses the existing retry path:
-    // fresh route-bound account readiness, preparation and playback intent.
-    private fun retryRouteSwitch(switch: RouteSwitch, label: String) {
-        routeSwitch = null
+    // R10 step 8: the run's owners are the walks' choices. Each feed's first
+    // attempt on the new route uses the existing retry path: fresh
+    // route-bound account readiness, preparation and playback intent.
+    private fun retryRouteSwitch(routeRun: ViewerRouteRun, effect: RouteEffect.RetryFeeds) {
+        for (owner in routeRun.state?.owners.orEmpty()) {
+            val id = owner.instanceId
+            val effective = switchOwners[id]?.takeIf { it.proof == owner.candidate.proof } ?: continue
+            val route = routeForKey(owner.candidate.configuration) ?: continue
+            routes = routes + (id to route); routeOwners = routeOwners + (id to effective)
+            routeProfiles = routeProfiles + (id to Result.success(effective.profile)); routeChoices = routeChoices + (id to effective.choice)
+            if (BuildConfig.DEBUG && DebugRouteFaults.faulted(effective.routeIdentity)) route.debugFault = true
+        }
+        switchOwners.clear(); switchWalks.clear(); switchRoutes.clear()
         val now = SystemClock.elapsedRealtime()
-        switch.slots.forEach { index ->
+        effect.feeds.mapNotNull(routeRun::slot).forEach { index ->
             if (selection?.slots?.getOrNull(index) == null || failures[index] == null) return@forEach
-            routeTries[index] = RouteTry(switch.from, label)
-            val started = if (switch.manual) requestFeedRetry(index)
+            val started = if (effect.retry == RetryKind.MANUAL) requestFeedRetry(index)
                 else automaticRecovery[index].routeSwitched(automaticPairRestoreWanted == true, now)
                     ?.let { requestFeedRetry(index, it) } == true
             if (!started) {
-                routeTries[index] = null; failures[index] = null
+                failures[index] = null
                 failFeed(index, routeFailedFeed(selection?.slots?.getOrNull(index)?.instanceId?.let(routeChoices::get)))
             }
         }
-        viewer?.refresh(); updateProgress()
     }
 
-    private fun finishRouteSwitch(switch: RouteSwitch, outcome: RouteSwitchOutcome) {
-        if (routeSwitch === switch) routeSwitch = null
-        val exhausted = outcome == RouteSwitchOutcome.Exhausted
-        Log.d("TachiaiPrototype", "routeSwitch ${if (exhausted) "exhausted" else "stopped"} " +
-            "from=${switch.fromOrdinal ?: "NONE"} slots=${routeSlotNames(switch.slots)} reason=${switch.reason}" +
-            if (outcome is RouteSwitchOutcome.Stopped) " startup=${outcome.reason.name}" else "")
-        val record = ExhaustedRoutes(switch.key, switch.service, switch.slots, switch.instances, switch.previous)
-        switch.slots.forEach { index ->
-            if (selection?.slots?.getOrNull(index) == null || failures[index] == null) return@forEach
-            failures[index] = null
-            if (exhausted) exhaustedRoutes[index] = record
-            val previous = selection?.slots?.getOrNull(index)?.instanceId?.let(switch.previous::get)
-            failFeed(index, if (exhausted) routesExhaustedFeed(previous?.configuredInstance?.setup?.routes.orEmpty())
-                else (outcome as? RouteSwitchOutcome.Stopped).let { stopped ->
-                    providerStartupFeedFailure(switch.service, stopped?.startup, stopped?.route ?: previous?.choice)
-                })
+    // A switch that exhausted or stopped: its walks' scopes retire; the
+    // routes it started were stopped (StopRoute).
+    private fun endSwitchWalks() {
+        val walks = switchWalks.toMap()
+        switchWalks.clear(); switchOwners.clear(); switchRoutes.clear()
+        walks.forEach { (id, startup) ->
+            synchronized(startupLock) { if (startupScopes[id] === startup) startupScopes = startupScopes - id }
+            ProviderStartupScopeCleanup.retire(id, startup)
         }
-        viewer?.refresh(); updateProgress()
     }
 
-    // Status's route line for a feed (user decision 2026-11-26, PR #732).
-    private fun feedRouteStatus(index: Int): String? {
-        val instanceId = selection?.slots?.getOrNull(index)?.instanceId ?: return null
-        val switch = routeSwitch?.takeIf { index in it.slots }
-        return feedRouteLabel(routeChoices[instanceId]?.title,
-            switching = switch != null || index in pendingRouteSwitches,
-            exhausted = exhaustedRoutes[index] != null && failures[index]?.reason == PrototypeFailureReason.ROUTES_EXHAUSTED,
-            trying = switch?.trying ?: routeTries[index]?.takeIf { failures[index] == null || feedRetries[index].retrying }?.to)
+    private fun stopRouteRun() {
+        routeRun?.stop(); routeRun = null; routePlan = null
+        routeEffects.clear(); routeRetiring = null
+        switchWalks.clear(); switchOwners.clear(); switchRoutes.clear()
+        routeReadySent.fill(false); streamRemovedSent.fill(false)
     }
 
-    private fun routeSwitchPaneMessage(index: Int): String? {
-        routeSwitch?.takeIf { index in it.slots }?.let { return routeSwitchMessage(it.from, it.trying) }
-        if (index in pendingRouteSwitches)
-            return routeSwitchMessage(selection?.slots?.getOrNull(index)?.instanceId?.let(routeOwners::get)?.choice?.title, null)
-        return routeTries[index]?.takeIf { failures[index] == null || feedRetries[index].retrying }
-            ?.let { routeSwitchMessage(it.from, it.to) }
-    }
+    // Status's route line for a feed (user decision 2026-11-26, PR #732) and
+    // the pane during a switch or configuration change (R11, R12).
+    private fun feedRouteStatus(index: Int): String? = routeRun?.answer(index).statusText()
 
-    // Once a switched feed is ready again, a brief notice names its route. A
-    // minute of sustained playback ends the group's recovery pass.
+    private fun routeSwitchPaneMessage(index: Int): String? = routeRun?.answer(index).paneText()
+
+    // The engine learns which feeds play again (a moved feed's "Now using"
+    // notice) and which sustained a minute of playback (the pass ends).
     private fun processRouteNotices() {
-        val shown = mutableSetOf<String>()
-        routeTries.forEachIndexed { index, attempt ->
-            if (attempt == null || !prepared[index] || failures[index] != null) return@forEachIndexed
-            routeTries[index] = null
-            if (shown.add(attempt.to)) viewer?.announce(routeSwitchNotice(attempt.to))
-        }
+        val routeRun = routeRun ?: return
         val now = SystemClock.elapsedRealtime()
-        selectedSlotIndices().forEach { index ->
-            if (automaticRecovery[index].sustained(now)) selection?.slots?.getOrNull(index)?.service?.name?.let(routeWalk::sustained)
+        val events = selectedSlotIndices().flatMap { index ->
+            listOfNotNull(
+                RouteEvent.FeedReady(routeRun.run, routeRun.feed(index)).takeIf {
+                    prepared[index] && failures[index] == null && !routeReadySent[index]
+                }?.also { routeReadySent[index] = true },
+                RouteEvent.FeedHealthy(routeRun.run, routeRun.feed(index), true).takeIf { automaticRecovery[index].sustained(now) })
+        }
+        if (events.isNotEmpty()) routeRun.send(events)
+    }
+
+    // R12: while a run plays, the provider setup is read again every few
+    // seconds. A changed route list reaches the engine; a configured stream
+    // that left its provider's list stops its feed.
+    private fun processRouteSettings() {
+        val routeRun = routeRun ?: return
+        if (!useCachedAbema || routesPending || budget?.active != true) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRouteSettingsCheck < ROUTE_SETTINGS_CHECK_MS || !routeSettingsChecking.compareAndSet(false, true)) return
+        lastRouteSettingsCheck = now
+        val read = androidRouteSettingsRead(this)
+        val streams = selectedSlotIndices().mapNotNull { index ->
+            activeConfiguredSources.getOrNull(index)?.takeIf { !streamRemovedSent[index] }?.let { index to it }
+        }
+        try {
+            routeSettingsWorker.execute {
+                try {
+                    routeRun.observeSettings(read)
+                    val instances = runCatching { providerInstanceStore(this).read { legacyProviderSettings(this) } }.getOrNull()
+                    val removed = streams.filter { (_, source) ->
+                        val instance = instances?.singleOrNull { it.id == source.instanceId } ?: return@filter false
+                        runCatching { configuredSourceStore(this, instance).read().none { it.id == source.id } }.getOrDefault(false)
+                    }.map { it.first }
+                    if (removed.isNotEmpty()) handler.post {
+                        if (this.routeRun !== routeRun) return@post
+                        removed.forEach { index ->
+                            if (!streamRemovedSent[index]) {
+                                streamRemovedSent[index] = true
+                                routeRun.send(RouteEvent.StreamRemoved(routeRun.run, routeRun.feed(index)))
+                            }
+                        }
+                    }
+                } finally { routeSettingsChecking.set(false) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { routeSettingsChecking.set(false) }
+    }
+
+    // R12: an unchanged route that the engine re-pinned to its instance's new
+    // pool keeps playing; later account checks and preparations bind to it.
+    private fun repinRouteOwners() {
+        val routeRun = routeRun ?: return
+        if (repinningRoutes) return
+        val stale = routeOwners.mapNotNull { (id, owner) ->
+            routeRun.owner(id)?.takeIf { it.proof != owner.proof && it.configuration == owner.candidate.configuration &&
+                it.choice == owner.choice.toCore() }?.let { Triple(id, owner.configuredInstance.service, it.proof) }
+        }
+        if (stale.isEmpty()) return
+        repinningRoutes = true
+        try {
+            routeSettingsWorker.execute {
+                fun instances() = providerInstanceStore(this).read { legacyProviderSettings(this) }
+                val updated = stale.mapNotNull { (id, service, proof) -> runCatching {
+                    id to captureProviderRoutePool(id, service, ::instances, connectionProfileStore(this)::snapshot).resolve(proof)
+                }.getOrNull() }
+                handler.post {
+                    repinningRoutes = false
+                    if (this.routeRun !== routeRun) return@post
+                    updated.forEach { (id, effective) ->
+                        if (id in routeOwners && routeRun.owner(id)?.proof == effective.proof) {
+                            routeOwners = routeOwners + (id to effective)
+                            routeProfiles = routeProfiles + (id to Result.success(effective.profile))
+                            routeChoices = routeChoices + (id to effective.choice)
+                        }
+                    }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { repinningRoutes = false }
+    }
+
+    // R6, R12: an ABEMA media request continues while the run still plays
+    // through this route. Another edit re-pins it instead of refusing; a
+    // changed or removed route moves the feed. Null: a cancelled read.
+    private fun routeOwnerCheck(routeRun: ViewerRouteRun, index: Int, instanceId: String,
+        owner: ProviderEffectiveRoute): () -> Boolean? {
+        val read = androidRouteSettingsRead(this)
+        val choice = owner.choice.toCore()
+        val configuration = owner.candidate.configuration
+        return {
+            when (routeRun.observeSettings(read)) {
+                OwnerRead.Cancelled -> null
+                OwnerRead.Failed -> false
+                else -> routeRun.owner(instanceId)?.let { it.choice == choice && it.configuration == configuration } == true &&
+                    !routeRun.moving(index)
+            }
         }
     }
 
@@ -2905,8 +3066,7 @@ open class PrototypeActivity : ComponentActivity() {
 
     private fun dispose(retainStartups: Boolean = false) { ViewerMainSteps.time<Unit>("dispose") {
         // A route switch's worker registers no startup scope after this (#271).
-        routeSwitch?.cancelled?.set(true); routeSwitch = null
-        pendingRouteSwitches.clear(); routeTries.fill(null); exhaustedRoutes.fill(null); routeWalk.clear()
+        stopRouteRun()
         // Leaving, the background and a new viewer all save the last positions first.
         ViewerMainSteps.time("disposeSavePositions") { saveReplayPositions(force = true) }
         replayPositionKeys = listOf(null, null); replayPositionsLoading = false; replayResumeNoticePending = false
@@ -2961,8 +3121,10 @@ open class PrototypeActivity : ComponentActivity() {
     } }
 
     private fun releaseRoutes() {
-        // Without routes no waiting check can run (#587).
+        // Without routes no waiting check can run (#587), and no feed can
+        // move: the run releases its holds with them (R6, D8).
         waiting.forEach { it.cancel() }
+        stopRouteRun()
         cachedRun?.let { owned ->
             cachedCleanup.end(owned)
             if (cachedCleanup.failed) cleanupFailed = true
@@ -3178,6 +3340,7 @@ open class PrototypeActivity : ComponentActivity() {
         // Let queued route preparation reach its cancellation/result cleanup;
         // dropping the task would strand process-wide routesPending forever.
         pickerEpisodes.close(); episodeWorker.shutdown(); airingWorker.shutdown(); routeSwitchWorker.shutdown()
+        routeSettingsWorker.shutdown()
         worker.shutdown()
         super.onDestroy()
     }
@@ -3217,3 +3380,8 @@ open class PrototypeActivity : ComponentActivity() {
 
     private data class PickerSetup(val instances: List<ProviderInstance>, val sources: List<ConfiguredSource>)
 }
+
+// The engine's key for System network (R1).
+private const val SYSTEM_ROUTE_KEY = "SYSTEM"
+// How often a playing viewer reads the provider setup again (R12).
+private const val ROUTE_SETTINGS_CHECK_MS = 3_000L

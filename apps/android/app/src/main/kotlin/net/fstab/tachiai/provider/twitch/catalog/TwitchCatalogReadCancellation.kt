@@ -25,7 +25,7 @@ internal fun throwIfTwitchCatalogReadCancelled(error: Throwable? = null) {
 
 // Keep verified route failures typed until the route gate has latched them.
 // Only an unknown canceled read may be refused without revoking that binding.
-internal fun twitchCatalogOwnerProof(read: () -> String, onFailure: (Throwable) -> Unit): String? = try {
+internal fun <T> twitchCatalogOwnerProof(read: () -> T, onFailure: (Throwable) -> Unit): T? = try {
     read()
 } catch (error: Throwable) {
     if (error is ProviderRoutePoolException) throw error

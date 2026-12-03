@@ -17,7 +17,10 @@ class ProviderInstanceRoutePlanTest {
         PrototypeService.TWITCH, PrototypePlaybackKind.REPLAY,
     )
 
-    @Test fun failedAbemaStartupRemainsFailedWhileTheTwitchWinnerKeepsItsExactProofThroughViewerRevalidation() {
+    // The viewer's revalidation of these plans at Watch is the route engine's
+    // PlaybackStarted (R6); ViewerRouteRunTest and conformance/routes/plan.json
+    // cover it.
+    @Test fun failedAbemaStartupRemainsFailedWhileTheTwitchWinnerKeepsItsExactProof() {
         val defaults = defaultProviderInstances()
         val abema = defaults.first().copy(setup = ProviderSetup(choice(secondId), fallbackRoutes = listOf(SourceRouteChoice.system)))
         val twitch = defaults.single { it.service == PrototypeService.TWITCH }.copy(setup = ProviderSetup(choice(routeId), fallbackRoutes = listOf(choice(duplicateRouteId))))
@@ -33,18 +36,11 @@ class ProviderInstanceRoutePlanTest {
         val captured = effectiveRoutePlan(selection, mapOf(
             abema.id to Result.failure(failed), twitch.id to Result.success(winner)))
         assertTrue(captured.abemaCompatible)
-        var profileReads = 0
-        val checked = revalidateProviderInstanceRoutes(selection, captured, { instances }, { ids ->
-            profileReads++; assertEquals(setOf(routeId, duplicateRouteId), ids)
-            profiles
-        })
-        assertTrue(checked.abemaCompatible)
-        assertSame(failed, checked.effective.getValue(abema.id).exceptionOrNull())
-        assertSame(failed, checked.profiles.getValue(abema.id).exceptionOrNull())
-        assertEquals(winner.proof, checked.effective.getValue(twitch.id).getOrThrow().proof)
-        assertEquals(choice(duplicateRouteId), checked.effective.getValue(twitch.id).getOrThrow().choice)
-        assertSame(profiles.getValue(duplicateRouteId), checked.profiles.getValue(twitch.id).getOrThrow())
-        assertEquals(2, profileReads) // Only the surviving pool's coherent reads; no ABEMA retry or implicit System.
+        assertSame(failed, captured.effective.getValue(abema.id).exceptionOrNull())
+        assertSame(failed, captured.profiles.getValue(abema.id).exceptionOrNull())
+        assertEquals(winner.proof, captured.effective.getValue(twitch.id).getOrThrow().proof)
+        assertEquals(choice(duplicateRouteId), captured.effective.getValue(twitch.id).getOrThrow().choice)
+        assertSame(profiles.getValue(duplicateRouteId), captured.profiles.getValue(twitch.id).getOrThrow())
         assertEquals(listOf(choice(routeId), choice(duplicateRouteId)), twitch.setup.routes)
     }
 
@@ -92,22 +88,10 @@ class ProviderInstanceRoutePlanTest {
             else ProviderStartupAttempt.Admitted("actual second-route response")
         } as ProviderStartupResult.Ready).owner
         val original = effectiveRoutePlan(selection, mapOf(instance.id to Result.success(winner)))
-        val unchanged = revalidateProviderInstanceRoutes(selection, original, { listOf(instance) }, { profiles })
-        assertEquals(alternative, unchanged.effective[instance.id]!!.getOrThrow().choice)
-        assertEquals(winner.proof, unchanged.effective[instance.id]!!.getOrThrow().proof)
-        assertSame(profiles[duplicateRouteId], unchanged.profiles[instance.id]!!.getOrThrow())
-        val reordered = instance.copy(setup = ProviderSetup(alternative, fallbackRoutes = listOf(primary)))
-        val changed = listOf(
-            revalidateProviderInstanceRoutes(selection, original, { listOf(reordered) }, { profiles }),
-            revalidateProviderInstanceRoutes(selection, original, { listOf(instance) }, { profiles - duplicateRouteId }),
-            revalidateProviderInstanceRoutes(selection, original, { listOf(instance) }, {
-                profiles + (routeId to profile("http://edited-first-exit.example.test:8080"))
-            }),
-        )
-        changed.forEach { plan ->
-            assertTrue(plan.effective[instance.id]!!.isFailure)
-            assertTrue(plan.profiles[instance.id]!!.isFailure)
-        }
+        assertEquals(alternative, original.effective[instance.id]!!.getOrThrow().choice)
+        assertSame(profiles[duplicateRouteId], original.profiles[instance.id]!!.getOrThrow())
+        // A pool edit or profile loss before Watch fails the feed at
+        // PlaybackStarted (ViewerRouteRunTest).
     }
 
     @Test fun abemaCompatibilityUsesActualChosenExitsForEveryConfiguredAndHistoricalFeedKind() {
@@ -146,7 +130,7 @@ class ProviderInstanceRoutePlanTest {
     @Test fun viewerCaptureSharesTheExactPoolCandidateAcrossDuplicateFeeds() {
         val first = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }.copy(setup = ProviderSetup(choice(routeId),
             fallbackRoutes = listOf(SourceRouteChoice.system)))
-        var instances = listOf(first)
+        val instances = listOf(first)
         val feed = video(first.id)
         val selection = ConfiguredPlaybackSelection(feed, feed)
         var batches = 0
@@ -160,11 +144,6 @@ class ProviderInstanceRoutePlanTest {
         assertEquals(choice(routeId), owner.choice)
         assertEquals(first.setup.routes, owner.configuredInstance.setup.routes)
         assertSame(saved, captured.profiles[first.id]!!.getOrThrow())
-        instances = listOf(first.copy(setup = ProviderSetup(SourceRouteChoice.system,
-            fallbackRoutes = listOf(choice(routeId)))))
-        val changed = revalidateProviderInstanceRoutes(selection, captured, { instances }, { mapOf(routeId to saved) })
-        assertTrue(changed.effective[first.id]!!.isFailure)
-        assertTrue(changed.profiles[first.id]!!.isFailure)
     }
 
     @Test fun unavailableCaptureCannotBecomeAnImplicitFallbackDuringReadiness() {
@@ -174,12 +153,7 @@ class ProviderInstanceRoutePlanTest {
         val selection = ConfiguredPlaybackSelection(feed, feed)
         val captured = captureProviderInstanceRoutes(selection, { listOf(first) }, { emptyMap() })
         assertTrue(captured.effective[first.id]!!.isFailure)
-        var profileReads = 0
-        val checked = revalidateProviderInstanceRoutes(selection, captured, { listOf(first) }, {
-            profileReads++; mapOf(routeId to profile("http://fixture.example.test:8080"))
-        })
-        assertTrue(checked.effective[first.id]!!.isFailure)
-        assertEquals(0, profileReads)
+        assertTrue(captured.profiles[first.id]!!.isFailure)
     }
 
     @Test fun configuredAbemaChannelsShareTheSameProcessWideProxyConstraint() {

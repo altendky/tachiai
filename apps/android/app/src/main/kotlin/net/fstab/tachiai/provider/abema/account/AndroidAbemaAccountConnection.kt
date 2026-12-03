@@ -117,12 +117,12 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
         override fun owner(): AbemaCatalogRouteOwner {
             var captured: AbemaCatalogRouteOwner? = null
             if (!routeAdmission.check({ !poisoned.get() && !ProviderStartupScopeCleanup.isPoisoned(instanceId) }) { expected ->
-                readOwner(expected).also { captured = it }.proof()
+                readOwner(expected).also { captured = it }.routes
             }) throw AbemaAccountException(AbemaAccountFailure.CANCELLED)
             return checkNotNull(captured)
         }
         override fun sameOwner(owner: AbemaCatalogRouteOwner) = routeAdmission.check({ !poisoned.get() && !ProviderStartupScopeCleanup.isPoisoned(instanceId) }) { expected ->
-            abemaCatalogRouteOwnerRead(ownerReads, owner, instanceId, expected).takeIf(owner::sameOwnership)?.proof()
+            abemaCatalogRouteOwnerRead(ownerReads, owner, instanceId, expected).takeIf(owner::sameOwnership)?.routes
         }
         override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap {
             // The bound renewal path uses only the remembered browser and

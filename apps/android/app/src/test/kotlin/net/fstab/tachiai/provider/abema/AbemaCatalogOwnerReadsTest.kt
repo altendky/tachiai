@@ -23,7 +23,8 @@ class AbemaCatalogOwnerReadsTest {
         val reads = ProviderRouteOwnerReads(instances, profiles, ::defaults, maxAgeMs = maxAgeMs)
         // The shape of the Android catalog's current().
         fun current() = admission.check { expected ->
-            runCatching { abemaCatalogOwnerProof(reads, captured, abema, expected) }.getOrNull()
+            runCatching { abemaCatalogOwnerRoutes(reads, captured, abema, expected) }
+                .onFailure { if (it is ProviderRoutePoolException) throw it }.getOrNull()
         }
         fun pool() = captureProviderRoutePool(abema, PrototypeService.ABEMA, { instances.read(::defaults) }, profiles::snapshot)
         fun decrypts() = instanceSecrets.decrypts.get() + profileSecrets.decrypts.get()
@@ -54,7 +55,8 @@ class AbemaCatalogOwnerReadsTest {
         // The binding stays refused even once the route is restored.
         s.instances.saveRoutes(s.abema, null, listOf(choice(s.routeId)), ::defaults)
         assertFalse(s.current())
-        assertEquals(ProviderRouteRefusal.OWNER_CHANGED, s.admission.refusal)
+        // The pinned candidate no longer resolves in the changed pool (R4).
+        assertEquals(ProviderRouteRefusal.POOL_CHANGED, s.admission.refusal)
     }
 
     @Test fun aProfileRemovalOrReplacementRefusesTheNextCatalogCheck() {

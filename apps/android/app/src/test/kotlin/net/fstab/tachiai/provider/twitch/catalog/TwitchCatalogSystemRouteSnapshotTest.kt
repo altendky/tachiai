@@ -181,7 +181,7 @@ class TwitchCatalogSystemRouteSnapshotTest {
         val f = Fixture()
         val proof = f.capture().proof
         val admission = ProviderRouteAdmission(proof)
-        fun gate() = admission.check { expected -> f.capture(expected).proof }
+        fun gate() = admission.check { expected -> f.capture(expected).routes }
         f.reset()
         repeat(2) { assertTrue(gate()) }
         assertEquals(2, f.memory.reads); assertEquals(0, f.profileReads)
@@ -217,7 +217,7 @@ class TwitchCatalogSystemRouteSnapshotTest {
                         "user_id" to "synthetic-user", "scopes" to listOf(TWITCH_CATALOG_SCOPE), "expires_in" to 7200))
                 }
                 override fun close() = Unit
-            } }, { wall }, { mono }, { admission.check { expected -> f.capture(expected).proof } })
+            } }, { wall }, { mono }, { admission.check { expected -> f.capture(expected).routes } })
             session.use {
                 session.attach()
                 val lease = checkNotNull(session.validate().lease)

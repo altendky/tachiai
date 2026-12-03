@@ -6,9 +6,10 @@ import type { Input, MenuItemConstructorOptions } from 'electron';
 // undo there, through Chromium's own editing keys. macOS has no in-window menu
 // bar but always shows an app menu at the top of the screen, and its text
 // fields copy and paste only through Edit menu items, so it keeps the
-// standard app menu (About, Hide, Quit) and Edit menu and nothing else.
+// standard app menu (About, Hide, Quit), Edit menu and Window menu (whose
+// Close and Minimize carry Command-W and Command-M) and nothing else.
 export function applicationMenuTemplate(platform: string): MenuItemConstructorOptions[] | null {
-  return platform === 'darwin' ? [{ role: 'appMenu' }, { role: 'editMenu' }] : null;
+  return platform === 'darwin' ? [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }] : null;
 }
 
 // Unpackaged runs only: the default View menu's Toggle Developer Tools

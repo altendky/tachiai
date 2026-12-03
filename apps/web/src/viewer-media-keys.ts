@@ -8,7 +8,8 @@ import type { PairFixture, PairObservation } from './pair';
 // step. Stop is consumed and does nothing, as on Android. Chromium sends a
 // key to the topmost frame that has playing media and handlers, so these act
 // while a feed in this page plays; a feed playing only inside a provider frame
-// gets Chromium's default. Seeking stays unset until the viewer can skip (#956).
+// gets Chromium's default. Seeking is consumed and does nothing until the
+// viewer can skip (#956), as Android ignores skips where nothing can skip.
 type Transport = Pick<PairFixture, 'play' | 'pause'>;
 export interface ViewerMediaKeys { sync(state: Pick<PairObservation, 'mode' | 'desiredPlaying'>): void; dispose(): void }
 
@@ -23,6 +24,8 @@ export function viewerMediaKeys(pair: Transport, session: MediaSession | undefin
     set('play', on ? () => { void pair.play(); } : null);
     set('pause', on ? () => { pair.pause(); } : null);
     set('stop', on ? () => {} : null);
+    // Consumed so the system's controls cannot seek one element on its own.
+    for (const action of ['seekforward', 'seekbackward', 'seekto'] as const) set(action, on ? () => {} : null);
   };
   // The requested state, so a Play/Pause key toggles what the viewer shows.
   const publish = (state: MediaSessionPlaybackState) => {

@@ -1,7 +1,7 @@
 // The viewer's keep-awake (#975): one display sleep blocker per app window,
 // asked for only by the app's top frame, and let go when the window's page is
 // replaced, its renderer is gone or the window is destroyed. Linux and Windows
-// have no application menu; macOS keeps only its standard app and Edit menus.
+// have no application menu; macOS keeps only its standard app, Edit and Window menus.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
@@ -80,10 +80,10 @@ test('a held blocker ends on navigation, a gone renderer and a destroyed window,
   assert.equal(b.listenerCount('did-navigate'), 1);
 });
 
-test('Linux and Windows have no application menu; macOS only its app and Edit menus', () => {
+test('Linux and Windows have no application menu; macOS only its app, Edit and Window menus', () => {
   assert.equal(applicationMenuTemplate('linux'), null);
   assert.equal(applicationMenuTemplate('win32'), null);
-  assert.deepEqual(applicationMenuTemplate('darwin'), [{ role: 'appMenu' }, { role: 'editMenu' }]);
+  assert.deepEqual(applicationMenuTemplate('darwin'), [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]);
 });
 
 test('unpackaged runs keep the default menu\'s DevTools shortcut', () => {

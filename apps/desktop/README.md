@@ -232,8 +232,8 @@ run against real providers yet.
     cut, copy, paste, select all and undo through Chromium's own editing
     keys. macOS has no in-window menu bar but always shows an app menu, and
     its text fields copy and paste only through Edit menu items, so it keeps
-    the standard app menu (About, Hide, Quit) and Edit menu
-    (`src/app-menu.ts`). Unpackaged runs keep the default menu's DevTools
+    the standard app menu (About, Hide, Quit), Edit menu and Window menu
+    (Command-W, Command-M) (`src/app-menu.ts`). Unpackaged runs keep the default menu's DevTools
     shortcut (Ctrl+Shift+I, or Option+Command+I on macOS); packaged builds
     have no DevTools.
   - While the viewer is open, also while every feed waits, the display stays
@@ -245,7 +245,8 @@ run against real providers yet.
     the window is destroyed.
   - Media keys and the system's media controls play and pause the pair
     through its transport (`apps/web/src/viewer-media-keys.ts`), rather than
-    Chromium pausing each video itself. Stop does nothing, as on Android.
+    Chromium pausing each video itself. Stop does nothing, as on Android, and
+    seeking does nothing until the viewer can skip (#956).
 
 ## Not done yet
 

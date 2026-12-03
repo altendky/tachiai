@@ -1,9 +1,12 @@
 package net.fstab.tachiai.platform.network
 
 import net.fstab.tachiai.core.ConfiguredRoute
+import net.fstab.tachiai.core.FailureRoute
 import net.fstab.tachiai.core.RouteChoice
 import net.fstab.tachiai.core.RouteConfig
 import net.fstab.tachiai.core.RouteService
+import net.fstab.tachiai.core.RouteStartupPhase
+import net.fstab.tachiai.core.RouteStartupProgress
 import net.fstab.tachiai.core.RouteTransportEvidence
 import net.fstab.tachiai.core.StartupRejection
 import net.fstab.tachiai.core.TransportFailure
@@ -45,3 +48,17 @@ internal fun ProviderTransportEvidence.toRouteCore() = RouteTransportEvidence(Tr
 
 internal fun ProviderStartupRejection.toCore() = StartupRejection(reason.toCore(), transport?.toRouteCore())
 
+// Android's progress names its route by the user's display name, or the
+// System network's; both render unchanged.
+internal fun routeLabelName(label: String?): FailureRoute? = label?.let {
+    if (it == SourceRouteChoice.system.title) FailureRoute.SystemNetwork else FailureRoute.Imported(it)
+}
+
+internal fun FailureRoute?.label(): String = when (this) {
+    null -> ""
+    FailureRoute.SystemNetwork -> SourceRouteChoice.system.title
+    is FailureRoute.Imported -> title
+}
+
+internal fun ProviderStartupProgress.toCore() = RouteStartupProgress(RouteStartupPhase.valueOf(phase.name), ordinal, count,
+    routeLabelName(label), failure?.toCore(), exhausted)

@@ -140,13 +140,14 @@ test('a refused player factory settles its feed while the independent partner pl
       !state.feeds.B.paused && (state.feeds.B.positionMs ?? 0) > 200;
   })).toBe(true);
   await expect(page.locator('#mount-A iframe')).toHaveCount(0);
-  await expect(page.locator('#message-A span')).toHaveText('Playback failed.');
-  await expect(page.locator('#retry-A')).toBeEnabled();
+  // Android's fallback for a player that could not be created, which offers no action.
+  await expect(page.locator('#message-A span')).toHaveText('The provider could not prepare this feed.');
+  await expect(page.locator('#retry-A')).toBeHidden();
   await page.evaluate(() => {
     (window as any).mixedFailurePartner = window.pair.slots.B.current;
     (window.pair.slots.A as any).factory = (window as any).mixedOrdinaryFactory;
   });
-  await page.locator('#retry-A').click(); await playing(page);
+  await page.evaluate(() => window.pair.retry('A')); await playing(page);
   expect(await page.evaluate(() => (window as any).mixedFailurePartner === window.pair.slots.B.current)).toBe(true);
   await page.evaluate(() => {
     (window as any).mixedRetryNative = (document.querySelector('iframe')!.contentWindow as any).mixedNative;
@@ -171,7 +172,8 @@ test('a rejected session load settles as a safe feed failure while its partner k
     const state = window.pair.observe();
     return !state.busy && state.feeds.B?.state === 'ready' && !state.feeds.B.paused && (state.feeds.B.positionMs ?? 0) > 200;
   })).toBe(true);
-  await expect(page.locator('#message-A span')).toHaveText('Playback failed.');
+  await expect(page.locator('#message-A span')).toHaveText('The video player could not continue.');
+  await expect(page.locator('#retry-A')).toBeEnabled();
 });
 
 test('a blocked Watch exposes joint Play and starts the same prepared encrypted and clear sessions on the next click', async ({ page }) => {

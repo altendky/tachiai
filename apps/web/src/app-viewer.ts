@@ -1,3 +1,4 @@
+import { desktopKeepAwake } from './app-keep-awake-desktop';
 import { mountSharedViewer, type SharedViewer } from './shared-viewer';
 import type { PairLifecycle, Side } from './pair';
 import type { PlayerFactory, PlayerSession, Source } from './player';
@@ -48,6 +49,7 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
     if (!receipt.cleanupConfirmed || lease.owners.size) {
       quarantined = true; retained.add(lease); receipt = { cleanupConfirmed: false, failed: true };
     } else if (current === lease) current = undefined;
+    desktopKeepAwake(false);
     try { options.onExit?.({ cleanupConfirmed: receipt.cleanupConfirmed, failed: failed || receipt.failed }); }
     catch { failed = true; }
     if (receipt.cleanupConfirmed) lease.closeResolve(); else lease.closeReject(unavailable());
@@ -89,6 +91,8 @@ export function createAppViewer(options: AppViewerOptions): AppViewer {
         };
       };
       void Promise.resolve().then(async () => {
+        // The viewer keeps the display awake while open, as on Android (#975).
+        desktopKeepAwake(true);
         options.onEnter?.();
         lease.mount = await mountSharedViewer({ ...options, factory, picker: false,
           onStopped: (cleanupConfirmed, failed) => {

@@ -17,8 +17,10 @@ uniffi::setup_scaffolding!();
 mod wasm;
 
 mod feed;
+mod routes;
 
 pub use feed::*;
+pub use routes::*;
 
 /// Observed timing and capabilities of one playback window.
 ///

@@ -1,0 +1,318 @@
+{
+  "function": "route_transport_feed_failure",
+  "description": "Which feed failures show the route itself was unavailable (FeedRouteRecoveryTest): no HTTP status, a network or preparation failure without a player failure or a player I/O failure (Media3 2000-2002), and recent startup-classified availability evidence.",
+  "cases": [
+    {
+      "name": "DNS evidence is a route transport failure",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"dns","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "connection evidence is a route transport failure",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "a timeout during DNS is a route transport failure",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"timeout","phase":"dns","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "a timeout while connecting is a route transport failure",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"timeout","phase":"connect","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "no evidence is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a timeout of unknown phase is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"timeout","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "a response timeout is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"timeout","phase":"response","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "TLS is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"tls","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "a cancelled request is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"cancelled","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "a locally cancelled connection is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":true},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "opaque I/O is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"unknown","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "evidence older than 5 s is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":5001}
+      },
+      "expected": false
+    },
+    {
+      "name": "evidence exactly 5 s old is",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":5000}
+      },
+      "expected": true
+    },
+    {
+      "name": "negative evidence age is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":-1}
+      },
+      "expected": false
+    },
+    {
+      "name": "a preparation failure is",
+      "input": {
+        "failure": {"reason":"preparationFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "a preparation timeout is",
+      "input": {
+        "failure": {"reason":"preparationTimeout","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "a network failure with a player failure is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "loginExpired never switches",
+      "input": {
+        "failure": {"reason":"loginExpired","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "loginRejected never switches",
+      "input": {
+        "failure": {"reason":"loginRejected","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "abemaAccountUnavailable never switches",
+      "input": {
+        "failure": {"reason":"abemaAccountUnavailable","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "licenseFailed never switches",
+      "input": {
+        "failure": {"reason":"licenseFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "networkSecurityFailed never switches",
+      "input": {
+        "failure": {"reason":"networkSecurityFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "mediaBlocked never switches",
+      "input": {
+        "failure": {"reason":"mediaBlocked","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "mediaApprovalRequired never switches",
+      "input": {
+        "failure": {"reason":"mediaApprovalRequired","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "cleanupFailed never switches",
+      "input": {
+        "failure": {"reason":"cleanupFailed","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "channelNotAiring never switches",
+      "input": {
+        "failure": {"reason":"channelNotAiring","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "liveWindowExpired never switches",
+      "input": {
+        "failure": {"reason":"liveWindowExpired","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "routeSwitching never switches",
+      "input": {
+        "failure": {"reason":"routeSwitching","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "routesExhausted never switches",
+      "input": {
+        "failure": {"reason":"routesExhausted","httpStatus":null,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 401 means the provider answered",
+      "input": {
+        "failure": {"reason":"httpRejected","httpStatus":401,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 403 means the provider answered",
+      "input": {
+        "failure": {"reason":"httpRejected","httpStatus":403,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 404 means the provider answered",
+      "input": {
+        "failure": {"reason":"httpRejected","httpStatus":404,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "HTTP 503 means the provider answered",
+      "input": {
+        "failure": {"reason":"httpRejected","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "a network failure with an HTTP status is not",
+      "input": {
+        "failure": {"reason":"networkFailed","httpStatus":503,"player":null,"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "player failure 1002 is not",
+      "input": {
+        "failure": {"reason":"playerFailed","httpStatus":null,"player":{"category":"behindLiveWindow","code":1002},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "player failure 6001 is not",
+      "input": {
+        "failure": {"reason":"playerFailed","httpStatus":null,"player":{"category":"other","code":6001},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": false
+    },
+    {
+      "name": "player failure 2000 is",
+      "input": {
+        "failure": {"reason":"playerFailed","httpStatus":null,"player":{"category":"ioUnspecified","code":2000},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "player failure 2001 is",
+      "input": {
+        "failure": {"reason":"playerFailed","httpStatus":null,"player":{"category":"ioConnectionFailed","code":2001},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    },
+    {
+      "name": "player failure 2002 is",
+      "input": {
+        "failure": {"reason":"playerFailed","httpStatus":null,"player":{"category":"ioConnectionTimeout","code":2002},"transientPreparation":false,"scheduledStartEpochMs":null,"routes":[],"startup":null},
+        "transport": {"evidence":{"failure":"connect","phase":"unknown","localCancellation":false},"ageMs":0}
+      },
+      "expected": true
+    }
+  ]
+}

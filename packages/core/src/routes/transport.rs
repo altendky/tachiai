@@ -1,0 +1,114 @@
+//! Retryable classification (R3), ported from Android's
+//! `ProviderRouteStartup.kt` and `ProviderTransportFailure.kt`. The host
+//! supplies a reason and evidence, never a `retryable` flag, so platforms
+//! cannot drift.
+
+use crate::export;
+use crate::feed::{ProviderStartupFailure, TransportFailure};
+
+/// The request phase a transport failure was observed in.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TransportPhase {
+    Unknown,
+    Dns,
+    Connect,
+    Tls,
+    Request,
+    Response,
+}
+
+/// Request-local transport evidence. A timeout without a known pre-TLS phase
+/// is not proof that the route was unavailable; diagnostic exception kinds
+/// never take part.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RouteTransportEvidence {
+    pub failure: TransportFailure,
+    pub phase: TransportPhase,
+    pub local_cancellation: bool,
+}
+
+/// Why a startup attempt, or a whole startup, selected no route.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StartupRejection {
+    pub reason: ProviderStartupFailure,
+    pub transport: Option<RouteTransportEvidence>,
+}
+
+/// Whether transport evidence shows the route itself was unavailable: DNS or
+/// connection failures, or a timeout proven to be before TLS, and never a
+/// local cancellation.
+#[export]
+pub fn route_transport_retryable(evidence: RouteTransportEvidence) -> bool {
+    !evidence.local_cancellation
+        && match evidence.failure {
+            TransportFailure::Dns | TransportFailure::Connect => true,
+            TransportFailure::Timeout => {
+                matches!(
+                    evidence.phase,
+                    TransportPhase::Dns | TransportPhase::Connect
+                )
+            }
+            _ => false,
+        }
+}
+
+/// Whether a startup walk may try the next configured route after this
+/// rejection: an unavailable configuration, or a transport failure whose
+/// evidence shows route unavailability. Every provider answer is terminal.
+#[export]
+pub fn startup_rejection_retryable(rejection: StartupRejection) -> bool {
+    rejection.reason == ProviderStartupFailure::ConfigurationUnavailable
+        || rejection.reason == ProviderStartupFailure::Transport
+            && rejection.transport.is_some_and(route_transport_retryable)
+}
+
+/// Desktop's transport evidence for a Chromium network error (D6): its
+/// `net::` name with or without that prefix (`ERR_NAME_NOT_RESOLVED`), or
+/// `ROUTE_REFUSED` for the route dispatcher's refusal of a failed route.
+/// `None` for an error that is not transport evidence. The desktop adapter
+/// settles this table against observed errors before relying on it.
+#[export]
+pub fn chromium_transport_evidence(error: String) -> Option<RouteTransportEvidence> {
+    let name = error.strip_prefix("net::").unwrap_or(&error);
+    let evidence = |failure, phase| RouteTransportEvidence {
+        failure,
+        phase,
+        local_cancellation: false,
+    };
+    Some(match name {
+        "ERR_NAME_NOT_RESOLVED" | "ERR_NAME_RESOLUTION_FAILED" | "ERR_DNS_SERVER_FAILED" => {
+            evidence(TransportFailure::Dns, TransportPhase::Dns)
+        }
+        "ERR_DNS_TIMED_OUT" => evidence(TransportFailure::Timeout, TransportPhase::Dns),
+        "ERR_CONNECTION_REFUSED"
+        | "ERR_CONNECTION_FAILED"
+        | "ERR_ADDRESS_UNREACHABLE"
+        | "ERR_INTERNET_DISCONNECTED"
+        | "ERR_PROXY_CONNECTION_FAILED"
+        | "ERR_TUNNEL_CONNECTION_FAILED"
+        | "ERR_SOCKS_CONNECTION_FAILED"
+        | "ERR_SOCKS_CONNECTION_HOST_UNREACHABLE"
+        | "ROUTE_REFUSED" => evidence(TransportFailure::Connect, TransportPhase::Connect),
+        "ERR_CONNECTION_TIMED_OUT" => evidence(TransportFailure::Timeout, TransportPhase::Connect),
+        "ERR_SSL_PROTOCOL_ERROR" | "ERR_SSL_VERSION_OR_CIPHER_MISMATCH" => {
+            evidence(TransportFailure::Tls, TransportPhase::Tls)
+        }
+        name if name.starts_with("ERR_CERT_") => {
+            evidence(TransportFailure::Tls, TransportPhase::Tls)
+        }
+        "ERR_TIMED_OUT" => evidence(TransportFailure::Timeout, TransportPhase::Unknown),
+        "ERR_CONNECTION_RESET"
+        | "ERR_CONNECTION_CLOSED"
+        | "ERR_EMPTY_RESPONSE"
+        | "ERR_NETWORK_CHANGED" => evidence(TransportFailure::Unknown, TransportPhase::Unknown),
+        "ERR_ABORTED" => RouteTransportEvidence {
+            failure: TransportFailure::Cancelled,
+            phase: TransportPhase::Unknown,
+            local_cancellation: true,
+        },
+        _ => return None,
+    })
+}

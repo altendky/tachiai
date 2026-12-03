@@ -19,6 +19,8 @@ wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:tsify"]
 # The canonical serialized form of every exported type.
 serde = { version = "=1.0.229", features = ["derive"] }
 tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
+# Route proofs (SHA-256), byte for byte with Android's (#991, D7).
+sha2 = { version = "=0.10.9", default-features = false }
 uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }

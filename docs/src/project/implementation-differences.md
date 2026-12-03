@@ -519,10 +519,17 @@ refuses them while the route is starting or failed, and sends everything
 else direct. Each process gets fresh loopback proxy credentials. A route
 carries its provider's hosts for the whole app, so both feeds of one provider
 must use the same first route ([UX-014](ux-variations.md)); provider
-instances whose first routes differ refuse that provider's traffic. Twitch
-grants are not yet in OS storage; see
-[its README](../../../apps/desktop/README.md). They stay in the app origin's
-IndexedDB and refresh through the browser code described above.
+instances whose first routes differ refuse that provider's traffic.
+
+Twitch grants live in the main process, encrypted with `safeStorage` with the
+same keyring checks as saved routes, as Android keeps them in Keystore-protected
+storage ([#975](https://github.com/altendky/tachiai/issues/975)). Main keeps the
+browser store's record, revision compare-and-set, refresh marker and Forget
+record, one file per provider instance; the page still makes every Twitch
+request and refreshes through the browser code described above. Records an
+earlier build kept in the app origin's IndexedDB move to main once and are then
+deleted there. Without a real OS keyring, Twitch accounts are unavailable; see
+[desktop Twitch grant storage](security-and-privacy.md#desktop-twitch-grant-storage--975).
 
 Route changes during playback follow Android (user decision, 2026-12-02): only
 automatic route recovery moves a playing feed, and settings changes apply at

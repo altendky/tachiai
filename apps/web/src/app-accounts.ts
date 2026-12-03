@@ -3,7 +3,7 @@ import { AppEpisodesError, type AppAccounts, type AppAccountView, type AppCatalo
 import type { DesktopAbemaAccounts } from './app-abema-account-desktop';
 import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservation } from './twitch-app-account';
 import { createClosedBrowserFetch } from './twitch-transport';
-import { TwitchAppAccountStore } from './twitch-app-account-store';
+import { TwitchAppAccountStore, type TwitchAppAccountStorage } from './twitch-app-account-store';
 import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
 import { AbemaAppCatalog, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
@@ -27,7 +27,7 @@ function status(value: TwitchAppAccountObservation) {
 // One controller per configured provider instance. No grants pass through the
 // public settings model, DOM, history, source URLs or playback observations.
 export class BrowserAppAccounts implements AppAccounts {
-  private readonly store = new TwitchAppAccountStore();
+  private readonly store: TwitchAppAccountStorage;
   private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string }>();
   private readonly providers = new Map<string, AppProvider>();
   private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string; verified: boolean }>();
@@ -36,15 +36,17 @@ export class BrowserAppAccounts implements AppAccounts {
   private readonly detached = new Map<TwitchAppAccount, string>();
   private poll?: ReturnType<typeof setTimeout>;
   private admitted = false;
-  // In the desktop app: its ABEMA accounts, whose My List main reads, and its
+  // In the desktop app: its ABEMA accounts, whose My List main reads, its
   // routes, which carry a routed ABEMA instance's discovery and a routed
-  // Twitch instance's account, discovery and playback as on Android.
+  // Twitch instance's account, discovery and playback as on Android, and its
+  // Twitch grant store in main, in place of this origin's IndexedDB.
   // createAccount's `routed`, when given, wraps the account's transport so
   // that its requests use only the instance's saved route.
-  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStore,
+  constructor(private readonly dependencies: { createAccount?: (id: string, store: TwitchAppAccountStorage,
     routed?: (transport: typeof fetch) => typeof fetch) => TwitchAppAccount;
     abema?: DesktopAbemaAccounts; routes?: { usable(id: string): boolean; ready(service: 'abema' | 'twitch', routeId: string): Promise<boolean>;
-      name?(id: string): string | undefined } } = {}) {
+      name?(id: string): string | undefined }; twitch?: TwitchAppAccountStorage } = {}) {
+    this.store = dependencies.twitch ?? new TwitchAppAccountStore();
     document.addEventListener('visibilitychange', this.schedule);
     window.addEventListener('pageshow', this.schedule);
     window.addEventListener('pagehide', () => { clearTimeout(this.poll); for (const { account } of this.entries.values()) void account.cancel(); });

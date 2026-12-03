@@ -21,15 +21,20 @@ into the core. The principles for everything that moves in:
    WebViews, sockets, route processes, storage, keystore/`safeStorage`,
    lifecycle, rendering and input remain platform code. Platforms send events
    in and carry out the returned effects.
-2. **Typed data models** with one canonical serialized form (the serde form
-   below). Each platform keeps its own storage location and encryption.
-3. **Secrets are redacting typed values** inside the core: no `Debug`/`Display`
-   output, never inside error values, zeroized where possible. The core never
+2. **Typed data models** with one canonical serialized form: stored documents
+   use `tachiai-model`'s canonical JSON; values crossing the bindings use the
+   serde form below. Each platform keeps its own storage location and
+   encryption.
+3. **Secrets are redacting typed values** inside the core: no `Display`, a
+   `Debug` that prints only `Secret(<redacted>)` (decision Q6 of the
+   [data model](core-data-model.md)), no serde, never inside error values,
+   zeroized where possible. The core never
    logs, persists or sends them; encryption and storage stay native. Protected
    media and DRM keys never reach app code. Generated Kotlin data classes and
    Swift structs print every field (`toString`, `description`), so a secret
-   must not be a plain field of an exported record; phase 2 defines how secret
-   values cross the bindings.
+   is never a field of an exported record: records holding secrets cross the
+   bindings as opaque handles, and named `reveal_*` functions return a value
+   only for the native effect that needs it.
 4. **Normalized inputs.** Platform specifics such as Media3 states and player
    codes, Shaka errors and Electron details are mapped to neutral categories
    before they reach the core.
@@ -50,10 +55,11 @@ into the core. The principles for everything that moves in:
 | Item | Purpose | Consumer |
 | --- | --- | --- |
 | `packages/core` / `tachiai-core` | Domain library: typed snapshots, plans and functions, each with one `#[export]` definition. Depends on `serde`; `uniffi` and `wasm` features add the bindings | Other Rust applications and the binding libraries |
-| `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` only |
-| `packages/core-ffi` | Links `tachiai-core` with its `uniffi` feature into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
-| `packages/core-web` | Links `tachiai-core` with its `wasm` feature into one WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
-| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); phase 2 of #991 aligns it with the core's types | Platform sync adapters, through bindings added with them |
+| `packages/model` / `tachiai-model` | Typed setup and account records with one canonical JSON form, validation, public-link parsing, route profiles, grants and legacy migrations ([design](core-data-model.md)); its own UniFFI namespace | The binding libraries and `tachiai-sync` |
+| `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
+| `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
+| `packages/core-web` | Links `tachiai-core` and `tachiai-model` with their `wasm` features into one WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
+| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
@@ -124,10 +130,37 @@ throws `RangeError`. Any argument of the wrong shape throws `TypeError` naming
 the function and parameter; messages never quote the rejected value. Kotlin
 and Swift keep the full signed 64-bit range.
 
-`#[export]` accepts owned values only: the types above and other `#[export]`
-types. References, generics, `self`, `HashMap`, `Result` and objects with
-methods are refused at compile time until a phase needs them; add each to the
-attribute together with its mapping in all three bindings and the runners.
+`#[export]` accepts owned values of the types above and other `#[export]`
+types, plus three kinds of top-level value that phase 2 needed:
+
+| Rust | Kotlin | Swift | TypeScript |
+| --- | --- | --- | --- |
+| `Vec<u8>` parameter or result | `ByteArray` | `Data` | `Uint8Array` |
+| `#[export(opaque)] struct`, taken as `&T` and returned as `Arc<T>` | class (`AutoCloseable`) | class | class with `free()` |
+| `Result<T, E>` with an `#[export(error)] enum E` | throws `EException` (`…Error` becomes `…Exception`) | `throws` `E` | throws an `Error` whose `name` is `E` and whose `detail` is the canonical value |
+
+- **Errors** (`#[export(error)]`) are always tagged by `kind` in their
+  canonical form, so every binding sees the same classes. The attribute
+  implements `Display` as `Type.variant`, never a field value, and errors
+  carry no input values.
+- **Opaque handles** (`#[export(opaque)]`) have no serialized form and print
+  no fields in any binding: a Kotlin or Swift class wrapping a pointer, a
+  JavaScript class holding only `__wbg_ptr`. Records that hold secrets cross
+  the bindings this way (generated Kotlin data classes and Swift structs
+  print every field, so a secret is never a record field). Their fields stay
+  private to the crate. Release Kotlin handles with `close()` and JavaScript
+  handles with `free()`; Kotlin also releases them on garbage collection.
+- Each crate that uses `#[export]` provides `crate::wasm` (the marshalling
+  helpers) and its own `uniffi::setup_scaffolding!()`, so it is its own UniFFI
+  namespace: `tachiai-model` is generated as the Kotlin package
+  `net.fstab.tachiai.model` and the Swift module `TachiaiModel`. Exported
+  function and type names must be unique across crates, as the JavaScript
+  module holds all of them.
+
+Generics, `self`, `HashMap`, references other than opaque parameters, and
+opaque values inside records, options or lists are refused at compile time
+until a phase needs them; add each to the attribute together with its mapping
+in all three bindings and the runners.
 
 ### Adding a type or function
 
@@ -152,7 +185,11 @@ attribute together with its mapping in all three bindings and the runners.
 2. Add a vector suite, for example `conformance/feed/window-contains.json`
    (format below), and one line naming the function and its parameters in the
    `functions!` table of `packages/core/tests/conformance.rs`:
-   `window_contains(window, at_ms);`.
+   `window_contains(window, at_ms);`. A model function goes under
+   `conformance/model/` and into its area's table in
+   `packages/model/tests/conformance/`, with each parameter's kind:
+   `abema_grant_info(opaque grant) -> plain;`, or `-> opaque or error` for a
+   function returning `Result<Arc<T>, E>`.
 3. Run `mise run core`. The bindings now offer `windowContains(window, atMs)`
    in Kotlin (`net.fstab.tachiai.core`), Swift (`TachiaiCore`) and TypeScript
    (`window: FeedWindow`, a plain object), and every runner executes the new
@@ -161,11 +198,16 @@ attribute together with its mapping in all three bindings and the runners.
 
 ### Export checks
 
-`tools/core-exports` lists the `#[export]` items by parsing the core's Rust
-source, writes `build/core/exports.json` and fails the build when an item is
-missing from the generated Kotlin, Swift or TypeScript declarations, when the
-TypeScript module exports something without `#[export]`, or when an exported
-function has no vector suite. The list does not come from UniFFI or
+`tools/core-exports` lists the `#[export]` items by parsing each binding
+crate's Rust source (`--module tachiai_core=packages/core/src --module
+tachiai_model=packages/model/src`), writes `build/core/exports.json` and fails
+the build when an item is missing from its crate's generated Kotlin or Swift
+file or from the TypeScript declarations, when the TypeScript module exports
+something without `#[export]`, or when an exported function has no vector
+suite. The listing records each function's module, parameter kinds (`plain`,
+`bytes`, `opaque`), result kind and thrown error type, and each type's kind
+(`record`, `enum`, `error`, `opaque`); the Kotlin and JavaScript runners use it
+to convert vector values. The list does not come from UniFFI or
 wasm-bindgen metadata, so bindings that silently lose their exports, as in
 [#800](https://github.com/altendky/tachiai/issues/800), fail. The Kotlin test
 (`:core`) and the Node test (`packages/core-web/tests`) also check from
@@ -201,8 +243,25 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
 - Case names say what the case shows; the runners report the file and name of
   each failure.
 
-Runners: `packages/core/tests/conformance.rs` (Rust), `ConformanceVectors`
-in `apps/android/core/src/test` (Kotlin, through the JNA host library and
+The model's vectors (`conformance/model/`) add:
+
+- **Bytes** are written `{"utf8": "text"}` or `{"hex": "00ff"}`; results use
+  `utf8` when the bytes are valid UTF-8 and `hex` otherwise.
+- **Opaque arguments** are written as the call that produces them,
+  `{"$call": "function", "input": {…}}`, which must succeed.
+- **Opaque results** are compared through the suite's `view` function (a
+  suite field naming a function that takes the handle and returns a plain
+  value).
+- **Throwing functions** have the result `{"ok": value}` or
+  `{"error": value}`, the error in its canonical form.
+- **Canary secrets**: secret values in vectors contain `CANARY`. Every runner
+  fails a case whose output, `Debug`/`toString` text or error text contains
+  one, except `reveal_*` results and bytes, which are expected to hold them.
+
+Runners: `packages/core/tests/conformance.rs` and
+`packages/model/tests/conformance/` (Rust; each area of the model lists its
+functions in its own `functions!` table), `ConformanceVectors` in
+`apps/android/core/src/test` (Kotlin, through the JNA host library and
 generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 (the browser and Node modules under Node).
 

@@ -751,7 +751,7 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     return { view: f.manager.observe(f.provider), connection: f.manager.connectionStatus(f.provider), discover: f.manager.canDiscover(f.provider),
       admitted: f.manager.get(f.id) !== undefined, sent: [...f.sent], readies: [...f.readies] }; });
   expect(connected).toMatchObject({ view: { status: 'Connected · owned_account', busy: false, connected: true, saved: true },
-    connection: 'Connected · Japan', discover: true, admitted: true, sent: ['/oauth2/validate true'] });
+    connection: 'Using Japan', discover: true, admitted: true, sent: ['/oauth2/validate true'] });
   // The route is awaited before the first check, and each request is admitted over it.
   expect(connected.readies.slice(0, 2)).toEqual(['twitch ready', 'twitch true']);
   expect(new Set(connected.readies)).toEqual(new Set(['twitch ready', 'twitch true']));
@@ -770,9 +770,9 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
       connection: f.manager.connectionStatus(f.provider), discover: f.manager.canDiscover(f.provider) };
   });
   expect(down).toMatchObject({ checked: 'failed', view: { status: 'Twitch could not be reached. Check the connection and retry.', connected: false, saved: true },
-    lookup: 'refused', sent: [], untouched: true, connection: 'Not verified', discover: false });
+    lookup: 'refused', sent: [], untouched: true, connection: 'Connection stopped', discover: false });
   // A browser has no route transport: with only a saved route it keeps its
-  // message and sends nothing.
+  // message and sends nothing, and its walk finds no route it can run.
   const browser = await page.evaluate(async () => {
     const f = (window as any).accountTest, provider = { ...f.provider, routes: [f.provider.routes[0]] }; f.sent.length = 0; f.browser.sync([provider]);
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -780,7 +780,7 @@ test('the desktop app runs a routed instance\'s account over its saved route onl
     f.browser.suspend(); return value;
   });
   expect(browser).toMatchObject({ view: { status: 'Saved Twitch account. The selected route is unavailable in this browser.', busy: true, connected: false },
-    admitted: false, sent: [], connection: 'Not verified' });
+    admitted: false, sent: [], connection: 'All configured routes failed' });
   // Forget revokes over the route once it is ready again.
   const forgotten = await page.evaluate(async () => {
     const f = (window as any).accountTest; f.routeReady = true; f.sent.length = 0;

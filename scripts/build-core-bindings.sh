@@ -11,7 +11,10 @@ case "$(uname -s)" in
   *) printf '%s\n' 'Native binding generation currently requires Linux or macOS' >&2; exit 1 ;;
 esac
 
-cargo build --locked --release -p tachiai-core-ffi -p tachiai-core-bindgen
+cargo build --locked --release -p tachiai-core-ffi -p tachiai-core-bindgen -p tachiai-core-exports
+# Regenerate from scratch: a stale file from an earlier namespace would be
+# compiled beside the current bindings.
+rm -rf build/core/bindings/kotlin build/core/bindings/swift
 mkdir -p build/core/native/host build/core/bindings/kotlin build/core/bindings/swift
 cp "$CARGO_TARGET_DIR/release/$task_library" "build/core/native/host/$task_library"
 for task_language in kotlin swift; do
@@ -19,4 +22,10 @@ for task_language in kotlin swift; do
     --library "$CARGO_TARGET_DIR/release/$task_library" \
     --language "$task_language" --out-dir "build/core/bindings/$task_language" --no-format
 done
+# Every #[export] item must reach both bindings and have conformance vectors;
+# the listing also drives the Kotlin reachability test.
+"$CARGO_TARGET_DIR/release/tachiai-core-exports" \
+  --source packages/core/src --conformance conformance --output build/core/exports.json \
+  --kotlin build/core/bindings/kotlin/net/fstab/tachiai/core/tachiai_core.kt \
+  --swift build/core/bindings/swift/TachiaiCore.swift
 uv run packages/core-ffi/collect-licenses.py

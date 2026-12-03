@@ -12,7 +12,7 @@ fn main() {
         can_seek_default: false,
         playing_ad: false,
     };
-    let decision = plan_relative_seek(Some(&context), 5_000);
+    let decision = plan_relative_seek(Some(context), 5_000);
     assert_eq!(decision, SeekPlan::Requested { target_ms: 25_000 });
     // That application owns dispatch, admission checks and completion tracking.
     println!("{decision:?}");

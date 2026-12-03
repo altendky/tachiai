@@ -8,5 +8,25 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/altendky/tachiai"
 readme = "README.md"
 
+[features]
+# Generated Kotlin/Swift bindings through UniFFI. Without macro scaffolding the
+# export attributes emit no symbols or metadata and bindings lose the API (#800).
+uniffi = ["dep:uniffi"]
+# WebAssembly exports exchanging plain JavaScript objects, with TypeScript types.
+wasm = ["dep:wasm-bindgen", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:tsify"]
+
+[dependencies]
+# The canonical serialized form of every exported type.
+serde = { version = "=1.0.229", features = ["derive"] }
+tachiai-core-macros = { path = "../core-macros", version = "0.1.0" }
+uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }
+serde-wasm-bindgen = { version = "=0.6.5", optional = true }
+tsify = { version = "=0.5.8", default-features = false, features = ["js"], optional = true }
+
+[dev-dependencies]
+serde_json = "=1.0.152"
+
 [lints.rust]
 unsafe_code = "forbid"

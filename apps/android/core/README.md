@@ -25,3 +25,6 @@ unit; generated sources and native libraries must come from the same build.
 Host JVM tests need the JNA JAR and
 `jna.library.path=<repository>/build/core/native/host`. Android uses the JNA AAR;
 the packaged library is loaded from the application's native library directory.
+`:core:testDebugUnitTest` checks that every Rust export listed in
+`build/core/exports.json` is reachable from Kotlin and runs the shared
+`conformance/` vectors through the generated types.

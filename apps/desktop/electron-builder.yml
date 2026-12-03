@@ -14,6 +14,11 @@ directories:
 files:
   - dist/**
   - package.json
+  # The shared Rust core's Node build (scripts/build-web-core.sh), for the
+  # main process, inside the integrity-checked archive. Its Rust dependency
+  # notices are the interface's, under web/licenses/tachiai-core-licenses.
+  - from: ../../build/core/node
+    to: core
 # Where main.ts looks in a packaged app: the interface build under web/, and
 # the route processes beside it.
 extraResources:

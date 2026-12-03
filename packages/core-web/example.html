@@ -9,7 +9,7 @@
   <h1>Tachiai core browser smoke</h1>
   <p id="result">Loading generated WebAssembly library…</p>
   <script type="module">
-    import init, { SeekContext, SeekPlanKind } from '../../build/core/web/tachiai_core_web.js';
+    import init, { contentTimeMs, planAbsoluteSeek, planRelativeSeek } from '../../build/core/web/tachiai_core_web.js';
 
     const result = document.querySelector('#result');
     const assert = (condition, message) => {
@@ -17,27 +17,18 @@
     };
     try {
       await init();
-      const snapshot = new SeekContext(5000n, 10000n, 100000n, 9000n, true, true, true, false);
-      try {
-        assert(snapshot.contentTimeMs() === 105000n, 'content clock');
-        const plan = snapshot.planRelativeSeek(2000n);
-        try {
-          assert(plan.kind === SeekPlanKind.Requested, 'requested seek');
-          assert(plan.targetMs === 7000n, 'seek target');
-        } finally {
-          plan.free();
-        }
-        const clamped = snapshot.planAbsoluteSeek(50000n);
-        try {
-          assert(clamped.kind === SeekPlanKind.Clamped, 'clamped seek');
-          assert(clamped.targetMs === 10000n, 'clamped target');
-        } finally {
-          clamped.free();
-        }
-      } finally {
-        snapshot.free();
-      }
-      result.textContent = 'PASS: browser loaded Wasm and verified typed core plans.';
+      const snapshot = {
+        positionMs: 5000, durationMs: 10000, windowStartMs: 100000, defaultPositionMs: 9000,
+        live: true, seekable: true, canSeekDefault: true, playingAd: false,
+      };
+      assert(contentTimeMs(snapshot) === 105000, 'content clock');
+      const plan = planRelativeSeek(snapshot, 2000);
+      assert(plan.kind === 'requested', 'requested seek');
+      assert(plan.targetMs === 7000, 'seek target');
+      const clamped = planAbsoluteSeek(snapshot, 50000);
+      assert(clamped.kind === 'clamped', 'clamped seek');
+      assert(clamped.targetMs === 10000, 'clamped target');
+      result.textContent = 'PASS: browser loaded Wasm and verified plain-object core plans.';
       document.documentElement.dataset.result = 'pass';
     } catch (error) {
       result.textContent = `FAIL: ${error.message}`;

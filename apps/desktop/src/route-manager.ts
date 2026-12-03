@@ -24,6 +24,12 @@ export type ProxySession = Pick<Session, 'setProxy' | 'closeAllConnections'>;
 // Until the page reports a provider's route, it is unknown, and refused.
 type Assignment = RouteAssignment | 'pending';
 
+// What a provider's traffic uses now: System network or a saved route id.
+export type RouteTarget = 'system' | string;
+
+// At most this many playback holds at once, across every owner.
+const HOLD_LIMIT = 16;
+
 export interface ProxyLogin { isProxy: boolean; scheme: string; host: string; port: number; realm: string }
 // nativeSidecar is the build with OpenVPN and OpenConnect, where this OS has
 // one (#862); it may be absent.
@@ -39,12 +45,21 @@ export interface RoutePaths { dispatcher(): string | undefined; sidecar(): strin
 // not ready. Without a dispatcher, providers on the system network and other
 // hosts still work, and every provider that is not on the system network is
 // refused.
+//
+// As on Android, where a playback run owns its route session until its feeds
+// stop (RouteSession, RouteLease), playback holds each provider's current
+// route: while held, a change to the provider's assignment, or the deletion of
+// its saved route, waits until every hold is released, so a playing feed
+// neither moves to another route nor falls back to the system network. Only
+// automatic route recovery (#971) may move it.
 export class RouteManager {
   private assignments: Record<RouteProvider, Assignment> = { abema: 'pending', twitch: 'pending' };
   // Counts each provider's route changes, so a sign-in can tell that its
   // route was replaced even when the same assignment returns (A, system, A).
   private generations: Record<RouteProvider, number> = { abema: 0, twitch: 0 };
   private readonly routes = new Map<RouteProvider, ProviderRoute>();
+  // Playback holds: each owner's held route per provider.
+  private readonly holds = new Map<string, Map<RouteProvider, RouteTarget>>();
   // Set only once the session's proxy is this process, with its table.
   private dispatcher?: RouteProcess;
   private dispatcherCredentials?: ProxyCredentials;
@@ -179,6 +194,9 @@ export class RouteManager {
   private async reconcile(): Promise<void> {
     for (const provider of ROUTE_PROVIDERS) {
       const wanted = this.assignments[provider], current = this.routes.get(provider);
+      // A held route stays until playback releases it; only the same route
+      // may be retried meanwhile.
+      if (this.postponed(provider)) continue;
       if (wanted === 'system') {
         if (!current) continue;
         this.routes.delete(provider);
@@ -237,47 +255,117 @@ export class RouteManager {
     if (!this.dispatcher) await this.startDispatcher();
   }
 
-  // Saved routes changed: a provider whose route was removed fails closed.
-  refresh(): Promise<void> {
+  // Saved routes changed: a provider whose route was removed fails closed,
+  // once no playback holds it.
+  refresh(): Promise<void> { return this.serial(() => this.removed()); }
+
+  private async removed(): Promise<void> {
+    for (const [provider, route] of this.routes) {
+      if (this.held(provider) !== undefined || !route.routeId || route.state === 'failed' || (await this.profile(route.routeId)).ok) continue;
+      this.generations[provider]++;
+      const process = route.process;
+      route.state = 'failed'; route.process = undefined; route.credentials = undefined;
+      await this.pushTable(); this.changed();
+      await process?.stop();
+    }
+  }
+
+  // The route a provider's traffic uses now; undefined while it is refused
+  // as unknown or conflicting. Before the page first reports its routes,
+  // nothing is applied.
+  private applied(provider: RouteProvider): RouteTarget | undefined {
+    const route = this.routes.get(provider);
+    if (route) return route.routeId;
+    return this.assignments[provider] === 'system' || this.held(provider) === 'system' ? 'system' : undefined;
+  }
+
+  // The route playback holds for this provider, if any.
+  private held(provider: RouteProvider): RouteTarget | undefined {
+    for (const held of this.holds.values()) { const route = held.get(provider); if (route !== undefined) return route; }
+    return undefined;
+  }
+
+  // Whether a hold keeps a provider on a route other than its assignment.
+  private postponed(provider: RouteProvider): boolean {
+    const held = this.held(provider);
+    return held !== undefined && held !== this.assignments[provider];
+  }
+
+  // Playback starts using this provider's current route. Refused unless the
+  // provider uses exactly this route now. Until released, the provider keeps
+  // it: assignment changes and the route's deletion wait.
+  hold(owner: string, provider: RouteProvider, route: RouteTarget): Promise<boolean> {
     return this.serial(async () => {
-      for (const [provider, route] of this.routes) {
-        if (!route.routeId || route.state === 'failed' || (await this.profile(route.routeId)).ok) continue;
-        this.generations[provider]++;
-        const process = route.process;
-        route.state = 'failed'; route.process = undefined; route.credentials = undefined;
-        await this.pushTable(); this.changed();
-        await process?.stop();
-      }
+      if (this.closing || this.applied(provider) !== route) return false;
+      const held = this.holds.get(owner);
+      if (held?.has(provider)) return held.get(provider) === route;
+      if ([...this.holds.values()].reduce((count, entry) => count + entry.size, 0) >= HOLD_LIMIT) return false;
+      this.holds.set(owner, (held ?? new Map()).set(provider, route));
+      return true;
     });
   }
 
-  // Waits, after any assignment already sent, until the provider's route is
-  // this saved route and ready.
-  async ready(provider: RouteProvider, routeId: string): Promise<boolean> {
+  // Playback stopped using this owner's route for one provider, or for all.
+  // Once nothing holds a provider, its waiting changes apply.
+  release(owner: string, provider?: RouteProvider): Promise<void> {
+    return this.serial(async () => {
+      const held = this.holds.get(owner);
+      if (!held) return;
+      if (provider) held.delete(provider); else held.clear();
+      if (!held.size) this.holds.delete(owner);
+      if (this.closing) return;
+      await this.reconcile(); await this.removed();
+      this.changed();
+    });
+  }
+
+  // Every owner whose name starts with this prefix, such as one window's.
+  releaseAll(prefix: string): Promise<void> {
+    return Promise.all([...this.holds.keys()].filter(owner => owner.startsWith(prefix)).map(owner => this.release(owner))).then(() => {});
+  }
+
+  // Waits, after any assignment already sent, until the provider's traffic
+  // uses this route: a saved route once it is ready, or the system network.
+  // While playback holds another route, the assigned one waits for its
+  // release without a time limit, as a starting route waits; a held route
+  // stays ready for its playback after the assignment moves away.
+  async ready(provider: RouteProvider, target: RouteTarget): Promise<boolean> {
     await this.serial(async () => {});
-    if (this.assignments[provider] !== routeId) return false;
-    if (this.routes.get(provider)?.state === 'failed' || !this.dispatcher) await this.serial(async () => { if (!this.closing) await this.settle(); });
-    const state = () => {
+    if (this.assignments[provider] !== target && this.held(provider) !== target) return false;
+    if (target !== 'system' && !this.postponed(provider) && (this.routes.get(provider)?.state === 'failed' || !this.dispatcher))
+      await this.serial(async () => { if (!this.closing) await this.settle(); });
+    const state = (): ProviderRoute['state'] | 'held' => {
+      if (this.closing) return 'failed';
+      if (this.assignments[provider] === target && this.postponed(provider)) return 'held';
+      if (this.assignments[provider] !== target && this.held(provider) !== target) return 'failed';
       const route = this.routes.get(provider);
-      return this.assignments[provider] === routeId && route?.routeId === routeId && this.dispatcher ? route.state : 'failed';
+      if (target === 'system') return route ? 'failed' : 'ready';
+      return route?.routeId === target && this.dispatcher ? route.state : 'failed';
     };
-    if (state() !== 'starting') return state() === 'ready';
+    const first = state();
+    if (first === 'ready' || first === 'failed') return first === 'ready';
     return new Promise(resolve => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const done = (value: boolean) => { clearTimeout(timer); this.listeners.delete(check); resolve(value); };
-      const check = () => { const current = state(); if (current !== 'starting') done(current === 'ready'); };
-      const timer = setTimeout(() => done(false), READY_WAIT_MS);
+      const check = () => {
+        const current = state();
+        if (current === 'ready' || current === 'failed') done(current === 'ready');
+        else if (current === 'held') { clearTimeout(timer); timer = undefined; }
+        else timer ??= setTimeout(() => done(false), READY_WAIT_MS);
+      };
       this.listeners.add(check);
+      check();
     });
   }
 
   // Waits, after any assignment already sent, until the provider's current
   // route carries its traffic: true on the system network or once its route
-  // is ready; false while it is unknown, conflicting or failed.
+  // is ready; false while it is unknown, conflicting or failed. While
+  // playback holds another route, it waits for that route's release.
   async settled(provider: RouteProvider): Promise<boolean> {
     await this.serial(async () => {});
     const assignment = this.assignments[provider];
-    if (assignment === 'system') return true;
-    return validRouteId(assignment) ? this.ready(provider, assignment) : false;
+    return assignment === 'system' || validRouteId(assignment) ? this.ready(provider, assignment) : false;
   }
 
   // The provider's current route identity: its assignment ('system', a saved
@@ -291,6 +379,7 @@ export class RouteManager {
 
   async stopAll(): Promise<void> {
     this.closing = true;
+    this.changed();
     await this.serial(async () => {
       const processes = [this.dispatcher, ...[...this.routes.values()].map(route => route.process)];
       await Promise.all(processes.map(process => process?.stop()));
@@ -311,8 +400,21 @@ export class RouteManager {
     try { parsed = new URL(url); } catch { return false; }
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) return false;
     const provider = routeProviderOf(parsed.hostname, this.hosts);
-    if (!provider || this.assignments[provider] === 'system') return false;
-    return !this.dispatcher || this.routes.get(provider)?.state !== 'ready';
+    if (!provider) return false;
+    // What the provider uses now, which a playback hold may keep after its
+    // assignment has moved: direct only on the system network.
+    const route = this.routes.get(provider);
+    if (!route) return this.applied(provider) !== 'system';
+    return !this.dispatcher || route.state !== 'ready';
+  }
+
+  // Whether a URL's provider has a route change waiting for playback to
+  // release its held route: traffic chosen for the new route must wait.
+  moving(url: string): boolean {
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { return false; }
+    const provider = routeProviderOf(parsed.hostname, this.hosts);
+    return provider !== undefined && this.postponed(provider);
   }
 
   // Whether a URL's host is one of this provider's, which its route carries.

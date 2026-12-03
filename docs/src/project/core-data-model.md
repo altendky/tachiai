@@ -1004,7 +1004,7 @@ objects to the helpers.
 
 | Legacy store | Schema | Helper | Notes |
 | --- | --- | --- | --- |
-| `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | `W/app-config.ts:17-187`. Merges `tachiai-app-quality` / `defaults` / `record` (`W/app-quality-store.ts:41-48`) into streams. Intents and codecs lowercased; availability `unknown`. Stale A/B choices emptied (Android rule). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. Both legacy records are deleted together |
+| `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | `W/app-config.ts:17-187`. Merges `tachiai-app-quality` / `defaults` / `record` (`W/app-quality-store.ts:41-48`) into streams. Intents, availability and codecs lowercased; a stream's scheduled start and length kept (#970). Stale A/B choices emptied (Android rule). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. Both legacy records are deleted together |
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, `W/app-route-store.ts:17`); re-encrypted under the same key for the new entry |
 | `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Same shape as canonical (`W/pair-offset-record.ts:81-98`). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18): the store reads under the Android key first and, when absent, under the legacy web key, then rewrites under the Android key. The fallback is removed after one release |
 | `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | `W/twitch-app-account-store.ts:19-66`. `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation |
@@ -1250,7 +1250,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 4 | Count limits in sync | Sync lacks 16 instances and 32 streams | Added as violations |
 | 5 | Enum spellings | A uppercase; W lowercase service, uppercase intent and codec; sync lowercase | Lowercase (M4) |
 | 6 | Route reference shape | A `{mode, id, name}`; W `'system'` or UUID; sync `{system}` or `{route}` | Sync shape with optional `nameSnapshot` |
-| 7 | Stream record fields | W lacks availability, start, lengths and quality (`W/app-config.ts:7-8`) | A's fields |
+| 7 | Stream record fields | W lacks the replay length and quality; it gained availability, start and length in #970 (`W/app-config.ts`) | A's fields |
 | 8 | Quality location | W separate store keyed `instance:stream`; A inside the stream | Inside the stream |
 | 9 | Stale A/B choices | W keeps; A empties | A |
 | 10 | First run | W seeds six streams and an A/B pair; A none | A |

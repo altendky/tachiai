@@ -905,9 +905,251 @@
       }
     },
     {
-      "name": "availability other than UNKNOWN",
+      "name": "catalog availability, start and length kept (#970)",
       "input": {
-        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"LIVE\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\"}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"LIVE\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UPCOMING\",\"scheduledStartMs\":1763510400000}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"AVAILABLE\",\"durationSeconds\":5400}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "quality": null
+      },
+      "expected": {
+        "ok": {
+          "registry": {
+            "instances": [
+              {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "service": {
+                  "kind": "abema"
+                },
+                "defaultName": "ABEMA",
+                "customName": null,
+                "routes": [
+                  {
+                    "kind": "system"
+                  },
+                  {
+                    "kind": "saved",
+                    "route": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+                    "nameSnapshot": null
+                  }
+                ],
+                "previousRoutes": [],
+                "extra": []
+              },
+              {
+                "id": "00000000-0000-0000-0000-000000000002",
+                "service": {
+                  "kind": "twitch"
+                },
+                "defaultName": "Twitch",
+                "customName": "Stream",
+                "routes": [],
+                "previousRoutes": [],
+                "extra": []
+              }
+            ],
+            "schemaMinor": 0,
+            "extra": []
+          },
+          "streams": [
+            {
+              "instance": "00000000-0000-0000-0000-000000000001",
+              "provider": {
+                "kind": "abema"
+              },
+              "streams": [
+                {
+                  "id": "75bd57ba-c5fc-3463-bd77-095104506aa6",
+                  "resource": {
+                    "kind": "channel",
+                    "identity": "abema-news",
+                    "intent": {
+                      "kind": "channel"
+                    }
+                  },
+                  "title": "ABEMA · News · Live",
+                  "availability": "live",
+                  "scheduledStartMs": null,
+                  "durationSeconds": null,
+                  "replayLengthSeconds": null,
+                  "quality": {
+                    "video": null,
+                    "audio": null
+                  },
+                  "extra": []
+                },
+                {
+                  "id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                  "resource": {
+                    "kind": "series",
+                    "identity": "394-72",
+                    "intent": {
+                      "kind": "collection"
+                    }
+                  },
+                  "title": "Sumo series",
+                  "availability": "upcoming",
+                  "scheduledStartMs": 1763510400000,
+                  "durationSeconds": null,
+                  "replayLengthSeconds": null,
+                  "quality": {
+                    "video": null,
+                    "audio": null
+                  },
+                  "extra": []
+                }
+              ],
+              "schemaMinor": 0,
+              "extra": []
+            },
+            {
+              "instance": "00000000-0000-0000-0000-000000000002",
+              "provider": {
+                "kind": "twitch"
+              },
+              "streams": [
+                {
+                  "id": "a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09",
+                  "resource": {
+                    "kind": "video",
+                    "identity": "2080217716",
+                    "intent": {
+                      "kind": "video"
+                    }
+                  },
+                  "title": "Twitch · Rocket League · Replay",
+                  "availability": "available",
+                  "scheduledStartMs": null,
+                  "durationSeconds": 5400,
+                  "replayLengthSeconds": null,
+                  "quality": {
+                    "video": null,
+                    "audio": null
+                  },
+                  "extra": []
+                }
+              ],
+              "schemaMinor": 0,
+              "extra": []
+            }
+          ],
+          "selection": {
+            "a": {
+              "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+              "instance": "00000000-0000-0000-0000-000000000001",
+              "episode": {
+                "provider": "abema",
+                "collection": {
+                  "kind": "series",
+                  "identity": "394-72",
+                  "intent": {
+                    "kind": "collection"
+                  }
+                },
+                "episode": {
+                  "kind": "episode",
+                  "identity": "394-72_s10_p8541",
+                  "intent": {
+                    "kind": "video"
+                  }
+                },
+                "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+              }
+            },
+            "b": {
+              "stream": "a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09",
+              "instance": "00000000-0000-0000-0000-000000000002",
+              "episode": null
+            },
+            "schemaMinor": 0,
+            "extra": []
+          },
+          "textSettings": {
+            "languages": [],
+            "frameText": [],
+            "providerText": [],
+            "schemaMinor": 0,
+            "extra": []
+          },
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "unknown availability",
+      "input": {
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"PLAYING\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\"}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "quality": null
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "lowercase availability",
+      "input": {
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"live\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\"}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "quality": null
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "zero length",
+      "input": {
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"UNKNOWN\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\",\"durationSeconds\":0}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "quality": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "streams[1].streams[0].durationSeconds",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "scheduled start beyond the bound",
+      "input": {
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"UNKNOWN\",\"scheduledStartMs\":99999999999001},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\"}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "quality": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "streams[0].streams[0].scheduledStartMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "fractional length",
+      "input": {
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"UNKNOWN\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\",\"durationSeconds\":1.5}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
+        "quality": null
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "unknown stream field",
+      "input": {
+        "config": "{\"schema\":1,\"providers\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"service\":\"abema\",\"defaultName\":\"ABEMA\",\"customName\":null,\"routes\":[\"system\",\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\"],\"streams\":[{\"id\":\"75bd57ba-c5fc-3463-bd77-095104506aa6\",\"title\":\"ABEMA · News · Live\",\"resource\":{\"kind\":\"channel\",\"identity\":\"abema-news\",\"intent\":\"CHANNEL\"},\"availability\":\"UNKNOWN\"},{\"id\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"title\":\"Sumo series\",\"resource\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"availability\":\"UNKNOWN\"}]},{\"id\":\"00000000-0000-0000-0000-000000000002\",\"service\":\"twitch\",\"defaultName\":\"Twitch\",\"customName\":\"Stream\",\"routes\":[],\"streams\":[{\"id\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"title\":\"Twitch · Rocket League · Replay\",\"resource\":{\"kind\":\"video\",\"identity\":\"2080217716\",\"intent\":\"VIDEO\"},\"availability\":\"UNKNOWN\",\"replayLengthSeconds\":60}]}],\"assignments\":{\"A\":{\"itemId\":\"9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d\",\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"episode\":{\"collection\":{\"kind\":\"series\",\"identity\":\"394-72\",\"intent\":\"COLLECTION\"},\"episode\":{\"kind\":\"episode\",\"identity\":\"394-72_s10_p8541\",\"intent\":\"VIDEO\"},\"title\":\"大相撲LIVE 十一月場所 12日目｜11.19\"}},\"B\":{\"itemId\":\"a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09\",\"instanceId\":\"00000000-0000-0000-0000-000000000002\"}}}",
         "quality": null
       },
       "expected": {

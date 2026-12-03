@@ -75,6 +75,20 @@ fn intent(name: &str) -> Result<Intent, MigrationError> {
     })
 }
 
+/// Android's `CatalogAvailability` name, as the web stores it (#970).
+fn availability(name: &str) -> Result<Availability, MigrationError> {
+    Ok(match name {
+        "UNKNOWN" => Availability::Unknown,
+        "UPCOMING" => Availability::Upcoming,
+        "LIVE" => Availability::Live,
+        "OFFLINE" => Availability::Offline,
+        "AVAILABLE" => Availability::Available,
+        "EXPIRED" => Availability::Expired,
+        "UNAVAILABLE" => Availability::Unavailable,
+        _ => return Err(MigrationError::Malformed),
+    })
+}
+
 fn resource(value: Json) -> Result<Resource, MigrationError> {
     let mut fields = exact(value, &["kind", "identity", "intent"])?;
     let kind = string(&mut fields, "kind")?;
@@ -188,9 +202,10 @@ fn route(value: Json) -> Result<RouteRef, MigrationError> {
 }
 
 /// Migrates the web's public setup and stream quality records into one
-/// bundle. Intents and codecs are lowercased, availability is `unknown`,
-/// route IDs become references without a name snapshot and A/B choices whose
-/// stream is gone are emptied (Android's rule). There are no text settings.
+/// bundle. Intents, availability and codecs are lowercased, a stream's
+/// scheduled start and length are kept (#970), route IDs become references
+/// without a name snapshot and A/B choices whose stream is gone are emptied
+/// (Android's rule). There are no text settings.
 pub fn web_app_config(config: &str, quality: Option<&str>) -> Result<SetupBundle, MigrationError> {
     let mut root = exact(
         json::parse(config.as_bytes()).ok_or(MigrationError::Malformed)?,
@@ -235,14 +250,24 @@ pub fn web_app_config(config: &str, quality: Option<&str>) -> Result<SetupBundle
             .collect::<Result<_, _>>()?;
         let mut streams = Vec::new();
         for stream in array(&mut fields, "streams", 32)? {
-            let mut stream = exact(stream, &["id", "title", "resource", "availability"])?;
+            let mut stream = within(
+                stream,
+                &[
+                    "id",
+                    "title",
+                    "resource",
+                    "availability",
+                    "scheduledStartMs",
+                    "durationSeconds",
+                ],
+            )?;
             let stream_id = string(&mut stream, "id")?;
             let title = string(&mut stream, "title")?;
             let resource =
                 resource(take(&mut stream, "resource").ok_or(MigrationError::Malformed)?)?;
-            if string(&mut stream, "availability")? != "UNKNOWN" {
-                return Err(MigrationError::Malformed);
-            }
+            let availability = availability(&string(&mut stream, "availability")?)?;
+            let scheduled_start_ms = number(&mut stream, "scheduledStartMs", false)?;
+            let duration_seconds = number(&mut stream, "durationSeconds", false)?;
             let key = format!("{id}:{stream_id}");
             let quality = qualities
                 .iter()
@@ -253,9 +278,9 @@ pub fn web_app_config(config: &str, quality: Option<&str>) -> Result<SetupBundle
                 id: stream_id,
                 resource,
                 title,
-                availability: Availability::Unknown,
-                scheduled_start_ms: None,
-                duration_seconds: None,
+                availability,
+                scheduled_start_ms,
+                duration_seconds,
                 replay_length_seconds: None,
                 quality,
                 extra: Vec::new(),

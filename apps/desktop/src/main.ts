@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, safeStorage, session, shell, type Session, type WebContents } from 'electron';
 import { AbemaAccounts } from './abema-account.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from './abema-account-ipc.js';
 import { AbemaAccountStore } from './abema-account-store.js';
 import { AbemaApprovalBrowsers } from './abema-approval.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
+import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
+import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
 import { packagedLicenseRoots, serveDesktopLicenses } from './desktop-licenses.js';
@@ -137,6 +139,10 @@ function createWindow(target: Session): BrowserWindow {
   window.once('ready-to-show', () => window.show());
   const contents = window.webContents;
   appWindows.add(contents);
+  // The default menu's DevTools shortcut, kept for unpackaged runs (app-menu.ts).
+  if (development) contents.on('before-input-event', (event, input) => {
+    if (devToolsShortcut(input, process.platform)) { event.preventDefault(); contents.toggleDevTools(); }
+  });
   contents.once('destroyed', () => { appWindows.delete(contents); if (appWindows.size === 0) closeAccounts(); });
   void window.loadURL(APP_ENTRY);
   return window;
@@ -166,6 +172,9 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    // No menu bar on Linux and Windows; macOS keeps its standard app menu (app-menu.ts).
+    const menu = applicationMenuTemplate(process.platform);
+    Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu) : null);
     hardenSession(session.defaultSession);
     const appSession = session.fromPartition(APP_PARTITION);
     hardenSession(appSession);
@@ -209,6 +218,7 @@ if (!app.requestSingleInstanceLock()) {
       // Not over a route that playback holds after ABEMA's route changed.
       admitted: url => !routes.blocks(url) && !routes.moving(url) });
     installUpdateIpc(ipcMain, appWindows, new Updates());
+    installKeepAwakeIpc(ipcMain, appWindows, new KeepAwake(powerSaveBlocker));
     appSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: routes.blocks(details.url) }));
     // Only the dispatcher's own proxy challenge is answered (credentials()),
     // for the app session and, for proxy challenges only, ABEMA's sign-in windows.

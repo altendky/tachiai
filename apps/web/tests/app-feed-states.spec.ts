@@ -262,7 +262,7 @@ test('a player behind the live window offers Go live, and the core\'s latch pick
   // A later login refusal wins over the earlier passing network failure, as on Android.
   await expect(page.locator('#message-B span')).toHaveText('The saved Twitch login expired. Reconnect in Providers → Twitch.');
   await expect(page.locator('#retry-B')).toBeHidden();
-  expect(JSON.parse((await page.locator('#observations').textContent())!).failures.B).toEqual(expired);
+  expect(((await page.evaluate(async () => (await import('/harness/src/shared-viewer.ts')).mountedViewerObservation())) as any).failures.B).toEqual(expired);
   // Go live reopens the feed at the live edge.
   await page.getByRole('button', { name: 'A · Owned channel · Go live', exact: true }).click();
   await expect(page.locator('#message-A')).toBeHidden();

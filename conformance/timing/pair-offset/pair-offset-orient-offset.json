@@ -1,0 +1,86 @@
+{
+  "function": "pair_offset_orient_offset",
+  "description": "An offset between display (A/B) and stored orientation. From the Android tests: PairOffsetPreferenceTest.",
+  "cases": [
+    {
+      "name": "duplicate exact sources keep deterministic positive slot orientation",
+      "input": {
+        "offsetMs": 26400,
+        "reversed": false
+      },
+      "expected": 26400
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (1)",
+      "input": {
+        "offsetMs": -86400000,
+        "reversed": false
+      },
+      "expected": -86400000
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (2)",
+      "input": {
+        "offsetMs": 86400000,
+        "reversed": true
+      },
+      "expected": -86400000
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (3)",
+      "input": {
+        "offsetMs": -86400000,
+        "reversed": true
+      },
+      "expected": 86400000
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (4)",
+      "input": {
+        "offsetMs": -26400,
+        "reversed": false
+      },
+      "expected": -26400
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (5)",
+      "input": {
+        "offsetMs": 26400,
+        "reversed": true
+      },
+      "expected": -26400
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (6)",
+      "input": {
+        "offsetMs": -26400,
+        "reversed": true
+      },
+      "expected": 26400
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (7)",
+      "input": {
+        "offsetMs": 0,
+        "reversed": false
+      },
+      "expected": 0
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (8)",
+      "input": {
+        "offsetMs": 0,
+        "reversed": true
+      },
+      "expected": 0
+    },
+    {
+      "name": "reversed assignments share key and invert both conversion directions (9)",
+      "input": {
+        "offsetMs": 86400000,
+        "reversed": false
+      },
+      "expected": 86400000
+    }
+  ]
+}

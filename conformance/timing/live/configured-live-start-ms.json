@@ -1,0 +1,105 @@
+{
+  "function": "configured_live_start_ms",
+  "description": "#895. From the Android tests: TwitchLiveStartTest.",
+  "cases": [
+    {
+      "name": "start (1)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 24000,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "start (2)",
+      "input": {
+        "durationMs": 38000,
+        "defaultPositionMs": 30000,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "start (3)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 0,
+        "targetOffsetMs": 6000
+      },
+      "expected": 26000
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (1)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 26000,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (2)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 22000,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (3)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 20000,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (4)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 19999,
+        "targetOffsetMs": 6000
+      },
+      "expected": 26000
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (5)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": 0,
+        "targetOffsetMs": null
+      },
+      "expected": null
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (6)",
+      "input": {
+        "durationMs": null,
+        "defaultPositionMs": 0,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (7)",
+      "input": {
+        "durationMs": 32000,
+        "defaultPositionMs": null,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    },
+    {
+      "name": "a default near the configured target is left to Media3 (8)",
+      "input": {
+        "durationMs": 4000,
+        "defaultPositionMs": 0,
+        "targetOffsetMs": 6000
+      },
+      "expected": null
+    }
+  ]
+}

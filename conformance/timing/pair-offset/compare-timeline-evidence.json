@@ -1,0 +1,1055 @@
+{
+  "function": "compare_timeline_evidence",
+  "description": "`Consistent` means \"seems consistent\", not a verified stream or content version. From the Android tests: NativeEventMarksTest, NativeTimelineEvidenceTest, PairOffsetCorrespondenceSessionTest, PairOffsetTimelineTest.",
+  "cases": [
+    {
+      "name": "valid first mark of anew series does not compare against the previous completed series (1)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 1000000
+        },
+        "current": {
+          "kind": "replay",
+          "durationMs": 1000000
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "valid first mark of anew series does not compare against the previous completed series (2)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 2000000
+        },
+        "current": {
+          "kind": "replay",
+          "durationMs": 2000000
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "unknown current evidence never becomes retroactive proof for an old mark (1)",
+      "input": {
+        "saved": null,
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 20,
+              "startTimeMs": 200000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 21,
+              "startTimeMs": 205000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "unknown current evidence never becomes retroactive proof for an old mark (2)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 20,
+              "startTimeMs": 200000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 21,
+              "startTimeMs": 205000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "transient buffering hides estimate without forgetting marks",
+      "input": {
+        "saved": null,
+        "current": null
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "overlapping evidence refreshes witness without moving the marked event clock (1)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "overlapping evidence refreshes witness without moving the marked event clock (2)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 13,
+              "startTimeMs": 165000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "overlapping evidence refreshes witness without moving the marked event clock (3)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 13,
+              "startTimeMs": 165000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 13,
+              "startTimeMs": 165000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 14,
+              "startTimeMs": 170000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "known timeline change clears old partial or complete marks even while buffering (1)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 2000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "known timeline change clears old partial or complete marks even while buffering (2)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "known timeline change clears old partial or complete marks even while buffering (3)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 2000000,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "an appended discontinuity changes the witness despite matching older overlap",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 1
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "same sequence conflicting time duration or discontinuity is changed even with another match (1)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 1000000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "same sequence conflicting time duration or discontinuity is changed even with another match (2)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 4000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "same sequence conflicting time duration or discontinuity is changed even with another match (3)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 1
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "evidence is bounded validated and has redacted string representations",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 1,
+              "startTimeMs": 105000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 1,
+              "startTimeMs": 105000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "HLS rollback is changed but adjacent or far nonoverlapping program times are unknown (1)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 9,
+              "startTimeMs": 145000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "HLS rollback is changed but adjacent or far nonoverlapping program times are unknown (2)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 100,
+              "startTimeMs": 600000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 101,
+              "startTimeMs": 605000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 0,
+              "startTimeMs": 100000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 1,
+              "startTimeMs": 105000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "HLS rollback is changed but adjacent or far nonoverlapping program times are unknown (3)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 13,
+              "startTimeMs": 165000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "HLS rollback is changed but adjacent or far nonoverlapping program times are unknown (4)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 500,
+              "startTimeMs": 2600000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 501,
+              "startTimeMs": 2605000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "overlapping HLS sequence with exact time duration and absolute discontinuity seems consistent (1)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 13,
+              "startTimeMs": 165000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "overlapping HLS sequence with exact time duration and absolute discontinuity seems consistent (2)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 150000,
+              "durationMs": 5000,
+              "discontinuity": 2
+            },
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 3
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 155000,
+              "durationMs": 5000,
+              "discontinuity": 3
+            },
+            {
+              "sequence": 12,
+              "startTimeMs": 160000,
+              "durationMs": 5000,
+              "discontinuity": 3
+            }
+          ]
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "replay duration is only a same-resource heuristic and missing or cross-kind evidence is unknown (1)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 60000
+        },
+        "current": {
+          "kind": "replay",
+          "durationMs": 60000
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "replay duration is only a same-resource heuristic and missing or cross-kind evidence is unknown (2)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 60000
+        },
+        "current": {
+          "kind": "replay",
+          "durationMs": 59000
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "replay duration is only a same-resource heuristic and missing or cross-kind evidence is unknown (3)",
+      "input": {
+        "saved": null,
+        "current": {
+          "kind": "replay",
+          "durationMs": 60000
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "replay duration is only a same-resource heuristic and missing or cross-kind evidence is unknown (4)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 60000
+        },
+        "current": null
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "replay duration is only a same-resource heuristic and missing or cross-kind evidence is unknown (5)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 60000
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 1,
+              "startTimeMs": 105000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "replay duration is only a same-resource heuristic and missing or cross-kind evidence is unknown (6)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 1,
+              "startTimeMs": 105000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "DASH requires the same epoch and current period origin without using period IDs (1)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 20000
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 20000
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "DASH requires the same epoch and current period origin without using period IDs (2)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 20000
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000001,
+          "periodStartMs": 20000
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "DASH requires the same epoch and current period origin without using period IDs (3)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 20000
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 30000
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "unknown or conflicting witness cannot upgrade an older mapping or astale pair",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 0,
+              "startTimeMs": 1700000000000,
+              "durationMs": 2000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 1,
+              "startTimeMs": 1700000002000,
+              "durationMs": 2000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 0,
+              "startTimeMs": 1700000010000,
+              "durationMs": 2000,
+              "discontinuity": 0
+            },
+            {
+              "sequence": 1,
+              "startTimeMs": 1700000012000,
+              "durationMs": 2000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "check (1)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "check (2)",
+      "input": {
+        "saved": {
+          "kind": "replay",
+          "durationMs": 86400010
+        },
+        "current": {
+          "kind": "replay",
+          "durationMs": 86400010
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "check (3)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 0,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 0,
+          "periodStartMs": 0
+        }
+      },
+      "expected": "consistent"
+    },
+    {
+      "name": "check (4)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 1000000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 11,
+              "startTimeMs": 1005000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "check (5)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 1000000,
+          "periodStartMs": 0
+        },
+        "current": null
+      },
+      "expected": "unknown"
+    },
+    {
+      "name": "check (6)",
+      "input": {
+        "saved": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 1000000,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        },
+        "current": {
+          "kind": "hls",
+          "samples": [
+            {
+              "sequence": 10,
+              "startTimeMs": 1000001,
+              "durationMs": 5000,
+              "discontinuity": 0
+            }
+          ]
+        }
+      },
+      "expected": "changed"
+    },
+    {
+      "name": "check (7)",
+      "input": {
+        "saved": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000000,
+          "periodStartMs": 0
+        },
+        "current": {
+          "kind": "dash",
+          "availabilityStartTimeMs": 9000001,
+          "periodStartMs": 0
+        }
+      },
+      "expected": "changed"
+    }
+  ]
+}

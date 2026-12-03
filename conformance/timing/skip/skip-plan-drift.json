@@ -1,0 +1,1145 @@
+{
+  "function": "skip_plan_drift",
+  "description": "The feed whose planned move changed between the plan made before holding and the held recheck. From the Android tests: NativeDelayBuildTest, NativePairSkipTest.",
+  "cases": [
+    {
+      "name": "live cancels and moves both forward keeping the previous offset",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 38000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 84000,
+              "targetMs": 122000,
+              "liveClock": true,
+              "targetClockMs": 1700000000000
+            },
+            {
+              "side": "b",
+              "fromMs": 60000,
+              "targetMs": 98000,
+              "liveClock": true,
+              "targetClockMs": 1700000020000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 38000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 84000,
+              "targetMs": 122000,
+              "liveClock": true,
+              "targetClockMs": 1700000000000
+            },
+            {
+              "side": "b",
+              "fromMs": 60000,
+              "targetMs": 98000,
+              "liveClock": true,
+              "targetClockMs": 1700000020000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a skip cancels with one seek that restores and moves the held feed",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 34000,
+              "targetMs": 24000,
+              "liveClock": true,
+              "targetClockMs": 1700000010000
+            },
+            {
+              "side": "b",
+              "fromMs": 34000,
+              "targetMs": 24000,
+              "liveClock": true,
+              "targetClockMs": 1700000010000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 34000,
+              "targetMs": 24000,
+              "liveClock": true,
+              "targetClockMs": 1700000010000
+            },
+            {
+              "side": "b",
+              "fromMs": 34000,
+              "targetMs": 24000,
+              "liveClock": true,
+              "targetClockMs": 1700000010000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "pause during askip keeps the offset valid and timeout pauses both",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 110000,
+              "liveClock": false,
+              "targetClockMs": 110000
+            },
+            {
+              "side": "b",
+              "fromMs": 40000,
+              "targetMs": 50000,
+              "liveClock": false,
+              "targetClockMs": 50000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 110000,
+              "liveClock": false,
+              "targetClockMs": 110000
+            },
+            {
+              "side": "b",
+              "fromMs": 40000,
+              "targetMs": 50000,
+              "liveClock": false,
+              "targetClockMs": 50000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing live pair skips forward across the hold while its clocks move on",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92003,
+              "targetMs": 152003,
+              "liveClock": true,
+              "targetClockMs": 1699999850003
+            },
+            {
+              "side": "b",
+              "fromMs": 38000,
+              "targetMs": 98000,
+              "liveClock": true,
+              "targetClockMs": 1699999858006
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92009,
+              "targetMs": 152009,
+              "liveClock": true,
+              "targetClockMs": 1699999850009
+            },
+            {
+              "side": "b",
+              "fromMs": 37994,
+              "targetMs": 97994,
+              "liveClock": true,
+              "targetClockMs": 1699999858012
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "paused pair skip stays paused",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 160000,
+              "liveClock": false,
+              "targetClockMs": 160000
+            },
+            {
+              "side": "b",
+              "fromMs": 40000,
+              "targetMs": 100000,
+              "liveClock": false,
+              "targetClockMs": 100000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 160000,
+              "liveClock": false,
+              "targetClockMs": 160000
+            },
+            {
+              "side": "b",
+              "fromMs": 40000,
+              "targetMs": 100000,
+              "liveClock": false,
+              "targetClockMs": 100000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "pair skip holds both seeks both and resumes keeping the offset",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 90000,
+              "liveClock": false,
+              "targetClockMs": 90000
+            },
+            {
+              "side": "b",
+              "fromMs": 40000,
+              "targetMs": 30000,
+              "liveClock": false,
+              "targetClockMs": 30000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 90000,
+              "liveClock": false,
+              "targetClockMs": 90000
+            },
+            {
+              "side": "b",
+              "fromMs": 40000,
+              "targetMs": 30000,
+              "liveClock": false,
+              "targetClockMs": 30000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "held plans agree within the read tolerance only (1)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "held plans agree within the read tolerance only (2)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 194000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 194000,
+              "liveClock": false,
+              "targetClockMs": 194000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 194000,
+              "liveClock": false,
+              "targetClockMs": 194000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 194009,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 194009,
+              "liveClock": false,
+              "targetClockMs": 194009
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 194009,
+              "liveClock": false,
+              "targetClockMs": 194009
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "held plans agree within the read tolerance only (3)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 194000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 194000,
+              "liveClock": false,
+              "targetClockMs": 194000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 194000,
+              "liveClock": false,
+              "targetClockMs": 194000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 194000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 194000,
+              "liveClock": false,
+              "targetClockMs": 194000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 199000,
+              "liveClock": false,
+              "targetClockMs": 199000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": "b"
+    },
+    {
+      "name": "held plans agree within the read tolerance only (4)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 20000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 20000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": "b"
+    },
+    {
+      "name": "held plans agree within the read tolerance only (5)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 20000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 20000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            },
+            {
+              "side": "b",
+              "fromMs": 0,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        }
+      },
+      "expected": "a"
+    },
+    {
+      "name": "a live pair goes live from behind its window and loses the offset",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 244000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -74000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 7170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 244000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -74000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 7170000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a paused live pair skip stays paused at its targets",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 160000,
+              "liveClock": true,
+              "targetClockMs": 1160000
+            },
+            {
+              "side": "b",
+              "fromMs": 60000,
+              "targetMs": 120000,
+              "liveClock": true,
+              "targetClockMs": 1120000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 60000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 160000,
+              "liveClock": true,
+              "targetClockMs": 1160000
+            },
+            {
+              "side": "b",
+              "fromMs": 60000,
+              "targetMs": 120000,
+              "liveClock": true,
+              "targetClockMs": 1120000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a playing live pair goes live across the hold keeping its offset",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 196000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92003,
+              "targetMs": 288003,
+              "liveClock": true,
+              "targetClockMs": 1699999986003
+            },
+            {
+              "side": "b",
+              "fromMs": 38000,
+              "targetMs": 234000,
+              "liveClock": true,
+              "targetClockMs": 1699999994006
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 196006,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92009,
+              "targetMs": 288015,
+              "liveClock": true,
+              "targetClockMs": 1699999986015
+            },
+            {
+              "side": "b",
+              "fromMs": 37994,
+              "targetMs": 234000,
+              "liveClock": true,
+              "targetClockMs": 1699999994018
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a live pair skip settles on the content clock while the window slides",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 140000,
+              "liveClock": true,
+              "targetClockMs": 1140000
+            },
+            {
+              "side": "b",
+              "fromMs": 120000,
+              "targetMs": 110000,
+              "liveClock": true,
+              "targetClockMs": 7110000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 140000,
+              "liveClock": true,
+              "targetClockMs": 1140000
+            },
+            {
+              "side": "b",
+              "fromMs": 120000,
+              "targetMs": 110000,
+              "liveClock": true,
+              "targetClockMs": 7110000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a live pair goes live from behind its window keeping the offset",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 110000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 60000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -20000,
+              "targetMs": 90000,
+              "liveClock": true,
+              "targetClockMs": 1090000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 110000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 60000,
+              "targetMs": 170000,
+              "liveClock": true,
+              "targetClockMs": 1170000
+            },
+            {
+              "side": "b",
+              "fromMs": -20000,
+              "targetMs": 90000,
+              "liveClock": true,
+              "targetClockMs": 1090000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a real change while held is named and playback goes on (1)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 196000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92003,
+              "targetMs": 288003,
+              "liveClock": true,
+              "targetClockMs": 1699999986003
+            },
+            {
+              "side": "b",
+              "fromMs": 38000,
+              "targetMs": 234000,
+              "liveClock": true,
+              "targetClockMs": 1699999994006
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 200006,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92009,
+              "targetMs": 292015,
+              "liveClock": true,
+              "targetClockMs": 1699999990015
+            },
+            {
+              "side": "b",
+              "fromMs": 32994,
+              "targetMs": 233000,
+              "liveClock": true,
+              "targetClockMs": 1699999993018
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": "a"
+    },
+    {
+      "name": "a real change while held is named and playback goes on (2)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 200000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92003,
+              "targetMs": 292003,
+              "liveClock": true,
+              "targetClockMs": 1699999990003
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 200006,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 92009,
+              "targetMs": 292015,
+              "liveClock": true,
+              "targetClockMs": 1699999990015
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "a",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a real change while held is named and playback goes on (3)",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 196000,
+          "targets": [
+            {
+              "side": "b",
+              "fromMs": 38000,
+              "targetMs": 234000,
+              "liveClock": true,
+              "targetClockMs": 1699999994006
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 201006,
+          "targets": [
+            {
+              "side": "b",
+              "fromMs": 32994,
+              "targetMs": 234000,
+              "liveClock": true,
+              "targetClockMs": 1699999994018
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": "b",
+          "limitedAtLive": true,
+          "keepsOffset": true
+        }
+      },
+      "expected": "b"
+    },
+    {
+      "name": "controller skips asingle feed directly and refuses an incomplete pair",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 90000,
+              "liveClock": false,
+              "targetClockMs": 90000
+            },
+            {
+              "side": "b",
+              "fromMs": 30000,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": -10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 100000,
+              "targetMs": 90000,
+              "liveClock": false,
+              "targetClockMs": 90000
+            },
+            {
+              "side": "b",
+              "fromMs": 30000,
+              "targetMs": 20000,
+              "liveClock": false,
+              "targetClockMs": 20000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a live pair skip does not settle on amoved content clock",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": 10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 160000,
+              "liveClock": true,
+              "targetClockMs": 1160000
+            },
+            {
+              "side": "b",
+              "fromMs": 50000,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": 10000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 150000,
+              "targetMs": 160000,
+              "liveClock": true,
+              "targetClockMs": 1160000
+            },
+            {
+              "side": "b",
+              "fromMs": 50000,
+              "targetMs": 60000,
+              "liveClock": false,
+              "targetClockMs": 60000
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "start over with alive feed holds both and seeks only the replay",
+      "input": {
+        "initial": {
+          "outcome": "requested",
+          "movementMs": -245000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 245000,
+              "targetMs": 0,
+              "liveClock": false,
+              "targetClockMs": 0
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        },
+        "fresh": {
+          "outcome": "requested",
+          "movementMs": -245000,
+          "targets": [
+            {
+              "side": "a",
+              "fromMs": 245000,
+              "targetMs": 0,
+              "liveClock": false,
+              "targetClockMs": 0
+            }
+          ],
+          "blockedBy": null,
+          "limitedBy": null,
+          "limitedAtLive": false,
+          "keepsOffset": false
+        }
+      },
+      "expected": null
+    }
+  ]
+}

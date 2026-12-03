@@ -1,0 +1,44 @@
+{
+  "function": "pair_offset_deviation_start",
+  "description": "A new guard with this tuning. From the Android tests: PairOffsetDeviationGuardTest.",
+  "cases": [
+    {
+      "name": "any user timing action or inactive state discards the reference",
+      "input": {
+        "config": {
+          "thresholdMs": 3000,
+          "coarseThresholdMs": 10000,
+          "sustainMs": 2000,
+          "steadyToleranceMs": 400,
+          "steadyStepMs": 1000,
+          "maxSampleGapMs": 3000,
+          "cooldownMs": 15000,
+          "maxAttempts": 3,
+          "attemptWindowMs": 600000
+        }
+      },
+      "expected": {
+        "config": {
+          "thresholdMs": 3000,
+          "coarseThresholdMs": 10000,
+          "sustainMs": 2000,
+          "steadyToleranceMs": 400,
+          "steadyStepMs": 1000,
+          "maxSampleGapMs": 3000,
+          "cooldownMs": 15000,
+          "maxAttempts": 3,
+          "attemptWindowMs": 600000
+        },
+        "pair": null,
+        "intentRevision": -1,
+        "settlementRevision": -1,
+        "reference": null,
+        "previous": null,
+        "steady": false,
+        "deviatingSinceMs": null,
+        "lastAttemptMs": null,
+        "attempts": []
+      }
+    }
+  ]
+}

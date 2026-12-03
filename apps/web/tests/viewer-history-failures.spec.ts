@@ -50,7 +50,9 @@ test('the Status panel keeps its scroll position while playback updates it', asy
     return undefined;
   });
   expect(scrolled?.top).toBeGreaterThan(0);
+  // Pause rewrites the panel's play status.
   const before = await page.locator('#observations').textContent();
+  await page.locator('#transport').click();
   await expect.poll(() => page.locator('#observations').textContent()).not.toBe(before);
   expect(await page.evaluate(id => document.getElementById(id)!.scrollTop, scrolled!.id)).toBe(scrolled!.top);
 });

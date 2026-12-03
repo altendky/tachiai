@@ -20,3 +20,10 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = "warn"
+
+# The core's exported types and their serde (de)serialization are most of the
+# WebAssembly module the viewer loads (#991 phase 3 grew it about sevenfold),
+# and none of it is hot: build it for size, in one codegen unit.
+[profile.release.package.tachiai-core]
+opt-level = "z"
+codegen-units = 1

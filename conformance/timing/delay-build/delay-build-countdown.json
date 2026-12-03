@@ -1,0 +1,105 @@
+{
+  "function": "delay_build_countdown",
+  "description": "A build's countdown in whole seconds rounded up, so it reaches 0:00 only as the feed resumes. From the Android tests: NativeDelayBuildTest.",
+  "cases": [
+    {
+      "name": "an opposite step reduces the build and resumes at zero",
+      "input": {
+        "remainingMs": 75000
+      },
+      "expected": {
+        "minutes": 1,
+        "seconds": 15
+      },
+      "text": "1:15"
+    },
+    {
+      "name": "a timing step that holds the feed further behind adds to the build (1)",
+      "input": {
+        "remainingMs": 85000
+      },
+      "expected": {
+        "minutes": 1,
+        "seconds": 25
+      },
+      "text": "1:25"
+    },
+    {
+      "name": "a timing step that holds the feed further behind adds to the build (2)",
+      "input": {
+        "remainingMs": 90000
+      },
+      "expected": {
+        "minutes": 1,
+        "seconds": 30
+      },
+      "text": "1:30"
+    },
+    {
+      "name": "the recorded history is used at once and only the shortfall is built",
+      "input": {
+        "remainingMs": 68000
+      },
+      "expected": {
+        "minutes": 1,
+        "seconds": 8
+      },
+      "text": "1:08"
+    },
+    {
+      "name": "a step past the delay limit is refused and the build continues",
+      "input": {
+        "remainingMs": 355000
+      },
+      "expected": {
+        "minutes": 5,
+        "seconds": 55
+      },
+      "text": "5:55"
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (1)",
+      "input": {
+        "remainingMs": 39001
+      },
+      "expected": {
+        "minutes": 0,
+        "seconds": 40
+      },
+      "text": "0:40"
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (2)",
+      "input": {
+        "remainingMs": 1
+      },
+      "expected": {
+        "minutes": 0,
+        "seconds": 1
+      },
+      "text": "0:01"
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (3)",
+      "input": {
+        "remainingMs": 0
+      },
+      "expected": {
+        "minutes": 0,
+        "seconds": 0
+      },
+      "text": "0:00"
+    },
+    {
+      "name": "the countdown is the request less what the other feed has played since (4)",
+      "input": {
+        "remainingMs": 360000
+      },
+      "expected": {
+        "minutes": 6,
+        "seconds": 0
+      },
+      "text": "6:00"
+    }
+  ]
+}

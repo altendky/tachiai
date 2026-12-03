@@ -1,0 +1,54 @@
+{
+  "function": "skip_amount",
+  "description": "A skip delta in whole minutes and seconds. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "skip amounts name seconds and minutes (1)",
+      "input": {
+        "deltaMs": 10000
+      },
+      "expected": {
+        "backward": false,
+        "minutes": 0,
+        "seconds": 10
+      },
+      "text": "+10 s"
+    },
+    {
+      "name": "skip amounts name seconds and minutes (2)",
+      "input": {
+        "deltaMs": -60000
+      },
+      "expected": {
+        "backward": true,
+        "minutes": 1,
+        "seconds": 0
+      },
+      "text": "−1 min"
+    },
+    {
+      "name": "skip amounts name seconds and minutes (3)",
+      "input": {
+        "deltaMs": 90000
+      },
+      "expected": {
+        "backward": false,
+        "minutes": 1,
+        "seconds": 30
+      },
+      "text": "+1 min 30 s"
+    },
+    {
+      "name": "skip amounts name seconds and minutes (4)",
+      "input": {
+        "deltaMs": -400
+      },
+      "expected": {
+        "backward": true,
+        "minutes": 0,
+        "seconds": 0
+      },
+      "text": "−0 s"
+    }
+  ]
+}

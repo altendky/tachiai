@@ -282,8 +282,8 @@ internal class PrototypePlaybackController(
         return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
     }
 
-    fun alignRelative(deltaMs: Long): NativeSeekPlan {
-        if (!closed) pair?.let { return it.alignRelative(deltaMs) }
+    fun alignRelative(deltaMs: Long, requestedDeltaMs: Long = deltaMs): NativeSeekPlan {
+        if (!closed) pair?.let { return it.alignRelative(deltaMs, requestedDeltaMs) }
         message = "Marked alignment requires two playable feeds."
         return NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
     }

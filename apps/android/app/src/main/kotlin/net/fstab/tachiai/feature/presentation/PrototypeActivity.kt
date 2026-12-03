@@ -1821,7 +1821,8 @@ open class PrototypeActivity : ComponentActivity() {
         invalidatePlay()
         val beforeAttempt = pair.lastTimingAttempt
         val beforeRevision = pair.lastTimingSettlement?.revision ?: 0L
-        val result = playback?.alignRelative(command.deltaMs) ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
+        val result = playback?.alignRelative(command.deltaMs, command.requestedDeltaMs)
+            ?: NativeSeekPlan(NativeSeekOutcome.UNAVAILABLE)
         pairOffsetRestoreAwaitsPlay = false
         // #618: a saved-offset restore that needs more history than is recorded
         // builds it, which can't start until both feeds play. Nothing moved:

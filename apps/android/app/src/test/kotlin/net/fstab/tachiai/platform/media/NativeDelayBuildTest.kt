@@ -408,6 +408,23 @@ class NativeDelayBuildTest {
         assertEquals(NativeDelayBuildAdjustment.NOT_BUILDING, fixture.pair.adjustDelayBuild(5_000))
     }
 
+    // A pair offset recovery that builds delay restores the relationship and
+    // adds nothing to the requested total; a Timing step adjusting it adds
+    // only the step (user, 2026-12-03).
+    @Test fun aRecoveryBuildAddsOnlyItsTimingStepsToTheRequestedTotal() {
+        val fixture = Fixture()
+        val before = fixture.relation()
+        assertEquals(NativeSeekOutcome.REQUESTED, fixture.pair.alignRelative(90_000, requestedDeltaMs = 0).outcome)
+        assertEquals(B, fixture.pair.delayBuild?.side)
+        assertEquals(NativeDelayBuildAdjustment.ADDED, fixture.pair.adjustDelayBuild(5_000))
+        fixture.advance(95_100); fixture.pair.poll(); fixture.advance(100); fixture.pair.poll()
+        assertFalse(fixture.pair.busy)
+        assertEquals(NativeTimingSettlement(1, 95_000), fixture.pair.lastTimingSettlement)
+        assertEquals(before + 95_000, fixture.relation())
+        assertEquals(5_000L, fixture.pair.requestedAdjustmentMs)
+        assertTrue(fixture.pair.requestedAdjustmentValid)
+    }
+
     @Test fun aStepPastTheDelayLimitIsRefusedAndTheBuildContinues() {
         val fixture = Fixture()
         fixture.pair.shiftRelative(300_000)

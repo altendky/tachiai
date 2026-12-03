@@ -1,0 +1,54 @@
+{
+  "function": "pair_offset_requested_delta_ms",
+  "description": "What a dispatched pair offset command adds to the Timing panel's requested total (\"Requested A relative to B\"). A recovery after a feed moved on its own restores the relationship and adds nothing (user, 2026-12-03): with +1.0 s requested and a feed slipped 5 s, the guard's 5 s correction leaves the total at 1.0 s, not -4.0 s. Android's PairOffsetPlaybackTest and NativeDelayBuildTest and the web's pair.spec.ts play that example.",
+  "cases": [
+    {
+      "name": "a Timing step of +1.0 s adds it",
+      "input": {
+        "origin": "manual",
+        "deltaMs": 1000
+      },
+      "expected": 1000
+    },
+    {
+      "name": "a saved offset restored at startup adds it",
+      "input": {
+        "origin": "startup",
+        "deltaMs": 1000
+      },
+      "expected": 1000
+    },
+    {
+      "name": "the offset toggled off adds its reversal",
+      "input": {
+        "origin": "toggle",
+        "deltaMs": -1000
+      },
+      "expected": -1000
+    },
+    {
+      "name": "the guard restoring +1.0 s after a feed slipped 5 s adds nothing",
+      "input": {
+        "origin": "recovery",
+        "deltaMs": -5000
+      },
+      "expected": 0
+    },
+    {
+      "name": "a recovery the other way adds nothing",
+      "input": {
+        "origin": "recovery",
+        "deltaMs": 5000
+      },
+      "expected": 0
+    },
+    {
+      "name": "a zero manual step adds nothing",
+      "input": {
+        "origin": "manual",
+        "deltaMs": 0
+      },
+      "expected": 0
+    }
+  ]
+}

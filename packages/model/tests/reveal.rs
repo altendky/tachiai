@@ -21,7 +21,11 @@ fn count(directory: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {
             let text = fs::read_to_string(&path).unwrap();
             let calls = text.matches(".reveal()").count();
             if calls > 0 {
-                let relative = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+                let relative = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 found.insert(relative, calls);
             }
         }

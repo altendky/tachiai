@@ -25,10 +25,13 @@ pub mod error;
 pub mod grant;
 pub mod id;
 pub mod json;
+pub mod legacy;
 pub mod limits;
+pub mod resource;
 pub mod secret;
 pub mod text;
 
 pub use error::{DocumentError, MigrationError, ModelError, Reason, RecordError};
 pub use json::ExtraField;
+pub use resource::{Intent, PlaybackKind, Resource, Service};
 pub use secret::Secret;

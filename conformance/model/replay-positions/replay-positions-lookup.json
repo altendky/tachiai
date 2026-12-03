@@ -1,0 +1,70 @@
+{
+  "function": "replay_positions_lookup",
+  "description": "A saved position.",
+  "cases": [
+    {
+      "name": "saved",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            },
+            {
+              "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 0,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf"
+      },
+      "expected": 8045000
+    },
+    {
+      "name": "saved at zero",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            },
+            {
+              "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "positionMs": 0,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": 0
+    },
+    {
+      "name": "absent",
+      "input": {
+        "positions": {
+          "entries": [
+            {
+              "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+              "positionMs": 8045000,
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "expected": null
+    }
+  ]
+}

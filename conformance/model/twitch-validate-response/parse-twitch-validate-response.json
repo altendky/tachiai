@@ -1,0 +1,408 @@
+{
+  "function": "parse_twitch_validate_response",
+  "description": "Twitch validate responses (Android parseTwitchCatalogValidation): client, user, scopes, login (null accepted), required lifetime.",
+  "cases": [
+    {
+      "name": "valid response",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "ok": {
+          "userId": "12345",
+          "login": "sumo_fan",
+          "expiresInMs": 14400000
+        }
+      }
+    },
+    {
+      "name": "expected user",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": "12345"
+      },
+      "expected": {
+        "ok": {
+          "userId": "12345",
+          "login": "sumo_fan",
+          "expiresInMs": 14400000
+        }
+      }
+    },
+    {
+      "name": "other user",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": "99999"
+      },
+      "expected": {
+        "error": {
+          "kind": "userMismatch"
+        }
+      }
+    },
+    {
+      "name": "null login accepted (web refused it)",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":null,\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "ok": {
+          "userId": "12345",
+          "login": null,
+          "expiresInMs": 14400000
+        }
+      }
+    },
+    {
+      "name": "absent login",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "ok": {
+          "userId": "12345",
+          "login": null,
+          "expiresInMs": 14400000
+        }
+      }
+    },
+    {
+      "name": "uppercase login",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"Sumo\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "numeric login",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":5,\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "zero lifetime means none",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":0,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "ok": {
+          "userId": "12345",
+          "login": "sumo_fan",
+          "expiresInMs": null
+        }
+      }
+    },
+    {
+      "name": "absent lifetime refused",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "null lifetime refused",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":null,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "fractional lifetime refused",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":3600.0,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "other client",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"abcdefghij0123456789\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "clientMismatch"
+        }
+      }
+    },
+    {
+      "name": "client checked before user",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"abcdefghij0123456789\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": "99999"
+      },
+      "expected": {
+        "error": {
+          "kind": "clientMismatch"
+        }
+      }
+    },
+    {
+      "name": "empty client",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "missing client",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "client of 65 characters",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "user ID with a dot",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12.34\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "user ID of 128",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "ok": {
+          "userId": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+          "login": "sumo_fan",
+          "expiresInMs": 14400000
+        }
+      }
+    },
+    {
+      "name": "user ID of 129",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "numeric user ID",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":12345}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "missing scopes",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "scope key instead of scopes",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"user_id\":\"12345\",\"scope\":[\"user:read:follows\"]}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "empty scopes",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "scopeMismatch"
+        }
+      }
+    },
+    {
+      "name": "error field",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\",\"error\":\"x\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    },
+    {
+      "name": "status 401",
+      "input": {
+        "status": 401,
+        "body": {
+          "utf8": "{\"client_id\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"expires_in\":14400,\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"user_id\":\"12345\"}"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "http"
+        }
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "status": 200,
+        "body": {
+          "utf8": "x"
+        },
+        "expectedUser": null
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid"
+        }
+      }
+    }
+  ]
+}

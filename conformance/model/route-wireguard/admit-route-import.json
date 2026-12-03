@@ -1,0 +1,3050 @@
+{
+  "function": "admit_route_import",
+  "description": "WireGuard import (Android WireGuardRouteProtocol): parse, admit rules, line endings, keys, CIDRs and endpoints.",
+  "view": "parsed_route_info",
+  "cases": [
+    {
+      "name": "dual-stack fixture",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "CRLF lines and a byte-order mark",
+      "input": {
+        "bytes": {
+          "utf8": "﻿# CANARY-comment: synthetic fixture, not a real key\r\n[Interface]\r\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\r\nAddress = 10.2.0.2/32, fd00::2/128\r\nDNS = 10.2.0.1, fd00::1\r\nMTU = 1280\r\n[Peer]\r\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\r\nAllowedIPs = 0.0.0.0/0, ::/0\r\nEndpoint = vpn.example.test:51820\r\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "CR-only lines (Android splits CR, LF and CRLF)",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\r[Interface]\rPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\rAddress = 10.2.0.2/32, fd00::2/128\rDNS = 10.2.0.1, fd00::1\rMTU = 1280\r[Peer]\rPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\rAllowedIPs = 0.0.0.0/0, ::/0\rEndpoint = vpn.example.test:51820\rPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "surrounding Unicode white space trimmed",
+      "input": {
+        "bytes": {
+          "utf8": "　 \n# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\n\t  "
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "leading U+001C trimmed by Kotlin trim before the control check",
+      "input": {
+        "bytes": {
+          "utf8": "\u001c# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "comments after values removed",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280 # CANARY-trailing\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "no spaces around equals",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU=1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "IPv6 endpoint",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:db8::1]:443\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "[2001:db8::1]:443",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "b582fd4bc68f6d789e76bb0aaae891f34c8353708e3c5b1917ece126796a2778",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "uppercase IPv6 endpoint kept as written",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [2001:DB8::1]:443\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "[2001:DB8::1]:443",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "b582fd4bc68f6d789e76bb0aaae891f34c8353708e3c5b1917ece126796a2778",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "uppercase hostname endpoint kept as written",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = VPN.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "VPN.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "IPv4 endpoint",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 203.0.113.1:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "203.0.113.1:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "1d0373d12cda14ff2f0a8766aa502473553d9f2c8f846bf79a4a47d3ddafd642",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "preshared key and keepalive off",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = off\nPresharedKey = BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "bf04b020504da00f4c54c0817b4cf837c9747adda1fc8447285fe81c6f88d996",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "keepalive 65535",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 65535"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "7f7107ba3ded0c4dcefefb7eaadc426c4c063a52bf4da8d9fbe0b4a180570726",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "keepalive with a plus sign (Kotlin toIntOrNull)",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = +25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "3e92e316c50d1c77a62e74f98cd702f85ce1bd2fd888ae3803e46a19f6c5f61f",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "MTU 576",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\nMTU = 576\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "f7bfe1f9976a987fc862b7900feb9a963b0211c0e4cac17e06bd0aab77c28841",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "MTU 9000",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 9000\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "fab590dcfa380a770d4174ee503ff126c111a1eec65a7c336bee2c1894a5108c",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "MTU absent with IPv6 means 1280",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "7a3c73ac69abaebc05197737720d5832aecc17f1e8da4df58663b8beb37c54b5",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "CIDR prefix with a plus sign (Kotlin toIntOrNull)",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/+0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "429a84c466de1d21f7e9332ee2007030ab76d5313d5715685fa210919e0a49b5",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "sixteen addresses",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "25aab9e830381b811161893d0f8739bf85636f1ef195694aa1ddf53cf21de0a3",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "IPv4-compatible IPv6 DNS is IPv6",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, ::10.2.0.1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "56666166bbfac921dd3b39ccf8a00eeb554552b5aa69888ff9985c1813cb0b9b",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "split tunnel routing its DNS",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 10.2.0.0/24, fd00::/64\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "e261760d03ef38bff955cb92f1e45bff7fade4f0cfa70fc04eca1c39c03c8f8d",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "IPv4-only interface with MTU 1200",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\nMTU = 1200\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "d638be95de74b012c311d1da378d3e84d0d6cdf32603fd69553552ed8c778b1a",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "admit: no DNS",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: IPv4 DNS outside AllowedIPs",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 192.0.2.0/24, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: IPv6 DNS outside AllowedIPs",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, fd00::2/128\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: IPv6 DNS without an IPv6 address",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: IPv4 DNS without an IPv4 address",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: unspecified IPv4 DNS",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 0.0.0.0\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: unspecified IPv6 DNS",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = ::\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: unspecified interface address",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 0.0.0.0/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: unspecified IPv6 interface address",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, ::/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: IPv6 interface with MTU 1200",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1200\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: IPv6 interface with MTU 1279",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1279\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: one of two DNS servers unrouted",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, 192.0.2.53\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 10.2.0.0/24, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "wireGuardDnsNotRouted"
+        }
+      }
+    },
+    {
+      "name": "admit: kind not offered",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "kind",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "admit: nothing offered",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": []
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "kind",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unsupported interface option",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\nPostUp = CANARY-script\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unsupported Table option",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\nTable = off\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unsupported ListenPort option",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\nListenPort = 51820\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "peer option in the interface",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\nEndpoint = vpn.example.test:1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unknown section",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Unknown]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "section with trailing text",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer] x\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "second peer",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08="
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "peers",
+          "detail": "wireGuardOnePeer"
+        }
+      }
+    },
+    {
+      "name": "no peer",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "peers",
+          "detail": "wireGuardOnePeer"
+        }
+      }
+    },
+    {
+      "name": "second interface",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "peer before interface",
+      "input": {
+        "bytes": {
+          "utf8": "[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo="
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "field before any section",
+      "input": {
+        "bytes": {
+          "utf8": "MTU = 1280\n# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "line without equals",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty value",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU =\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "duplicate field",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\nMTU = 1500\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "missing private key",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "missing endpoint",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "key not base64",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = CANARY-not-a-key\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "key of 31 bytes",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LA==\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "all-zero key",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "key with nonzero unused bits",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCp=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "key without padding",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "invalid preshared key",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\nPresharedKey = CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "hostname address",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = host.example.test/32\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4 prefix 33",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/33, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv6 prefix 129",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/129\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "address without a prefix",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4-mapped address",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, ::ffff:10.2.0.2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4 octet with a leading zero",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.02/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv6 address with a zone",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fe80::2%wlan0/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "seventeen addresses",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "trailing comma in AllowedIPs",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0,\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "DNS hostname",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = dns.example.test\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "DNS octet above 255",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 999.2.0.1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "MTU 575",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 575\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "MTU 9001",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 9001\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "keepalive 65536",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 65536"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint URL",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = https://vpn.example.test:443\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unbracketed IPv6 endpoint",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 2001:db8::1:443\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint with a zone",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [fe80::1%wlan0]:443\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint port 0",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:0\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint port 65536",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:65536\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint port with a leading zero",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:051820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint port with a plus sign",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:+51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint without a port",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "endpoint hostname with a trailing dot",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test.:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bracketed IPv4 endpoint",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [203.0.113.1]:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "IPv4-mapped endpoint",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = [::ffff:203.0.113.1]:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "NUL",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\u0000"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "text",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "DEL",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "text",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "NEL (U+0085) is a control, not trimmed",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "text",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "not UTF-8",
+      "input": {
+        "bytes": {
+          "hex": "232043414e4152592d636f6d6d656e743a2073796e74686574696320666978747572652c206e6f742061207265616c206b65790a5b496e746572666163655d0a507269766174654b6579203d2064776474436e4d59705830384673467955624a6d5264394d4c346672774a6b7173586637705232354c436f3d0a41646472657373203d2031302e322e302e322f33322c20666430303a3a322f3132380a444e53203d2031302e322e302e312c20666430303a3a310a4d5455203d20313238300a5b506565725d0a5075626c69634b6579203d2033703762665874397762545457324843374f51314e7a2b44513868626547644e7266782b46472b494b30383d0a416c6c6f776564495073203d20302e302e302e302f302c203a3a2f300a456e64706f696e74203d2076706e2e6578616d706c652e746573743a35313832300a50657273697374656e744b656570616c697665203d203235c0af"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "text",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "a second byte-order mark hides the section",
+      "input": {
+        "bytes": {
+          "hex": "efbbbfefbbbf5b496e746572666163655d0a507269766174654b6579203d2064776474436e4d59705830384673467955624a6d5264394d4c346672774a6b7173586637705232354c436f3d0a41646472657373203d2031302e322e302e322f33322c20666430303a3a322f3132380a444e53203d2031302e322e302e312c20666430303a3a310a4d5455203d20313238300a5b506565725d0a5075626c69634b6579203d2033703762665874397762545457324843374f51314e7a2b44513868626547644e7266782b46472b494b30383d0a416c6c6f776564495073203d20302e302e302e302f302c203a3a2f300a456e64706f696e74203d2076706e2e6578616d706c652e746573743a35313832300a50657273697374656e744b656570616c697665203d203235"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "8192 bytes",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\n#xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "8193 bytes",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\n#xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "size",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "also recognized as OpenVPN",
+      "input": {
+        "bytes": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25\n# x\nclient"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "nothing recognized",
+      "input": {
+        "bytes": {
+          "utf8": "CANARY-unrecognized"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty input",
+      "input": {
+        "bytes": {
+          "utf8": ""
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    }
+  ]
+}

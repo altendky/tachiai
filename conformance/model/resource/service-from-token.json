@@ -1,0 +1,72 @@
+{
+  "function": "service_from_token",
+  "description": "Service tokens: known, unsupported but well formed, or malformed.",
+  "cases": [
+    {
+      "name": "abema",
+      "input": {
+        "token": "abema"
+      },
+      "expected": {
+        "kind": "abema"
+      }
+    },
+    {
+      "name": "twitch",
+      "input": {
+        "token": "twitch"
+      },
+      "expected": {
+        "kind": "twitch"
+      }
+    },
+    {
+      "name": "youtube is unsupported here",
+      "input": {
+        "token": "youtube"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "token": "youtube"
+      }
+    },
+    {
+      "name": "token with digits and hyphen",
+      "input": {
+        "token": "new-service2"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "token": "new-service2"
+      }
+    },
+    {
+      "name": "uppercase",
+      "input": {
+        "token": "ABEMA"
+      },
+      "expected": null
+    },
+    {
+      "name": "underscore",
+      "input": {
+        "token": "a_b"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "token": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "33 characters",
+      "input": {
+        "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": null
+    }
+  ]
+}

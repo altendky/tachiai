@@ -1,0 +1,27 @@
+{
+  "function": "route_kinds",
+  "description": "Every kind this version parses.",
+  "cases": [
+    {
+      "name": "all five",
+      "input": {},
+      "expected": [
+        {
+          "kind": "wireguard"
+        },
+        {
+          "kind": "httpConnect"
+        },
+        {
+          "kind": "socks5"
+        },
+        {
+          "kind": "openvpn"
+        },
+        {
+          "kind": "openconnect"
+        }
+      ]
+    }
+  ]
+}

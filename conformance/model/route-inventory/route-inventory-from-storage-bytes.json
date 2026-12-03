@@ -1,0 +1,459 @@
+{
+  "function": "route_inventory_from_storage_bytes",
+  "description": "Restoring the stored inventory: every known profile must restore as its kind; unknown kinds are kept.",
+  "view": "route_inventory_summaries",
+  "cases": [
+    {
+      "name": "three profiles",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"Japan · Proton\",\"kind\":\"wireguard\",\"configuration\":\"[Interface]\\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\\nAddress = 10.2.0.2/32, fd00::2/128\\nDNS = 10.2.0.1, fd00::1\\nMTU = 1280\\n\\n[Peer]\\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.test:51820\\nPersistentKeepalive = 25\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"HTTP\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"SOCKS\",\"kind\":\"socks5\",\"configuration\":\"socks5://fixture:CANARY-password@proxy.example.test:1080\"}]}"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50",
+            "name": "Japan · Proton",
+            "kind": {
+              "kind": "wireguard"
+            },
+            "endpoint": "vpn.example.test:51820",
+            "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo="
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51",
+            "name": "HTTP",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52",
+            "name": "SOCKS",
+            "kind": {
+              "kind": "socks5"
+            },
+            "endpoint": "proxy.example.test:1080",
+            "publicKey": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "no profiles",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[]}"
+        }
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "unknown kind kept unparsed",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53\",\"name\":\"Future\",\"kind\":\"future-kind\",\"configuration\":\"CANARY anything\"}]}"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53",
+            "name": "Future",
+            "kind": {
+              "kind": "unsupported",
+              "token": "future-kind"
+            },
+            "endpoint": null,
+            "publicKey": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "older profile without DNS restores",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"Japan · Proton\",\"kind\":\"wireguard\",\"configuration\":\"[Interface]\\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\\nAddress = 10.2.0.2/32, fd00::2/128\\nMTU = 1280\\n\\n[Peer]\\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.test:51820\\nPersistentKeepalive = 25\"}]}"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50",
+            "name": "Japan · Proton",
+            "kind": {
+              "kind": "wireguard"
+            },
+            "endpoint": "vpn.example.test:51820",
+            "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo="
+          }
+        ]
+      }
+    },
+    {
+      "name": "older non-canonical SOCKS5 spelling restores",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"SOCKS\",\"kind\":\"socks5\",\"configuration\":\"socks5://fixture:CANARY-password@PROXY.example.test:01080/\"}]}"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52",
+            "name": "SOCKS",
+            "kind": {
+              "kind": "socks5"
+            },
+            "endpoint": "proxy.example.test:1080",
+            "publicKey": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown fields and a newer minor",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":3},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"HTTP\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\",\"lead\":{\"note\":\"x\"}}],\"z\":[1]}"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51",
+            "name": "HTTP",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "eight profiles",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"R0\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"R1\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"R2\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53\",\"name\":\"R3\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e54\",\"name\":\"R4\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e55\",\"name\":\"R5\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e56\",\"name\":\"R6\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e57\",\"name\":\"R7\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "ok": [
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50",
+            "name": "R0",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51",
+            "name": "R1",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52",
+            "name": "R2",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53",
+            "name": "R3",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e54",
+            "name": "R4",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e55",
+            "name": "R5",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e56",
+            "name": "R6",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          },
+          {
+            "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e57",
+            "name": "R7",
+            "kind": {
+              "kind": "httpConnect"
+            },
+            "endpoint": "proxy.example.test:3128",
+            "publicKey": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "nine profiles",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"R0\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"R1\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"R2\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53\",\"name\":\"R3\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e54\",\"name\":\"R4\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e55\",\"name\":\"R5\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e56\",\"name\":\"R6\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e57\",\"name\":\"R7\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e58\",\"name\":\"R8\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles",
+            "reason": {
+              "kind": "tooMany",
+              "max": 8
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "duplicate IDs",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"A\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"B\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[1].id",
+            "reason": {
+              "kind": "duplicate"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "uppercase ID",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3F9C2B7E-1D2A-4C5B-8E6F-0A1B2C3D4E51\",\"name\":\"A\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].id",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "name of 49 characters",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].name",
+            "reason": {
+              "kind": "tooLong",
+              "max": 48
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "name with a format character",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"a‮\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].name",
+            "reason": {
+              "kind": "format"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "malformed kind token",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"A\",\"kind\":\"HTTP\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].kind",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "configuration that does not restore",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"A\",\"kind\":\"http-connect\",\"configuration\":\"http://CANARY@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].configuration",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "configuration stored as another kind",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"A\",\"kind\":\"socks5\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].configuration",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "configuration above 8192 bytes",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e53\",\"name\":\"Future\",\"kind\":\"future-kind\",\"configuration\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].configuration",
+            "reason": {
+              "kind": "tooLong",
+              "max": 8192
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "missing configuration",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"A\",\"kind\":\"http-connect\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "profiles[0].configuration",
+            "reason": {
+              "kind": "missing"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "newer major",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":2,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"Japan · Proton\",\"kind\":\"wireguard\",\"configuration\":\"[Interface]\\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\\nAddress = 10.2.0.2/32, fd00::2/128\\nDNS = 10.2.0.1, fd00::1\\nMTU = 1280\\n\\n[Peer]\\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.test:51820\\nPersistentKeepalive = 25\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"HTTP\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"SOCKS\",\"kind\":\"socks5\",\"configuration\":\"socks5://fixture:CANARY-password@proxy.example.test:1080\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "unsupportedVersion",
+          "major": 2
+        }
+      }
+    },
+    {
+      "name": "wrong format",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-profiles\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"Japan · Proton\",\"kind\":\"wireguard\",\"configuration\":\"[Interface]\\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\\nAddress = 10.2.0.2/32, fd00::2/128\\nDNS = 10.2.0.1, fd00::1\\nMTU = 1280\\n\\n[Peer]\\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.test:51820\\nPersistentKeepalive = 25\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"HTTP\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"SOCKS\",\"kind\":\"socks5\",\"configuration\":\"socks5://fixture:CANARY-password@proxy.example.test:1080\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "wrongFormat"
+        }
+      }
+    },
+    {
+      "name": "duplicate key",
+      "input": {
+        "bytes": {
+          "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[],\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"Japan · Proton\",\"kind\":\"wireguard\",\"configuration\":\"[Interface]\\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\\nAddress = 10.2.0.2/32, fd00::2/128\\nDNS = 10.2.0.1, fd00::1\\nMTU = 1280\\n\\n[Peer]\\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.test:51820\\nPersistentKeepalive = 25\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"HTTP\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"SOCKS\",\"kind\":\"socks5\",\"configuration\":\"socks5://fixture:CANARY-password@proxy.example.test:1080\"}]}"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    }
+  ]
+}

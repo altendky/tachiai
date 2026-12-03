@@ -1,0 +1,123 @@
+{
+  "function": "parsed_route_info",
+  "description": "The public part of a parsed route: no credentials, keys as digests.",
+  "cases": [
+    {
+      "name": "WireGuard",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "endpoint": "vpn.example.test:51820",
+        "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+        "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+        "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+      }
+    },
+    {
+      "name": "HTTP proxy with credentials",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://user:CANARY-password@proxy.example.test:3128"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "kind": {
+          "kind": "httpConnect"
+        },
+        "endpoint": "proxy.example.test:3128",
+        "publicKey": null,
+        "configurationKey": "4b078554d99bdf137a81ffa1d10117c8925756ffc792761e3dd12ee70396c080",
+        "conflictKey": null
+      }
+    },
+    {
+      "name": "equivalent WireGuard spellings share the configuration key",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32,fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = VPN.example.test:51820\nPersistentKeepalive = 25"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "endpoint": "VPN.example.test:51820",
+        "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+        "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+        "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+      }
+    }
+  ]
+}

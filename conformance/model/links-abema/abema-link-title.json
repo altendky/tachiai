@@ -1,0 +1,84 @@
+{
+  "function": "abema_link_title",
+  "description": "Tachiai's own title for a resource an ABEMA link makes.",
+  "cases": [
+    {
+      "name": "channel",
+      "input": {
+        "resource": {
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": {
+            "kind": "channel"
+          }
+        }
+      },
+      "expected": "ABEMA channel · abema-news"
+    },
+    {
+      "name": "slot",
+      "input": {
+        "resource": {
+          "kind": "slot",
+          "identity": "abema-sumo/x1",
+          "intent": {
+            "kind": "broadcast"
+          }
+        }
+      },
+      "expected": "ABEMA broadcast · abema-sumo/x1"
+    },
+    {
+      "name": "episode",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "90-1",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": "ABEMA episode · 90-1"
+    },
+    {
+      "name": "series",
+      "input": {
+        "resource": {
+          "kind": "series",
+          "identity": "90-1",
+          "intent": {
+            "kind": "collection"
+          }
+        }
+      },
+      "expected": "ABEMA series · 90-1"
+    },
+    {
+      "name": "a slot with a video intent is not a link resource",
+      "input": {
+        "resource": {
+          "kind": "slot",
+          "identity": "a/b",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a Twitch video",
+      "input": {
+        "resource": {
+          "kind": "video",
+          "identity": "123",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": null
+    }
+  ]
+}

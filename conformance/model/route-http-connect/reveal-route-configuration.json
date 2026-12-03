@@ -1,0 +1,68 @@
+{
+  "function": "reveal_route_configuration",
+  "description": "HTTP canonical text: the input with non-ASCII percent-encoded.",
+  "cases": [
+    {
+      "name": "as written",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "  http://user:CANARY-password@proxy.example.test:3128\n"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "http://user:CANARY-password@proxy.example.test:3128"
+    },
+    {
+      "name": "non-ASCII encoded",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://üser:CANARY@proxy.example.test:3128/"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "http://%C3%BCser:CANARY@proxy.example.test:3128/"
+    }
+  ]
+}

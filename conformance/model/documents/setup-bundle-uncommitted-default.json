@@ -1,0 +1,64 @@
+{
+  "function": "setup_bundle_uncommitted_default",
+  "description": "Nothing stored: default registry, no streams, empty selection, default text settings (drift 10, 13).",
+  "cases": [
+    {
+      "name": "default",
+      "input": {},
+      "expected": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "streams": [],
+        "selection": {
+          "a": null,
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "textSettings": {
+          "languages": [],
+          "frameText": [],
+          "providerText": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "schemaMinor": 0,
+        "extra": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,281 @@
+{
+  "function": "pair_offsets_forget",
+  "description": "Removing a pair's record.",
+  "cases": [
+    {
+      "name": "removes the record",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            },
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+          "reversed": true
+        }
+      },
+      "expected": {
+        "records": [
+          {
+            "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+            "offsetMs": -1200,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1200,
+              "bMs": 5000,
+              "aLive": false,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "dash",
+                "availabilityStartTimeMs": 1700000000000,
+                "periodStartMs": 3600
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 10,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 6000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 11,
+                    "startTimeMs": 1700000006000,
+                    "durationMs": 6000,
+                    "discontinuity": 1
+                  }
+                ]
+              },
+              "residualMs": 3
+            },
+            "extra": []
+          },
+          {
+            "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+            "offsetMs": 0,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 0,
+              "bMs": 0,
+              "aLive": false,
+              "bLive": false,
+              "aTimeline": {
+                "kind": "replay",
+                "durationMs": 3600000
+              },
+              "bTimeline": null,
+              "residualMs": -2
+            },
+            "extra": []
+          }
+        ],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "no record",
+      "input": {
+        "offsets": {
+          "records": [
+            {
+              "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+              "offsetMs": -1200,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 1200,
+                "bMs": 5000,
+                "aLive": false,
+                "bLive": true,
+                "aTimeline": {
+                  "kind": "dash",
+                  "availabilityStartTimeMs": 1700000000000,
+                  "periodStartMs": 3600
+                },
+                "bTimeline": {
+                  "kind": "hls",
+                  "samples": [
+                    {
+                      "sequence": 10,
+                      "startTimeMs": 1700000000000,
+                      "durationMs": 6000,
+                      "discontinuity": 0
+                    },
+                    {
+                      "sequence": 11,
+                      "startTimeMs": 1700000006000,
+                      "durationMs": 6000,
+                      "discontinuity": 1
+                    }
+                  ]
+                },
+                "residualMs": 3
+              },
+              "extra": []
+            },
+            {
+              "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+              "offsetMs": 26400,
+              "enabled": false,
+              "correspondence": null,
+              "extra": []
+            },
+            {
+              "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+              "offsetMs": 0,
+              "enabled": true,
+              "correspondence": {
+                "aMs": 0,
+                "bMs": 0,
+                "aLive": false,
+                "bLive": false,
+                "aTimeline": {
+                  "kind": "replay",
+                  "durationMs": 3600000
+                },
+                "bTimeline": null,
+                "residualMs": -2
+              },
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "identity": {
+          "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "reversed": false
+        }
+      },
+      "expected": {
+        "records": [
+          {
+            "key": "01f2dacdbbe157399369b7d6c93507fd5571fe7ca34ceeeace5e1166c543a20d",
+            "offsetMs": -1200,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 1200,
+              "bMs": 5000,
+              "aLive": false,
+              "bLive": true,
+              "aTimeline": {
+                "kind": "dash",
+                "availabilityStartTimeMs": 1700000000000,
+                "periodStartMs": 3600
+              },
+              "bTimeline": {
+                "kind": "hls",
+                "samples": [
+                  {
+                    "sequence": 10,
+                    "startTimeMs": 1700000000000,
+                    "durationMs": 6000,
+                    "discontinuity": 0
+                  },
+                  {
+                    "sequence": 11,
+                    "startTimeMs": 1700000006000,
+                    "durationMs": 6000,
+                    "discontinuity": 1
+                  }
+                ]
+              },
+              "residualMs": 3
+            },
+            "extra": []
+          },
+          {
+            "key": "740524d0bc655b1b989dd9887bf31eb20370efc05d887a54ce7084aed8a9e74a",
+            "offsetMs": 26400,
+            "enabled": false,
+            "correspondence": null,
+            "extra": []
+          },
+          {
+            "key": "a8d45377549c756c9dd70ed94b620747cbcd2e30ad0428cc85f276d9722bc091",
+            "offsetMs": 0,
+            "enabled": true,
+            "correspondence": {
+              "aMs": 0,
+              "bMs": 0,
+              "aLive": false,
+              "bLive": false,
+              "aTimeline": {
+                "kind": "replay",
+                "durationMs": 3600000
+              },
+              "bTimeline": null,
+              "residualMs": -2
+            },
+            "extra": []
+          }
+        ],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    }
+  ]
+}

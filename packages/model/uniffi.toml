@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "net.fstab.tachiai.model"
+cdylib_name = "tachiai_core_ffi"
+
+[bindings.swift]
+module_name = "TachiaiModel"
+ffi_module_name = "TachiaiModelFFI"

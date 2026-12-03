@@ -1,0 +1,108 @@
+{
+  "function": "source_language_from_tag",
+  "description": "Source languages: auto and the offered set; other well-formed tags unsupported (Android offers only the set).",
+  "cases": [
+    {
+      "name": "auto",
+      "input": {
+        "tag": "auto"
+      },
+      "expected": {
+        "kind": "auto"
+      }
+    },
+    {
+      "name": "ja",
+      "input": {
+        "tag": "ja"
+      },
+      "expected": {
+        "kind": "ja"
+      }
+    },
+    {
+      "name": "id (Indonesian)",
+      "input": {
+        "tag": "id"
+      },
+      "expected": {
+        "kind": "id"
+      }
+    },
+    {
+      "name": "region subtag",
+      "input": {
+        "tag": "pt-BR"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "tag": "pt-BR"
+      }
+    },
+    {
+      "name": "three-letter",
+      "input": {
+        "tag": "yue"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "tag": "yue"
+      }
+    },
+    {
+      "name": "35 characters",
+      "input": {
+        "tag": "abcdefgh-12345678-12345678-12345678"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "tag": "abcdefgh-12345678-12345678-12345678"
+      }
+    },
+    {
+      "name": "36 characters",
+      "input": {
+        "tag": "abcdefgh-12345678-12345678-123456789"
+      },
+      "expected": null
+    },
+    {
+      "name": "uppercase known",
+      "input": {
+        "tag": "JA"
+      },
+      "expected": {
+        "kind": "unsupported",
+        "tag": "JA"
+      }
+    },
+    {
+      "name": "underscore",
+      "input": {
+        "tag": "en_US"
+      },
+      "expected": null
+    },
+    {
+      "name": "one letter",
+      "input": {
+        "tag": "e"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty subtag",
+      "input": {
+        "tag": "en--US"
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "tag": ""
+      },
+      "expected": null
+    }
+  ]
+}

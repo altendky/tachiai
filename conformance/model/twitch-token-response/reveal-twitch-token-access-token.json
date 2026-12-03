@@ -1,0 +1,21 @@
+{
+  "function": "reveal_twitch_token_access_token",
+  "description": "The new access token, for its validate request.",
+  "cases": [
+    {
+      "name": "access token",
+      "input": {
+        "token": {
+          "$call": "parse_twitch_token_response",
+          "input": {
+            "status": 200,
+            "body": {
+              "utf8": "{\"access_token\":\"CANARY-access-1\",\"expires_in\":14400,\"refresh_token\":\"CANARY-refresh-1\",\"scope\":[\"user:read:follows\"],\"token_type\":\"bearer\"}"
+            }
+          }
+        }
+      },
+      "expected": "CANARY-access-1"
+    }
+  ]
+}

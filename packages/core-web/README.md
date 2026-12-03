@@ -12,6 +12,10 @@ generate:
 - `build/core/node`: a CommonJS module of the same Wasm for Node and Electron's
   main process, which loads its binary synchronously from beside it.
 
+The data model (`tachiai-model`) is a separate module, `tachiai_model_web`
+(`packages/model-web`), generated the same way into the same directories. A
+page that only plays media loads this module alone.
+
 ```javascript
 import init, { planRelativeSeek } from './tachiai_core_web.js';
 
@@ -34,9 +38,10 @@ mistyped argument throws `TypeError` naming the function and parameter, never
 the value. Absent values may be passed as `null` or `undefined` and are
 returned as `null`. The generated declarations describe the interface.
 
-`tests/bindings.test.mjs` loads both modules under Node, checks that every
-export listed in `build/core/exports.json` is reachable and runs the shared
-conformance vectors through each (`tests/conformance.mjs`). Passing it is not a
+`tests/bindings.test.mjs` loads the browser and Node forms of both modules
+under Node, checks that every export listed in `build/core/exports.json` is
+reachable from its own crate's module and runs the shared conformance vectors
+through each (`tests/conformance.mjs`). Passing it is not a
 claim of browser, provider or media compatibility. Serve the generated files
 over HTTP with the appropriate Wasm MIME type when using a browser.
 

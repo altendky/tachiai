@@ -13,6 +13,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 tachiai-core = { workspace = true, features = ["uniffi"] }
+tachiai-model = { workspace = true, features = ["uniffi"] }
 
 [lints]
 workspace = true

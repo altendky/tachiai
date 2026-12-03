@@ -391,7 +391,7 @@ fn unknown_values_are_unsupported_not_invalid() {
             ("title", json!("大相撲"), one.clone()),
             (
                 "quality",
-                json!({ "video": { "codec": "avc", "height": 1080 }, "audio": null }),
+                json!({ "video": { "codec": "avc", "width": 1920, "height": 1080 }, "audio": null }),
                 one.clone(),
             ),
         ],
@@ -627,4 +627,157 @@ fn tombstones_are_dropped_once_every_peer_has_seen_them() {
     assert_eq!(prune_tombstones(&mut mine, &[&seen, &unseen]), 0);
     assert_eq!(prune_tombstones(&mut mine, &[&seen]), 1);
     assert!(mine.is_empty());
+}
+
+#[test]
+fn text_follows_the_model_rule() {
+    let one = VersionVector::from([(TV, 1)]);
+    let check = |name: Value| {
+        let mut provider = abema(json!(null), one.clone());
+        provider
+            .fields
+            .insert("customName".into(), Entry::new(name, one.clone()));
+        schema::check_record(&provider).is_ok()
+    };
+    // Lengths are UTF-16 code units, as Kotlin and JavaScript count them.
+    assert!(check(json!("a".repeat(62) + "😀")));
+    assert!(!check(json!("a".repeat(63) + "😀")));
+    assert!(check(json!("あ".repeat(64))));
+    // BMP format characters are refused; supplementary ones (flag tags) are not.
+    assert!(!check(json!("Sumo\u{200B}")));
+    assert!(!check(json!("\u{FEFF}Sumo")));
+    assert!(check(json!(
+        "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+    )));
+    assert!(!check(json!("Sumo\u{0085}")));
+    assert!(!check(json!("Sumo\u{00A0}")));
+}
+
+#[test]
+fn a_retired_or_new_service_is_carried_as_unsupported() {
+    let one = VersionVector::from([(TV, 1)]);
+    let mut provider = abema(json!(null), one.clone());
+    provider
+        .fields
+        .insert("service".into(), Entry::new(json!("youtube"), one.clone()));
+    assert_eq!(
+        schema::check_record(&provider).unwrap(),
+        Support::Unsupported("service youtube".into())
+    );
+}
+
+#[test]
+fn merged_counts_above_the_model_limits_need_review() {
+    let one = VersionVector::from([(TV, 1)]);
+    let provider = |index: usize| {
+        let mut record = abema(json!(format!("ABEMA {index}")), one.clone());
+        record.id = format!("00000000-0000-4000-8000-{index:012x}");
+        record
+    };
+    let stream = |index: usize| {
+        record(
+            STREAM,
+            &format!("10000000-0000-4000-8000-{index:012x}"),
+            &[
+                ("provider", json!(ABEMA), one.clone()),
+                (
+                    "resource",
+                    json!({ "kind": "episode", "identity": format!("e{index}"), "intent": "video" }),
+                    one.clone(),
+                ),
+                ("title", json!("Sumo"), one.clone()),
+            ],
+        )
+    };
+    let full = state((1..=16).map(provider).chain((0..32).map(stream)));
+    assert!(schema::violations(&full).is_empty());
+    let over = state((1..=17).map(provider).chain((0..33).map(stream)));
+    let violations = schema::violations(&over);
+    assert!(violations.iter().any(
+        |violation| matches!(violation, Violation::TooManyProviders { providers } if providers.len() == 17)
+    ));
+    assert!(violations.iter().any(|violation| matches!(
+        violation,
+        Violation::TooManyStreams { provider, streams } if provider == ABEMA && streams.len() == 33
+    )));
+}
+
+#[test]
+fn quality_routes_and_languages_follow_the_model() {
+    let one = VersionVector::from([(TV, 1)]);
+    let stream = |quality: Value| {
+        record(
+            STREAM,
+            STREAM_ID,
+            &[
+                ("provider", json!(ABEMA), one.clone()),
+                ("quality", quality, one.clone()),
+            ],
+        )
+    };
+    let video = |track: Value| json!({ "video": track, "audio": null });
+    // Dimensions are required and bounded as on Android; bitrate may be null.
+    assert_eq!(
+        schema::check_record(&stream(video(
+            json!({ "codec": "hevc", "bitrateBps": null, "width": 1920, "height": 1080 })
+        )))
+        .unwrap(),
+        Support::Supported
+    );
+    for track in [
+        json!({ "codec": "avc", "height": 1080 }),
+        json!({ "codec": "avc", "width": 16385, "height": 1080 }),
+        json!({ "codec": "avc", "bitrateBps": 1_000_000_001_u64, "width": 1, "height": 1 }),
+        json!({ "codec": "avc", "width": 1920.0, "height": 1080 }),
+        json!({ "codec": "AVC", "width": 1920, "height": 1080 }),
+    ] {
+        assert!(
+            schema::check_record(&stream(video(track.clone()))).is_err(),
+            "{track}"
+        );
+    }
+    assert!(matches!(
+        schema::check_record(&stream(video(
+            json!({ "codec": "vvc", "width": 1, "height": 1 })
+        )))
+        .unwrap(),
+        Support::Unsupported(_)
+    ));
+
+    let provider = |field: &str, value: Value| {
+        let mut record = abema(json!(null), one.clone());
+        record
+            .fields
+            .insert(field.into(), Entry::new(value, one.clone()));
+        schema::check_record(&record)
+    };
+    assert_eq!(
+        provider("sourceLanguage", json!("ja")).unwrap(),
+        Support::Supported
+    );
+    assert_eq!(
+        provider("sourceLanguage", json!(null)).unwrap(),
+        Support::Supported
+    );
+    assert_eq!(
+        provider("sourceLanguage", json!("zh-Hant")).unwrap(),
+        Support::Unsupported("source language zh-Hant".into())
+    );
+    assert!(provider("sourceLanguage", json!("j")).is_err());
+    let route = "3f9c2b1a-7d4e-4c8b-a1f2-9e0d3c5b7a61";
+    assert!(provider("routes", json!([{ "route": route }, { "system": true }])).is_ok());
+    assert!(provider("routes", json!([])).is_ok());
+    // The model's name snapshot is local; it never appears in sync records.
+    assert!(
+        provider(
+            "routes",
+            json!([{ "route": route, "nameSnapshot": "Tokyo" }])
+        )
+        .is_err()
+    );
+    assert!(provider("routes", json!([{ "route": route }, { "route": route }])).is_err());
+    let nine: Vec<Value> = (0..9)
+        .map(|index| json!({ "route": format!("3f9c2b1a-7d4e-4c8b-a1f2-{index:012x}") }))
+        .collect();
+    assert!(provider("routes", json!(nine)).is_err());
 }

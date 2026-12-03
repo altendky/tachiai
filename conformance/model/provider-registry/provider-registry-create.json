@@ -1,0 +1,531 @@
+{
+  "function": "provider_registry_create",
+  "description": "Creating an instance: next default name, [system] routes, at most sixteen.",
+  "cases": [
+    {
+      "name": "Twitch 2",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "service": {
+          "kind": "twitch"
+        },
+        "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+      },
+      "expected": {
+        "ok": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch 2",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "first after removal of defaults",
+      "input": {
+        "registry": {
+          "instances": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "service": {
+          "kind": "abema"
+        },
+        "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+      },
+      "expected": {
+        "ok": {
+          "instances": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        }
+      }
+    },
+    {
+      "name": "full registry",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-4000-8000-000000000000",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 0",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000001-0000-4000-8000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 1",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000002-0000-4000-8000-000000000002",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 2",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000003-0000-4000-8000-000000000003",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 3",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000004-0000-4000-8000-000000000004",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 4",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000005-0000-4000-8000-000000000005",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 5",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000006-0000-4000-8000-000000000006",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 6",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000007-0000-4000-8000-000000000007",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 7",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000008-0000-4000-8000-000000000008",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 8",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000009-0000-4000-8000-000000000009",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 9",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "0000000a-0000-4000-8000-00000000000a",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 10",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "0000000b-0000-4000-8000-00000000000b",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 11",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "0000000c-0000-4000-8000-00000000000c",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 12",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "0000000d-0000-4000-8000-00000000000d",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 13",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "0000000e-0000-4000-8000-00000000000e",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 14",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "0000000f-0000-4000-8000-00000000000f",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA 15",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "service": {
+          "kind": "twitch"
+        },
+        "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instances",
+            "reason": {
+              "kind": "tooMany",
+              "max": 16
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "existing ID",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "service": {
+          "kind": "twitch"
+        },
+        "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instances[1].id",
+            "reason": {
+              "kind": "duplicate"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "reserved ID of the other service",
+      "input": {
+        "registry": {
+          "instances": [],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "service": {
+          "kind": "abema"
+        },
+        "id": "00000000-0000-0000-0000-000000000002"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instances[0].id",
+            "reason": {
+              "kind": "reservedId"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "unsupported service",
+      "input": {
+        "registry": {
+          "instances": [
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "service": {
+                "kind": "abema"
+              },
+              "defaultName": "ABEMA",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            },
+            {
+              "id": "00000000-0000-0000-0000-000000000002",
+              "service": {
+                "kind": "twitch"
+              },
+              "defaultName": "Twitch",
+              "customName": null,
+              "routes": [
+                {
+                  "kind": "system"
+                }
+              ],
+              "previousRoutes": [],
+              "extra": []
+            }
+          ],
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "service": {
+          "kind": "unsupported",
+          "token": "youtube"
+        },
+        "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "service",
+            "reason": {
+              "kind": "unsupported"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

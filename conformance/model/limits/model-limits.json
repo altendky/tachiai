@@ -1,0 +1,34 @@
+{
+  "function": "model_limits",
+  "description": "Every model limit, as the bindings read them.",
+  "cases": [
+    {
+      "name": "all limits",
+      "input": {},
+      "expected": {
+        "maxProviderInstances": 16,
+        "maxProviderRoutes": 8,
+        "maxPreviousRoutes": 32,
+        "maxRouteProfiles": 8,
+        "maxStreamsPerProvider": 32,
+        "maxDiscoveryResults": 500,
+        "maxTextSettingsEntries": 64,
+        "maxPairOffsetRecords": 64,
+        "maxPairOffsetMs": 86400000,
+        "maxReplayPositions": 200,
+        "maxReplayPositionMs": 604800000,
+        "routeImportLimit": 8192,
+        "maxLinkInput": 2048,
+        "maxProviderName": 64,
+        "maxStreamTitle": 160,
+        "maxRouteName": 48,
+        "maxDeviceName": 64,
+        "maxMs": 9007199254740991,
+        "maxScheduledStartMs": 99999999999000,
+        "maxCatalogDurationSeconds": 604800,
+        "maxExtraFields": 16,
+        "maxExtraFieldBytes": 16384
+      }
+    }
+  ]
+}

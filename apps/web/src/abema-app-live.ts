@@ -1,17 +1,19 @@
 import { abemaAppExact, abemaAppJson } from './abema-app-json';
 import { abemaLiveLicense, abemaLiveSource, type AbemaLiveContent } from './abema-protected-binding';
-import type { PlaybackNotice } from './playback-failure';
+import type { FeedFailureReason } from './feed-failure';
 
 // Guest live channel and broadcast slot admission (#885), ported from
 // Android's native-bootstrap.js prepareChannelSource, prepareSlotSource and
 // requireSlotRegion for a genuine guest: the legacy channel path, Free
 // catch-up only, no Premium or Chase authority.
 
-// A refusal. A notice names Android's own feed message for the same refusal.
+// A refusal. A notice names Android's own feed reason for the same refusal;
+// a slot that hasn't started carries its scheduled start (#587).
+export type AbemaAppLiveNotice = Extract<FeedFailureReason, 'not-live-yet' | 'channel-not-open' | 'unsupported-media' | 'preparation-failed'>;
 export class AbemaAppLiveRefusal extends Error {
-  constructor(readonly notice?: PlaybackNotice) { super('ABEMA live preparation refused.'); this.name = 'AbemaAppLiveRefusal'; }
+  constructor(readonly notice?: AbemaAppLiveNotice, readonly startMs?: number) { super('ABEMA live preparation refused.'); this.name = 'AbemaAppLiveRefusal'; }
 }
-const refuse = (notice?: PlaybackNotice): never => { throw new AbemaAppLiveRefusal(notice); };
+const refuse = (notice?: AbemaAppLiveNotice, startMs?: number): never => { throw new AbemaAppLiveRefusal(notice, startMs); };
 const record = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
 const id = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
 
@@ -107,8 +109,8 @@ export function abemaAppSlotPlan(raw: unknown, channelId: string, slotId: string
   const seconds = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0 && (value as number) < 100000000000;
   const future = (value: unknown) => seconds(value) && value * 1000 > now;
   if (!seconds(slot.startAt) || !seconds(slot.endAt) || slot.startAt >= slot.endAt) refuse();
-  // Android's SLOT_NOT_STARTED: the viewer's not-live-yet notice.
-  if (slot.startAt * 1000 > now) refuse('not-live-yet');
+  // Android's SLOT_NOT_STARTED: the viewer waits for the slot's start.
+  if (slot.startAt * 1000 > now) refuse('not-live-yet', slot.startAt * 1000);
   const paid = slot.payperview != null || (raw as Record<string, any>).payperview != null || (raw as Record<string, any>).payPerView != null;
   // Android's SLOT_* refusals are its unsupported-media message.
   if (slot.startAt * 1000 <= now && now < slot.endAt * 1000) {

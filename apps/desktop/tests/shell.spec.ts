@@ -95,6 +95,74 @@ test.describe('product shell', () => {
     } finally { await app.close(); }
   });
 
+  // Android has no menu bar (#975). macOS keeps its app menu at the top of the screen.
+  test('the app window has no menu bar, and its text fields still copy and paste', async () => {
+    test.skip(process.platform === 'darwin', 'macOS keeps its standard app menu');
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      expect(await app.evaluate(({ BrowserWindow, Menu }) => ({ application: Menu.getApplicationMenu(),
+        windows: BrowserWindow.getAllWindows().map(window => window.isMenuBarVisible()) }))).toEqual({ application: null, windows: [false] });
+      await page.evaluate(() => {
+        for (const id of ['edit-from', 'edit-to']) { const input = document.createElement('input'); input.id = id; document.body.prepend(input); }
+      });
+      await page.locator('#edit-from').fill('copied by keys');
+      await page.locator('#edit-from').press('Control+a');
+      await page.locator('#edit-from').press('Control+c');
+      await page.locator('#edit-to').press('Control+v');
+      await expect(page.locator('#edit-to')).toHaveValue('copied by keys');
+    } finally { await app.close(); }
+  });
+
+  // The viewer keeps the display awake while open (#975). Only the app page
+  // asks, with one boolean, and its blocker ends with its page or renderer.
+  test('holds one display sleep blocker while the app page asks, until its page or renderer ends', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      const held = () => app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 64 }, (_, id) => id).filter(id => powerSaveBlocker.isStarted(id)).length);
+      const set = (...args: unknown[]) => page.evaluate(args => (window as any).tachiaiDesktop.keepAwake.set(...args)
+        .then(() => 'ok', (error: Error) => /Refused/.test(error.message) ? 'refused' : error.message), args);
+      expect(await held()).toBe(0);
+      for (const args of [['true'], [1], [null], []]) expect(await set(...args)).toBe('refused');
+      expect(await held()).toBe(0);
+      expect(await set(true)).toBe('ok');
+      expect(await set(true)).toBe('ok');
+      expect(await held()).toBe(1);
+      expect(await set(false)).toBe('ok');
+      expect(await held()).toBe(0);
+      // In-page history keeps it; a reload ends it.
+      expect(await set(true)).toBe('ok');
+      await page.evaluate(() => history.pushState({}, '', location.href));
+      expect(await held()).toBe(1);
+      await page.reload();
+      await expect(page.locator('#picker')).toBeVisible();
+      await expect.poll(held).toBe(0);
+      // A renderer that is gone ends it.
+      expect(await set(true)).toBe('ok');
+      expect(await held()).toBe(1);
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+      await expect.poll(held).toBe(0);
+    } finally { await app.close(); }
+  });
+
+  test('a closed window ends its display sleep blocker', async () => {
+    const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator('#picker')).toBeVisible();
+      await page.evaluate(() => (window as any).tachiaiDesktop.keepAwake.set(true));
+      expect(await app.evaluate(({ BrowserWindow, powerSaveBlocker }) => new Promise<number[]>(resolve => {
+        const window = BrowserWindow.getAllWindows()[0], held = () => Array.from({ length: 64 }, (_, id) => id).filter(id => powerSaveBlocker.isStarted(id)).length;
+        const before = held();
+        window.webContents.once('destroyed', () => setImmediate(() => resolve([before, held()])));
+        window.close();
+      }))).toEqual([1, 0]);
+    } finally { await app.close().catch(() => {}); }
+  });
+
   test('runs provider frames at their own origin, served only their frame files', async () => {
     const app = await launch('.', { TACHIAI_DESKTOP_WEB_ROOT: webRoot, TACHIAI_DESKTOP_USER_DATA: userData });
     try {

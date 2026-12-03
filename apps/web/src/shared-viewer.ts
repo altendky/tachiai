@@ -1,5 +1,6 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type TimingCore } from './player';
+import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type Side } from './pair';
 import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } from './quality';
 import { controlDockWidth, reservingPanel, viewerLayout, type ViewerLayout } from './viewer-layout';
@@ -229,6 +230,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     try {
       renderPresentation();
       const state = pair.observe();
+      mediaKeys.sync(state);
       if (state.qualityStore === 'ready') readyResolve();
       else if (state.qualityStore === 'failed') readyReject(new Error('Quality defaults unavailable.'));
     } catch (error) {
@@ -340,6 +342,8 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   element('sources').onclick = () => { void navigation?.sources(); };
   if (bootstrap.picker !== false) element('back').onclick = () => { void back(); };
   element('transport').onclick = () => { if (pair.observe().desiredPlaying) pair.pause(); else void pair.play(); reveal(); };
+  // Media keys use the same transport (viewer-media-keys.ts).
+  const mediaKeys = viewerMediaKeys(pair);
   element('audio').onclick = () => toggle('audio');
   element('timing').onclick = () => toggle('timing');
   element('more').onclick = () => { stopRepeat(); menu = !menu; reveal(); };
@@ -476,6 +480,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       pair.release();
       for (const [value, previous] of touched) for (const [key, handler] of previous) Reflect.set(value, key, handler);
       for (const value of generated) value.remove();
+      mediaKeys.dispose();
       element('viewer').hidden = true;
     },
   };

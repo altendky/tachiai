@@ -220,6 +220,18 @@ test('public links accept surrounding white space and any scheme case but refuse
   })).toEqual([{ kind: 'channel', identity: 'news', intent: 'CHANNEL' }, { kind: 'video', identity: '123', intent: 'VIDEO' }, null, null]);
 });
 
+// Android's TwitchCatalogPublicInput takes video IDs of up to 32 digits, for
+// local import and for lookup alike; the model's parser keeps that limit.
+test('Twitch video links are accepted up to 32 digits, as on Android', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const { localPublicLink, twitchPublicInput } = await import('/harness/src/app-public-links.ts');
+    const { loadAppModel } = await import('/harness/src/app-model-loader.ts');
+    const model = await loadAppModel(), link = (digits: number) => `https://www.twitch.tv/videos/${'9'.repeat(digits)}`;
+    return [(await localPublicLink('twitch', link(32)))?.resource ?? null, (await localPublicLink('twitch', link(33)))?.resource ?? null,
+      twitchPublicInput(model, link(32)) ?? null, twitchPublicInput(model, link(33)) ?? null];
+  })).toEqual([{ kind: 'video', identity: '9'.repeat(32), intent: 'VIDEO' }, null, { kind: 'video', identity: '9'.repeat(32) }, null]);
+});
+
 test('a WireGuard import whose DNS server is not routed through the peer is refused with Android\'s text', async ({ page }) => {
   await page.getByRole('button', { name: 'Routes', exact: true }).click();
   await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();

@@ -1,0 +1,388 @@
+{
+  "function": "feed_waiting_message",
+  "description": "A waiting feed's structured pane text and its English (FeedWaitingMessageTest). The text runner formats `{time:N}` as epoch N in the device's local short time, `{weekday:N}` as its short weekday, and decides \"another local day\" against nowEpochMs; vectors use a UTC test clock. `{title}` is the program title the host adds.",
+  "cases": [
+    {
+      "name": "a known start today counts down",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795228170000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"startsAt","startEpochMs":1795228170000,"remaining":{"kind":"minutes","minutes":30}},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Starts at {time:1795228170000} (in 30 min)."
+    },
+    {
+      "name": "an occurrence start in seconds",
+      "input": {
+        "kind": "occurrence",
+        "startEpochMs": 1795226445000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"startsAt","startEpochMs":1795226445000,"remaining":{"kind":"seconds","seconds":45}},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Starts at {time:1795226445000} (in 45 s)."
+    },
+    {
+      "name": "hours and minutes",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795233900000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {
+          "kind": "startsAt",
+          "startEpochMs": 1795233900000,
+          "remaining": {"kind":"hoursMinutes","hours":2,"minutes":5}
+        },
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Starts at {time:1795233900000} (in 2 h 5 min)."
+    },
+    {
+      "name": "another local day names the weekday",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795309200000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"startsAt","startEpochMs":1795309200000,"remaining":{"kind":"hours","hours":23}},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Starts {weekday:1795309200000} {time:1795309200000} (in 23 h)."
+    },
+    {
+      "name": "a day away counts whole hours",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795320000000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"startsAt","startEpochMs":1795320000000,"remaining":{"kind":"hours","hours":26}},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Starts {weekday:1795320000000} {time:1795320000000} (in 26 h)."
+    },
+    {
+      "name": "a passed start",
+      "input": {
+        "kind": "occurrence",
+        "startEpochMs": 1795226100000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"shouldHaveStarted","startEpochMs":1795226100000},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Should have started at {time:1795226100000}."
+    },
+    {
+      "name": "a start exactly now has passed",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795226400000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"shouldHaveStarted","startEpochMs":1795226400000},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Should have started at {time:1795226400000}."
+    },
+    {
+      "name": "a passed start on the previous day",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795215600000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"shouldHaveStarted","startEpochMs":1795215600000},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Should have started {weekday:1795215600000} {time:1795215600000}."
+    },
+    {
+      "name": "an unknown channel start",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live."
+    },
+    {
+      "name": "an unknown occurrence start",
+      "input": {
+        "kind": "occurrence",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"broadcastWaiting"},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this broadcast to start."
+    },
+    {
+      "name": "a channel not open",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": true
+      },
+      "expected": {
+        "line": {"kind":"channelNotOpen"},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "This channel isn't open for viewing right now. Waiting for it to open."
+    },
+    {
+      "name": "an occurrence ignores not open",
+      "input": {
+        "kind": "occurrence",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": true
+      },
+      "expected": {
+        "line": {"kind":"broadcastWaiting"},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this broadcast to start."
+    },
+    {
+      "name": "the last check is on its own line",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": 1795226340000,
+        "nowEpochMs": 1795226400000,
+        "program": null,
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": null,
+        "lastCheckedEpochMs": 1795226340000,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live.\nLast checked {time:1795226340000}"
+    },
+    {
+      "name": "the next program before the last check",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": 1795226340000,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795228140000,"endEpochMs":1795231740000,"now":false},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": {"kind":"next","startEpochMs":1795228140000,"remaining":{"kind":"minutes","minutes":29}},
+        "lastCheckedEpochMs": 1795226340000,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live.\nNext: {title} at {time:1795228140000} (in 29 min).\nLast checked {time:1795226340000}"
+    },
+    {
+      "name": "the next program on another day",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795309200000,"endEpochMs":1795309260000,"now":false},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": {"kind":"next","startEpochMs":1795309200000,"remaining":{"kind":"hours","hours":23}},
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live.\nNext: {title} {weekday:1795309200000} {time:1795309200000} (in 23 h)."
+    },
+    {
+      "name": "a program scheduled now shows when it ends",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795226340000,"endEpochMs":1795229100000,"now":true},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": {"kind":"scheduledNow","endEpochMs":1795229100000},
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live.\nScheduled now: {title} (until {time:1795229100000})."
+    },
+    {
+      "name": "a program ending on another day names it",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795226340000,"endEpochMs":1795309200000,"now":true},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": {"kind":"scheduledNow","endEpochMs":1795309200000},
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live.\nScheduled now: {title} (until {weekday:1795309200000} {time:1795309200000})."
+    },
+    {
+      "name": "a next program whose start passed is not shown",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795226399999,"endEpochMs":1795226460000,"now":false},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"channelWaiting"},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this channel to go live."
+    },
+    {
+      "name": "an occurrence shows no program",
+      "input": {
+        "kind": "occurrence",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795226460000,"endEpochMs":1795226520000,"now":false},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"broadcastWaiting"},
+        "program": null,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Waiting for this broadcast to start."
+    },
+    {
+      "name": "a provider start keeps its line above the program",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": 1795227000000,
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795227000000,"endEpochMs":1795227060000,"now":false},
+        "notOpen": false
+      },
+      "expected": {
+        "line": {"kind":"startsAt","startEpochMs":1795227000000,"remaining":{"kind":"minutes","minutes":10}},
+        "program": {"kind":"next","startEpochMs":1795227000000,"remaining":{"kind":"minutes","minutes":10}},
+        "lastCheckedEpochMs": null,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "Not live yet. Starts at {time:1795227000000} (in 10 min).\nNext: {title} at {time:1795227000000} (in 10 min)."
+    },
+    {
+      "name": "a not-open channel with a program and last check",
+      "input": {
+        "kind": "channel",
+        "startEpochMs": null,
+        "lastCheckedEpochMs": 1795226400000,
+        "nowEpochMs": 1795226400000,
+        "program": {"startEpochMs":1795226460000,"endEpochMs":1795226520000,"now":false},
+        "notOpen": true
+      },
+      "expected": {
+        "line": {"kind":"channelNotOpen"},
+        "program": {"kind":"next","startEpochMs":1795226460000,"remaining":{"kind":"minutes","minutes":1}},
+        "lastCheckedEpochMs": 1795226400000,
+        "nowEpochMs": 1795226400000
+      },
+      "text": "This channel isn't open for viewing right now. Waiting for it to open.\nNext: {title} at {time:1795226460000} (in 1 min).\nLast checked {time:1795226400000}"
+    }
+  ]
+}

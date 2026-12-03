@@ -1,0 +1,84 @@
+{
+  "function": "waiting_remaining",
+  "description": "Remaining time until a start, rounded up (FeedWaitingMessageTest). `text` is its English.",
+  "cases": [
+    {
+      "name": "1 ms",
+      "input": {"remainingMs":1},
+      "expected": {"kind":"seconds","seconds":1},
+      "text": "1 s"
+    },
+    {
+      "name": "59000 ms",
+      "input": {"remainingMs":59000},
+      "expected": {"kind":"seconds","seconds":59},
+      "text": "59 s"
+    },
+    {
+      "name": "59001 ms",
+      "input": {"remainingMs":59001},
+      "expected": {"kind":"minutes","minutes":1},
+      "text": "1 min"
+    },
+    {
+      "name": "60000 ms",
+      "input": {"remainingMs":60000},
+      "expected": {"kind":"minutes","minutes":1},
+      "text": "1 min"
+    },
+    {
+      "name": "61000 ms",
+      "input": {"remainingMs":61000},
+      "expected": {"kind":"minutes","minutes":2},
+      "text": "2 min"
+    },
+    {
+      "name": "3540000 ms",
+      "input": {"remainingMs":3540000},
+      "expected": {"kind":"minutes","minutes":59},
+      "text": "59 min"
+    },
+    {
+      "name": "3600000 ms",
+      "input": {"remainingMs":3600000},
+      "expected": {"kind":"hours","hours":1},
+      "text": "1 h"
+    },
+    {
+      "name": "3600001 ms",
+      "input": {"remainingMs":3600001},
+      "expected": {"kind":"hoursMinutes","hours":1,"minutes":1},
+      "text": "1 h 1 min"
+    },
+    {
+      "name": "7500000 ms",
+      "input": {"remainingMs":7500000},
+      "expected": {"kind":"hoursMinutes","hours":2,"minutes":5},
+      "text": "2 h 5 min"
+    },
+    {
+      "name": "7200000 ms",
+      "input": {"remainingMs":7200000},
+      "expected": {"kind":"hours","hours":2},
+      "text": "2 h"
+    },
+    {
+      "name": "86400000 ms",
+      "input": {"remainingMs":86400000},
+      "expected": {"kind":"hours","hours":24},
+      "text": "24 h"
+    },
+    {
+      "name": "93600000 ms",
+      "input": {"remainingMs":93600000},
+      "expected": {"kind":"hours","hours":26},
+      "text": "26 h"
+    },
+    {
+      "name": "93600001 ms",
+      "input": {"remainingMs":93600001},
+      "expected": {"kind":"hours","hours":27},
+      "text": "27 h"
+    }
+  ]
+}

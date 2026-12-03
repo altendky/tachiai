@@ -65,6 +65,8 @@ export class DesktopAppRoutes {
   remove(id: string): Promise<AppRouteSummary[]> { return this.call(this.bridge.remove(id)); }
   // A saved route this app can run for playback.
   usable(id: string): boolean { return this.known.some(route => route.id === id && this.offers(route.kind)); }
+  // A saved route's name, once its summary has been read.
+  name(id: string): string | undefined { return this.known.find(route => route.id === id)?.name; }
   // Reports each provider's first route, as Android routes it: the desktop
   // carries one route per provider, so instances that disagree refuse it.
   // Resolves once main has applied it, before any request for those providers.
@@ -78,6 +80,11 @@ export class DesktopAppRoutes {
     const sent = this.bridge.assign(assignments).then(() => {}, () => { if (this.assigned?.key === key) this.assigned = undefined; });
     this.assigned = { key, sent };
     return sent;
+  }
+  // Whether the route last reported for this provider is this saved route,
+  // so main carries its traffic there and nowhere else.
+  carries(service: AppService, routeId: string): boolean {
+    return !!this.assigned && (JSON.parse(this.assigned.key) as Record<AppService, string>)[service] === routeId;
   }
   // Waits until main carries this provider's traffic through this route.
   async ready(service: AppService, routeId: string): Promise<boolean> {

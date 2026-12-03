@@ -30,6 +30,8 @@ export interface AppPlaybackRoutes {
   usable(routeId: string): boolean;
   ready(service: AppService, routeId: string): Promise<boolean>;
   subscribe(changed: () => void): () => void;
+  // Whether this provider's traffic is still reported to this saved route.
+  carries?(service: AppService, routeId: string): boolean;
 }
 
 export class BrowserAppPlayback implements AppPlayback {
@@ -127,7 +129,10 @@ export class BrowserAppPlayback implements AppPlayback {
         const replacement = updated?.find(candidate => appSourceId(candidate) === appSourceId(source));
         // Native public deletion does not revoke an already-running session.
         // A changed captured route/resource or unreadable setup cannot grant IO.
-        if (updated === undefined || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(source.routes) ||
+        // The desktop app routes a provider app-wide, so a feed whose provider
+        // no longer reports its saved route stops rather than go direct.
+        const route = source.routes[0], moved = route !== 'system' && this.routes?.carries?.(source.service, route) === false;
+        if (updated === undefined || moved || replacement && (JSON.stringify(replacement.routes) !== JSON.stringify(source.routes) ||
             JSON.stringify(replacement.resource) !== JSON.stringify(source.resource))) feedOwners.get(appSourceId(source))!.abort();
       }
     };

@@ -540,6 +540,25 @@ continuation tokens over the account bridge. Desktop browses Channels and My
 List through an imported ABEMA route as well as System network; the browser
 build still browses ABEMA only on System network and has no My List.
 
+A Twitch instance whose first route is an imported route uses it on desktop
+([#968](https://github.com/altendky/tachiai/issues/968)) as Android does
+(`AndroidTwitchProviderCatalog`): its account's activation, polling,
+validation and revocation, its Following, Live channels, search and link
+lookup, and its playback all go over that route, with no System network
+fallback. The page's requests reach Twitch's hosts through the app session's
+route dispatcher like ABEMA's; the account also waits for the route before its
+first check and before each request, and a request is refused, not sent,
+while the route is starting, failed or no longer Twitch's. Android binds each
+connection to the instance's route instead. Because desktop carries one route
+per provider for the whole app ([UX-014](ux-variations.md)), a running feed
+whose provider stops reporting its route, such as when its routed instance is
+deleted, stops instead of continuing direct; on Android a running session keeps
+its captured route. The Connection section shows **Connected ·** and the
+route's name, as it shows **Connected · System network**. The browser build has
+no route transport, so there a routed Twitch instance still reads "The
+selected route is unavailable in this browser."; on desktop an instance with
+no route asks "Choose a route to use this provider.", as Android does.
+
 Deleting a Twitch instance on either platform clears its saved authorization
 through Forget ([#924](https://github.com/altendky/tachiai/issues/924)).
 Android invalidates the instance's catalog grant store at once, so a device
@@ -552,8 +571,11 @@ diagnostics and its pending-clear marker keeps the record unreadable, as after
 a failed Forget. As Forget does, Android sends no request and leaves the
 record's Keystore key in place. On desktop the app page runs the instance's
 Forget when it is deleted: it ends a pending activation, clears the record in
-the private database and, when the instance's first route is System network,
-revokes the grant at Twitch. A viewer already running with the deleted
+the private database and revokes the grant at Twitch over the instance's first
+route: System network, or a saved route that still carries Twitch. Deleting the
+only instance on a saved route moves Twitch off that route first, so its
+revocation is refused rather than sent direct and the record is cleared
+locally. A viewer already running with the deleted
 instance's account keeps it until that viewer is released, and the account is
 forgotten then.
 

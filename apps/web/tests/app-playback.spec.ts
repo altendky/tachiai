@@ -198,7 +198,11 @@ test('the desktop app routes each provider by its first route and waits for it b
     calls.source = { ...config.providers[1].streams[2], instanceId: config.providers[1].id, service: 'twitch', providerName: 'Twitch', routes: [route] };
     calls.browser = new BrowserAppPlayback(accounts);
     calls.desktop = new BrowserAppPlayback(accounts, routes);
-    void bootApp(new BrowserAppPlayback(accounts, routes));
+    calls.app = new BrowserAppPlayback(accounts, routes);
+    // Deleting the routed Twitch instance moves Twitch back to System network.
+    calls.unrouted = () => { routes.assign(config.providers.map(provider => provider.service === 'twitch' ? { ...provider, routes: ['system'] } : provider));
+      calls.app.configChanged([calls.source]); };
+    void bootApp(calls.app);
   ` }));
   await page.goto('app.html');
   await page.waitForFunction(() => (window as any).ownedDesktopRoutes?.desktop);
@@ -214,12 +218,16 @@ test('the desktop app routes each provider by its first route and waits for it b
     catch { return 'refused'; } })).toBe('refused');
   await expect(page.locator('#watch')).toBeEnabled(); await page.locator('#watch').click();
   await expect.poll(() => page.evaluate(() => { const videos = [...document.querySelectorAll('video')]; return videos.length === 2 && videos.every(video => video.currentTime > .2 && !video.paused); }), { timeout: 15000 }).toBe(true);
+  // Once Twitch is no longer carried by the feeds' route, they stop rather than go direct.
+  await page.evaluate(() => (window as any).ownedDesktopRoutes.unrouted());
+  await expect(page.locator('video')).toHaveCount(0);
   if (!await page.locator('#sources').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
-  await page.locator('#sources').click(); await expect(page.locator('video')).toHaveCount(0);
+  await page.locator('#sources').click(); await expect(page.locator('#watch')).toBeVisible();
   const events: string[] = await page.evaluate(() => (window as any).ownedDesktopRoutes.events);
   const route = await page.evaluate(() => (window as any).ownedDesktopRoutes.route);
   expect(events.filter(event => event.startsWith('assign'))).toEqual([
-    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`]);
+    `assign {"abema":"system","twitch":"${route}"}`, 'assign {"abema":"system","twitch":"conflict"}', `assign {"abema":"system","twitch":"${route}"}`,
+    'assign {"abema":"system","twitch":"system"}']);
   expect(events.filter(event => event.startsWith('ready'))).toEqual(['ready twitch true']);
   expect(events.indexOf('ready twitch true')).toBeLessThan(events.indexOf('media'));
 });

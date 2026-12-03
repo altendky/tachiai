@@ -365,4 +365,39 @@ test.describe('desktop routes', () => {
       proxy.close(); direct.server.close();
     }
   });
+
+  test('a routed Twitch goes only through its route and is refused, never sent direct, while that route is down', async () => {
+    test.skip(!existsSync(sidecar) || !existsSync(dispatcher), 'Build the route processes first (npm run build:sidecar)');
+    const proxy = upstream();
+    const proxyPort = await listen(proxy.server);
+    const app = await launch(userData, { fixture: true });
+    try {
+      const page = await ready(app);
+      await expect(page.locator('#app-source-list input').first()).toBeAttached();
+      const added = await bridge(page, 'add', 'Fixture', `http://127.0.0.1:${proxyPort}`) as any;
+      const id = added.value[0].id;
+      expect(await bridge(page, 'assign', { abema: 'system', twitch: id })).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
+      expect(await bridge(page, 'ready', 'abema', id)).toEqual({ ok: false });
+      const twitch = 'https://owned-twitch.localhost/route-check';
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-twitch.localhost:443 HTTP/1.1']);
+      // ABEMA stays on the system network: its host never reaches Twitch's route.
+      expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
+      expect(proxy.seen).toHaveLength(1);
+      // A dead route refuses Twitch rather than send it over the system network.
+      const [pid] = childPids(app, 'route-sidecar');
+      process.kill(pid, 'SIGKILL');
+      await expect.poll(() => childPids(app, 'route-sidecar')).toEqual([]);
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(1);
+      // Retrying the route carries Twitch through it again.
+      expect(await bridge(page, 'ready', 'twitch', id)).toEqual({ ok: true });
+      expect(await routedFetch(app, twitch)).toBe('failed');
+      expect(proxy.seen).toHaveLength(2);
+    } finally {
+      await app.close().catch(() => {});
+      proxy.close();
+    }
+  });
 });

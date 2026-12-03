@@ -1,114 +1,70 @@
-// Android's feed failure reasons, their pane text and recovery actions
-// (PrototypeFeedFailure.kt, FeedRecovery.kt, ChannelNotAiringMessage.kt).
-// Only closed reasons and bounded numbers; never URLs, tokens or provider text.
+import type { FeedFailure, FeedFailureLatchEvent, FeedFailureLatchState, FeedFailureReason as CoreFeedFailureReason,
+  PlayerFailureCategory } from '../../../build/core/web/tachiai_core_web.js';
+import type { TimingCore } from './player';
 
-export type FeedFailureReason = 'login-missing' | 'login-expired' | 'login-unavailable' | 'login-rejected' |
-  'abema-account-unavailable' | 'catalog-connection-required' | 'catalog-unavailable' | 'catalog-rate-limited' |
-  'media-not-found' | 'http-rejected' | 'network-failed' | 'network-security-failed' | 'route-failed' |
-  'route-switching' | 'routes-exhausted' | 'media-blocked' | 'media-approval-required' | 'unsupported-media' |
-  'license-failed' | 'preparation-timeout' | 'preparation-failed' | 'channel-not-airing' | 'channel-not-open' |
-  'not-live-yet' | 'player-failed' | 'replay-ended' | 'broadcast-ended' | 'playback-limit' | 'live-position-failed' |
-  'live-window-expired' | 'original-player-not-paused' | 'cleanup-failed' | 'stopped';
+// The web's names for the shared core's feed failure reasons (#991). The core
+// decides recovery actions, messages, which cause wins and waiting; this maps
+// the web's closed, kebab-case classification onto its records. Only closed
+// reasons and bounded numbers; never URLs, tokens or provider text.
 
-// Android's exact texts, in its order. One sentence per line where Android
-// breaks them, to stay readable beside a floating feed.
-export const FEED_FAILURE_TEXT: Readonly<Record<FeedFailureReason, string>> = {
-  'login-missing': 'No saved Twitch login is available. Connect in Providers → Twitch.',
-  'login-expired': 'The saved Twitch login expired. Reconnect in Providers → Twitch.',
-  'login-unavailable': 'The saved Twitch login could not be read. Reconnect in Providers → Twitch.',
-  'login-rejected': 'Twitch rejected the saved login. Reconnect in Providers → Twitch.',
-  'abema-account-unavailable': 'The saved ABEMA account is unavailable. Open ABEMA account in Providers to check the connection.',
-  'catalog-connection-required': 'Connect or reconnect the Twitch account in Providers.',
-  'catalog-unavailable': 'Twitch channel discovery is unavailable. Check its connection in Providers.',
-  'catalog-rate-limited': 'Twitch channel discovery is rate limited. Try again later.',
-  'media-not-found': 'The stream could not be found. A live channel may be offline.',
-  'http-rejected': 'The provider rejected a playback request.',
-  'network-failed': 'A playback network request failed. Check your connection.',
-  'network-security-failed': 'A secure playback connection could not be established.',
-  'route-failed': 'The selected route could not be prepared.',
-  'route-switching': 'Switching to another configured route.',
-  'routes-exhausted': 'No configured route is working.',
-  'media-blocked': 'A media destination was blocked by this prototype\'s network policy.',
-  'media-approval-required': 'A new media destination is blocked pending approval.',
-  'unsupported-media': 'This prototype cannot play the media format or provider configuration.',
-  'license-failed': 'The video license could not be prepared.',
-  'preparation-timeout': 'The feed did not finish preparing in time.',
-  'preparation-failed': 'The provider could not prepare this feed.',
-  'channel-not-airing': 'This channel isn\'t showing a program Tachiai can play right now.\n' +
-    'It may be between broadcasts. Try again when the program starts.',
-  'channel-not-open': 'This channel isn\'t open for viewing right now.\n' +
-    'It may be between broadcasts. Try again when the program starts.',
-  'not-live-yet': 'This show hasn\'t started yet.',
-  'player-failed': 'The video player could not continue.',
-  'replay-ended': 'This replay has ended.',
-  'broadcast-ended': 'This broadcast has ended.',
-  'playback-limit': 'A playback time or media size limit was reached.',
-  'live-position-failed': 'The current live position could not be prepared.',
-  'live-window-expired': 'The live position is outside or missing from the current window.',
-  'original-player-not-paused': 'The original provider player could not be paused.',
-  'cleanup-failed': 'Playback could not be safely stopped. Close and reopen Tachiai.',
-  'stopped': 'Playback stopped.',
-};
+export type { FeedFailure };
+
+type Kebab<S extends string> = S extends `${infer Head}${infer Tail}` ?
+  `${Head extends Lowercase<Head> ? Head : `-${Lowercase<Head>}`}${Kebab<Tail>}` : S;
+export type FeedFailureReason = Kebab<CoreFeedFailureReason>;
+
+// A closed list must name every member of its type (checked at compile time).
+const closed = <T extends string>() => <const U extends readonly T[]>(values: [T] extends [U[number]] ? U : never): readonly T[] => values;
+export const FEED_FAILURE_REASONS = closed<FeedFailureReason>()(['login-missing', 'login-expired', 'login-unavailable',
+  'login-rejected', 'abema-account-unavailable', 'catalog-connection-required', 'catalog-unavailable', 'catalog-rate-limited',
+  'media-not-found', 'http-rejected', 'network-failed', 'network-security-failed', 'route-failed', 'route-switching',
+  'routes-exhausted', 'media-blocked', 'media-approval-required', 'unsupported-media', 'license-failed', 'preparation-timeout',
+  'preparation-failed', 'channel-not-airing', 'channel-not-open', 'not-live-yet', 'player-failed', 'replay-ended',
+  'broadcast-ended', 'playback-limit', 'live-position-failed', 'live-window-expired', 'original-player-not-paused',
+  'cleanup-failed', 'stopped', 'provider-removed', 'stream-removed']);
 export const feedFailureReason = (value: unknown): FeedFailureReason | undefined =>
-  typeof value === 'string' && Object.hasOwn(FEED_FAILURE_TEXT, value) ? value as FeedFailureReason : undefined;
+  typeof value === 'string' && (FEED_FAILURE_REASONS as readonly string[]).includes(value) ? value as FeedFailureReason : undefined;
 
-// Year 5138; Android's MAX_SCHEDULED_START_EPOCH_MS.
+export const coreFeedReason = (reason: FeedFailureReason): CoreFeedFailureReason =>
+  reason.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as CoreFeedFailureReason;
+export const webFeedReason = (reason: CoreFeedFailureReason): FeedFailureReason =>
+  reason.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`) as FeedFailureReason;
+
+export const PLAYER_FAILURE_CATEGORIES = closed<PlayerFailureCategory>()(['unspecified', 'remote', 'behindLiveWindow', 'timeout',
+  'ioUnspecified', 'ioConnectionFailed', 'ioConnectionTimeout', 'other']);
+
+// The core's MAX_SCHEDULED_START_EPOCH_MS (year 5138), for untrusted values.
 export const MAX_SCHEDULED_START_MS = 99_999_999_999_000;
 export const scheduledStart = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_SCHEDULED_START_MS ? value : undefined;
 
-// playerCode is Android's player error code. The web never reports one: its
-// SDK's codes mean different things, so they stay in the Status panel only.
-export interface FeedFailure {
-  readonly reason: FeedFailureReason;
-  readonly httpStatus?: number;
-  readonly playerCode?: number;
-  // A provider's scheduled start for a show that isn't live yet (#587).
-  readonly scheduledStartMs?: number;
-}
+// A core failure record with only the given fields.
+export const feedFailure = (reason: CoreFeedFailureReason, fields: Partial<FeedFailure> = {}): FeedFailure =>
+  ({ reason, httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null, ...fields });
 
-export function feedFailureMessage(failure: FeedFailure): string {
-  let text = FEED_FAILURE_TEXT[failure.reason];
-  if (failure.httpStatus !== undefined) text += ` HTTP ${failure.httpStatus}.`;
-  if (failure.playerCode !== undefined) text += ` Player error ${failure.playerCode}.`;
-  return text;
-}
+// One failure a feed observed, in order, for the core's failure latch
+// (Android's PrototypeFeedFailureLatch): an observation during preparation or
+// playback, an explicit terminal failure, or a fallback kept only when nothing
+// else was observed.
+export type FeedObservationKind = 'remember' | 'terminal' | 'fallback';
+export interface FeedObservation<T> { readonly kind: FeedObservationKind; readonly failure: T }
 
-export function feedViewerMessage(failure: FeedFailure): string {
-  if (failure.reason === 'player-failed' && failure.playerCode === 1002) return 'Playback fell behind live.';
-  if (failure.reason === 'network-failed') return 'Playback connection interrupted.';
-  return feedFailureMessage(failure);
-}
-
-export type FeedRecoveryAction = 'Go live' | 'Retry' | 'Check connection' | 'Play again' | 'Check now';
-
-// A user-requested fresh attempt still passes normal account, route and media
-// admission; refusal, policy, licensing and unsafe cleanup offer no action.
-export function feedRecoveryAction(failure: FeedFailure): FeedRecoveryAction | undefined {
-  const status = failure.httpStatus;
-  if (status === 401 || status === 403) return undefined;
-  switch (failure.reason) {
-    case 'abema-account-unavailable': return 'Check connection';
-    case 'replay-ended': return 'Play again';
-    case 'broadcast-ended': return 'Retry';
-    case 'not-live-yet': return 'Check now';
-    case 'live-window-expired': return 'Go live';
-    case 'player-failed':
-      if (failure.playerCode === 1002) return 'Go live';
-      return failure.playerCode === undefined || [1000, 1001, 1003, 2000, 2001, 2002].includes(failure.playerCode) ? 'Retry' : undefined;
-    case 'network-failed': case 'network-security-failed': case 'preparation-timeout': case 'live-position-failed':
-    case 'media-not-found': case 'catalog-rate-limited': case 'channel-not-airing': case 'channel-not-open':
-    case 'route-switching': case 'routes-exhausted': return 'Retry';
-    case 'http-rejected': return status === 408 || status === 429 || status !== undefined && status >= 500 && status <= 599 ? 'Retry' : undefined;
-    default: return undefined;
+// The observation a feed reports: the latch's reported slot, traced back to
+// the observation that filled it. Undefined before any observation.
+export function reportedObservation<T>(core: TimingCore, observations: readonly FeedObservation<T>[],
+  feed: (value: T) => FeedFailure): T | undefined {
+  let state: FeedFailureLatchState | null = null;
+  const filled: Partial<Record<'first' | 'terminal' | 'specific', number>> = {};
+  for (const [index, observation] of observations.entries()) {
+    const failure = feed(observation.failure);
+    const event: FeedFailureLatchEvent = observation.kind === 'remember' ? { kind: 'remember', failure } :
+      observation.kind === 'fallback' ? { kind: 'rememberFallbackIfEmpty', failure } :
+        { kind: 'rememberTerminal', failure, fromInactivePlayerBudget: false };
+    const next = core.feedFailureLatchApply(state, [event]);
+    for (const slot of ['first', 'terminal', 'specific'] as const)
+      if (JSON.stringify(next[slot]) !== JSON.stringify(state?.[slot] ?? null)) filled[slot] = index;
+    state = next;
   }
-}
-
-export interface ClockFormat { timeZone?: string; locale?: string }
-
-// An off-air refusal looks identical after every Retry (#557), so it names when
-// it was last checked. Seconds make a quick repeat visibly different.
-export function channelNotAiringMessage(failure: FeedFailure, checkedAtMs: number, format: ClockFormat = {}): string {
-  const time = new Intl.DateTimeFormat(format.locale, { timeStyle: 'medium', timeZone: format.timeZone }).format(checkedAtMs);
-  return `${feedViewerMessage(failure)}\nLast checked at ${time}.`;
+  const slot = state?.reported, index = slot ? filled[slot] : undefined;
+  return index === undefined ? undefined : observations[index].failure;
 }

@@ -175,7 +175,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       const label = fixtures.find((source) => source.id === state.selected[side])?.label ?? side;
       element(`chip-${side}`).textContent = `${side} · ${label}`;
       // Android's feed message and recovery action (#971); the action names its feed.
-      const view = feedPane({ ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
+      const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
         notAiringCheckedAt: state.notAiringCheckedAt[side] }, Date.now());
       element(`message-${side}`).hidden = view.hidden;

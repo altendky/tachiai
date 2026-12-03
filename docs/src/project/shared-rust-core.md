@@ -362,9 +362,13 @@ by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
 `START_OVER_MS`, which is beyond the safe-integer range. Its Advance and Mark
 (#973) take their plans, the marks and the Mark line from the core as well:
 `pair.ts` samples both feeds, dispatches the planned targets and keeps the
-marks' state, and `timing-text.ts` renders the Mark line. Its pair offset
-session still uses its own port (`pair-offset.ts`); the JavaScript runner
-already executes those vectors.
+marks' state, and `timing-text.ts` renders the Mark line. Its moved-feed
+recovery takes the deviation guard's rules from the core
+(`pair_offset_deviation_apply`, wrapped by `PairOffsetDeviationGuard` in
+`pair-offset.ts` as Android wraps it), and `pair.ts` feeds it both feeds'
+samples. Its pair offset session still uses its own port (`pair-offset.ts`),
+including the recovery's plan and English; the JavaScript runner already
+executes those vectors.
 
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and

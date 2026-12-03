@@ -839,10 +839,29 @@ last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window
 end, since its observations carry no continuous live offset, and it has no
 playback-speed or advertisement check. The web viewer has no timeline
-evidence, moved-feed recovery or building delay, so it never creates a
+evidence or building delay, so it never creates a
 correspondence or restores marked timestamps: a Mark's alignment is saved as
 the seconds offset alone, as an Advance is. Android's Offset state
 description is exposed as `aria-description`.
+
+Both platforms recover a settled, enabled offset after a feed moved on its own
+with the shared core's deviation guard (`pair_offset_deviation_apply`, #973),
+restore it through the same marked alignment and show "Alignment restored
+after a feed moved on its own; it remains an estimate." The guard's inputs
+differ. The web samples both feeds whenever a player reports a change
+(`timeupdate` and similar events, a few times a second while playing), where
+Android samples on its viewer poll. A browser live feed reports only its
+distance behind its window end, never a continuous live offset, so the web
+always applies the 10 s threshold to a live feed; a replay's position is
+exact on both. The web reports no advertisements, so a feed is never
+excluded for one. Its playback intent revision is the viewer's play
+generation (every Play, Pause and timing hold), and its settlement revision
+counts each finished Timing adjustment and transport move, standing in for
+Android's playback intent and timing settlement revisions. Android stops the
+guard while its activity is in the background and playback is held; a
+browser feed can keep playing in a hidden tab, and the guard keeps running
+with it. The web does not log the recovery, where Android logs
+`timing=OFFSET_RECOVERY`.
 
 Timing's Advance and Mark (#973) take their plans, the marks and the Mark
 line from the shared core on both platforms (`relative_nudge_plan`,

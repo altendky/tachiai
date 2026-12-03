@@ -1,9 +1,9 @@
 @import './pair-style.css';
 
-.tachiai-app { --gold: #e6b866; --on-primary: #302200; --background: #171a1c; --surface: #30383a; --text: #e8ecee; --muted: #bac7c4; --outline: #83938f; min-height: 100dvh; font-size: 16px; background: var(--background); color: var(--text); }
+.tachiai-app { --gold: #e6b866; --on-primary: #302200; --background: #171a1c; --surface: #30383a; --text: #e8ecee; --muted: #bac7c4; --outline: #83938f; --error: #ffb4ab; --inverse: #e8ecee; --on-inverse: #2d3133; --inverse-gold: #795900; min-height: 100dvh; font-size: 16px; background: var(--background); color: var(--text); }
 @media (prefers-color-scheme: light) {
   :root:has(.tachiai-app) { color-scheme: light; background: #faf8f3; }
-  .tachiai-app { --gold: #795900; --on-primary: #fff; --background: #faf8f3; --surface: #eee8dd; --text: #202628; --muted: #54615d; --outline: #7b8580; }
+  .tachiai-app { --gold: #795900; --on-primary: #fff; --background: #faf8f3; --surface: #eee8dd; --text: #202628; --muted: #54615d; --outline: #7b8580; --error: #ba1a1a; --inverse: #2d3133; --on-inverse: #eff1f1; --inverse-gold: #e6b866; }
 }
 .tachiai-app button { background: transparent; border: 1px solid var(--outline); border-radius: 10px; color: inherit; cursor: pointer; }
 .tachiai-app button:hover:not(:disabled) { background: var(--surface); }
@@ -93,7 +93,7 @@
 .tachiai-app dialog { color: inherit; background: var(--surface); border: 1px solid var(--outline); border-radius: 18px; width: min(480px, calc(100vw - 32px)); padding: 24px; }
 .tachiai-app dialog::backdrop { background: #0009; }
 .tachiai-app dialog h2 { margin: 0 0 16px; font-size: 1.25rem; }
-.tachiai-app dialog p { line-height: 1.5; }
+.tachiai-app dialog p { line-height: 1.5; white-space: pre-line; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 .name-field { display: flex; flex-direction: column; align-items: stretch; padding: 0; }
 .name-field input { background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; min-height: 52px; padding: 12px; font: inherit; width: 100%; }
@@ -104,7 +104,7 @@
 .discovery-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 12px 0; }
 .discovery-controls [role="tablist"] { flex-basis: 100%; display: flex; gap: 8px; }
 .discovery-controls [aria-selected="true"] { color: var(--gold); border-color: var(--gold); }
-.discovery-controls label { display: flex; flex: 1; flex-direction: column; align-items: stretch; padding: 0; gap: 4px; }
+.discovery-controls :is(label, .search-field) { display: flex; flex: 1; flex-direction: column; align-items: stretch; padding: 0; gap: 4px; }
 .discovery-controls input { min-height: 48px; font: inherit; padding: 8px; background: var(--background); color: inherit; border: 1px solid var(--outline); border-radius: 8px; }
 .tachiai-app :is(#panel-body, #more-menu, #viewer-notice) { background: var(--surface); color: var(--text); }
 .tachiai-app .message { color: #e8ecee; }
@@ -112,3 +112,38 @@
 .tachiai-app .overlay-bar button:hover:not(:disabled) { background: rgb(255 255 255 / 12%); }
 .account-progress { flex: none; width: 16px; height: 16px; border: 2px solid var(--muted); border-top-color: var(--gold); border-radius: 50%; animation: account-progress 1s linear infinite; }
 @keyframes account-progress { to { transform: rotate(360deg); } }
+/* Android's SettingsSection status: one line beside the heading (Connection's route startup). */
+.section-heading .section-status { flex: 2; min-width: 0; color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.section-heading:has(.section-status) h2 { flex: 1; }
+.route-missing { color: var(--error) !important; }
+.app-menu .menu-divided { border-top: 1px solid var(--outline); border-radius: 0 0 8px 8px; }
+.tachiai-app .add-route { min-height: 40px; padding: 0 16px; }
+.section-heading .compact-action { display: inline-flex; align-items: center; gap: 4px; }
+/* Configured rows: a browsable title and details form one target, as catalog rows. */
+.configured-row { min-height: 72px; border-bottom: 1px solid var(--outline); }
+.tachiai-app .configured-row button.row-copy { min-height: 48px; padding: 8px 0; border: 0; border-radius: 8px; font: inherit; text-align: left; }
+.configured-row .row-copy > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.tachiai-app :is(.configured-row, .settings-row) .icon-button { display: inline-flex; align-items: center; justify-content: center; }
+/* Find streams: a reserved access icon slot on each tab, and Search inside its field. */
+.tab-access { display: inline-block; min-width: 1.2em; text-align: right; color: var(--muted); }
+.discovery-controls [role="tablist"] { overflow-x: auto; }
+.discovery-controls [role="tab"] { flex: none; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+.discovery-controls .search-box { display: flex; align-items: center; border: 1px solid var(--outline); border-radius: 8px; background: var(--background); }
+.discovery-controls .search-box input { flex: 1; min-width: 0; border: 0; background: transparent; }
+.discovery-controls .search-box input:focus-visible { outline: 2px solid var(--gold); }
+.discovery-header { display: flex; align-items: center; gap: 4px; margin: 8px 0; }
+#app-settings .discovery-header h3 { margin: 0; flex: 1; }
+/* Android's top progress bar and bottom snackbar overlay the page. */
+.discovery-progress { position: fixed; z-index: 4; top: 0; left: 16px; right: 16px; height: 4px; overflow: hidden; background: var(--surface); }
+.discovery-progress::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; background: var(--gold); animation: discovery-progress 1.2s ease-in-out infinite; }
+@keyframes discovery-progress { from { left: -40%; } to { left: 100%; } }
+.snackbar { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: 16px; max-width: 600px; margin: 0 auto; padding: 6px 8px 6px 16px; border-radius: 4px;
+  background: var(--inverse); color: var(--on-inverse); box-shadow: 0 4px 12px #0006; }
+#app-settings .snackbar p { margin: 8px 0 0; user-select: text; }
+.snackbar-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.tachiai-app .snackbar .text-button { color: var(--inverse-gold); }
+.tachiai-app .snackbar .icon-button { color: inherit; width: 40px; height: 40px; min-width: 40px; }
+/* Routes: a setup button with its steps in Info. */
+.setup-row { display: flex; align-items: center; gap: 8px; align-self: stretch; }
+.tachiai-app .setup-row > button:first-child { flex: 1; background: var(--gold); color: var(--on-primary); border-color: var(--gold); border-radius: 999px; font-weight: 650; padding: .55rem 1rem; }
+.tachiai-app .button-stack > button.text-button { background: transparent; color: var(--gold); border-color: transparent; font-weight: 500; }

@@ -40,7 +40,7 @@ test('a removed A/B choice empties its slot and is saved, so Watch is never bloc
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure ABEMA', exact: true }).click();
   await page.getByRole('button', { name: 'Remove ABEMA · News · Live', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('dialog').getByRole('button', { name: /^Confirm remove / }).click(); await expect(page.getByRole('dialog')).toBeHidden();
   expect((await setup(page)).assignments.A).toBeNull();
   await page.getByRole('button', { name: 'Back to providers', exact: true }).click();
   await page.getByRole('button', { name: 'Back to streams', exact: true }).click();

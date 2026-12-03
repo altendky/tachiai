@@ -125,6 +125,8 @@ functions! {
     startup_rejection_retryable(rejection);
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
+    picker_legacy_twitch_live(instance, stream, resource);
+    configured_legacy_id(instance_id, source);
     picker_collection_episodes(resource);
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);

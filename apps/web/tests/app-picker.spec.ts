@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { saveStreams, SAVED_STREAMS, withSavedStreams } from './app-saved-streams';
 import { PICKER_SELECTION_TEXT, pickerStatusLines, type PickerSelectionFailure, type PickerStatus } from '../src/app-picker';
 import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
-import { configuredLegacyId } from '../src/app-legacy-sources';
 
 // The picker's selection, Watch gating, startup and recovery states match
 // Android's PrototypeSourcePicker and PrototypeActivity (#967). Its rules are
@@ -69,21 +68,14 @@ test('a saved Twitch login channel cannot play, as on Android; an offline one is
   await expect(selection(page)).toHaveText('A selected item is not available now. It stays configured for later.'); await expect(watch(page)).toBeDisabled();
 });
 
-test('built-in Twitch live entries keep Android\'s per-instance identities', () => {
-  // Java's UUID.nameUUIDFromBytes, as Android's configuredLegacyId derives them.
-  expect(['TWITCH_LIVE', 'TWITCH_CHILLHOP_LIVE', 'TWITCH_VIRTUAL_JAPAN_LIVE', 'TWITCH_REPLAY'].map(name => configuredLegacyId('00000000-0000-0000-0000-000000000002', name)))
-    .toEqual(['2c20ce41-4509-3e0e-9fb0-70b587271f95', '34dea2b1-eefd-3337-a9d1-b9171cd0cdae', '4b8ebc48-a448-39fd-be0f-02aaee86a7da', 'a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09']);
-  expect(configuredLegacyId('00000000-0000-0000-0000-000000000001', 'TWITCH_LIVE')).toBe('e967c77f-b17f-3b93-9d56-8718369c23e7');
-  expect(configuredLegacyId('00000000-0000-0000-0000-000000000001', 'ABEMA_LIVE')).toBe('75bd57ba-c5fc-3463-bd77-095104506aa6');
-});
-
 test('reading the setup drops built-in Twitch live entries once, emptying a choice of one, as Android does', async ({ page }) => {
   const other = '12345678-1234-4234-8234-123456789abc';
   await page.goto('app.html'); await saveStreams(page);
   // A setup saved before this rule: the built-in Izgonnabemei (feed B) and
   // Chillhop entries, and a second instance's own built-in entry.
-  const legacy = { izgonnabemei: configuredLegacyId('00000000-0000-0000-0000-000000000002', 'TWITCH_LIVE'),
-    chillhop: configuredLegacyId('00000000-0000-0000-0000-000000000002', 'TWITCH_CHILLHOP_LIVE'), other: configuredLegacyId(other, 'TWITCH_VIRTUAL_JAPAN_LIVE') };
+  // Android's configuredLegacyId for each (conformance/picker/configured-legacy-id.json).
+  const legacy = { izgonnabemei: '2c20ce41-4509-3e0e-9fb0-70b587271f95', chillhop: '34dea2b1-eefd-3337-a9d1-b9171cd0cdae',
+    other: 'e260206e-6ed7-3c86-9ef6-3ad206a2593b' };
   await page.evaluate(({ legacy, other }) => new Promise<void>(resolve => {
     const open = indexedDB.open('tachiai-app-public', 1); open.onsuccess = () => {
       const db = open.result, tx = db.transaction('setup', 'readwrite'), store = tx.objectStore('setup'), read = store.get('config');

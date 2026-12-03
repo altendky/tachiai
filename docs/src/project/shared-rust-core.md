@@ -7,8 +7,10 @@ It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module, and by the web interface's owned-media seek
 commands. The second is the [feed-failure engine](#feed-failures), which
 Android uses for its feed failures, waiting, automatic feed recovery and ended
-feeds, and the web viewer for its feed failures and waiting. The core does not own players, accounts, routes, networking, secrets,
-persistence or a user interface.
+feeds, and the web viewer for its feed failures and waiting. The third is
+[catalog paging](#catalog-paging), which Android's Find streams uses. The core
+does not own players, accounts, routes, networking, secrets, persistence or a
+user interface.
 
 ## Direction
 
@@ -264,6 +266,50 @@ reasons and its observed failures onto the core's records and latch,
 `pair.ts` keeps each feed's waiting state, and `feed-text.ts` renders the
 structured messages with `Intl`. Its text test renders every text vector
 (`app-feed-states.spec.ts`).
+
+## Catalog paging
+
+`packages/core/src/catalog` holds the Find streams listing rules (#991
+phase 3), ported from Android's `StreamManagementController` with its tests
+turned into vectors under `conformance/catalog`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
+| Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
+| Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
+
+- **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
+  identity and intent, exactly. A listing shows each key once; a page adds its
+  new keys after the shown ones, and a repeated key keeps its first place and
+  row.
+- **The 500-result rule.** A listing shows at most 500 entries. More than
+  500, or exactly 500 with another page, is truncated: the first 500 stay and
+  no continuation is offered.
+- **Continuations.** A page whose next continuation is the one its request
+  sent is refused as a temporary failure.
+- **Rebuilds.** A provider may discard the shown listing's continuation, as
+  Android's adapters do when another query or lookup runs. More then reads
+  the listing again from its first page until it lists more than was shown,
+  ends or is truncated; the shown rows stay meanwhile. A rebuild refuses a
+  continuation it received before and stops after 500 pages. An entry repeated
+  across its pages keeps its place and takes the later row.
+- **Failures** keep the shown entries, except lost access and a refused
+  continuation of the shown listing (`InvalidInput` with a cursor, outside a
+  rebuild). Those clear every listing, Back step and kept tab listing.
+- **Navigation.** At most 8 child lists stack. Choosing the shown tab again,
+  outside a child list or lookup and when not loading, reloads it. Leaving a
+  tab keeps its own listing: the first Back step under a child list,
+  otherwise the shown listing unless it is still loading with nothing shown.
+  The 17 most recently kept tab listings remain.
+
+Hosts keep the entries, frames and requests. Each call passes the keys of the
+shown listing (Android builds the state from its snapshot each time); a
+`listed` outcome names each entry by its source (`previous` or `page` with an
+index), and navigation outcomes name the tab listings to keep and forget. Tab
+ids are the host's own (`@all` is Android's All tab). The web's Find streams
+(`app-discovery.ts`) still has its own copy of these rules; its switch follows
+[#1017](https://github.com/altendky/tachiai/pull/1017).
 
 ## Behavior and platform boundary
 

@@ -5,7 +5,7 @@ import { admittedTwitchAppApi, TwitchAppAccount, type TwitchAppAccountObservatio
 import { createClosedBrowserFetch } from './twitch-transport';
 import { TwitchAppAccountStore, type TwitchAppAccountStorage } from './twitch-app-account-store';
 import { TwitchAppCatalog, type TwitchAppQuery } from './twitch-app-catalog';
-import { AbemaAppCatalog, type AbemaAppChannelQuery } from './abema-app-catalog';
+import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from './abema-app-catalog';
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { localPublicLink } from './app-public-links';
 
@@ -30,7 +30,9 @@ export class BrowserAppAccounts implements AppAccounts {
   private readonly store: TwitchAppAccountStorage;
   private readonly entries = new Map<string, { account: TwitchAppAccount; off: () => void; routes: string }>();
   private readonly providers = new Map<string, AppProvider>();
-  private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string; verified: boolean }>();
+  // An ABEMA instance's public catalog, and whether its route has carried a
+  // provider read yet: the route startup status Connection shows.
+  private readonly abema = new Map<string, { catalog: AbemaAppCatalog; series: AbemaAppSeriesCatalog; routes: string; state: 'idle' | 'trying' | 'verified' | 'failed' }>();
   private readonly listeners = new Set<() => void>();
   private readonly retained = new Map<TwitchAppAccount, number>();
   private readonly detached = new Map<TwitchAppAccount, string>();
@@ -79,7 +81,7 @@ export class BrowserAppAccounts implements AppAccounts {
       if (provider?.service !== 'abema' || entry.routes !== JSON.stringify(provider.routes)) { entry.catalog.close(); entry.series.close(); this.abema.delete(id); }
     }
     for (const provider of this.providers.values()) if (provider.service === 'abema' && (provider.routes[0] === 'system' || !!this.dependencies.routes && provider.routes.length > 0) && !this.abema.has(provider.id))
-      this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), series: new AbemaAppSeriesCatalog(), routes: JSON.stringify(provider.routes), verified: false });
+      this.abema.set(provider.id, { catalog: new AbemaAppCatalog(), series: new AbemaAppSeriesCatalog(), routes: JSON.stringify(provider.routes), state: 'idle' });
     const prior = new Map<string, Promise<void>>();
     for (const [id, entry] of this.entries) {
       if (!this.providers.has(id)) {
@@ -179,9 +181,23 @@ export class BrowserAppAccounts implements AppAccounts {
       canCancel: route && (!!value.challenge || ['restoring', 'requesting', 'polling', 'checking'].includes(value.state)),
       ...(route && value.challenge ? { challenge: { code: value.challenge.userCode, url: value.challenge.verificationUri } } : {}) };
   }
+  // Android's route startup status under Connection (providerStartupStatus).
+  // Only the first route is tried here, so a failure with later routes reads
+  // as Android's stopped startup, not as every route failing.
   connectionStatus(provider: AppProvider) {
-    return provider.service === 'abema' ? this.abema.get(provider.id)?.verified && provider.routes[0] === 'system' ? 'Connected · System network' : 'Not verified' :
-      this.observe(provider)?.connected ? `Connected · ${this.routeName(provider.routes[0])}` : 'Not verified';
+    const count = provider.routes.length;
+    if (!count) return 'Choose a route';
+    if (!this.admitted) return 'Waiting for route';
+    const route = this.routeName(provider.routes[0]), trying = `Trying 1 of ${count} · ${route}`, failed = count > 1 ? 'Connection stopped' : 'All configured routes failed';
+    if (provider.service === 'abema') {
+      const entry = this.abema.get(provider.id);
+      if (!entry || !this.abemaRoute(provider)) return failed;
+      return { idle: 'Waiting for route', trying, verified: `Using ${route}`, failed }[entry.state];
+    }
+    if (this.twitchRoute(provider) === undefined) return failed;
+    const value = this.entries.get(provider.id)?.account.observe();
+    if (!value || ['restoring', 'checking'].includes(value.state)) return trying;
+    return value.reason === 'network' ? failed : `Using ${route}`;
   }
   private routeName(route: string) { return route === 'system' ? 'System network' : this.dependencies.routes?.name?.(route) ?? 'Saved route unavailable'; }
   private owned(provider: AppProvider) {
@@ -215,11 +231,18 @@ export class BrowserAppAccounts implements AppAccounts {
     // while playback holds ABEMA's previous route.
     if (this.dependencies.routes && !await this.dependencies.routes.ready('abema', route)) throw Error('Provider connection unavailable.');
     if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
+    if (entry.state !== 'verified') { entry.state = 'trying'; this.changed(); }
     try {
       const result = await run(entry.catalog);
       if (this.abema.get(provider.id) !== entry) throw Error('Provider connection unavailable.');
-      entry.verified = true; this.changed(); return result;
-    } catch (error) { entry.verified = false; this.changed(); throw error; }
+      entry.state = 'verified'; this.changed(); return result;
+    } catch (error) {
+      // A refused input, a missing item or a requested wait is no route failure.
+      const category = error instanceof AbemaAppChannelError ? error.category : undefined;
+      if (!['INVALID_INPUT', 'NOT_FOUND', 'RATE_LIMITED', 'CANCELLED'].includes(category ?? '') && this.abema.get(provider.id) === entry) { entry.state = 'failed'; this.changed(); }
+      else if (entry.state === 'trying') { entry.state = 'idle'; this.changed(); }
+      throw error;
+    }
   }
   async lookup(provider: AppProvider, input: string, signal: AbortSignal) {
     if (provider.service === 'abema') {
@@ -242,11 +265,21 @@ export class BrowserAppAccounts implements AppAccounts {
     const view = this.dependencies.abema?.observe(provider.id);
     return view === undefined ? 'CHECKING' : view === 'failed' ? 'NOT_VERIFIED' : view.myList;
   }
+  // Android's catalog capabilities. Twitch's History is never verified, as on
+  // Android; its Continue watching needs requests this app does not make.
   catalog(provider: AppProvider) {
     return provider.service === 'abema' ? { browse: { id: 'channels', title: 'Channels' },
-      collections: this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : [], initial: 'channels', search: true } :
-      { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }], initial: 'following', search: true,
-        children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
+      collections: this.dependencies.abema ? [{ id: 'my_list', title: 'My List', access: this.myListAccess(provider) }] : [], initial: 'channels', search: true, lookup: true } :
+      { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' }, { id: 'history', title: 'History', access: 'NOT_VERIFIED' as const }],
+        initial: 'following', search: true, lookup: true, children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } };
+  }
+  // Android's account access for a Twitch instance without a usable grant.
+  access(provider: AppProvider): AppCatalogAccess {
+    if (this.canDiscover(provider)) return 'AVAILABLE';
+    if (provider.service !== 'twitch' || this.twitchRoute(provider) === undefined) return 'NOT_VERIFIED';
+    const value = this.entries.get(provider.id)?.account.observe();
+    if (!value || ['restoring', 'checking'].includes(value.state)) return 'NOT_VERIFIED';
+    return !value.hasSavedGrant ? 'AUTHORIZATION_REQUIRED' : value.reason === 'expired' || value.reason === 'denied' ? 'RECONNECT_REQUIRED' : 'NOT_VERIFIED';
   }
   browse(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal) {
     if (provider.service === 'abema') {
@@ -275,9 +308,5 @@ export class BrowserAppAccounts implements AppAccounts {
     const page = await entry.series.browse(parent, group, cursor, signal);
     if (this.abema.get(provider.id) !== entry) throw new AppEpisodesError('ACCESS_REQUIRED');
     return page;
-  }
-  // My List's entries come from the account's own list and are added as listed, as on Android.
-  addsListed(provider: AppProvider, query: AppCatalogQuery) {
-    return provider.service === 'abema' && !!this.dependencies.abema && 'collection' in query && query.collection === 'my_list';
   }
 }

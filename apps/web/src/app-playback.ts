@@ -1,6 +1,7 @@
 import type { AppPlayback, AppWatchStartup } from './app-main';
 import { sameResource, serviceTitle, streamTitle, type AppChoice, type AppConfiguredSource, type AppService, type AppSide } from './app-config';
 import { createAppViewer, type AppViewer } from './app-viewer';
+import { loadPickerCore, pickerPlayable } from './app-picker';
 import { appSourceId, AppQualityStore } from './app-quality-store';
 import { TwitchProviderPlayer, type TwitchFeedRetirement } from './twitch-provider-player';
 import type { TwitchAppAccountReason } from './twitch-app-account';
@@ -129,24 +130,11 @@ export class BrowserAppPlayback implements AppPlayback {
   recovery(): string | undefined {
     return this.failedCleanup || this.viewer?.blocked ? 'PLAYBACK_CLEANUP_UNCONFIRMED' : undefined;
   }
-  // Whether a configured resource is one this app plays, as Android's
-  // supportedConfigured* checks. Accounts, routes and the ABEMA runtime are
-  // checked after Watch, in the feeds' startup, as on Android.
-  available(source: AppConfiguredSource): boolean {
-    if (source.service === 'abema') {
-      // Episodes, live channels and broadcast slots ("channelId/slotId", #885).
-      // Whether a channel or slot is DRM, open or airing is only known when
-      // its feed is prepared, which then refuses it as Android does.
-      const { kind, intent, identity } = source.resource, id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-      return (kind === 'episode' && intent === 'VIDEO' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(identity) ||
-        kind === 'channel' && intent === 'CHANNEL' && id.test(identity) ||
-        kind === 'slot' && intent === 'BROADCAST' && identity.split('/').length === 2 && identity.split('/').every(part => id.test(part)));
-    }
-    return (source.resource.kind === 'video' && source.resource.intent === 'VIDEO' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity) ||
-      source.resource.kind === 'channel' && source.resource.intent === 'CHANNEL' && /^[a-z0-9_]{1,64}$/.test(source.resource.identity) ||
-      source.resource.kind === 'broadcaster' && source.resource.intent === 'CHANNEL' && /^[1-9][0-9]{0,31}$/.test(source.resource.identity));
-  }
   async watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<void> {
+    // The picker's rules decide what plays (the shared core's, #991); each
+    // feed is checked again here. Accounts, routes and the ABEMA runtime are
+    // checked in the feeds' startup, as on Android.
+    const core = await loadPickerCore();
     if (this.active || this.failedCleanup || this.viewer?.blocked) throw Error('Viewer unavailable.');
     const chosen = (side: AppSide): Feed | undefined => {
       const choice = selection[side], base = choice ? sources.find(source => source.instanceId === choice.instanceId && source.id === choice.itemId) : undefined;
@@ -164,7 +152,8 @@ export class BrowserAppPlayback implements AppPlayback {
     // from B; the same item on both sides keeps its quality defaults.
     const b = chosenB && a && chosenB.id === a.id ? { ...chosenB, id: `${chosenB.base.instanceId}:${crypto.randomUUID()}` } : chosenB;
     const feeds = [a, b].filter(feed => feed !== undefined);
-    if (!feeds.length || selection.A && (!a || !this.available(a.source)) || selection.B && (!b || !this.available(b.source))) throw Error('Selected stream unavailable.');
+    if (!feeds.length || selection.A && (!a || !pickerPlayable(core, a.source.service, a.source.resource)) ||
+      selection.B && (!b || !pickerPlayable(core, b.source.service, b.source.resource))) throw Error('Selected stream unavailable.');
     // Android's startup (ProviderRouteStartup): each selected instance's
     // routes are walked in order by the shared route engine, with its status
     // lines on the picker. A walk that finds no working route still opens

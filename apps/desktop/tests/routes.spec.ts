@@ -102,7 +102,8 @@ const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(asyn
 // The page's saved setup, as a user's earlier session left it, written into
 // its own store; the page reads it again and reports its routes to main.
 const TWITCH_INSTANCE = 'c0000000-0000-4000-8000-000000000001', ABEMA_INSTANCE = 'c0000000-0000-4000-8000-000000000002';
-const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Twitch · Virtual Japan · Live', resource: { kind: 'channel', identity: 'virtualjapan', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
+// A broadcaster: a stream that names a login cannot play, as on Android (#991).
+const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
 async function setup(page: Page, twitch: string[] | null, abema: string[] = ['system']) {
   await page.evaluate(async ({ twitch, abema, ids, stream }) => {
     const providers = [{ id: ids.abema, service: 'abema', defaultName: 'ABEMA', customName: null, routes: abema, streams: [] },

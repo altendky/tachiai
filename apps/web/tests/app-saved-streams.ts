@@ -3,16 +3,18 @@ import type { Page } from '@playwright/test';
 // New setups start without configured streams, as on Android (#967). Tests
 // that need streams save these, the former built-in ones, as a user's saved
 // setup would hold them. The default instances' A/B choice was ABEMA News
-// and Izgonnabemei.
+// and Izgonnabemei. The built-in Twitch live entries named a login, which
+// a setup read drops, as Android's does, so these name broadcasters instead,
+// with the titles the built-in entries showed.
 export const SAVED_STREAMS = {
   abema: [
     { id: '75bd57ba-c5fc-3463-bd77-095104506aa6', title: 'ABEMA · News · Live', resource: { kind: 'channel', identity: 'abema-news', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
     { id: 'a7a67d48-ec3a-3010-86ae-83488418b3f5', title: 'ABEMA · Sumo · Replay', resource: { kind: 'episode', identity: '394-72_s10_p8529', intent: 'VIDEO' }, availability: 'UNKNOWN' },
   ],
   twitch: [
-    { id: '2c20ce41-4509-3e0e-9fb0-70b587271f95', title: 'Twitch · Izgonnabemei · Live', resource: { kind: 'channel', identity: 'izgonnabemei', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
-    { id: '34dea2b1-eefd-3337-a9d1-b9171cd0cdae', title: 'Twitch · Chillhop Radio · Live', resource: { kind: 'channel', identity: 'chillhopradio', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
-    { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Twitch · Virtual Japan · Live', resource: { kind: 'channel', identity: 'virtualjapan', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
+    { id: '2c20ce41-4509-3e0e-9fb0-70b587271f95', title: 'Izgonnabemei · Live', resource: { kind: 'broadcaster', identity: '100000001', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
+    { id: '34dea2b1-eefd-3337-a9d1-b9171cd0cdae', title: 'Chillhop Radio · Live', resource: { kind: 'broadcaster', identity: '100000002', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
+    { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
     { id: 'a26c30c2-1f45-34c1-a8f2-e5c6b1da6a09', title: 'Twitch · Rocket League · Replay', resource: { kind: 'video', identity: '2080217716', intent: 'VIDEO' }, availability: 'UNKNOWN' },
   ],
 } as const;

@@ -5,7 +5,9 @@ The first extracted behavior is playback timing: absolute and relative seek
 planning, live-default recovery planning and checked content-clock arithmetic.
 It is used by the Android application's existing HLS and DASH hosts through a
 separate Android library module, and by the web interface's owned-media seek
-commands. It does not own players, accounts, routes, networking, secrets,
+commands. The second is the [feed-failure engine](#feed-failures), which
+Android uses for its feed failures, waiting, automatic feed recovery and ended
+feeds. The core does not own players, accounts, routes, networking, secrets,
 persistence or a user interface.
 
 ## Direction
@@ -200,11 +202,65 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
   64-bit limits stays in the Rust tests (`packages/core/tests`).
 - Case names say what the case shows; the runners report the file and name of
   each failure.
+- A function returning a structured message may give each case's exact
+  English as `text` (a string, or `null` for no text). The core has no text,
+  so the Rust and binding runners only check that `text` is a string or null;
+  each platform's text test renders `expected` with its own table and compares.
+  Times stay native, so text uses a token clock: `{time:N}` is epoch N as the
+  device's short local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its
+  short weekday, and "another local day" compares UTC days. `{title}` is a
+  title the host adds. Android's check is `FeedTextConformanceTest` in `:app`,
+  which shares `:core`'s runner (`apps/android/core/src/conformance`). The
+  shared text catalog (phase 4) replaces these tables.
 
 Runners: `packages/core/tests/conformance.rs` (Rust), `ConformanceVectors`
 in `apps/android/core/src/test` (Kotlin, through the JNA host library and
 generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 (the browser and Node modules under Node).
+
+## Feed failures
+
+`packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported
+from Android's presentation rules with their tests turned into vectors under
+`conformance/feed`:
+
+| Area | Exports | Android adapter |
+| --- | --- | --- |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names, English text), `PrototypeFeedFailure` |
+| Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
+| Recovery actions | `feed_recovery_action` | `FeedRecovery.kt` (labels) |
+| Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` | `FeedCore.kt` renders them |
+| Provider startup | `provider_startup_failure_reason`, `provider_startup_feed_failure` | `PrototypeFeedFailure.kt` |
+| Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply` | `FeedWaitingState` |
+| Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
+| Automatic feed recovery | `feed_auto_recovery_apply` | `FeedAutoRecoveryState` (maps Media3 diagnostics) |
+| Ended feeds (#553) | `feed_ended_reason` | `FeedEnded.kt` |
+| Retry intent | `viewer_retry_intent_apply` | `ViewerRetryIntentPolicy` |
+| Configuration change (#993) | `feed_configuration_change` | Not called yet |
+
+Stateful rules are records applied to a list of events
+(`*_apply(state, events)`, `None` for a new state), returning the new state and
+one outcome per event, so a host keeps its own state and threads. Identities the
+host compares (player members, waiting checks, schedule lookups, recovery
+requests) cross as host-unique ids. Inputs are normalized: player failures are
+categories (`BehindLiveWindow`, `IoUnspecified`, the I/O connection
+categories, `Other`, …) whose number is only shown, and media diagnostics are
+neutral samples and transport, HTTP and player evidence. Waiting jitter is a
+host sample from 0 to 1,000,000, adding at most a tenth of the interval.
+Clock arithmetic wraps like Android's `Long` arithmetic, except that a recovery
+deadline past the range fails closed.
+
+`ProviderRemoved` ("This provider was removed.") and `StreamRemoved` ("This
+stream was removed.") offer no action (user decision 2026-12-03), and an edited
+or removed route enters automatic route recovery
+([#993](https://github.com/altendky/tachiai/pull/993)); `feed_configuration_change`
+gives those outcomes. Android does not yet detect a removed provider, stream or
+route during playback, since its viewer reads the setup only before playback;
+that detection, and the route recovery itself, belong to the route engine.
+
+The web interface still uses its own port (`feed-failure.ts`,
+`feed-waiting.ts`); the JavaScript runner already executes these vectors
+through the browser and Node modules, ready for web to switch.
 
 ## Behavior and platform boundary
 

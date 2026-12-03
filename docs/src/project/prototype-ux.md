@@ -839,8 +839,9 @@ Phone and TV show the same controls, labels and states; only the input
 differs, as approved for this design (UX-012 in the
 [UX variation register](ux-variations.md)). The Android TV media session still
 reports no position or duration: a pair has no shared timeline and the viewer
-shows the replay position, so it stays unknown. The controlled web fixture has
-no replay transport ([ledger](implementation-differences.md)).
+shows the replay position, so it stays unknown. The web and desktop viewer has
+the same replay and live transport, with the mechanisms the
+[ledger](implementation-differences.md) records (#956).
 
 Pair skip planning, time formatting, key mapping, tap disambiguation and the
 pair/single-feed seek transactions have JVM tests. New instrumentation tests

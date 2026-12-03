@@ -1,6 +1,12 @@
 package net.fstab.tachiai.presentation
 
+import net.fstab.tachiai.core.PairOffsetDeviationConfig
+import net.fstab.tachiai.core.PairOffsetDeviationEvent
+import net.fstab.tachiai.core.pairOffsetDeviationApply
+import net.fstab.tachiai.core.pairOffsetDeviationExhausted
+import net.fstab.tachiai.core.pairOffsetDeviationStart
 import net.fstab.tachiai.platform.media.NativeTimingSnapshot
+import net.fstab.tachiai.platform.media.core
 
 // Recovers an applied pair offset after a feed moved on its own. Example: on
 // the SHIELD, ABEMA's player repositioned 16 s toward live at the end of a
@@ -19,87 +25,37 @@ import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 //
 // Attempts are spaced by a cooldown and capped within a rolling window, so the
 // guard cannot loop. It is a heuristic over player clocks, not proof of
-// content synchronization.
+// content synchronization. The rules are the shared core's (#991).
 internal class PairOffsetDeviationGuard(
-    private val thresholdMs: Long = 3_000,
-    private val coarseThresholdMs: Long = 10_000,
-    private val sustainMs: Long = 2_000,
-    private val steadyToleranceMs: Long = 400,
-    private val steadyStepMs: Long = 1_000,
-    private val maxSampleGapMs: Long = 3_000,
-    private val cooldownMs: Long = 15_000,
-    private val maxAttempts: Int = 3,
-    private val attemptWindowMs: Long = 600_000,
+    thresholdMs: Long = 3_000,
+    coarseThresholdMs: Long = 10_000,
+    sustainMs: Long = 2_000,
+    steadyToleranceMs: Long = 400,
+    steadyStepMs: Long = 1_000,
+    maxSampleGapMs: Long = 3_000,
+    cooldownMs: Long = 15_000,
+    maxAttempts: Int = 3,
+    attemptWindowMs: Long = 600_000,
 ) {
-    private data class Sample(val a: PairOffsetClockPoint, val b: PairOffsetClockPoint, val atMs: Long)
-    private var pair: Any? = null
-    private var intentRevision = -1L
-    private var settlementRevision = -1L
-    private var reference: Sample? = null
-    // The last step sample at least steadyStepMs old, and whether the step
-    // ending there kept both clocks in time with the monotonic clock.
-    private var previous: Sample? = null
-    private var steady = false
-    private var deviatingSinceMs: Long? = null
-    private var lastAttemptMs: Long? = null
-    private val attempts = ArrayDeque<Long>()
+    private var state = pairOffsetDeviationStart(PairOffsetDeviationConfig(thresholdMs, coarseThresholdMs, sustainMs,
+        steadyToleranceMs, steadyStepMs, maxSampleGapMs, cooldownMs, maxAttempts.toLong(), attemptWindowMs))
+    private val pairs = TokenIds()
+
+    private fun apply(event: PairOffsetDeviationEvent): Long? =
+        pairOffsetDeviationApply(state, listOf(event)).let { state = it.state; it.outcomes.single() }
 
     // True once the rolling attempt cap is reached.
-    val exhausted get() = attempts.size >= maxAttempts
-
-    private fun forget() { reference = null; previous = null; steady = false; deviatingSinceMs = null }
+    val exhausted get() = pairOffsetDeviationExhausted(state)
 
     // Returns the alignRelative delta that restores the frozen relationship,
     // or null. active is false whenever the offset is not settled and applied
     // or playback is not plainly running.
     fun observe(pair: Any?, intentRevision: Long, settlementRevision: Long, active: Boolean,
-        a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, nowMs: Long): Long? {
-        if (pair !== this.pair || intentRevision != this.intentRevision || settlementRevision != this.settlementRevision) {
-            this.pair = pair; this.intentRevision = intentRevision; this.settlementRevision = settlementRevision
-            forget()
-        }
-        if (pair == null || !active || nowMs < 0) { forget(); return null }
-        val pa = pairOffsetClockPoint(a, nowMs)
-        val pb = pairOffsetClockPoint(b, nowMs)
-        if (pa == null || pb == null) { previous = null; steady = false; deviatingSinceMs = null; return null }
-        val current = Sample(pa, pb, nowMs)
-        val last = previous
-        if (last == null) { previous = current; steady = false }
-        else if (nowMs - last.atMs >= steadyStepMs) {
-            val elapsed = nowMs - last.atMs
-            steady = elapsed <= maxSampleGapMs && inStep(last.a, pa, elapsed) && inStep(last.b, pb, elapsed)
-            previous = current
-        }
-        val saved = reference
-        // The relationship is frozen only from a steady sample.
-        if (saved == null) { if (steady) reference = current; return null }
-        val delta = pairOffsetRestoreDeltaMs(saved.a, saved.b, pa, pb)
-        // A clock kind can flip briefly at a boundary; keep the frozen
-        // relationship and wait for comparable samples again.
-        if (delta == null) { previous = null; steady = false; deviatingSinceMs = null; return null }
-        val threshold = if (exact(pa) && exact(pb)) thresholdMs else coarseThresholdMs
-        if (!steady || kotlin.math.abs(delta) < threshold) { deviatingSinceMs = null; return null }
-        val since = deviatingSinceMs ?: nowMs.also { deviatingSinceMs = it }
-        if (nowMs - since < sustainMs) return null
-        if (lastAttemptMs?.let { nowMs - it < cooldownMs } == true) return null
-        while (attempts.firstOrNull()?.let { nowMs - it >= attemptWindowMs } == true) attempts.removeFirst()
-        if (attempts.size >= maxAttempts) return null
-        return delta
-    }
+        a: NativeTimingSnapshot?, b: NativeTimingSnapshot?, nowMs: Long): Long? =
+        apply(PairOffsetDeviationEvent.Observe(pairs.id(pair), intentRevision, settlementRevision, active,
+            a?.core(), b?.core(), nowMs))
 
     // The caller dispatched a recommended correction; only dispatched attempts
     // count toward the cooldown and cap.
-    fun attempted(nowMs: Long) {
-        attempts.addLast(nowMs); lastAttemptMs = nowMs; deviatingSinceMs = null
-    }
-
-    // A replay position or a live offset is smooth; a live window's
-    // duration-minus-position saws by a refresh interval.
-    private fun exact(point: PairOffsetClockPoint) = !point.sliding || point.liveOffset
-
-    private fun inStep(before: PairOffsetClockPoint, after: PairOffsetClockPoint, elapsedMs: Long): Boolean {
-        val progressed = runCatching { Math.subtractExact(after.clockMs, before.clockMs) }.getOrNull() ?: return false
-        val tolerance = if (exact(after)) steadyToleranceMs else coarseThresholdMs
-        return kotlin.math.abs(progressed - elapsedMs) <= tolerance
-    }
+    fun attempted(nowMs: Long) { apply(PairOffsetDeviationEvent.Attempted(nowMs)) }
 }

@@ -1,0 +1,114 @@
+{
+  "function": "live_skip_range",
+  "description": "A live feed's skip range. From the Android tests: NativePairSkipTest.",
+  "cases": [
+    {
+      "name": "the live point uses the target live offset when known (1)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 25000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 108000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": {
+        "oldestMs": 5000,
+        "liveMs": 115000,
+        "positionMs": 100000
+      }
+    },
+    {
+      "name": "the live point uses the target live offset when known (2)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 200000,
+          "targetLiveOffsetMs": 0,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 108000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": {
+        "oldestMs": 5000,
+        "liveMs": 180000,
+        "positionMs": 100000
+      }
+    },
+    {
+      "name": "live feeds without astable clock or inside their window refuse (1)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 180000,
+          "bufferedMs": 105000,
+          "liveOffsetMs": 15000,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": 170000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": {
+        "oldestMs": 5000,
+        "liveMs": 170000,
+        "positionMs": 100000
+      }
+    },
+    {
+      "name": "live feeds without astable clock or inside their window refuse (2)",
+      "input": {
+        "sample": {
+          "positionMs": 100000,
+          "durationMs": 600000,
+          "bufferedMs": 110000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": null,
+          "defaultPositionMs": null,
+          "live": false,
+          "dynamic": false,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": null
+    }
+  ]
+}

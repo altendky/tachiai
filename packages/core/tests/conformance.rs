@@ -68,6 +68,8 @@ macro_rules! functions {
         fn invoke(function: &str, input: &Map<String, Value>) -> Result<Value, String> {
             match function {
                 $(stringify!($name) => {
+                    // Functions without parameters leave `call` unused.
+                    #[allow(unused_mut)]
                     let mut call = Call::new(input);
                     let result = $name($(call.arg(stringify!($parameter))?),*);
                     call.finish()?;
@@ -102,6 +104,86 @@ functions! {
     provider_startup_feed_failure(provider, startup, route);
     viewer_retry_intent_apply(state, events);
     waiting_remaining(remaining_ms);
+    // Timing (#991 phase 3).
+    behind_live_ms(live_offset_ms, duration_ms, position_ms);
+    behind_live_point_ms(sample);
+    behind_live_position(behind_ms);
+    buffered_continuation_clock(original, held);
+    can_continue_buffered(held_clock_ms, sample);
+    compare_timeline_evidence(saved, current);
+    configured_live_start_ms(duration_ms, default_position_ms, target_offset_ms);
+    delay_build_countdown(remaining_ms);
+    delay_build_need_ms(movement_ms, peer_advance_ms, held_advance_ms);
+    delay_build_plan(a, b, delta_ms);
+    delay_build_progress(anchor, movement_ms, held, peer);
+    delay_build_reanchor_target_ms(duration_ms, reanchors);
+    delay_build_recorded_ms(position_ms, movement_ms);
+    delay_build_remaining_ms(movement_ms, peer_advance_ms, held_advance_ms);
+    delay_build_restore_shift_ms(anchor, held, peer);
+    delay_build_resumed(held, resume_clock_ms);
+    held_ready(sample);
+    live_delay_exceeded(sample, movement_ms);
+    live_delay_ms(sample);
+    live_delay_room_ms(sample);
+    live_forward_exceeded(sample, movement_ms);
+    live_forward_room_ms(sample);
+    live_notice(plan, pair);
+    live_plan(feeds);
+    live_rewind_span_ms(provider_window_ms, behind_live_ms);
+    live_skip_range(sample);
+    nudge_delay_limited(a, b, delta_ms);
+    oldest_resume_notice(plan, pair);
+    oldest_resume_plan(feeds);
+    pair_offset_clock_point(sample, now_ms);
+    pair_offset_deviation_apply(state, events);
+    pair_offset_deviation_defaults();
+    pair_offset_deviation_exhausted(state);
+    pair_offset_deviation_start(config);
+    pair_offset_drift_apply(state, events);
+    pair_offset_identity(a, b);
+    pair_offset_orient(preference, reversed);
+    pair_offset_orient_offset(offset_ms, reversed);
+    pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
+    pair_offset_restores_after_resume(resumed, feeds);
+    pair_offset_resume_baseline_ms(resumed, a, b);
+    pair_offset_retry_apply(state, events);
+    pair_offset_session_apply(state, events);
+    pair_offset_session_is_current(state, instance);
+    pair_offset_session_start(preference);
+    pair_offset_session_view(state);
+    pair_skip_plan(feeds, delta_ms);
+    playback_clock(ms, total_ms);
+    relative_nudge_plan(a, b, delta_ms);
+    remembered_replay_position_ms(sample);
+    replay_position_key(resource);
+    replay_position_keys(slots);
+    replay_position_saver_apply(state, events);
+    replay_position_saver_start(start_ms, interval_ms);
+    replay_resume_load_apply(state, events);
+    replay_resume_load_start(target_ms, started_at_ms);
+    replay_resume_notice(resumed, pair);
+    replay_resume_target_ms(retrying, retry_position_ms, saved_position_ms);
+    replay_start_plan(feeds);
+    settle_expired(elapsed_ms);
+    settle_tolerance_ms(movement_ms);
+    skip_amount(delta_ms);
+    skip_plan_drift(initial, fresh);
+    skip_refusal(plan, forward, pair, live);
+    skip_settle_tolerance_ms(targets);
+    skip_target_settled(sample, target, tolerance_ms);
+    stale_live_resume(position_ms, buffered_ms, duration_ms, play_requested, playing_ad, played_since_seek);
+    start_over_moves_only_replays(feeds);
+    start_over_notice(plan, target_ms, duration_ms, pair);
+    target_settled(sample, target_clock_ms, live_clock, tolerance_ms);
+    timing_constants();
+    timing_target_problem(sample, target_clock_ms, live_clock, tolerance_ms, allow_buffered_expired);
+    transport_position(position_ms, span_ms, live);
+    valid_pair_offset_key(candidate);
+    valid_replay_position_key(candidate);
+    viewer_hidden_key(key, skippable);
+    viewer_media_skip_ms(key);
+    viewer_scrub_step_ms(held_ms, duration_ms);
+    viewer_tap_apply(state, events);
 }
 
 fn camel_case(snake: &str) -> String {

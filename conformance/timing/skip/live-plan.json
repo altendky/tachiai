@@ -1,0 +1,1246 @@
+{
+  "function": "live_plan",
+  "description": "Live. From the Android tests: NativeDelayBuildTest, NativePairSkipTest.",
+  "cases": [
+    {
+      "name": "live cancels and moves both forward keeping the previous offset (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 84000,
+              "durationMs": 150000,
+              "bufferedMs": 89000,
+              "liveOffsetMs": 68000,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999878000,
+              "defaultPositionMs": 142000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 60000,
+              "durationMs": 106000,
+              "bufferedMs": 65000,
+              "liveOffsetMs": 48000,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999922000,
+              "defaultPositionMs": 98000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 38000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 84000,
+            "targetMs": 122000,
+            "liveClock": true,
+            "targetClockMs": 1700000000000
+          },
+          {
+            "side": "b",
+            "fromMs": 60000,
+            "targetMs": 98000,
+            "liveClock": true,
+            "targetClockMs": 1700000020000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "live cancels and moves both forward keeping the previous offset (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 84000,
+              "durationMs": 150000,
+              "bufferedMs": 89000,
+              "liveOffsetMs": 68000,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999878000,
+              "defaultPositionMs": 142000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 60000,
+              "durationMs": 106000,
+              "bufferedMs": 65000,
+              "liveOffsetMs": 48000,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999922000,
+              "defaultPositionMs": 98000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 38000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 84000,
+            "targetMs": 122000,
+            "liveClock": true,
+            "targetClockMs": 1700000000000
+          },
+          {
+            "side": "b",
+            "fromMs": 60000,
+            "targetMs": 98000,
+            "liveClock": true,
+            "targetClockMs": 1700000020000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a live pair goes live from behind its window and loses the offset (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 150000,
+              "durationMs": 180000,
+              "bufferedMs": 155000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 7000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 244000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 150000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          },
+          {
+            "side": "b",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 7170000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": null,
+        "limitedAtLive": false,
+        "keepsOffset": false
+      }
+    },
+    {
+      "name": "a live pair goes live from behind its window and loses the offset (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 150000,
+              "durationMs": 180000,
+              "bufferedMs": 155000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 7000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 244000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 150000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          },
+          {
+            "side": "b",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 7170000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": null,
+        "limitedAtLive": false,
+        "keepsOffset": false
+      }
+    },
+    {
+      "name": "live drops the pair offset when only separate moves reach live (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 170000,
+              "durationMs": 180000,
+              "bufferedMs": 175000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 244000,
+        "targets": [
+          {
+            "side": "b",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": null,
+        "limitedAtLive": false,
+        "keepsOffset": false
+      }
+    },
+    {
+      "name": "live drops the pair offset when only separate moves reach live (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 595000,
+              "durationMs": 600000,
+              "bufferedMs": 605000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 244000,
+        "targets": [
+          {
+            "side": "b",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": null,
+        "limitedAtLive": false,
+        "keepsOffset": false
+      }
+    },
+    {
+      "name": "live drops the pair offset when only separate moves reach live (3)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 50000,
+              "durationMs": 600000,
+              "bufferedMs": 60000,
+              "liveOffsetMs": null,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": null,
+              "defaultPositionMs": null,
+              "live": false,
+              "dynamic": false,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 244000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 50000,
+            "targetMs": 294000,
+            "liveClock": false,
+            "targetClockMs": 294000
+          },
+          {
+            "side": "b",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a playing live pair goes live across the hold keeping its offset (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 92003,
+              "durationMs": 300003,
+              "bufferedMs": 97003,
+              "liveOffsetMs": 210000,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999698000,
+              "defaultPositionMs": 288503,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 38000,
+              "durationMs": 238000,
+              "bufferedMs": 43000,
+              "liveOffsetMs": 202000,
+              "targetLiveOffsetMs": 6000,
+              "windowStartMs": 1699999760006,
+              "defaultPositionMs": 230500,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 196000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92003,
+            "targetMs": 288003,
+            "liveClock": true,
+            "targetClockMs": 1699999986003
+          },
+          {
+            "side": "b",
+            "fromMs": 38000,
+            "targetMs": 234000,
+            "liveClock": true,
+            "targetClockMs": 1699999994006
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a playing live pair goes live across the hold keeping its offset (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 92009,
+              "durationMs": 300015,
+              "bufferedMs": 97009,
+              "liveOffsetMs": 210006,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999698000,
+              "defaultPositionMs": 288515,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 37994,
+              "durationMs": 238000,
+              "bufferedMs": 42994,
+              "liveOffsetMs": 202006,
+              "targetLiveOffsetMs": 6000,
+              "windowStartMs": 1699999760018,
+              "defaultPositionMs": 230500,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 196006,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92009,
+            "targetMs": 288015,
+            "liveClock": true,
+            "targetClockMs": 1699999986015
+          },
+          {
+            "side": "b",
+            "fromMs": 37994,
+            "targetMs": 234000,
+            "liveClock": true,
+            "targetClockMs": 1699999994018
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "controller goes live with asingle feed behind its window",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 244000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": -74000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a live pair goes live from behind its window keeping the offset (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 60000,
+              "durationMs": 180000,
+              "bufferedMs": 65000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -20000,
+              "durationMs": 180000,
+              "bufferedMs": -15000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 110000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 60000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          },
+          {
+            "side": "b",
+            "fromMs": -20000,
+            "targetMs": 90000,
+            "liveClock": true,
+            "targetClockMs": 1090000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a live pair goes live from behind its window keeping the offset (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 60000,
+              "durationMs": 180000,
+              "bufferedMs": 65000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": -20000,
+              "durationMs": 180000,
+              "bufferedMs": -15000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 110000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 60000,
+            "targetMs": 170000,
+            "liveClock": true,
+            "targetClockMs": 1170000
+          },
+          {
+            "side": "b",
+            "fromMs": -20000,
+            "targetMs": 90000,
+            "liveClock": true,
+            "targetClockMs": 1090000
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a feed outside its window gets aclear reason elsewhere (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 100000,
+              "durationMs": 180000,
+              "bufferedMs": 105000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 200000,
+              "durationMs": 180000,
+              "bufferedMs": 205000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "outsideWindow",
+        "movementMs": 0,
+        "targets": [],
+        "blockedBy": "b",
+        "limitedBy": null,
+        "limitedAtLive": false,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a feed outside its window gets aclear reason elsewhere (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": -74000,
+              "durationMs": 180000,
+              "bufferedMs": -69000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 100000,
+              "durationMs": 180000,
+              "bufferedMs": 105000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": true,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "adBlocked",
+        "movementMs": 0,
+        "targets": [],
+        "blockedBy": "b",
+        "limitedBy": null,
+        "limitedAtLive": false,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a real change while held is named and playback goes on (1)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 92009,
+              "durationMs": 300015,
+              "bufferedMs": 97009,
+              "liveOffsetMs": 210006,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999698000,
+              "defaultPositionMs": 288515,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          },
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 32994,
+              "durationMs": 238000,
+              "bufferedMs": 37994,
+              "liveOffsetMs": 207006,
+              "targetLiveOffsetMs": 6000,
+              "windowStartMs": 1699999760018,
+              "defaultPositionMs": 230500,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 200006,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92009,
+            "targetMs": 292015,
+            "liveClock": true,
+            "targetClockMs": 1699999990015
+          },
+          {
+            "side": "b",
+            "fromMs": 32994,
+            "targetMs": 233000,
+            "liveClock": true,
+            "targetClockMs": 1699999993018
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a real change while held is named and playback goes on (2)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 92003,
+              "durationMs": 300003,
+              "bufferedMs": 97003,
+              "liveOffsetMs": 210000,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999698000,
+              "defaultPositionMs": 288503,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 200000,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92003,
+            "targetMs": 292003,
+            "liveClock": true,
+            "targetClockMs": 1699999990003
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a real change while held is named and playback goes on (3)",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 92009,
+              "durationMs": 300015,
+              "bufferedMs": 97009,
+              "liveOffsetMs": 210006,
+              "targetLiveOffsetMs": 10000,
+              "windowStartMs": 1699999698000,
+              "defaultPositionMs": 288515,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 200006,
+        "targets": [
+          {
+            "side": "a",
+            "fromMs": 92009,
+            "targetMs": 292015,
+            "liveClock": true,
+            "targetClockMs": 1699999990015
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a real change while held is named and playback goes on (4)",
+      "input": {
+        "feeds": [
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 38000,
+              "durationMs": 238000,
+              "bufferedMs": 43000,
+              "liveOffsetMs": 202000,
+              "targetLiveOffsetMs": 6000,
+              "windowStartMs": 1699999760006,
+              "defaultPositionMs": 230500,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 196000,
+        "targets": [
+          {
+            "side": "b",
+            "fromMs": 38000,
+            "targetMs": 234000,
+            "liveClock": true,
+            "targetClockMs": 1699999994006
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "a real change while held is named and playback goes on (5)",
+      "input": {
+        "feeds": [
+          {
+            "side": "b",
+            "sample": {
+              "positionMs": 32994,
+              "durationMs": 238000,
+              "bufferedMs": 37994,
+              "liveOffsetMs": 207006,
+              "targetLiveOffsetMs": 6000,
+              "windowStartMs": 1699999760018,
+              "defaultPositionMs": 230500,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": false,
+              "playing": false,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "requested",
+        "movementMs": 201006,
+        "targets": [
+          {
+            "side": "b",
+            "fromMs": 32994,
+            "targetMs": 234000,
+            "liveClock": true,
+            "targetClockMs": 1699999994018
+          }
+        ],
+        "blockedBy": null,
+        "limitedBy": "b",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    },
+    {
+      "name": "live brings asingle feed back from behind its window",
+      "input": {
+        "feeds": [
+          {
+            "side": "a",
+            "sample": {
+              "positionMs": 170000,
+              "durationMs": 180000,
+              "bufferedMs": 175000,
+              "liveOffsetMs": 15000,
+              "targetLiveOffsetMs": null,
+              "windowStartMs": 1000000,
+              "defaultPositionMs": 170000,
+              "live": true,
+              "dynamic": true,
+              "seekable": true,
+              "canSeekDefault": true,
+              "playingAd": false,
+              "ready": true,
+              "playRequested": true,
+              "playing": true,
+              "speed": "normal"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "noChange",
+        "movementMs": 0,
+        "targets": [],
+        "blockedBy": null,
+        "limitedBy": "a",
+        "limitedAtLive": true,
+        "keepsOffset": true
+      }
+    }
+  ]
+}

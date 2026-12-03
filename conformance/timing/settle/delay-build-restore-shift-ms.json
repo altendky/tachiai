@@ -1,0 +1,335 @@
+{
+  "function": "delay_build_restore_shift_ms",
+  "description": "How far the held feed has fallen behind its previous relationship with the other feed (never negative). From the Android tests: NativeDelayBuildTest, NativeMarkedAlignmentTest.",
+  "cases": [
+    {
+      "name": "pause cancels and restores the previous relationship",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1699999990000,
+          "peerClockMs": 1699999990000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 4000,
+          "durationMs": 42000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": 40000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 34000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 34000,
+          "durationMs": 42000,
+          "bufferedMs": 39000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 34000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 30000
+    },
+    {
+      "name": "the recorded history is used at once and only the shortfall is built",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1699999990000,
+          "peerClockMs": 1699999990000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 30000,
+          "durationMs": 70000,
+          "bufferedMs": 35000,
+          "liveOffsetMs": 42000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999938000,
+          "defaultPositionMs": 62000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 14000,
+          "durationMs": 22000,
+          "bufferedMs": 19000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 14000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 32000
+    },
+    {
+      "name": "stopping or detaching ends the build cleanly",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1699999990000,
+          "peerClockMs": 1699999990000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 30000,
+          "durationMs": 70000,
+          "bufferedMs": 35000,
+          "liveOffsetMs": 42000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999938000,
+          "defaultPositionMs": 62000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 62000,
+          "durationMs": 70000,
+          "bufferedMs": 67000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999938000,
+          "defaultPositionMs": 62000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 32000
+    },
+    {
+      "name": "live cancels and moves both forward keeping the previous offset (1)",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1699999952000,
+          "peerClockMs": 1699999932000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 30000,
+          "durationMs": 106000,
+          "bufferedMs": 35000,
+          "liveOffsetMs": 78000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999922000,
+          "defaultPositionMs": 98000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 84000,
+          "durationMs": 150000,
+          "bufferedMs": 89000,
+          "liveOffsetMs": 68000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999878000,
+          "defaultPositionMs": 142000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 30000
+    },
+    {
+      "name": "live cancels and moves both forward keeping the previous offset (2)",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1699999952000,
+          "peerClockMs": 1699999932000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 30000,
+          "durationMs": 106000,
+          "bufferedMs": 35000,
+          "liveOffsetMs": 78000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999922000,
+          "defaultPositionMs": 98000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 84000,
+          "durationMs": 150000,
+          "bufferedMs": 89000,
+          "liveOffsetMs": 68000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999878000,
+          "defaultPositionMs": 142000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 30000
+    },
+    {
+      "name": "a skip cancels with one seek that restores and moves the held feed",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1699999990000,
+          "peerClockMs": 1699999990000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 4000,
+          "durationMs": 42000,
+          "bufferedMs": 9000,
+          "liveOffsetMs": 40000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 34000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 34000,
+          "durationMs": 42000,
+          "bufferedMs": 39000,
+          "liveOffsetMs": 10000,
+          "targetLiveOffsetMs": 10000,
+          "windowStartMs": 1699999986000,
+          "defaultPositionMs": 34000,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        }
+      },
+      "expected": 30000
+    },
+    {
+      "name": "both target clocks must settle before either resumes and manual nudge stays unchanged",
+      "input": {
+        "anchor": {
+          "heldClockMs": 1020500,
+          "peerClockMs": 9050000,
+          "peerLive": true
+        },
+        "held": {
+          "positionMs": 20500,
+          "durationMs": 60000,
+          "bufferedMs": 20500,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 1000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": false,
+          "playing": false,
+          "speed": "normal"
+        },
+        "peer": {
+          "positionMs": 50000,
+          "durationMs": 60000,
+          "bufferedMs": 50000,
+          "liveOffsetMs": null,
+          "targetLiveOffsetMs": null,
+          "windowStartMs": 9000000,
+          "defaultPositionMs": null,
+          "live": true,
+          "dynamic": true,
+          "seekable": true,
+          "canSeekDefault": true,
+          "playingAd": false,
+          "ready": true,
+          "playRequested": true,
+          "playing": true,
+          "speed": "normal"
+        }
+      },
+      "expected": 0
+    }
+  ]
+}

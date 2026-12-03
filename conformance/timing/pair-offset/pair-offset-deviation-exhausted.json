@@ -1,0 +1,114 @@
+{
+  "function": "pair_offset_deviation_exhausted",
+  "description": "Whether the rolling attempt cap is reached. From the Android tests: PairOffsetDeviationGuardTest.",
+  "cases": [
+    {
+      "name": "attempts are spaced and capped so recovery cannot loop",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -41800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -9800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 2200
+          },
+          "previous": {
+            "a": {
+              "clockMs": 54200,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": 70200,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 82200
+          },
+          "steady": true,
+          "deviatingSinceMs": 36400,
+          "lastAttemptMs": 36200,
+          "attempts": [
+            6200,
+            21200,
+            36200
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "an undispatched recommendation is not counted as an attempt",
+      "input": {
+        "state": {
+          "config": {
+            "thresholdMs": 3000,
+            "coarseThresholdMs": 10000,
+            "sustainMs": 2000,
+            "steadyToleranceMs": 400,
+            "steadyStepMs": 1000,
+            "maxSampleGapMs": 3000,
+            "cooldownMs": 15000,
+            "maxAttempts": 3,
+            "attemptWindowMs": 600000
+          },
+          "pair": 1,
+          "intentRevision": 0,
+          "settlementRevision": 0,
+          "reference": {
+            "a": {
+              "clockMs": -42800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": -10800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 1200
+          },
+          "previous": {
+            "a": {
+              "clockMs": -5800,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "b": {
+              "clockMs": 10200,
+              "sliding": true,
+              "liveOffset": true
+            },
+            "atMs": 22200
+          },
+          "steady": true,
+          "deviatingSinceMs": 4200,
+          "lastAttemptMs": null,
+          "attempts": []
+        }
+      },
+      "expected": false
+    }
+  ]
+}

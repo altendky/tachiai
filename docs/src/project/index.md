@@ -54,6 +54,11 @@ The initial [web playback harness](web-client.md) implements controlled HLS/DASH
 playback and shared Rust/Wasm timing integration. The complete web client and its
 provider/account/route integration remain separate work.
 
+The initial [YouTube integration](youtube.md) adds public video-link import and
+an unofficial native playback adapter. Google account connection and the
+subscriptions catalogue remain unimplemented; the integration record separates
+extraction evidence from Android playback acceptance.
+
 Android phone/tablet is the implemented baseline. The same application now has
 an Android TV/Google TV presentation with remote controls and bounded TV-emulator
 local-media acceptance, recorded in the [TV implementation review](android-tv-interface-review.md).

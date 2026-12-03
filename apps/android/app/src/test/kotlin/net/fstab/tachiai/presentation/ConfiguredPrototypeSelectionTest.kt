@@ -437,14 +437,17 @@ class ConfiguredPrototypeSelectionTest {
     }
 
     @Test fun everySupportedSavedAndConfiguredSourceCanOwnEitherSingleSlotWithoutDuplication() {
+        val youtube = instances.single { it.service == PrototypeService.YOUTUBE }
         // Saved built-in Twitch live entries are dropped by the store; every other one plays.
         val historical = instances.flatMap { legacyConfiguredSources(it, defaultSourceSetups(), emptyMap()) }
             .filterNot(::legacyTwitchLiveSource)
         val broadcaster = ConfiguredSource(UUID.randomUUID().toString(), twitch.id,
             CatalogEntry(CatalogResource(ProviderId("twitch"), "broadcaster", "789", CatalogIntent.CHANNEL),
                 "Offline broadcaster", CatalogAvailability.OFFLINE))
+        val youtubeVideo = ConfiguredSource(UUID.randomUUID().toString(), youtube.id,
+            CatalogEntry(CatalogResource(ProviderId("youtube"), "video", "_bcdefghi-1", CatalogIntent.VIDEO), "Public video"))
         val candidates = historical + listOf(video("789"), broadcaster, episode("fixture-series_p2"),
-            abemaChannel("fixture-channel"), abemaSlot("fixture-channel", "fixture-slot"))
+            abemaChannel("fixture-channel"), abemaSlot("fixture-channel", "fixture-slot"), youtubeVideo)
         for (candidate in candidates) for (index in 0..1) {
             val choices = if (index == 0) ConfiguredFeedAssignments(candidate.choice, null)
                 else ConfiguredFeedAssignments(null, candidate.choice)

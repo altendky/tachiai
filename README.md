@@ -12,7 +12,7 @@ provider's playback and account requests, without changing the device's VPN.
 
 It is a generic multi-stream viewer, not a client for any one provider or
 event. ABEMA and Twitch sources are supported today, in any combination of live
-and replay.
+and replay. Public YouTube videos can also be added as replays.
 
 The name comes from the *tachi-ai*, the mutually timed start of a sumo bout. It
 also describes the application's central job: bringing independent streams

@@ -20,7 +20,7 @@ internal const val REPLAY_POSITION_SAVE_INTERVAL_MS = 10_000L
 internal fun validReplayPositionKey(key: String) = key.matches(Regex("[a-f0-9]{64}"))
 
 // Only a hash of the item's public catalog identity (an ABEMA slot or episode,
-// a Twitch video). Titles, provider instances, accounts,
+// a Twitch video, a YouTube video). Titles, provider instances, accounts,
 // routes and signed sources never contribute, so two accounts share an item.
 internal fun replayPositionKey(resource: CatalogResource): String {
     val bytes = ByteArrayOutputStream().also { output ->

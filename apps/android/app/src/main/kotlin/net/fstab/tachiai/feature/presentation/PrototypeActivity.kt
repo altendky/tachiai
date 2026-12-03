@@ -676,7 +676,9 @@ open class PrototypeActivity : ComponentActivity() {
                 val startupStatus = ViewerStartupStatus(
                     post = { action -> handler.post(action) }, current = ::active,
                     checking = { checkingAccount }, viewerOpen = { budget != null },
-                    show = { status -> showPicker(providerStartupStatus(status)) })
+                    show = { status -> showPicker(if (pool.configuredInstance.service == PrototypeService.YOUTUBE &&
+                        status.phase == net.fstab.tachiai.platform.network.ProviderStartupPhase.HELD_FOR_MUTATION)
+                        "Using ${status.label.orEmpty()} · preparing playback" else providerStartupStatus(status)) })
                 startupStatus.onDiscard = { status ->
                     if (active() && budget != null && status.phase == net.fstab.tachiai.platform.network.ProviderStartupPhase.CANCELLED)
                         diagnostics.reportCategory(FailureStage.STARTUP_STATUS_IGNORED, FailureCategory.CANCELLED)
@@ -694,6 +696,9 @@ open class PrototypeActivity : ComponentActivity() {
                 val result = if (pool.configuredInstance.service == PrototypeService.ABEMA) {
                     if (useCachedAbema) prepareAndroidAbemaViewerStartup(this, startup, ::active)
                     else startup.holdFirstForMutation()
+                } else if (pool.configuredInstance.service == PrototypeService.YOUTUBE) {
+                    check(pool.candidates.all { it.choice.mode == net.fstab.tachiai.presentation.SourceRouteMode.SYSTEM })
+                    startup.holdFirstForMutation()
                 } else prepareAndroidTwitchCatalogStartup(this, id, startup, ::active)
                 when (result) {
                     is ProviderStartupResult.Ready -> {
@@ -934,7 +939,7 @@ open class PrototypeActivity : ComponentActivity() {
                     selected.slots.forEachIndexed { index, feed -> if (feed != null && feed.instanceId == instanceId)
                         failFeed(index, providerStartupFeedFailure(feed.service, startup, route)) }
                 }
-                createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.TWITCH))
+                createFeeds(selected, sharedBudget, run, setup, setOf(PrototypeService.TWITCH, PrototypeService.YOUTUBE))
                 val abema = selected.feeds.firstOrNull { it.service == PrototypeService.ABEMA }?.let { routes[it.instanceId] }
                 if (useCachedAbema && abema != null) {
                     checkNotNull(ownedRun).let(cachedCleanup::proxyWillChange)
@@ -1012,6 +1017,9 @@ open class PrototypeActivity : ComponentActivity() {
                             feedActive, feedDiagnostics(index), expectedProof = owner.proof)
                     } else null
                 val session = ViewerMainSteps.time("startFeedSession") { when (source.service) {
+                    PrototypeService.YOUTUBE -> net.fstab.tachiai.provider.youtube.YouTubeFeedSession(
+                        this, source.resource.identity, feedActive, events,
+                        onCleanupChanged = { cleanupHandler.post { ownedRun?.let(cachedCleanup::feedCleanupChanged) } })
                     PrototypeService.ABEMA -> if (useCachedAbema) CachedPrototypeAbemaSession(this, replay, feedActive, events,
                         route = checkNotNull(routes[source.instanceId]), diagnostics = feedDiagnostics(index, attempt),
                         onHelperCreated = { helper -> cachedCleanup.helper(checkNotNull(ownedRun), helper,
@@ -1060,12 +1068,14 @@ open class PrototypeActivity : ComponentActivity() {
                     pending = { when (session) {
                         is CachedPrototypeAbemaSession -> session.cleanupPending
                         is PrototypeTwitchSession -> session.cleanupPending
+                        is net.fstab.tachiai.provider.youtube.YouTubeFeedSession -> session.cleanupPending
                         else -> false
                     } },
                     knownFailed = { session.cleanupFailed }) {
                     when (session) {
                         is CachedPrototypeAbemaSession -> session.cleanupConfirmed
                         is PrototypeTwitchSession -> session.cleanupConfirmed
+                        is net.fstab.tachiai.provider.youtube.YouTubeFeedSession -> session.cleanupConfirmed
                         else -> !session.cleanupFailed
                     }
                 } }
@@ -1311,8 +1321,8 @@ open class PrototypeActivity : ComponentActivity() {
             startOverWithLive = startOverMovesOnlyReplays(selection),
             scrubPreviews = ScrubPreviewLoader(sources = { side -> scrubPreviewSource(side.ordinal) }),
             frameText = { side -> selection?.slots?.getOrNull(side.ordinal)?.let { feed ->
-                // Native feeds decode into the PlayerView's TextureView: Twitch is
-                // clear, and ABEMA uses ClearKey with a software CDM and
+                // Native feeds decode into the PlayerView's TextureView: Twitch and
+                // YouTube are clear, and ABEMA uses ClearKey with a software CDM and
                 // no secure decoder. A future secure-decoder (Widevine) feed must
                 // report false here; its frames are never worked around (#664).
                 FrameTextFeed(ProviderTextSource(feed.service, feed.instanceId),
@@ -2414,6 +2424,7 @@ open class PrototypeActivity : ComponentActivity() {
     // and the feeds retry through the existing feed recovery path.
     private fun configuredRouteCount(index: Int): Int {
         val source = selection?.slots?.getOrNull(index) ?: return 0
+        if (source.service == PrototypeService.YOUTUBE) return 0
         return routeOwners[source.instanceId]?.candidateProofs?.size ?: 0
     }
 

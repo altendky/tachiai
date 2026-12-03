@@ -14,6 +14,7 @@
   - [Configured sources and provider catalogs](project/configured-catalog.md)
   - [Setup sync design](project/setup-sync.md)
   - [Twitch catalog access](project/twitch-catalog-access.md)
+  - [YouTube integration](project/youtube.md)
   - [Twitch catalog authorization prototype](project/twitch-catalog-authorization.md)
   - [Connected Twitch catalog prototype](project/twitch-connected-catalog.md)
   - [Provider watch-history access](project/provider-history-access.md)

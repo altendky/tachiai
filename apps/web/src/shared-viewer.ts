@@ -518,7 +518,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   };
   // Escape on the dialog, like Back on Android's, keeps watching.
   dialog.oncancel = (event) => { event.preventDefault(); keepWatching(); };
-  dialog.onclose = keepWatching;
+  // A close event is queued; when Back asks again first, it belongs to the
+  // dialog already reopened and must not dismiss it.
+  dialog.onclose = () => { if (!dialog.open) keepWatching(); };
   transport.onclick = () => { if (pair.observe().desiredPlaying) pause(); else void play(); reveal(); };
   // Media keys use the same transport (viewer-media-keys.ts).
   const mediaKeys = viewerMediaKeys({ play, pause });

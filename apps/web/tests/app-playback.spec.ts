@@ -24,7 +24,7 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
         const url = new URL(raw); calls.requests.push(url.pathname);
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
           signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
-        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       }
     }; };
@@ -92,7 +92,7 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
         const url = new URL(raw); calls.requests.push(url.pathname);
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
           signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
-        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
@@ -209,7 +209,7 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
         const url = new URL(raw);
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
           signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
-        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
@@ -350,7 +350,7 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
           if (mode === 'forbidden-other') return Response.json(access({ isForbidden: true, forbiddenReasonCode: secret }));
           return Response.json(access({ isForbidden: false, forbiddenReasonCode: 'NONE' }));
         }
-        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }], pagination: {} });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }], pagination: {} });
         if (mode === 'identity-status') return Response.json({ message: secret }, { status: 404 });
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };

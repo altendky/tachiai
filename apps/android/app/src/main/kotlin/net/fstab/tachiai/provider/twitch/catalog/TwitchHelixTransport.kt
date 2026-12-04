@@ -10,6 +10,8 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.twitchHelixLimits
+import net.fstab.tachiai.core.twitchHelixRetryAtMs
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 import net.fstab.tachiai.platform.network.providerTransportEvidence
@@ -98,7 +100,8 @@ internal fun validTwitchHelixUrl(url: URL): Boolean = try {
     }
 } catch (_: Exception) { false }
 
-internal class TwitchHelixResponse(val status: Int, val fields: Map<String, Any?> = emptyMap(), val retryAtEpochMs: Long? = null) {
+// The body is read only for status 200; the shared core parses it.
+internal class TwitchHelixResponse(val status: Int, val body: String = "", val retryAtEpochMs: Long? = null) {
     init { require(status in 100..599 && (retryAtEpochMs == null || status == 429 && retryAtEpochMs >= 0)) }
     override fun toString() = "TwitchHelixResponse(status=$status, redacted)"
 }
@@ -114,13 +117,12 @@ internal data class TwitchHelixHttpFailure(val operation: TwitchHelixOperation, 
 internal class TwitchHelixNetworkException(val category: DeviceNetworkFailure,
     override val transportFailure: ProviderTransportEvidence? = null) : IOException(category.name), ProviderTransportFailureCarrier
 private class HelixBudgetExceeded : InterruptedIOException()
-internal const val TWITCH_HELIX_RESPONSE_LIMIT = 128 * 1024
+internal val TWITCH_HELIX_RESPONSE_LIMIT: Int = twitchHelixLimits().responseBytes
 
 // One HTTP exchange only. The catalog owns bounded 401/503 retries and checks
 // its session lease before dispatch and publication; this transport owns I/O.
 internal class TwitchHelixHttpTransport(
     private val open: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection },
-    private val decode: (String) -> Map<String, Any?> = ::twitchHelixResponseFields,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val wallMs: () -> Long = System::currentTimeMillis,
     private val canRequest: () -> Boolean = { true },
@@ -197,7 +199,7 @@ internal class TwitchHelixHttpTransport(
             checkActive(); val status = http.responseCode; checkActive()
             if (status !in 100..599) throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE)
             if (status == 429) {
-                val deadline = retryDeadline(http.getHeaderField("Ratelimit-Reset")); checkActive()
+                val deadline = twitchHelixRetryAtMs(http.getHeaderField("Ratelimit-Reset"), wallMs()); checkActive()
                 returning = true; return TwitchHelixResponse(status, retryAtEpochMs = deadline)
             }
             if (status != 200) { returning = true; return TwitchHelixResponse(status) }
@@ -218,9 +220,8 @@ internal class TwitchHelixHttpTransport(
             } finally {
                 if (!owned.close()) { poison(owned); throw TwitchHelixNetworkException(DeviceNetworkFailure.IO) }
             }
-            stage = DeviceRequestStage.DECODE
-            checkActive(); val fields = decode(body); checkActive()
-            returning = true; return TwitchHelixResponse(status, fields)
+            checkActive()
+            returning = true; return TwitchHelixResponse(status, body)
         } catch (error: IOException) {
             val paused = !synchronized(lock) { closed } &&
                 (!permitted() || synchronized(lock) { revision != null && revision != pauseRevision })
@@ -249,12 +250,6 @@ internal class TwitchHelixHttpTransport(
             catch (_: IOException) { throw TwitchHelixNetworkException(DeviceNetworkFailure.IO) }
             catch (_: Exception) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
         }
-    }
-    private fun retryDeadline(header: String?): Long {
-        val now = wallMs().coerceIn(0, Long.MAX_VALUE - 86_400_000)
-        val seconds = header?.takeIf { it.length in 1..20 && it.all(Char::isDigit) }?.toLongOrNull()
-        val reset = seconds?.let { try { Math.multiplyExact(it, 1000L) } catch (_: ArithmeticException) { Long.MAX_VALUE } }
-        return (reset ?: (now + 60_000)).coerceIn(now, now + 86_400_000)
     }
     override fun cancelActiveRequest() {
         val request = synchronized(lock) { pauseRevision++; active }

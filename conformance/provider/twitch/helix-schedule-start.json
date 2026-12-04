@@ -1,0 +1,868 @@
+{
+  "function": "twitch_helix_schedule_start",
+  "description": "Helix schedule (Android parseTwitchScheduleStart): the earliest upcoming start that is neither cancelled nor on vacation. Not read by web/desktop yet.",
+  "cases": [
+    {
+      "name": "earliest eligible start, whatever the row order",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:20Z\",\"end_time\":\"2026-10-10T00:00:21Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":null,\"id\":\"eyJzZWdtZW50SUQiOiJwcml2YXRlIn0=\",\"title\":\"Private fixture title\",\"category\":{\"id\":\"509658\",\"name\":\"Private fixture category\"},\"is_recurring\":true},{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:11Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590405000
+      }
+    },
+    {
+      "name": "segment metadata cannot change the date",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":null,\"id\":\"opaque\",\"title\":\"Different broadcast\",\"video_id\":\"999\"}],\"vacation\":null},\"pagination\":{},\"message\":\"private\"}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590405000
+      }
+    },
+    {
+      "name": "past and exactly-now starts are not upcoming",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-09T23:59:59Z\",\"end_time\":\"2026-10-10T00:00:00Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:00Z\",\"end_time\":\"2026-10-10T00:00:01Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": null
+      }
+    },
+    {
+      "name": "a fresh clock moves past a start",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:00.001Z\",\"end_time\":\"2026-10-10T00:00:01.001Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:02Z\",\"end_time\":\"2026-10-10T00:00:03Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400001
+      },
+      "expected": {
+        "ok": 1791590402000
+      }
+    },
+    {
+      "name": "no start after now",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:00.001Z\",\"end_time\":\"2026-10-10T00:00:01.001Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:02Z\",\"end_time\":\"2026-10-10T00:00:03Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590402000
+      },
+      "expected": {
+        "ok": null
+      }
+    },
+    {
+      "name": "any cancellation suppresses a segment",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":\"2026-10-09T23:59:50Z\"},{\"start_time\":\"2026-10-10T00:00:06Z\",\"end_time\":\"2026-10-10T00:00:07Z\",\"canceled_until\":\"2026-10-10T00:00:20Z\"},{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:11Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590410000
+      }
+    },
+    {
+      "name": "a malformed cancellation",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":\"private\"}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a boolean cancellation",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":false}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a cancellation with second 60",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":\"2026-10-10T00:00:60Z\"}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation overlaps suppress",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:15Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:15Z\",\"end_time\":\"2026-10-10T00:00:25Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:12Z\",\"end_time\":\"2026-10-10T00:00:18Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:25Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:20Z\",\"canceled_until\":null}],\"vacation\":{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:20Z\"}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": null
+      }
+    },
+    {
+      "name": "touching a vacation boundary is not an overlap",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:20Z\",\"end_time\":\"2026-10-10T00:00:25Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:10Z\",\"canceled_until\":null}],\"vacation\":{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:20Z\"}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590405000
+      }
+    },
+    {
+      "name": "vacation fields beyond its bounds are ignored",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:25Z\",\"end_time\":\"2026-10-10T00:00:26Z\",\"canceled_until\":null}],\"vacation\":{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:20Z\",\"private\":\"private\"}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590425000
+      }
+    },
+    {
+      "name": "no schedule (404)",
+      "input": {
+        "status": 404,
+        "body": "private error",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": null
+      }
+    },
+    {
+      "name": "an empty schedule",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": null
+      }
+    },
+    {
+      "name": "pagination absent",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590401000
+      }
+    },
+    {
+      "name": "a further page is not followed",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{\"cursor\":\"fixture-more\"}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590401000
+      }
+    },
+    {
+      "name": "an invalid cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{\"cursor\":\"\"}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null pagination",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":null}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "25 segments",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:02Z\",\"end_time\":\"2026-10-10T00:00:03Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:03Z\",\"end_time\":\"2026-10-10T00:00:04Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:04Z\",\"end_time\":\"2026-10-10T00:00:05Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:05Z\",\"end_time\":\"2026-10-10T00:00:06Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:06Z\",\"end_time\":\"2026-10-10T00:00:07Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:07Z\",\"end_time\":\"2026-10-10T00:00:08Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:08Z\",\"end_time\":\"2026-10-10T00:00:09Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:09Z\",\"end_time\":\"2026-10-10T00:00:10Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:11Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:11Z\",\"end_time\":\"2026-10-10T00:00:12Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:12Z\",\"end_time\":\"2026-10-10T00:00:13Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:13Z\",\"end_time\":\"2026-10-10T00:00:14Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:14Z\",\"end_time\":\"2026-10-10T00:00:15Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:15Z\",\"end_time\":\"2026-10-10T00:00:16Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:16Z\",\"end_time\":\"2026-10-10T00:00:17Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:17Z\",\"end_time\":\"2026-10-10T00:00:18Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:18Z\",\"end_time\":\"2026-10-10T00:00:19Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:19Z\",\"end_time\":\"2026-10-10T00:00:20Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:20Z\",\"end_time\":\"2026-10-10T00:00:21Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:21Z\",\"end_time\":\"2026-10-10T00:00:22Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:22Z\",\"end_time\":\"2026-10-10T00:00:23Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:23Z\",\"end_time\":\"2026-10-10T00:00:24Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:24Z\",\"end_time\":\"2026-10-10T00:00:25Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:25Z\",\"end_time\":\"2026-10-10T00:00:26Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590401000
+      }
+    },
+    {
+      "name": "26 segments",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "offsets are normalized",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T09:00:01+09:00\",\"end_time\":\"2026-10-10T09:00:02+09:00\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590401000
+      }
+    },
+    {
+      "name": "fractions truncate to milliseconds",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:00.001999999Z\",\"end_time\":\"2026-10-10T00:00:01.000000001Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "ok": 1791590400001
+      }
+    },
+    {
+      "name": "a truncated start equal to now is not upcoming",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:00.001999999Z\",\"end_time\":\"2026-10-10T00:00:01Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400001
+      },
+      "expected": {
+        "ok": null
+      }
+    },
+    {
+      "name": "an end before its start",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"2026-10-10T00:00:10Z\",\"end_time\":\"2026-10-10T00:00:09Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an end equal to its start",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:01Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cancellation missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\"}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"segments\":[]}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation false",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":false},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":{}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation without an end",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":{\"start_time\":\"2026-10-10T00:00:01Z\"}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation ending at its start",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:01Z\"}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "vacation ending before its start",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":{\"start_time\":\"2026-10-10T00:00:02Z\",\"end_time\":\"2026-10-10T00:00:01Z\"}},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "another broadcaster",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"124\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a numeric broadcaster",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":123456789,\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a broadcaster with a leading zero",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"0123\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a broadcaster of 65 characters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an invalid requested broadcaster",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "00123",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a negative clock",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": -1
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a clock past 9999",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 253402300800000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "array data",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"123456789\",\"login\":\"fixture_channel\",\"display_name\":\"Fixture Channel\",\"type\":\"\",\"broadcaster_type\":\"partner\",\"description\":\"private description\",\"profile_image_url\":\"https://example.invalid/private.png\",\"offline_image_url\":\"\",\"view_count\":0,\"email\":\"private@example.invalid\",\"created_at\":\"2016-12-14T20:32:28Z\"}],\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null data",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":null}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "object segments",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"segments\":{},\"vacation\":null}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a null segment",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"segments\":[null],\"vacation\":null}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a malformed later segment after an eligible one",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null},{\"start_time\":\"private\",\"end_time\":\"2026-10-10T00:00:11Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "another status",
+      "input": {
+        "status": 401,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "status": 503,
+        "body": "",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:00Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:00:01\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-02-30T00:00:01Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-02-30T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-13-10T00:00:01Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-13-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T24:00:01Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T24:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:60:01Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:60:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:00:60Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:60Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:00:01+24:00\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01+24:00\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:00:01.1234567890Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01.1234567890Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"+10000-10-10T00:00:01Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"+10000-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"1969-12-31T23:59:59Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"1969-12-31T23:59:59Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"9999-12-31T23:59:59-01:00\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"9999-12-31T23:59:59-01:00\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \" 2026-10-10T00:00:01Z\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\" 2026-10-10T00:00:01Z\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"2026-10-10T00:00:01Z\\n\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\\n\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "start time \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "end time 2026-02-30",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":\"2026-10-10T00:00:01Z\",\"end_time\":\"2026-02-30T00:00:01Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a numeric start time",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_name\":\"Fixture Channel\",\"broadcaster_login\":\"fixture_channel\",\"segments\":[{\"start_time\":123,\"end_time\":\"2026-10-10T00:00:02Z\",\"canceled_until\":null}],\"vacation\":null},\"pagination\":{}}",
+        "broadcasterId": "123456789",
+        "nowEpochMs": 1791590400000
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    }
+  ]
+}

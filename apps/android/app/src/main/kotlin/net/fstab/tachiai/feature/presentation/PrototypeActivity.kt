@@ -232,6 +232,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
 import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.cleanupRecovery
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
 // so updates retain configured sources, routes and provider authorization.
@@ -573,8 +574,7 @@ open class PrototypeActivity : ComponentActivity() {
     }
 
     private fun updateRecoveryState() {
-        if (routeCleanupFailed) recoveryState.fail(PrototypeRecoveryKind.ROUTE_CLEANUP_UNCONFIRMED)
-        else if (cleanupFailed) recoveryState.fail(PrototypeRecoveryKind.PLAYBACK_CLEANUP_UNCONFIRMED)
+        cleanupRecovery(routeCleanupFailed, cleanupFailed)?.let { recoveryState.fail(PrototypeRecoveryKind.of(it)) }
         val incident = recoveryState.incident
         hasRecovery = incident != null
         playbackAvailable = incident == null && !routesPending && !routeCleanupPending && !webRoute.busy &&

@@ -216,11 +216,11 @@ if (!app.requestSingleInstanceLock()) {
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
       routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
     // Pages show each provider's current route, or its walk's status line,
-    // and keep Watch back while a released route stops; they hear when any
-    // of these changes.
+    // keep Watch back while a released route stops, and block playback once
+    // a stop is unconfirmed; they hear when any of these changes.
     let current = '';
     routes.subscribe(() => {
-      const now = JSON.stringify([routes.current(), routes.walkStatuses(), routes.routesStopping()]);
+      const now = JSON.stringify([routes.current(), routes.walkStatuses(), routes.routesStopping(), routes.routeCleanupUnconfirmed()]);
       if (now !== current) { current = now; routesChanged(); }
     });
     installRouteIpc(ipcMain, appWindows, store, routes);
@@ -262,7 +262,11 @@ if (!app.requestSingleInstanceLock()) {
       closeAccounts();
       if (stopping || !routes.active) return;
       stopping = true; event.preventDefault();
-      void routes.stopAll().finally(() => app.quit());
+      // A stop that never finishes (route cleanup unconfirmed) must not keep
+      // Restart from quitting: after the core's cleanup timeout the app quits
+      // anyway, and exit kills what is left.
+      const timeout = new Promise<void>(resolve => setTimeout(resolve, core.cleanupRecoveryPolicy().timeoutMs));
+      void Promise.race([routes.stopAll(), timeout]).finally(() => app.quit());
     });
     process.on('exit', () => routes.killAll());
     // The dispatcher is the session's proxy before a page loads, and every

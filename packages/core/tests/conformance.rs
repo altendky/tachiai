@@ -132,6 +132,9 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
+    cleanup_recovery_code(recovery);
+    cleanup_recovery_policy();
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);
@@ -301,6 +304,7 @@ texts! {
     route_status_line_text(RouteStatusLine);
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
+    cleanup_recovery_text(CleanupRecovery);
     countdown_clock_text(CountdownClock);
     event_mark_notice_text(EventMarkNotice);
     live_notice_text(LiveNotice);

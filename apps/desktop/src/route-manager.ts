@@ -4,7 +4,7 @@ import type { AppRouteKind } from '#shared/app-route-profile';
 import { PER_SERVICE, RouteEngineHost, RouteRuns, type RouteCore, type RunEvent, type RunSink } from '#shared/route-engine-host';
 import type {
   ConfiguredRoute, FailureRoute, InstanceRoutes, RouteEffect, RouteFeedSlot, RouteFeedTransport, RoutePool, RouteSettings,
-  RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
+  CleanupRecoveryPolicy, RouteAnswer, RouteEngineState, RouteEvent, RouteQuery, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence, RunScope, ScopeOutcome,
 } from '../../../build/core/node/tachiai_core_web.js';
 import type { RouteResult, SavedRoute } from './route-store.js';
 import { RouteProcess, freshCredentials, routeKinds, type ProxyCredentials } from './route-process.js';
@@ -31,6 +31,7 @@ export interface RouteManagerCore extends RouteCore {
   routePool(instance: InstanceRoutes): RoutePool;
   routeStartupStatus(progress: RouteStartupProgress): RouteStartupStatus;
   chromiumTransportEvidence(error: string): RouteTransportEvidence | null;
+  cleanupRecoveryPolicy(): CleanupRecoveryPolicy;
 }
 
 // One provider instance's configured routes as the page reports them, in
@@ -131,6 +132,10 @@ export class RouteManager {
   // Route sidecars whose stop is queued or still running. Watch waits for
   // them, as Android's picker does while a previous route is stopping.
   private stopping = 0;
+  // A stop that did not finish within the core's cleanup timeout (Android's
+  // ROUTE_CLEANUP_UNCONFIRMED): playback stays blocked until the app
+  // restarts, even if that stop finishes later.
+  private cleanupUnconfirmed = false;
   // The app session's current proxy, which attached sessions share.
   private proxy: ProxyConfig = { mode: 'system' };
   // Other sessions that must use the app session's route, such as ABEMA's
@@ -365,11 +370,20 @@ export class RouteManager {
   }
 
   // Stops a released transport's sidecar on the serial queue. Until it has
-  // exited, routesStopping() holds Watch back.
-  private stopTransport(transport: Transport): Promise<void> {
+  // exited, routesStopping() holds Watch back. True once it has exited;
+  // false once the core's cleanup timeout passed first, or the stop failed,
+  // which leaves route cleanup unconfirmed.
+  private stopTransport(transport: Transport): Promise<boolean> {
     this.stopping++; this.changed();
-    return this.serial(async () => { await transport.process?.stop(); })
-      .finally(() => { this.stopping--; this.changed(); });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unconfirmed = () => { if (!this.cleanupUnconfirmed) { this.cleanupUnconfirmed = true; this.changed(); } return false; };
+    const stopped = this.serial(async () => { await transport.process?.stop(); })
+      .finally(() => { clearTimeout(timer); this.stopping--; this.changed(); })
+      .then(() => true, unconfirmed);
+    const late = new Promise<boolean>(resolve => {
+      timer = setTimeout(() => resolve(unconfirmed()), this.core.cleanupRecoveryPolicy().timeoutMs);
+    });
+    return Promise.race([stopped, late]);
   }
 
   private startRoute(route: string): void {
@@ -382,7 +396,7 @@ export class RouteManager {
   }
 
   private stopRoute(route: string): void {
-    const stopped = () => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed: true }));
+    const stopped = (confirmed = true) => queueMicrotask(() => this.post({ kind: 'routeStopped', route, confirmed }));
     const transport = this.transports.get(route);
     if (route === SYSTEM || !transport) { stopped(); return; }
     transport.held = false;
@@ -697,6 +711,11 @@ export class RouteManager {
   // picker keeps Watch unavailable until it has (Android's "The previous
   // route is still stopping").
   routesStopping(): boolean { return this.stopping > 0; }
+
+  // Whether a route's stop outlasted the core's cleanup timeout or failed
+  // (Android's ROUTE_CLEANUP_UNCONFIRMED). It stays true until the app
+  // restarts.
+  routeCleanupUnconfirmed(): boolean { return this.cleanupUnconfirmed; }
 
   // Each provider's latest walk (main's own, or a Watch startup's): its
   // status line and the instance it walked. A page's Connection shows it

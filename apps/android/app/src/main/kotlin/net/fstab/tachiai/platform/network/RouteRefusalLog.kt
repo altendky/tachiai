@@ -54,3 +54,9 @@ private val routeRefusalMessages = setOf(
 
 internal fun isRouteConnectRefusal(error: Throwable): Boolean =
     error.javaClass == IOException::class.java && error.message in routeRefusalMessages
+
+// OkHttp's only signal that our own loopback route answered CONNECT with 502:
+// the route's dial toward the provider host failed (a dead or refusing proxy,
+// VPN or network), before any provider answer (#271).
+internal fun isRouteConnectUnavailable(error: Throwable): Boolean =
+    error.javaClass == IOException::class.java && error.message == "Unexpected response code for CONNECT: 502"

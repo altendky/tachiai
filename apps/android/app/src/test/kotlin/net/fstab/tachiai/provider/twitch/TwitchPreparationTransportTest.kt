@@ -97,7 +97,8 @@ class TwitchPreparationTransportTest {
     // the saved Twitch connection is valid, but its Helix identity request
     // cannot connect. Returns the feed's failure and the route evidence the
     // viewer observed for it.
-    private fun deadRoutePreparation(): Pair<PrototypeFeedFailure, ProviderTransportEvidence?> {
+    private fun deadRoutePreparation(open: (java.net.URL) -> javax.net.ssl.HttpsURLConnection =
+        { throw java.net.ConnectException("Synthetic dead route") }): Pair<PrototypeFeedFailure, ProviderTransportEvidence?> {
         val id = UUID.randomUUID().toString()
         val store = TwitchCatalogGrantStore(Memory(), id, wallMs = { 1_000_000L })
         store.commitConnection(store.beginConnection(), TwitchCatalogReplacement(
@@ -112,7 +113,7 @@ class TwitchPreparationTransportTest {
             override fun close() = Unit
         } }, { 1_000_000L }, { 10_000L })
         val catalog = TwitchProviderCatalog(id, session, { gate ->
-            TwitchHelixHttpTransport(open = { throw java.net.ConnectException("Synthetic dead route") }, canRequest = gate)
+            TwitchHelixHttpTransport(open = open, canRequest = gate)
         }, wallMs = { 1_000_000L })
         var observed: ProviderTransportEvidence? = null
         val diagnostics = FailureReporter({}).withNativeEvidence { _, stage, evidence ->
@@ -141,6 +142,43 @@ class TwitchPreparationTransportTest {
         assertEquals(PrototypeFailureReason.NETWORK_FAILED, failure.reason)
         assertEquals(FeedRecoveryAction.RETRY, failure.recoveryAction())
         assertEquals(ProviderTransportFailure.CONNECT, evidence?.failure)
+    }
+
+    // A stand-in for our loopback route whose upstream proxy died: the route
+    // answers every CONNECT with its own 502 (routebridge `serve`).
+    private class DeadProxyRoute : AutoCloseable {
+        private val server = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
+        private val worker = Thread {
+            while (!server.isClosed) try {
+                server.accept().use { socket ->
+                    socket.soTimeout = 5_000
+                    val input = socket.getInputStream()
+                    var tail = 0
+                    while (tail != 0x0d0a0d0a) { val next = input.read(); if (next < 0) break; tail = (tail shl 8) or next }
+                    socket.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                }
+            } catch (_: IOException) { }
+        }.apply { isDaemon = true; start() }
+        private val client = okhttp3.OkHttpClient.Builder()
+            .proxy(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", server.localPort))).build()
+        fun open(url: java.net.URL): javax.net.ssl.HttpsURLConnection =
+            net.fstab.tachiai.platform.network.RoutedHttpsConnection(url, client, { true })
+        override fun close() {
+            server.close(); worker.join(5_000)
+            client.dispatcher.executorService.shutdownNow(); client.connectionPool.evictAll()
+        }
+    }
+
+    // The device's failure: the identity request goes through our route, whose
+    // proxy process was killed, so the route answers CONNECT with 502.
+    @Test fun `a Helix identity request through a route whose proxy died is a retryable network failure`() {
+        DeadProxyRoute().use { route ->
+            val (failure, evidence) = deadRoutePreparation(route::open)
+            assertEquals(PrototypeFailureReason.NETWORK_FAILED, failure.reason)
+            assertEquals(FeedRecoveryAction.RETRY, failure.recoveryAction())
+            assertEquals(ProviderTransportFailure.CONNECT, evidence?.failure)
+            assertTrue(checkNotNull(evidence).proxyPresent)
+        }
     }
 
     @Test fun `a Twitch catalog failure keeps its own reason unless it never reached Twitch`() {

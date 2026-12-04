@@ -1,11 +1,12 @@
 package net.fstab.tachiai.platform.media
 
-import net.fstab.tachiai.core.CountdownClock
 import net.fstab.tachiai.core.delayBuildCountdown
 import net.fstab.tachiai.core.delayBuildNeedMs
 import net.fstab.tachiai.core.delayBuildPlan
 import net.fstab.tachiai.core.delayBuildRecordedMs
 import net.fstab.tachiai.core.delayBuildRemainingMs
+import net.fstab.tachiai.core.countdownClockText
+import net.fstab.tachiai.core.render
 
 // Building delay (#618, user decision 5 of 2026-11-25); the rules are the
 // shared core's (#991). A Timing change or a
@@ -102,9 +103,7 @@ internal const val DELAY_BUILD_CANCELED = "Building delay canceled"
 internal const val DELAY_BUILD_NEEDS_PLAYBACK = "That needs more recorded history; a delay builds only while both feeds play."
 
 // "1:30", whole seconds rounded up so it reaches 0:00 only as the feed resumes.
-internal fun formatDelayBuildRemaining(remainingMs: Long): String = countdownText(delayBuildCountdown(remainingMs))
-
-internal fun countdownText(clock: CountdownClock): String = "${clock.minutes}:${clock.seconds.toString().padStart(2, '0')}"
+internal fun formatDelayBuildRemaining(remainingMs: Long): String = countdownClockText(delayBuildCountdown(remainingMs)).render()
 
 // "Building delay… 1:30"
 internal fun delayBuildLabel(remainingMs: Long): String = "Building delay… ${formatDelayBuildRemaining(remainingMs)}"

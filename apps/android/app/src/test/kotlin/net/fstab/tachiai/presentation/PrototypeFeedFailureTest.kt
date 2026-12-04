@@ -533,4 +533,10 @@ class PrototypeFeedFailureTest {
             assertFalse(message.contains("token="))
         }
     }
+
+    @Test fun `Android's reasons and actions are the core's, by name`() {
+        assertEquals(net.fstab.tachiai.core.FeedFailureReason.entries.map { it.name }, PrototypeFailureReason.entries.map { it.name })
+        assertEquals(net.fstab.tachiai.core.FeedRecoveryAction.entries.map { it.name }, FeedRecoveryAction.entries.map { it.name })
+        assertEquals("Check now", FeedRecoveryAction.CHECK_NOW.label)
+    }
 }

@@ -1,5 +1,7 @@
 {
   "function": "pair_offset_session_view",
+  "text": "pair_offset_message_text",
+  "textOf": "message",
   "description": "The session as the Timing panel shows it. From the Android tests: NativeDelayBuildTest, PairOffsetCorrespondenceSessionTest, PairOffsetPlaybackTest, PairOffsetRetryEstimateTest.",
   "cases": [
     {

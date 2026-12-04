@@ -1,5 +1,6 @@
 {
   "function": "live_notice",
+  "text": "live_notice_text",
   "description": "Live's notice. From the Android tests: ViewerTransportTest.",
   "cases": [
     {

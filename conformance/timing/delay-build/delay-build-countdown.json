@@ -1,5 +1,6 @@
 {
   "function": "delay_build_countdown",
+  "text": "countdown_clock_text",
   "description": "A build's countdown in whole seconds rounded up, so it reaches 0:00 only as the feed resumes. From the Android tests: NativeDelayBuildTest.",
   "cases": [
     {

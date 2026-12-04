@@ -39,7 +39,7 @@ import androidx.media3.ui.PlayerView
 import net.fstab.tachiai.platform.media.NativeMixedPair
 import net.fstab.tachiai.platform.media.NativeEventMarks
 import net.fstab.tachiai.platform.media.core
-import net.fstab.tachiai.platform.media.eventMarkText
+import net.fstab.tachiai.core.eventMarkNoticeText
 import net.fstab.tachiai.platform.media.NativePairMember
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.SKIP_END_MARGIN_MS
@@ -92,6 +92,7 @@ import net.fstab.tachiai.presentation.viewerSheetCap
 import net.fstab.tachiai.presentation.viewerSheetWidth
 import net.fstab.tachiai.presentation.viewerSideSheet
 import kotlin.math.abs
+import net.fstab.tachiai.core.render
 
 internal data class ViewerFeedRecovery(val label: String, val enabled: Boolean = true)
 
@@ -1497,8 +1498,8 @@ internal class NativePairViewer(
             control.isSelected = marked
             ViewCompat.setStateDescription(control, if (marked) "Event marked; activate to clear both marks" else "Event not marked")
         }
-        markResult.text = eventMarkText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
-            markedOffset, markAlignmentMessage))
+        markResult.text = eventMarkNoticeText(eventMarkNotice(eventMarks.markedA, eventMarks.markedB, playbackBusy(),
+            markedOffset, markAlignmentMessage)).render()
         markResult.contentDescription = "Event marks for $labelA and $labelB: ${markResult.text}"
         val adjustment = when {
             current == null -> "Relative timing requires two playable feeds."

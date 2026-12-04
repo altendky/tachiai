@@ -1,0 +1,57 @@
+name: Cache cleanup
+
+# Deletes Actions cache entries no run can use any more, after each successful
+# CI push run on main: entries of closed pull requests (Renovate bumps and
+# Mergify merge-queue drafts), of deleted branches, and main entries that run
+# replaced with a newer entry of the same family. The rules are in
+# scripts/prune-actions-caches.py, which also runs locally with --dry-run.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only list what would be deleted
+        required: false
+        default: true
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: cache-cleanup
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune superseded caches
+    if: >-
+      github.repository == 'altendky/tachiai' && (github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # list and delete caches, find the latest CI run
+      contents: read # check out the script, check whether branches exist
+      pull-requests: read # check whether pull requests are closed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The run that just succeeded; a manual run looks up the latest one.
+          SINCE: ${{ github.event.workflow_run.created_at }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+        run: |
+          args=()
+          if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 scripts/prune-actions-caches.py "${args[@]}"

@@ -64,4 +64,12 @@ class RouteRefusalLogTest {
             java.net.SocketException("Unexpected response code for CONNECT: 403"), IOException(), IllegalStateException("403")))
             assertFalse(isRouteConnectRefusal(error))
     }
+
+    @Test fun onlyOkHttpsOwnRouteDialFailureIsRecognized() {
+        assertTrue(isRouteConnectUnavailable(IOException("Unexpected response code for CONNECT: 502")))
+        for (error in listOf(IOException("Unexpected response code for CONNECT: 403"),
+            IOException("Unexpected response code for CONNECT: 503"), IOException("Unexpected response code for CONNECT: 5020"),
+            java.net.SocketException("Unexpected response code for CONNECT: 502"), IOException(), IllegalStateException("502")))
+            assertFalse(isRouteConnectUnavailable(error))
+    }
 }

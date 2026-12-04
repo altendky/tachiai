@@ -491,9 +491,12 @@ separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
 
 Imported route configuration is separately encrypted with AES-GCM and an
-origin-local nonextractable IndexedDB key. Canonical parser checks, explicit
-preview/Save, bounded inventory and revision comparison precede publication of
-credential-free route summaries. The key remains usable by trusted same-origin
+origin-local nonextractable IndexedDB key. The shared model's import checks
+(Android's rules, including WireGuard's admit rules), explicit preview/Save,
+bounded inventory and revision comparison precede publication of
+credential-free route summaries. A saved profile only has to restore as its
+kind by the model's parse rules, as on Android; it is no longer required to
+equal the parser's canonical text. The key remains usable by trusted same-origin
 code. This implements configuration storage, not a tunnel or browser route
 transport. The [route transport requirement](web-accounts-and-routes.md#browser-route-transport-remains-a-requirement)
 remains unresolved; the native raw-socket backends are not inherited by a page.
@@ -729,11 +732,25 @@ and a provider no playback holds walks its routes again when it is next
 needed.
 
 A saved WireGuard route's public key, shown beside it as on Android, is
-derived in the main process with Node's WebCrypto X25519 and sent with the
-summary; its private key stays in main. The page derives the key for an
-import preview, whose configuration it already holds, with the browser's
-WebCrypto X25519, as the browser's own route store does for its summaries.
-Android derives it with its Kotlin X25519 implementation.
+derived by the shared model in the main process and sent with the summary; its
+private key stays in main. The page derives the key for an import preview,
+whose configuration it already holds, with the model's browser module, as the
+browser's own route store does for its summaries. Android derives it with its
+Kotlin X25519 implementation until it switches to the model.
+
+Public links (ABEMA and Twitch) and route import and restore on the web and
+desktop use the shared data model (`packages/model`) rather than TypeScript
+ports. The page loads the model's own WebAssembly module, `tachiai_model_web`,
+on first use (adding or looking up a link, importing a route, or reading saved
+routes), never with the viewer, which loads only the playback core. Desktop
+main loads the module's Node build from its app archive when it first reads
+saved routes. Before a string reaches the model, the page refuses one that is
+not well-formed UTF-16, which the binding would otherwise alter, and it frees
+each parsed route's handle once it has read the summary and configuration.
+Android still runs its Kotlin parsers, which the model reproduces except for
+the decided rules ([core data model](core-data-model.md#decisions-2026-12-03)).
+The model's import errors map to the existing messages; WireGuard's DNS admit
+refusal uses Android's text.
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's

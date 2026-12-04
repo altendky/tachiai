@@ -1,5 +1,7 @@
-import { APP_ROUTE_LIMIT, AppRouteImport, appRoutePublicKey, failAppRoute, parseAppRoute, privateAppRouteConfiguration,
+import { APP_ROUTE_KINDS, APP_ROUTE_LIMIT, AppRouteImport, failAppRoute, parseAppRoute, privateAppRouteConfiguration, restoreAppRoute,
   validAppRouteName, type AppRouteKind } from './app-route-profile';
+import type { TachiaiModel } from './app-model';
+import { loadAppModel } from './app-model-loader';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard), or null.
 export interface AppRouteSummary { id: string; name: string; kind: AppRouteKind; endpoint: string; publicKey: string | null }
@@ -28,22 +30,27 @@ function envelope(value: unknown): Envelope {
     value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > APP_ROUTE_LIMIT + 16) storageError();
   return value as unknown as Envelope;
 }
-function entries(value: unknown): Entry[] {
+// A stored profile must restore as its kind (parse rules only, as Android);
+// it is kept as stored, not required to equal the parser's canonical output.
+function entries(model: TachiaiModel, value: unknown): Entry[] {
   if (!exact(value, ['schema', 'entries']) || value.schema !== 1 || !Array.isArray(value.entries) || value.entries.length > 8) storageError();
   const found = value.entries.map(raw => {
-    if (!exact(raw, ['id', 'name', 'kind', 'configuration']) || !uuid(raw.id) || !validAppRouteName(raw.name) || typeof raw.configuration !== 'string') storageError();
-    const profile = parseAppRoute(raw.configuration);
-    if (profile.kind !== raw.kind || privateAppRouteConfiguration(profile) !== raw.configuration) storageError();
-    return { id: raw.id, name: raw.name, kind: profile.kind, configuration: raw.configuration };
+    if (!exact(raw, ['id', 'name', 'kind', 'configuration']) || !uuid(raw.id) || !validAppRouteName(raw.name) ||
+      !(APP_ROUTE_KINDS as readonly unknown[]).includes(raw.kind) || typeof raw.configuration !== 'string') storageError();
+    restoreAppRoute(model, raw.kind as AppRouteKind, raw.configuration);
+    return { id: raw.id, name: raw.name, kind: raw.kind as AppRouteKind, configuration: raw.configuration };
   });
   if (new Set(found.map(entry => entry.id)).size !== found.length) storageError();
   return found;
 }
-function summaries(value: Entry[]): Promise<AppRouteSummary[]> {
-  return Promise.all(value.map(async entry => {
-    const profile = parseAppRoute(entry.configuration);
-    return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: await appRoutePublicKey(profile) };
-  }));
+// The model loads only when there is a saved route to read.
+async function summaries(value: Entry[]): Promise<AppRouteSummary[]> {
+  if (!value.length) return [];
+  const model = await loadAppModel();
+  return value.map(entry => {
+    const profile = restoreAppRoute(model, entry.kind, entry.configuration);
+    return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: profile.publicKey };
+  });
 }
 
 // This is origin-local browser storage, not an OS-protected keystore. A
@@ -105,7 +112,8 @@ export class AppRouteStore {
       const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: value.record.iv,
         additionalData: aad(value.record.revision), tagLength: 128 }, value.key!.key, value.record.ciphertext);
       if (plaintext.byteLength > APP_ROUTE_LIMIT) storageError();
-      return { entries: entries(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))), revision: value.record.revision, key: value.key };
+      const json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext));
+      return { entries: entries(await loadAppModel(), json), revision: value.record.revision, key: value.key };
     } catch { storageError(); }
   }
   private async ensureKey(): Promise<KeyEntry> {
@@ -156,11 +164,11 @@ export class AppRouteStore {
   async summaries(): Promise<AppRouteSummary[]> { return summaries((await this.read()).entries); }
   async selected(id: string): Promise<AppRouteImport> {
     if (!uuid(id)) failAppRoute('MISSING'); const found = (await this.read()).entries.find(entry => entry.id === id);
-    if (!found) failAppRoute('MISSING'); return parseAppRoute(found.configuration);
+    if (!found) failAppRoute('MISSING'); return restoreAppRoute(await loadAppModel(), found.kind, found.configuration);
   }
   async add(name: string, imported: AppRouteImport): Promise<AppRouteSummary[]> {
     if (!validAppRouteName(name)) failAppRoute('NAME');
-    const profile = parseAppRoute(privateAppRouteConfiguration(imported));
+    const profile = parseAppRoute(await loadAppModel(), privateAppRouteConfiguration(imported));
     if (profile.kind !== imported.kind || profile.endpoint !== imported.endpoint) failAppRoute('VALUE');
     const previous = await this.read(); if (previous.entries.length >= 8) failAppRoute('LIMIT');
     return this.write(previous, [...previous.entries, { id: crypto.randomUUID(), name, kind: profile.kind, configuration: privateAppRouteConfiguration(profile) }]);

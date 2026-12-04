@@ -99,9 +99,9 @@ test('lookup and refresh bind exact channel identities while local non-channel l
     try { await catalog.refresh({ kind: 'episode', identity: 'episode-1', intent: 'VIDEO' }); } catch (error: any) { if (error.category === 'INVALID_INPUT') invalid++; }
     return JSON.stringify(found) === JSON.stringify(url) && JSON.stringify(found) === JSON.stringify(checked) && imported.availability === 'UNKNOWN' &&
       imported.resource.identity === 'not-listed' && missing === 2 && invalid === 4 && before === calls &&
-      localPublicLink('abema', 'https://abema.tv/video/episode/episode-1')?.resource.kind === 'episode' &&
-      localPublicLink('abema', 'https://abema.tv/channels/news/slots/slot-1')?.resource.kind === 'slot' &&
-      localPublicLink('abema', 'https://abema.tv/video/title/series-1')?.resource.kind === 'series';
+      (await localPublicLink('abema', 'https://abema.tv/video/episode/episode-1'))?.resource.kind === 'episode' &&
+      (await localPublicLink('abema', 'https://abema.tv/channels/news/slots/slot-1'))?.resource.kind === 'slot' &&
+      (await localPublicLink('abema', 'https://abema.tv/video/title/series-1'))?.resource.kind === 'series';
   })).toBe(true);
 });
 

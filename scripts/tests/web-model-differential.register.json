@@ -2,42 +2,6 @@
  "description": "Known disagreements between the model's conformance vectors and the existing web/desktop TypeScript (scripts/tests/web-model-differential.test.mjs). Each reason cites the design's drift item or decision (docs core-data-model.md); the adopted rule is the design's.",
  "disagreements": [
   {
-   "case": "links-abema/parse-abema-link.json :: trailing tab (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-abema/parse-abema-link.json :: trailing line feed (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-abema/parse-abema-link.json :: trailing CRLF (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab, LF or CRLF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-abema/parse-abema-link.json :: empty userinfo",
-   "reason": "Drift 16: WHATWG URL drops an empty userinfo, so the web accepts https://@host/...; the shared rule (Android) refuses it."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: trailing tab (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab or LF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: trailing line feed (Q2)",
-   "reason": "Q2 (drift 14): the web checks controls before trimming, so a trailing tab or LF is refused; the shared rule trims Unicode white space first."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: uppercase scheme (Q2)",
-   "reason": "Q2 (drift 15): the web's connected Twitch parser requires lowercase https://; the shared rule accepts any scheme case."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: empty userinfo",
-   "reason": "Drift 16: WHATWG URL drops an empty userinfo, so the web accepts https://@host/...; the shared rule (Android) refuses it."
-  },
-  {
-   "case": "links-twitch/parse-twitch-input.json :: unparsable URL",
-   "reason": "Drift 17: the web's connected parser throws an uncaught TypeError from new URL(); the shared parser returns InvalidInput."
-  },
-  {
    "case": "migrate-desktop-grants/migrate-from-desktop-abema-grant.json :: duplicate key (JSON.parse kept the last)",
    "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key; the model refuses duplicates. Not a numbered drift item."
   },
@@ -56,10 +20,6 @@
   {
    "case": "migrate-web-grants/migrate-from-web-twitch-grant.json :: lifetime beyond 2^31-1 seconds (the web did not check)",
    "reason": "Twitch grant rule: providerExpiresAtMs - savedAtMs is at most 2^31-1 s in the shared record; the web store did not bound it (drift 30 area)."
-  },
-  {
-   "case": "migrate-web-routes/migrate-from-web-route-inventory.json [desktop store] :: non-canonical stored configuration restores",
-   "reason": "Drift 25: desktop requires the stored text to equal the parser's canonical output; the shared rule restores by parse rules only (Android)."
   },
   {
    "case": "migrate-web-routes/migrate-from-web-route-inventory.json [desktop store] :: duplicate JSON key",
@@ -136,94 +96,6 @@
   {
    "case": "resource/resource-problem.json :: unsupported intent token kept",
    "reason": "M6: the web's intent set is closed; the model keeps a well-formed unknown intent as unsupported."
-  },
-  {
-   "case": "route-http-connect/admit-route-import.json :: rightmost label starting with a digit (java.net.URI)",
-   "reason": "Not in the design's register: the web's hand-written host check accepts proxy.1example; Android (java.net.URI) and the shared rule refuse a rightmost label starting with a digit."
-  },
-  {
-   "case": "route-http-connect/admit-route-import.json :: not offered",
-   "reason": "Drift 27 / UX-016: the offered-kind check (Kind) belongs to the importing store (desktop RouteStore), not parseAppRoute; the shared admit applies it."
-  },
-  {
-   "case": "route-openconnect/admit-route-import.json :: CR-only lines: recognized, then refused (Android)",
-   "reason": "Drift 24: the web refuses a CR-only OpenConnect file as Format; Android recognizes it and refuses it as Value."
-  },
-  {
-   "case": "route-openconnect/restore-route.json :: SOCKS5 older non-canonical spelling restores",
-   "reason": "Drift 25: web/desktop require canonical byte equality for stored routes; the shared rule restores by parse rules only (Android)."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: CR-only lines (Android splits CR, LF and CRLF)",
-   "reason": "Drift 23: the web splits WireGuard lines on LF only; Android and the shared rule split CR, LF and CRLF."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: no DNS",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: IPv4 DNS outside AllowedIPs",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 DNS outside AllowedIPs",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 DNS without an IPv6 address",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: IPv4 DNS without an IPv4 address",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: unspecified IPv4 DNS",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: unspecified IPv6 DNS",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: unspecified interface address",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: unspecified IPv6 interface address",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 interface with MTU 1200",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: IPv6 interface with MTU 1279",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: one of two DNS servers unrouted",
-   "reason": "Drift 22: the web has no WireGuard admit rules (routed DNS, unspecified addresses, IPv6 MTU); the shared admit applies Android's."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: kind not offered",
-   "reason": "Drift 27 / UX-016: the offered-kind check (Kind) belongs to the importing store (desktop RouteStore), not parseAppRoute; the shared admit applies it."
-  },
-  {
-   "case": "route-wireguard/admit-route-import.json :: admit: nothing offered",
-   "reason": "Drift 27 / UX-016: the offered-kind check (Kind) belongs to the importing store (desktop RouteStore), not parseAppRoute; the shared admit applies it."
-  },
-  {
-   "case": "route-wireguard/restore-route.json :: an older profile without DNS stays usable",
-   "reason": "Drift 25: web/desktop require canonical byte equality (and the web parser's rules) for stored routes; the shared restore applies parse rules only, without admit."
-  },
-  {
-   "case": "route-wireguard/restore-route.json :: an older profile with unrouted DNS stays usable",
-   "reason": "Drift 25: web/desktop require canonical byte equality (and the web parser's rules) for stored routes; the shared restore applies parse rules only, without admit."
-  },
-  {
-   "case": "route-wireguard/restore-route.json :: an older profile with MTU 1200 stays usable",
-   "reason": "Drift 25: web/desktop require canonical byte equality (and the web parser's rules) for stored routes; the shared restore applies parse rules only, without admit."
   },
   {
    "case": "stream-list/stream-list-problem.json :: replay length on a video",

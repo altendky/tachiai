@@ -1,11 +1,7 @@
 name: Setup Android build
-description: Install the Android toolchains, restore build caches and fetch this run's route library
+description: Install the Android toolchains, restore build caches and fetch this run's route and core libraries
 
 inputs:
-  save-rust-cache:
-    description: Whether this job saves the shared Android Rust cache on main
-    required: false
-    default: "false"
   save-gradle-cache:
     description: Whether this job saves the shared Gradle User Home cache on main
     required: false
@@ -14,12 +10,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/setup-rust
-      with:
-        # Every Android job builds the same core libraries through :core:prepareCore.
-        cache-shared-key: android-core
-        cache-save: ${{ inputs.save-rust-cache == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-
     - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
       with:
         cache: true
@@ -43,3 +33,15 @@ runs:
       with:
         name: routebridge-${{ github.sha }}
         path: apps/android/routebridge/build
+
+    # The Android / Core library job runs scripts/build-android-core.sh once
+    # per run; :core:prepareCore uses its output instead of building again.
+    - name: Download this run's core library and bindings
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: android-core-build-${{ github.sha }}
+        path: build/core
+
+    - name: Use the downloaded core library
+      shell: bash
+      run: printf 'TACHIAI_PREBUILT_CORE=true\n' >> "$GITHUB_ENV"

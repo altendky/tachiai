@@ -8,8 +8,14 @@ queue_rules:
     merge_method: merge
     checks_timeout: 90 min
     max_checks_retries: 2
+    # One merge-queue CI run tests up to three queued pull requests together;
+    # a failing batch is split until the failing pull request is found.
+    batch_size: 3
+    batch_max_wait_time: 2 min
 
 merge_queue:
+  # One speculative run at a time: parallel runs would exceed the free
+  # tier's concurrent job limit.
   max_parallel_checks: 1
 
 pull_request_rules:

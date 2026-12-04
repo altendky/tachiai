@@ -9,7 +9,9 @@ Run the documented Android build environment, including pinned Rust and the NDK,
 then use `./gradlew :core:assembleRelease`. The `prepareCore` task invokes
 `scripts/build-android-core.sh`; bindings and binaries are generated from the
 same locked Cargo workspace and are not checked in. This task deliberately
-invokes Cargo on every build so missing or changed inputs are checked.
+invokes Cargo on every build so missing or changed inputs are checked. CI runs
+the script once per run and sets `TACHIAI_PREBUILT_CORE=true` in the Android
+jobs that reuse its output; `prepareCore` then skips the build.
 
 For another Gradle application, include this library project and depend on it,
 or use `:core:publishReleasePublicationToMavenLocal` to publish the AAR together

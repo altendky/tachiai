@@ -127,7 +127,9 @@ Renovate runs under the narrowly scoped `altendky-renovate` GitHub App and
 updates the Gradle version catalog and wrapper, GitHub Actions, mise tools and
 lock data, and pre-commit hooks. Mergify admits only explicitly `enqueue`-labeled
 non-draft pull requests targeting `main`; Renovate approval does not enqueue a
-change. The queue relies on GitHub's protected aggregate `all` check. These
+change. The queue relies on GitHub's protected aggregate `all` check. It tests
+up to three queued pull requests together in one CI run and splits a failing
+batch to find the pull request that broke it. These
 behaviors require the corresponding GitHub Apps, repository credential names,
 label, and ruleset and must not be described as operational until a manual
 Renovate run and a queued pull request have succeeded.

@@ -1,6 +1,7 @@
 package net.fstab.tachiai.feature.presentation
 
 import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
@@ -99,6 +100,24 @@ internal class CachedViewerCleanupCoordinator(
     fun producing(run: Run): Boolean {
         if (!current(run) || !run.producerFinished) return false
         run.producerFinished = false
+        return true
+    }
+    // A route switch's new session, created on [worker] as that producer. Main
+    // hears prepared() before [done], so a run that ended meanwhile closes the
+    // new route with its others instead of waiting for its deadline. A null
+    // result is a session that could not be created; false means none was
+    // attempted and [done] is not called.
+    fun <T : Any> produce(run: Run, worker: Executor, confirmed: () -> Boolean, create: () -> T, done: (T?) -> Unit): Boolean {
+        if (!producing(run)) return false
+        try {
+            worker.execute {
+                val result = runCatching(create).getOrNull()
+                post { prepared(run, confirmed()); done(result) }
+            }
+        } catch (_: RejectedExecutionException) {
+            prepared(run, confirmed())
+            return false
+        }
         return true
     }
     // A switched-away route closed during the run. Only a confirmed close leaves

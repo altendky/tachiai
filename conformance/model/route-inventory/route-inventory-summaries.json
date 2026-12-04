@@ -1,0 +1,48 @@
+{
+  "function": "route_inventory_summaries",
+  "description": "Summaries carry no configuration.",
+  "cases": [
+    {
+      "name": "three profiles",
+      "input": {
+        "inventory": {
+          "$call": "route_inventory_from_storage_bytes",
+          "input": {
+            "bytes": {
+              "utf8": "{\"format\":\"tachiai-route-inventory\",\"schema\":{\"major\":1,\"minor\":0},\"profiles\":[{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50\",\"name\":\"Japan · Proton\",\"kind\":\"wireguard\",\"configuration\":\"[Interface]\\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\\nAddress = 10.2.0.2/32, fd00::2/128\\nDNS = 10.2.0.1, fd00::1\\nMTU = 1280\\n\\n[Peer]\\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = vpn.example.test:51820\\nPersistentKeepalive = 25\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51\",\"name\":\"HTTP\",\"kind\":\"http-connect\",\"configuration\":\"http://user:CANARY-password@proxy.example.test:3128\"},{\"id\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52\",\"name\":\"SOCKS\",\"kind\":\"socks5\",\"configuration\":\"socks5://fixture:CANARY-password@proxy.example.test:1080\"}]}"
+            }
+          }
+        }
+      },
+      "expected": [
+        {
+          "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e50",
+          "name": "Japan · Proton",
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo="
+        },
+        {
+          "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e51",
+          "name": "HTTP",
+          "kind": {
+            "kind": "httpConnect"
+          },
+          "endpoint": "proxy.example.test:3128",
+          "publicKey": null
+        },
+        {
+          "id": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e52",
+          "name": "SOCKS",
+          "kind": {
+            "kind": "socks5"
+          },
+          "endpoint": "proxy.example.test:1080",
+          "publicKey": null
+        }
+      ]
+    }
+  ]
+}

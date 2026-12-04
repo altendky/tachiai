@@ -265,9 +265,20 @@ class ManageStreamsActivity : ComponentActivity() {
                     }
                     return@launch
                 }
-                val startup = androidProviderRouteStartup(this@ManageStreamsActivity, routeScope) { progress ->
-                    runOnUiThread { if (resumed && revision == current) startupStatus = providerStartupStatus(progress) }
+                // Opening the scope reads the settings for the route engine. A
+                // screen that ends meanwhile retires the scope it opened.
+                var opened: ProviderRouteStartup? = null
+                val startup = try {
+                    withContext(Dispatchers.IO) {
+                        androidProviderRouteStartup(this@ManageStreamsActivity, routeScope) { progress ->
+                            runOnUiThread { if (resumed && revision == current) startupStatus = providerStartupStatus(progress) }
+                        }.also { opened = it }
+                    }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    opened?.let { ProviderStartupScopeCleanup.retire(id, it) }
+                    throw error
                 }.also { routeStartup = it }
+                if (!resumed || revision != current) { if (routeStartup === startup) retireRouteStartup(); return@launch }
                 val handoffOwner = pendingStartupOwner.also { pendingStartupOwner = null }
                 val prepared = withContext(Dispatchers.IO) {
                     if (handoffOwner != null) {

@@ -84,6 +84,15 @@ logging dependency. It is a separate crate for organization, so that
 kept separate to keep `tachiai-core` dependency-free: #991 Phase 1 may add
 `serde` to the core for wasm marshalling.
 
+The model depends on `tachiai-core` for the items both need, which Android
+and the web already call through the core (#1014): the playback kind, the
+pair-offset preference, correspondence, timeline evidence and identity, and
+the pair-offset and replay-position key derivations. The model checks
+configured feeds and records and uses them (`pair_offset_feeds_identity`,
+`replay_position_resource_key`); it defines none of them again. The core does
+not depend on the model, so the viewer's module never carries it, and the
+model's WebAssembly module is built without the core's exports.
+
 ```text
 packages/model/src/
   lib.rs
@@ -93,7 +102,7 @@ packages/model/src/
   secret.rs            Secret, reveal functions
   error.rs             ModelError, FieldPath, Reason
   token.rs             lowercase enum tokens and Unsupported values
-  resource.rs          ProviderId, ResourceKind, Identity, Intent, Resource, PlaybackKind
+  resource.rs          ProviderId, ResourceKind, Identity, Intent, Resource (PlaybackKind is the core's)
   link/{abema,twitch}.rs   public-link parsing
   provider.rs          Service, ProviderInstance, RouteRef, RoutePool, ProviderRegistry
   stream.rs            Availability, ConfiguredStream, StreamList
@@ -212,8 +221,8 @@ All limits are constants in `limits.rs` and are exported to every binding.
 
 The 500-result rule itself (truncated when more than 500, or exactly 500 with a
 next cursor) is the Phase 3 catalog-paging engine's (`catalog_page_apply`,
-[shared Rust core](shared-rust-core.md#catalog-paging)), which Android uses.
-The web uses `>= 500` (`W/app-discovery.ts:94-95`).
+[shared Rust core](shared-rust-core.md#catalog-paging)), which Android and the
+web (`W/app-catalog-paging.ts`) use.
 
 Per-document byte limits (`MAX_*_DOCUMENT_BYTES`) are not fixed by hand. A
 unit test builds the largest valid document of each type (every count at its
@@ -995,7 +1004,7 @@ objects to the helpers.
 
 | Legacy store | Schema | Helper | Notes |
 | --- | --- | --- | --- |
-| `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | `W/app-config.ts:17-187`. Merges `tachiai-app-quality` / `defaults` / `record` (`W/app-quality-store.ts:41-48`) into streams. Intents and codecs lowercased; availability `unknown`. Stale A/B choices emptied (Android rule). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. Both legacy records are deleted together |
+| `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | `W/app-config.ts:17-187`. Merges `tachiai-app-quality` / `defaults` / `record` (`W/app-quality-store.ts:41-48`) into streams. Intents, availability and codecs lowercased; a stream's scheduled start and length kept (#970). Built-in Twitch live entries dropped and stale A/B choices emptied (Android rules, as the web's own read does since #1045). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. Both legacy records are deleted together |
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, `W/app-route-store.ts:17`); re-encrypted under the same key for the new entry |
 | `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Same shape as canonical (`W/pair-offset-record.ts:81-98`). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18): the store reads under the Android key first and, when absent, under the legacy web key, then rewrites under the Android key. The fallback is removed after one release |
 | `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | `W/twitch-app-account-store.ts:19-66`. `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation |
@@ -1036,7 +1045,7 @@ pub fn utf16_len(value: &str) -> usize;
 // resource.rs
 pub enum Intent { Channel, Broadcast, Video, Collection, Unsupported(Token) }
 pub struct Resource { pub kind: ResourceKind, pub identity: Identity, pub intent: Intent }
-pub enum PlaybackKind { Live, Replay }
+pub use tachiai_core::PlaybackKind; // { Live, Replay }
 pub fn playback_kind(resource: &Resource) -> Option<PlaybackKind>;
 
 // provider.rs
@@ -1083,8 +1092,10 @@ impl RouteInventory {
 }
 
 // keys and local records
-pub fn pair_offset_identity(a: &FeedKeyInput, b: &FeedKeyInput) -> PairOffsetIdentity; // key + reversed
-pub fn replay_position_key(provider: &ProviderId, resource: &Resource) -> ReplayKey;
+// Checked configured feeds, keyed by the core's pair_offset_identity and
+// replay_position_key; PairOffsetIdentity (digest + reversed) is the core's.
+pub fn pair_offset_feeds_identity(a: PairOffsetFeed, b: PairOffsetFeed) -> Result<PairOffsetIdentity, RecordError>;
+pub fn replay_position_resource_key(provider: String, resource: Resource) -> Result<String, RecordError>;
 impl PairOffsets { pub fn put(&self, key: PairOffsetKey, record: PairOffsetRecord) -> Result<Self, ModelError>; }
 impl ReplayPositions { pub fn record(&self, key: ReplayKey, position_ms: u64) -> Self; pub fn forget(&self, key: &ReplayKey) -> Self; }
 
@@ -1239,7 +1250,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 4 | Count limits in sync | Sync lacks 16 instances and 32 streams | Added as violations |
 | 5 | Enum spellings | A uppercase; W lowercase service, uppercase intent and codec; sync lowercase | Lowercase (M4) |
 | 6 | Route reference shape | A `{mode, id, name}`; W `'system'` or UUID; sync `{system}` or `{route}` | Sync shape with optional `nameSnapshot` |
-| 7 | Stream record fields | W lacks availability, start, lengths and quality (`W/app-config.ts:7-8`) | A's fields |
+| 7 | Stream record fields | W lacks the replay length and quality; it gained availability, start and length in #970 (`W/app-config.ts`) | A's fields |
 | 8 | Quality location | W separate store keyed `instance:stream`; A inside the stream | Inside the stream |
 | 9 | Stale A/B choices | W keeps; A empties | A |
 | 10 | First run | W seeds six streams and an A/B pair; A none | A |

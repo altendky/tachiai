@@ -47,6 +47,7 @@ private object TwitchCatalogMaintenanceScheduling {
 // All registry/profile/keystore calls stay on workers. A saved System choice is
 // intentional; an absent, inherited or broken imported choice is never System.
 internal class TwitchCatalogRouteOwner(val effective: ProviderEffectiveRoute) {
+    val routes get() = effective.routes
     val instance = effective.effectiveInstance
     val profile = effective.profile
     val proof get() = effective.proof
@@ -100,7 +101,7 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
             readCancelled = { Thread.currentThread().isInterrupted }) { expected ->
             twitchCatalogOwnerProof({
                 twitchCatalogRouteOwnerRead(ownerReads, instanceId, expected, displayInstance::set)
-                    .also { resolved = it }.proof
+                    .also { resolved = it }.routes
             }, { error -> diagnostics.report(FailureStage.CATALOG_AUTH_OWNER, error) })
         }
         if (!routeAdmission.canContinue()) sharedMaintenance.get()?.revoke()

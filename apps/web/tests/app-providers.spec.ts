@@ -34,7 +34,7 @@ async function boot(page: Page, streams: unknown[] = []) {
       async lookup() { return video('9', 'Looked up video'); },
       async refresh(provider, resource) { t.calls.push({ refresh: resource.identity }); if (t.fail) throw t.fail; return t.refreshed ?? channel(resource.identity, 'Refreshed'); },
       catalog(provider) {
-        return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: [{ id: 'following', title: 'Following' },
+        return provider.service === 'twitch' ? { browse: { id: 'live', title: 'Live channels' }, collections: t.collections ?? [{ id: 'following', title: 'Following' },
           { id: 'history', title: 'History', access: 'NOT_VERIFIED' }], initial: 'following', search: true, lookup: t.lookup,
           children: { kind: 'broadcaster', label: 'Browse videos', heading: 'Videos from' } } :
           { browse: { id: 'channels', title: 'Channels' }, collections: [], initial: 'channels', search: true, lookup: true };
@@ -59,11 +59,12 @@ async function boot(page: Page, streams: unknown[] = []) {
 const calls = (page: Page) => page.evaluate(() => (window as any).t.calls as Array<Record<string, unknown>>);
 
 test('Connection shows the route startup status; without a route only the route choice remains', async ({ page }) => {
-  // In a browser the ABEMA read fails here, so its only route failed.
+  // In a browser the ABEMA read fails here without transport evidence, so
+  // the walk stops at its only route rather than finding every route failed.
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure ABEMA', exact: true }).click();
   const status = section(page, 'Connection').locator('.section-status');
-  await expect(status).toHaveText('All configured routes failed');
+  await expect(status).toHaveText('Connection stopped');
   await expect(status).toHaveCSS('white-space', 'nowrap');
   await page.getByRole('button', { name: 'Remove route: System network', exact: true }).click();
   await expect(status).toHaveText('Choose a route');
@@ -76,17 +77,112 @@ test('Connection shows the route startup status; without a route only the route 
   await expect(page.getByRole('dialog')).toContainText('Only confirmed transport availability failures can try another route; authentication, entitlement, DRM, TLS and unknown failures stop.');
 });
 
-test('a second configured route reads as a stopped startup, never as every route failing', async ({ page }) => {
+test('a failed provider read stops the walk at its route, whatever its place; only the engine exhausts the routes', async ({ page }) => {
   const status = await page.evaluate(async () => {
-    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts');
-    const accounts = new BrowserAppAccounts(), provider = { id: '00000000-0000-0000-0000-000000000001', service: 'abema' as const, defaultName: 'ABEMA',
-      customName: null, routes: ['system', '11111111-2222-4333-8444-555555555555'], streams: [] };
-    const before = accounts.connectionStatus(provider); accounts.sync([provider]);
-    const idle = accounts.connectionStatus(provider);
-    await accounts.browse(provider, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
-    return [before, idle, accounts.connectionStatus(provider), accounts.connectionStatus({ ...provider, routes: [] })];
+    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'), { AbemaAppChannelError } = await import('/harness/src/abema-app-catalog.ts');
+    const saved = '11111111-2222-4333-8444-555555555555', id = '00000000-0000-0000-0000-000000000001';
+    const provider = (routes: string[]) => ({ id, service: 'abema' as const, defaultName: 'ABEMA', customName: null, routes, streams: [] });
+    // Each read answers in turn: a value, or a failure to throw.
+    const answers: unknown[] = [];
+    const reads = (accounts: InstanceType<typeof BrowserAppAccounts>) => {
+      (accounts as any).abema.get(id).catalog.browse = async () => { const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; };
+    };
+    const read = (accounts: InstanceType<typeof BrowserAppAccounts>, value: ReturnType<typeof provider>) =>
+      accounts.browse(value, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
+    const settled = async (accounts: InstanceType<typeof BrowserAppAccounts>, value: ReturnType<typeof provider>) => {
+      for (let i = 0; i < 250 && accounts.connectionStatus(value) === 'Waiting for route'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      return accounts.connectionStatus(value);
+    };
+    const lines: Record<string, string[]> = {};
+    // System network second of two: before sync, idle, then an HTTP refusal
+    // (as for a region), which stops rather than reading as every route failing.
+    let accounts = new BrowserAppAccounts(), value = provider([saved, 'system']);
+    lines.refused = [accounts.connectionStatus(value)]; accounts.sync([value]); lines.refused.push(accounts.connectionStatus(value));
+    reads(accounts); answers.push(new AbemaAppChannelError('NETWORK_FAILED', 403)); await read(accounts, value);
+    lines.refused.push(await settled(accounts, value), accounts.connectionStatus({ ...value, routes: [] })); accounts.suspend();
+    // A request that failed without transport evidence stops as well.
+    accounts = new BrowserAppAccounts(); value = provider(['system', saved]); accounts.sync([value]);
+    reads(accounts); answers.push(new AbemaAppChannelError('NETWORK_FAILED')); await read(accounts, value);
+    lines.transport = [await settled(accounts, value)];
+    // A later read that works uses the route; once in use, a failure is the
+    // catalog's own and the route stays in use.
+    answers.push({ entries: [] }); await read(accounts, value); lines.transport.push(accounts.connectionStatus(value));
+    answers.push(new AbemaAppChannelError('NETWORK_FAILED', 500)); await read(accounts, value); lines.transport.push(accounts.connectionStatus(value));
+    accounts.suspend();
+    // Only saved routes, which a browser cannot run: the walk finds none to try.
+    accounts = new BrowserAppAccounts(); value = provider([saved]); accounts.sync([value]);
+    lines.none = [await settled(accounts, value)]; accounts.suspend();
+    return lines;
   });
-  expect(status).toEqual(['Waiting for route', 'Waiting for route', 'Connection stopped', 'Choose a route']);
+  expect(status).toEqual({
+    refused: ['Waiting for route', 'Waiting for route', 'Connection stopped', 'Choose a route'],
+    transport: ['Connection stopped', 'Using System network', 'Using System network'],
+    none: ['All configured routes failed'],
+  });
+});
+
+test('on desktop a read whose network error shows its route unavailable walks on to the next route, as on Android', async ({ page }) => {
+  const lines = await page.evaluate(async () => {
+    const { BrowserAppAccounts } = await import('/harness/src/app-accounts.ts'), { AbemaAppChannelError } = await import('/harness/src/abema-app-catalog.ts');
+    const first = '11111111-2222-4333-8444-555555555555', second = '22222222-2222-4333-8444-555555555555', id = '00000000-0000-0000-0000-000000000001';
+    const provider = { id, service: 'abema' as const, defaultName: 'ABEMA', customName: null, routes: [first, second], streams: [] };
+    const tokyo = (n: number) => ({ kind: 'imported' as const, title: `Tokyo ${n}` });
+    // Desktop main's routes: the provider's route, its latest walk, each
+    // failed read's network error and the walks on to a next route.
+    const t = { current: { route: first, name: tokyo(1) } as any, walk: { instanceId: id, status: { kind: 'using', route: tokyo(1) }, progress: 1 } as any,
+      evidence: undefined as any, asked: [] as unknown[], advanced: [] as unknown[], listeners: new Set<() => void>(), answers: [] as unknown[] };
+    const routes = { runsSavedRoutes: true, configured: () => true, current: () => t.current, walk: () => t.walk,
+      evidence: async (service: string, since: number) => { t.asked.push([service, typeof since]); return t.evidence; },
+      advance: async (...args: unknown[]) => { t.advanced.push(args); return true; },
+      ready: async () => true, admission: () => ({ admit: async () => true, close() {} }), settings: async () => {},
+      subscribe: (listener: () => void) => { t.listeners.add(listener); return () => t.listeners.delete(listener); }, startup: async () => undefined };
+    const accounts = new BrowserAppAccounts({ routes: routes as any }); accounts.sync([provider]);
+    (accounts as any).abema.get(id).catalog.browse = async () => { const answer = t.answers.shift(); if (answer instanceof Error) throw answer; return answer; };
+    const status = () => accounts.connectionStatus(provider);
+    const until = async (check: () => boolean) => { for (let i = 0; i < 250 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 20)); };
+    const read = () => accounts.browse(provider, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
+    const out: Record<string, unknown> = {};
+    // A DNS failure on route 1 of 2: main walks on from route 2.
+    t.evidence = { failure: 'dns', phase: 'dns', localCancellation: false }; t.answers.push(new AbemaAppChannelError('NETWORK_FAILED')); await read();
+    await until(() => t.advanced.length > 0);
+    out.dns = { asked: [...t.asked], advanced: [...t.advanced], waiting: status() };
+    t.walk = { instanceId: id, status: { kind: 'trying', ordinal: 2, count: 2, route: tokyo(2) }, progress: 2 };
+    out.trying = status();
+    // The walk uses route 2: the instance reads again over it.
+    t.walk = { instanceId: id, status: { kind: 'using', route: tokyo(2) }, progress: 3 }; t.current = { route: second, name: tokyo(2) };
+    t.answers.push({ entries: [] }); for (const listener of t.listeners) listener();
+    await until(() => status() === 'Using Tokyo 2');
+    out.moved = status();
+    accounts.suspend();
+    // A refused connection on the last route: every configured route failed.
+    const last = new BrowserAppAccounts({ routes: routes as any }); last.sync([provider]); t.advanced.length = 0;
+    (last as any).abema.get(id).catalog.browse = async () => { throw new AbemaAppChannelError('NETWORK_FAILED'); };
+    t.evidence = { failure: 'connect', phase: 'connect', localCancellation: false };
+    await last.browse(provider, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
+    await until(() => t.advanced.length > 0);
+    t.walk = { instanceId: id, status: { kind: 'allFailed' }, progress: 4 };
+    out.last = { advanced: [...t.advanced], line: last.connectionStatus(provider) };
+    last.suspend();
+    // An HTTP refusal, and a TLS failure, stop at the route.
+    const stops: string[] = [];
+    for (const [error, evidence] of [[new AbemaAppChannelError('NETWORK_FAILED', 503), undefined],
+      [new AbemaAppChannelError('NETWORK_FAILED'), { failure: 'tls', phase: 'tls', localCancellation: false }]] as const) {
+      const other = new BrowserAppAccounts({ routes: routes as any }); other.sync([provider]); t.advanced.length = 0; t.asked.length = 0; t.evidence = evidence;
+      (other as any).abema.get(id).catalog.browse = async () => { throw error; };
+      await other.browse(provider, { collection: 'channels' }, undefined, new AbortController().signal).catch(() => {});
+      await new Promise(resolve => setTimeout(resolve, 100));
+      stops.push(`${other.connectionStatus(provider)} · asked ${t.asked.length} · advanced ${t.advanced.length}`); other.suspend();
+    }
+    out.stops = stops;
+    return out;
+  });
+  expect(lines).toEqual({
+    dns: { asked: [['abema', 'number']], advanced: [['00000000-0000-0000-0000-000000000001', 'abema', 1]], waiting: 'Trying 1 of 2 · Tokyo 1' },
+    trying: 'Trying 2 of 2 · Tokyo 2',
+    moved: 'Using Tokyo 2',
+    last: { advanced: [['00000000-0000-0000-0000-000000000001', 'abema', 2]], line: 'All configured routes failed' },
+    stops: ['Connection stopped · asked 0 · advanced 0', 'Connection stopped · asked 1 · advanced 0'],
+  });
 });
 
 test('a provider name or route that cannot be saved offers Retry saving or Discard unsaved changes', async ({ page }) => {
@@ -244,6 +340,171 @@ test('more than 500 results, or exactly 500 with more, are truncated with Androi
   }
 });
 
+// Catalog paging and navigation follow the shared core (#991), as Android's Find streams.
+const rows = (page: Page) => section(page, 'Find streams').locator('.catalog-row strong');
+const callsSince = async (page: Page, from: number) => (await calls(page)).slice(from).map(call => [call.query, call.cursor ?? null]);
+
+test('pages list each provider, kind, identity and intent once; only a continuation repeating the one sent is refused', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams'), more = find.getByRole('button', { name: 'More items', exact: true });
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  // The third page leads back to an earlier continuation, which Android accepts;
+  // a page whose continuation is the one its request sent is refused.
+  await t(page, `t.repeats = 0; t.pages = (query, cursor) => {
+    const channel = (id, title) => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability: 'LIVE' });
+    if (cursor === undefined) return { entries: [channel('1', 'One'), channel('2', 'Two'), channel('1', 'One again')], cursor: 'a' };
+    if (cursor === 'a' && t.repeats++ === 0) return { entries: [channel('2', 'Two later'),
+      { resource: { kind: 'video', identity: '2', intent: 'VIDEO' }, title: 'Video two', availability: 'AVAILABLE' }], cursor: 'b' };
+    if (cursor === 'a') return { entries: [channel('4', 'Four')], cursor: 'a' };
+    return { entries: [channel('3', 'Three')], cursor: 'a' }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['One', 'Two']);
+  await more.click();
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two']);
+  await more.click();
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two', 'Three']);
+  await expect(find.locator('.snackbar')).toHaveCount(0);
+  await more.click();
+  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
+  await expect(rows(page)).toHaveText(['One', 'Two', 'Video two', 'Three']);
+  await expect(more).toBeVisible();
+});
+
+test('More rebuilds a listing whose continuation may be discarded, keeping its rows until it lists more', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams'), more = find.getByRole('button', { name: 'More items', exact: true }), snackbar = find.locator('.snackbar');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.version = 1; t.pages = (query, cursor) => {
+    const channel = (id, title) => ({ resource: { kind: 'broadcaster', identity: id, intent: 'CHANNEL' }, title, availability: 'LIVE' });
+    if (cursor !== undefined && cursor === t.failOn) throw t.failWith;
+    if ('parent' in query) return { entries: [{ resource: { kind: 'video', identity: '8', intent: 'VIDEO' }, title: 'Nested video', availability: 'AVAILABLE' }] };
+    if (query.collection === 'live') return { entries: [channel('9', 'Live sample')] };
+    if (cursor === undefined) return { entries: [channel('1', 'Followed one v' + t.version), channel('2', 'Followed two')], cursor: 'p2' };
+    if (cursor === 'p2') return { entries: [channel('3', 'Followed three')], cursor: 'p3' };
+    return { entries: [channel('4', 'Followed four')] }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed one v1', 'Followed two']);
+  // A child list is another catalog call; Back shows the listing, whose More
+  // reads it again from its first page while its rows stay.
+  await find.getByRole('button', { name: 'Browse Followed one v1', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Videos from Followed one v1', exact: true })).toBeVisible();
+  await find.getByRole('button', { name: 'Back to Following', exact: true }).click();
+  let from = (await calls(page)).length;
+  await t(page, 't.version = 2; t.hold = true');
+  await more.click();
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toBeVisible();
+  await expect(rows(page)).toHaveText(['Followed one v1', 'Followed two']);
+  await t(page, 't.hold = false; t.resolve()');
+  // A row read again takes the later read.
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2']]);
+  // A kept tab's listing is shown again without a request; its More rebuilds.
+  // A refused continuation during a rebuild keeps the rows.
+  await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  from = (await calls(page)).length;
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
+  expect(await callsSince(page, from)).toEqual([]);
+  await t(page, 't.failOn = "p2"; t.failWith = new t.AppCatalogError("INVALID_INPUT")');
+  await more.click();
+  await expect(snackbar.getByRole('status')).toHaveText('The input or catalog selection is invalid.');
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2']]);
+  // Retry catalog after a failed More rebuilds too, until it lists more than was shown.
+  await t(page, 't.failWith = new t.AppCatalogError("TEMPORARY")');
+  await snackbar.getByRole('button', { name: 'Dismiss stream notice', exact: true }).click();
+  await more.click();
+  await expect(snackbar.getByRole('status')).toHaveText('The catalog could not be loaded. Retry; your configured streams are retained.');
+  await t(page, 't.failOn = undefined');
+  from = (await calls(page)).length;
+  await snackbar.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed one v2', 'Followed two', 'Followed three', 'Followed four']);
+  await expect(more).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'following' }, 'p2'], [{ collection: 'following' }, 'p3']]);
+});
+
+test('a refused continuation of the shown listing clears every listing and kept tab', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.pages = (query, cursor) => {
+    if (cursor !== undefined && cursor === t.failOn) throw t.failWith;
+    const title = query.collection === 'live' ? 'Live sample' : 'Followed sample';
+    return { entries: [{ resource: { kind: 'broadcaster', identity: query.collection, intent: 'CHANNEL' }, title, availability: 'LIVE' }], cursor: 'next' }; }`);
+  await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  await expect(find.getByRole('button', { name: 'More items', exact: true })).toBeVisible();
+  // The provider refuses the listing's continuation.
+  await t(page, 't.failOn = "next"; t.failWith = new t.AppCatalogError("INVALID_INPUT")');
+  await find.getByRole('button', { name: 'More items', exact: true }).click();
+  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The input or catalog selection is invalid.');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(find.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
+  // The kept Live channels listing was cleared with it.
+  const from = (await calls(page)).length;
+  await t(page, 't.failOn = undefined');
+  await find.getByRole('tab', { name: 'Live channels', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'live' }, null]]);
+});
+
+test('eight child lists stack; a ninth is invalid input and reads nothing', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await t(page, `t.pages = query => {
+    const level = 'parent' in query ? Number(query.parent.identity) + 1 : 1;
+    return { entries: [{ resource: { kind: 'broadcaster', identity: String(level), intent: 'CHANNEL' }, title: 'Level ' + level, availability: 'LIVE' }] }; }`);
+  await find.getByRole('tab', { name: 'Following', exact: true }).click();
+  for (let level = 1; level <= 8; level++) {
+    await find.getByRole('button', { name: 'Browse Level ' + level, exact: true }).click();
+    await expect(find.getByRole('heading', { name: 'Videos from Level ' + level, exact: true })).toBeVisible();
+  }
+  const from = (await calls(page)).length;
+  await find.getByRole('button', { name: 'Browse Level 9', exact: true }).click();
+  await expect(find.locator('.snackbar').getByRole('status')).toHaveText('The input or catalog selection is invalid.');
+  await expect(find.getByRole('heading', { name: 'Videos from Level 8', exact: true })).toBeVisible();
+  expect(await callsSince(page, from)).toEqual([]);
+  await expect(find.getByRole('button', { name: 'Back to Videos from Level 7', exact: true })).toBeVisible();
+});
+
+test('a tab keeps its own listing under a child list; the 17 most recently left tabs are kept', async ({ page }) => {
+  await boot(page);
+  const find = section(page, 'Find streams'), tab = (name: string) => find.getByRole('tab', { name, exact: true });
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  // Leaving from a child list keeps the tab's own listing, its first Back step.
+  await find.getByRole('button', { name: 'Browse Followed sample', exact: true }).click();
+  await expect(find.getByRole('heading', { name: 'Videos from Followed sample', exact: true })).toBeVisible();
+  await tab('Live channels').click();
+  await expect(rows(page)).toHaveText(['Live sample']);
+  let from = (await calls(page)).length;
+  await tab('Following').click();
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  await expect(find.locator('.discovery-header')).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([]);
+  // Following and 18 more collections: leaving the 18th evicts the oldest.
+  await t(page, `t.collections = [{ id: 'following', title: 'Following' }, ...Array.from({ length: 18 }, (_, i) => ({ id: 'c' + (i + 1), title: 'C' + (i + 1) }))];
+    t.changed()`);
+  for (let index = 1; index <= 18; index++) {
+    await tab('C' + index).click();
+    await expect(tab('C' + index)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toHaveCount(0);
+  }
+  // Live channels and Following were evicted; leaving C18 evicts C1.
+  from = (await calls(page)).length;
+  await tab('Following').click();
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toHaveCount(0);
+  await tab('C3').click();
+  await expect(tab('C3')).toHaveAttribute('aria-selected', 'true');
+  await tab('C1').click();
+  await expect(tab('C1')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('progressbar', { name: 'Reading streams', exact: true })).toHaveCount(0);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null], [{ collection: 'c1' }, null]]);
+});
+
 test('configured browsable rows browse their videos; Refresh saves title, availability and length with typed failures', async ({ page }) => {
   await boot(page, [{ id: '12345678-1234-4234-8234-123456789012', title: 'Saved channel', resource: { kind: 'broadcaster', identity: '1', intent: 'CHANNEL' }, availability: 'UNKNOWN' },
     { id: '12345678-1234-4234-8234-123456789013', title: 'Saved video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'UNKNOWN' }]);
@@ -276,6 +537,24 @@ test('configured browsable rows browse their videos; Refresh saves title, availa
   await page.getByRole('button', { name: 'Confirm remove Renamed video', exact: true }).click();
   await expect(find.locator('.snackbar')).toContainText('Configured streams could not be saved. Retry; the list was not replaced.');
   await expect(page.locator('#app-error')).toBeHidden();
+});
+
+test('Retry catalog after a Refresh that lost access reloads the listing instead of refreshing again, as Android\'s clearDiscovery', async ({ page }) => {
+  await boot(page, [{ id: '12345678-1234-4234-8234-123456789013', title: 'Saved video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'UNKNOWN' }]);
+  const configured = section(page, 'Configured streams'), find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  // Lost access clears discovery, and with it the refresh a Retry would repeat.
+  await t(page, 't.fail = new t.AppCatalogError("ACCESS_REQUIRED")');
+  await configured.getByRole('button', { name: 'Refresh metadata for Saved video', exact: true }).click();
+  await expect(find.locator('.snackbar')).toContainText('Catalog account access is required. Your configured streams are retained.');
+  await expect(rows(page)).toHaveCount(0);
+  await t(page, 't.fail = undefined');
+  const from = (await calls(page)).length;
+  await find.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null]]);
+  expect((await calls(page)).filter(call => 'refresh' in call)).toEqual([{ refresh: '9' }]);
+  await expect(configured.locator('.configured-row', { hasText: 'Saved video' })).toHaveCount(1);
 });
 
 test('Android\'s provider labels: Delete…, Remove stream?, help, first route, Add route menu and missing routes', async ({ page }) => {

@@ -1,9 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetAction, pairOffsetClockPoint, pairOffsetView,
-  type PairOffsetFeed } from '../src/pair-offset';
+import { createRequire } from 'node:module';
+import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetAction, pairOffsetClockPoint,
+  pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
-import type { Observation } from '../src/player';
+import type { Observation, TimingCore } from '../src/player';
+import type { TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+
+const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
 // Remembered pair offsets (#897). Keys are cross-checked against Android's
 // PairOffsetIdentity: the vectors below are its PairOffsetPreferenceTest
@@ -149,6 +153,168 @@ test('after a feed retry the saved offset is reapplied once as an estimate, as A
   const disabled = new PairOffsetSession({ offsetMs: 1500, enabled: false }); disabled.bind({}); disabled.unbind();
   const other = {}; disabled.bind(other);
   expect(disabled.planRestart(other, 100)).toBeUndefined();
+});
+
+test('a moved feed\'s recovery restores the applied relationship without saving, as Android\'s planRecovery', () => {
+  const token = {}, restored = 'Alignment restored after a feed moved on its own; it remains an estimate.';
+  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true });
+  session.bind(token);
+  // Only a settled, enabled, applied offset is recovered.
+  expect(session.planRecovery(token, -5000)).toBeUndefined();
+  const startup = session.planStartup(token)!;
+  expect(session.planRecovery(token, -5000)).toBeUndefined();
+  session.settle(startup, 'completed');
+  expect(session.planRecovery(token, 0)).toBeUndefined();
+  expect(session.planRecovery({}, -5000)).toBeUndefined();
+  const recovery = session.planRecovery(token, -5000)!;
+  expect(recovery).toMatchObject({ origin: 'RECOVERY', deltaMs: -5000, targetEnabled: true, targetOffsetMs: 1500, fallbackOffsetMs: 1500 });
+  expect(session.state.busy).toBe(true);
+  expect(session.planRecovery(token, -5000)).toBeUndefined();
+  session.settle(recovery, 'completed');
+  // The same relationship as before the feed moved: nothing is saved.
+  expect(session.state).toMatchObject({ appliedOffsetMs: 1500, enabledApplied: true, busy: false, saved: true, message: restored,
+    preference: { offsetMs: 1500, enabled: true } });
+  expect(session.pendingSave).toBeUndefined();
+  // A refused recovery keeps the offset; an unconfirmed one loses its baseline and stops recovery.
+  session.settle(session.planRecovery(token, 4000)!, 'refused');
+  expect(session.state).toMatchObject({ appliedOffsetMs: 1500, enabledApplied: true,
+    message: 'Offset adjustment is unavailable in the current playback window.' });
+  session.settle(session.planRecovery(token, 4000)!, 'uncertain');
+  expect(session.state).toMatchObject({ appliedOffsetMs: null, enabledApplied: false,
+    message: 'Offset change could not be confirmed; saved preference retained.' });
+  expect(session.planRecovery(token, 4000)).toBeUndefined();
+  // An offset turned off, or one still saving, is not recovered.
+  const toggled = new PairOffsetSession({ offsetMs: 1500, enabled: true }); toggled.bind(token);
+  toggled.settle(toggled.planStartup(token)!, 'completed');
+  toggled.settle(toggled.planToggle(token, false)!, 'completed');
+  expect(toggled.pendingSave).toBeDefined();
+  expect(toggled.planRecovery(token, 4000)).toBeUndefined();
+  toggled.saveCompleted(toggled.pendingSave!.id, true);
+  expect(toggled.state.enabledApplied).toBe(false);
+  expect(toggled.planRecovery(token, 4000)).toBeUndefined();
+});
+
+// The deviation guard over the core's rules, sampled every 200 ms as
+// Android's PairOffsetDeviationGuardTest does; a recommended correction is
+// dispatched, so it counts as an attempt.
+const playing = (positionMs: number, live = false, durationMs = 3_600_000): TimingSample => ({ positionMs, durationMs, bufferedMs: null,
+  liveOffsetMs: null, targetLiveOffsetMs: null, windowStartMs: 0, defaultPositionMs: live ? durationMs : null, live, dynamic: live,
+  seekable: true, canSeekDefault: false, playingAd: false, ready: true, playRequested: true, playing: true, speed: 'normal' });
+class GuardRun {
+  now = 1000; intent = 0; settlement = 0;
+  readonly corrections: Array<{ at: number; deltaMs: number }> = [];
+  constructor(readonly guard = new PairOffsetDeviationGuard(core), readonly pair = {}) {}
+  // Advances time in 200 ms viewer ticks, returning the first correction.
+  tick(ms: number, a: () => TimingSample | null, b: () => TimingSample | null, active = true): number | undefined {
+    let first: number | undefined;
+    for (const end = this.now + ms; this.now < end;) {
+      this.now += 200;
+      const delta = this.guard.observe(this.pair, this.intent, this.settlement, active, a(), b(), this.now);
+      if (delta === undefined) continue;
+      this.guard.attempted(this.now); this.corrections.push({ at: this.now, deltaMs: delta });
+      first ??= delta;
+    }
+    return first;
+  }
+}
+
+test('a feed that jumps on its own is restored once it has held its new place for 2 s while both advance in step', () => {
+  // Two replays playing; A jumps 5 s ahead with no user action.
+  const run = new GuardRun();
+  let shift = 0;
+  const a = () => playing(10_000 + run.now + shift), b = () => playing(4_000 + run.now);
+  expect(run.tick(10_000, a, b)).toBeUndefined();
+  shift = 5_000;
+  const jumped = run.now;
+  // The jump itself is not steady, and the move must then hold for 2 s.
+  expect(run.tick(2_000, a, b)).toBeUndefined();
+  expect(run.tick(3_000, a, b)).toBe(-5_000);
+  expect(run.corrections[0].at - jumped).toBeGreaterThanOrEqual(2_000);
+  // A move below 3 s, or one that returns within the hold, is left alone.
+  for (const [moved, held] of [[2_900, 20_000], [5_000, 1_600]]) {
+    const brief = new GuardRun();
+    let offset = 0;
+    const briefA = () => playing(10_000 + brief.now + offset), briefB = () => playing(4_000 + brief.now);
+    expect(brief.tick(3_000, briefA, briefB)).toBeUndefined();
+    offset = moved;
+    expect(brief.tick(held, briefA, briefB)).toBeUndefined();
+    offset = 0;
+    expect(brief.tick(20_000, briefA, briefB)).toBeUndefined();
+  }
+  // A frozen position (a feed that stalled while "playing") is never steady.
+  const stalled = new GuardRun();
+  const frozen = () => playing(10_000), moving = () => playing(4_000 + stalled.now);
+  expect(stalled.tick(30_000, frozen, moving)).toBeUndefined();
+});
+
+test('the recovery reference is discarded by every timing settlement, playback intent, new pair or inactive sample', () => {
+  const run = new GuardRun();
+  let shift = 0;
+  const a = () => playing(10_000 + run.now + shift), b = () => playing(4_000 + run.now);
+  expect(run.tick(3_000, a, b)).toBeUndefined();
+  // An Advance, Mark, toggle or skip settles a new relationship, which is intended.
+  shift = 5_000; run.settlement++;
+  expect(run.tick(10_000, a, b)).toBeUndefined();
+  // Pause and Play.
+  shift = 0; run.intent++;
+  expect(run.tick(10_000, a, b)).toBeUndefined();
+  // Inactive: the offset is not applied, Timing is busy, a feed failed or play is held.
+  shift = 5_000;
+  expect(run.tick(1_000, a, b, false)).toBeUndefined();
+  expect(run.tick(10_000, a, b)).toBeUndefined();
+  // A retried feed makes a new pair.
+  const other = new GuardRun(run.guard, {});
+  other.now = run.now; shift = 0;
+  const oa = () => playing(10_000 + other.now + shift), ob = () => playing(4_000 + other.now);
+  expect(other.tick(10_000, oa, ob)).toBeUndefined();
+  // The new pair freezes its own relationship, and a later move is restored.
+  shift = 5_000;
+  expect(other.tick(5_000, oa, ob)).toBe(-5_000);
+});
+
+test('recovery attempts are at least 15 s apart and at most three per ten minutes, so they cannot loop', () => {
+  const run = new GuardRun();
+  let shift = 0;
+  const a = () => playing(10_000 + run.now + shift), b = () => playing(4_000 + run.now);
+  expect(run.tick(3_000, a, b)).toBeUndefined();
+  shift = 5_000;
+  // A correction that never takes effect is retried after the cooldown, at most three times.
+  run.tick(120_000, a, b);
+  expect(run.corrections.map(value => value.deltaMs)).toEqual([-5_000, -5_000, -5_000]);
+  const at = run.corrections.map(value => value.at);
+  expect(at[1] - at[0]).toBeGreaterThanOrEqual(15_000);
+  expect(at[2] - at[1]).toBeGreaterThanOrEqual(15_000);
+  expect(run.guard.exhausted).toBe(true);
+  // The cap rolls: ten minutes after the first attempt another one is allowed.
+  run.tick(at[0] + 600_000 - run.now - 200, a, b);
+  expect(run.corrections).toHaveLength(3);
+  run.tick(1_000, a, b);
+  expect(run.corrections).toHaveLength(4);
+  // A recommendation the session refused is not dispatched, so it is not counted.
+  const refused = new GuardRun();
+  let moved = 0, recommended = 0;
+  const ra = () => playing(10_000 + refused.now + moved), rb = () => playing(4_000 + refused.now);
+  for (let tick = 0; tick < 15; tick++) refused.guard.observe(refused.pair, 0, 0, true, ra(), rb(), refused.now += 200);
+  moved = 5_000;
+  for (let tick = 0; tick < 100; tick++) if (refused.guard.observe(refused.pair, 0, 0, true, ra(), rb(), refused.now += 200) !== undefined) recommended++;
+  expect(recommended).toBeGreaterThan(3);
+  expect(refused.guard.exhausted).toBe(false);
+});
+
+test('a browser live window, which reports only its distance from the window end, uses the 10 s threshold', () => {
+  // Without a continuous live offset, the distance behind the window end
+  // saws by a manifest refresh; playing keeps it while the window moves.
+  const run = new GuardRun();
+  let behind = 40_000;
+  const window = () => 3_600_000 + run.now;
+  const a = () => playing(window() - behind, true, window()), b = () => playing(window() - 12_000, true, window());
+  expect(run.tick(3_000, a, b)).toBeUndefined();
+  // 5 s toward live is within a refresh's sawtooth.
+  behind -= 5_000;
+  expect(run.tick(10_000, a, b)).toBeUndefined();
+  // 13 s is a move.
+  behind -= 8_000;
+  expect(run.tick(6_000, a, b)).toBe(-13_000);
 });
 
 test('the retry estimate restores the last playing relationship from each feed\'s own clock', () => {
@@ -415,6 +581,46 @@ test('after a feed retry the saved offset is reapplied from the last playing rel
     { instanceId: 'instance-a', providerId: 'twitch', resourceKind: 'video', identity: 'first-item', intent: 'VIDEO', kind: 'REPLAY' },
     { instanceId: 'instance-b', providerId: 'twitch', resourceKind: 'video', identity: 'second-item', intent: 'VIDEO', kind: 'REPLAY' })).key;
   expect(await saved(page)).toEqual([[key, { offsetMs: 1000, enabled: true }]]);
+});
+
+test('a feed that moves on its own is restored to the applied offset, and Timing says so', async ({ page }) => {
+  await openViewer(page); await watch(page);
+  await advance(page, 'A', 1);
+  await expect(readback(page)).toContainText('Pair offset saved.');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  // Both play steadily with the applied offset, which freezes their relationship.
+  await page.waitForTimeout(2500);
+  const before = await gap(page);
+  // A's player jumps 5 s ahead, with no user action or timing settlement.
+  await page.evaluate(() => { (document.querySelector('#mount-A video') as HTMLVideoElement).currentTime += 5; });
+  await expect.poll(() => gap(page)).toBeGreaterThan(before + 4000);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\n' +
+    'Alignment restored after a feed moved on its own; it remains an estimate.', { timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  expect(Math.abs(await gap(page) - before)).toBeLessThan(750);
+  await expect(page.locator('#pair-offset')).toHaveText('Offset: On');
+  // The preference is unchanged and nothing new is saved.
+  expect(await page.evaluate(() => (window as any).offsetsOwned.saves.length)).toBe(1);
+  expect((await saved(page)).map(([, value]: [string, unknown]) => value)).toEqual([{ offsetMs: 1000, enabled: true }]);
+});
+
+test('a pause discards the recovery reference: a feed moved meanwhile is not restored after Play', async ({ page }) => {
+  await openViewer(page); await watch(page);
+  await advance(page, 'A', 1);
+  await expect(readback(page)).toContainText('Pair offset saved.');
+  await expect(page.locator('#transport')).toHaveText('Pause');
+  await page.locator('#transport').click();
+  await expect(page.locator('#transport')).toHaveText('Play');
+  const before = await gap(page);
+  await page.evaluate(() => { (document.querySelector('#mount-A video') as HTMLVideoElement).currentTime += 5; });
+  await page.waitForTimeout(4000);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\nPair offset saved.');
+  // Play is a new playback intent, whose relationship is the intended one.
+  await page.locator('#transport').click();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('video')].every(video => !video.paused)), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(6000);
+  expect(await gap(page) - before).toBeGreaterThan(4000);
+  await expect(readback(page)).toHaveText('Offset value: advance A by 1 s relative to B.\nApplied offset: advance A by 1 s relative to B.\nPair offset saved.');
 });
 
 test('an explicit Pause before a retry rejoins keeps the saved offset from being reapplied', async ({ page }) => {

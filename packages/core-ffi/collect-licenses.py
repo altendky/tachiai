@@ -27,7 +27,7 @@ def main() -> None:
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
     pending = [
         package["id"] for package in packages.values()
-        if package["name"] in {"tachiai-core-ffi", "tachiai-core-web"}
+        if package["name"] in {"tachiai-core-ffi", "tachiai-core-web", "tachiai-model-web"}
     ]
     selected = set()
     while pending:

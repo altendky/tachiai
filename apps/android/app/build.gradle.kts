@@ -264,7 +264,9 @@ tasks.withType<Test>().configureEach {
     systemProperty("jna.library.path", repositoryRoot.dir("build/core/native/host").asFile.absolutePath)
     systemProperty("tachiai.core.exports", repositoryRoot.file("build/core/exports.json").asFile.absolutePath)
     systemProperty("tachiai.conformance", repositoryRoot.dir("conformance").asFile.absolutePath)
-    // Rerun when the vectors' text changes.
+    // ModelDifferentialTest runs the shared model's vectors against the legacy Kotlin rules.
+    systemProperty("tachiai.conformance.model", repositoryRoot.dir("conformance/model").asFile.absolutePath)
+    // Rerun when the vectors or their text change.
     inputs.dir(repositoryRoot.dir("conformance")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

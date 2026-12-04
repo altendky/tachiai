@@ -4,12 +4,12 @@ import { FixtureQualityStore, type QualityDefaults, type QualityStore } from './
 import { feedFailureOf, playbackFailureView, type PlaybackFailure } from './playback-failure';
 import { feedFailure, reportedObservation, type FeedFailure } from './feed-failure';
 import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState } from '../../../build/core/web/tachiai_core_web.js';
-import { PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
+import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
 import { replayResumeText } from './timing-text';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
 import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairSkipPlan, PlaybackItem,
-  PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
+  PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 
 export type Side = 'A' | 'B';
 export const SIDES: readonly Side[] = ['A', 'B'];
@@ -199,6 +199,11 @@ export class PairFixture {
   private offsetScheduled = false;
   // A joining feed held while the pair's saved offset loads or is restored.
   private offsetDeferredPlay = false;
+  // Moved-feed recovery (Android's PairOffsetDeviationGuard) for this viewer
+  // run, and a revision of the pair's settled timing moves, which supersede
+  // its frozen relationship as Android's timing settlements do.
+  private offsetDeviation?: PairOffsetDeviationGuard;
+  private settlements = 0;
   // Waiting for live shows (#587): each slot's state in the core, the feed
   // run whose failure it has seen, and the one-second ticker that runs its checks.
   private waiting: Record<Side, FeedWaitingState | null> = { A: null, B: null };
@@ -516,6 +521,7 @@ export class PairFixture {
     // Only a pair has a remembered offset; a single feed has none, as on Android.
     const { A, B } = this.selected;
     this.offsetRun = this.offsets && A !== undefined && B !== undefined ? new PairOffsetRun(this.offsets, { A, B }, () => this.publish()) : undefined;
+    this.offsetDeviation = this.offsetRun && new PairOffsetDeviationGuard(this.core);
     this.positions = { A: undefined, B: undefined };
     this.results = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };
@@ -773,16 +779,28 @@ export class PairFixture {
     if (session) {
       run.saveIfNeeded();
       const token = this.offsetBound();
+      const now = Math.round(performance.now());
       if (token) {
-        const a = this.slots.A.current?.observe(), b = this.slots.B.current?.observe(), now = Math.round(performance.now());
+        const a = this.slots.A.current?.observe(), b = this.slots.B.current?.observe();
         if (!this.timing && !this.move && !run.busy && session.state.enabledApplied) run.estimate.remember(a, b, now);
+        // A settled offset whose feeds later moved on their own is restored
+        // (Android's OFFSET_RECOVERY), with the same marked alignment.
+        const running = this.desiredPlaying && !this.timing && !this.move && !run.busy && session.state.enabledApplied &&
+          !run.baselineLost && this.prepared.A && this.prepared.B && !SIDES.some(side => this.preparing[side] !== undefined || this.feedFailed(side));
+        const delta = this.offsetDeviation?.observe(token, this.playGeneration, this.settlements, running, this.sample('A'), this.sample('B'), now);
+        const recovery = delta === undefined ? undefined : session.planRecovery(token, delta);
+        if (recovery) {
+          this.offsetDeviation!.attempted(now);
+          void this.adjust('align', recovery.deltaMs, recovery);
+          return;
+        }
         if (settled && ready) {
           const playing = [a, b].every((value) => value?.state === 'ready' && !value.paused);
           const command = run.restartWanted && playing ? session.planRestart(token, run.estimate.correctionMs(a, b, now)) :
             session.planStartup(token);
           if (command) { void this.adjust('align', command.deltaMs, command, true); return; }
         }
-      }
+      } else this.offsetDeviation?.observe(undefined, this.playGeneration, this.settlements, false, null, null, now);
     }
     // Nothing to restore: the held joining feed starts once it is ready.
     if (this.offsetDeferredPlay && settled && ready) void this.play(true);
@@ -808,7 +826,10 @@ export class PairFixture {
     if (!a || !b || a.observe().state !== 'ready' || b.observe().state !== 'ready') {
       settle('unavailable', false); this.publish(); return 'unavailable';
     }
-    const adjustment = this.adjustment + deltaMs;
+    // A pair offset command adds what the core's rule says to the requested
+    // total: a recovery restores the relationship and adds nothing.
+    const adjustment = !Number.isSafeInteger(deltaMs) ? NaN : this.adjustment + (command ?
+      this.core.pairOffsetRequestedDeltaMs(command.origin.toLowerCase() as PairOffsetCommandOrigin, deltaMs) : deltaMs);
     if (!Number.isSafeInteger(deltaMs) || !Number.isSafeInteger(adjustment)) {
       this.status = 'invalid'; settle('invalid', false); this.publish(); return 'invalid';
     }
@@ -880,7 +901,7 @@ export class PairFixture {
       return 'failed';
     } finally {
       const owner = current();
-      if (this.timing === owned) this.timing = undefined;
+      if (this.timing === owned) { this.timing = undefined; ++this.settlements; }
       this.applyQuality();
       if (owner) {
         if (restore) {
@@ -1230,7 +1251,7 @@ export class PairFixture {
         this.adjustmentValid = wasValid && restored;
         if (moves.length > 1) { this.hold(); this.announce(`Skip refused by ${moves[refused].side}; both paused.`); }
       }
-      this.move = undefined;
+      this.move = undefined; ++this.settlements;
       if (refused < 0 && resume && this.desiredPlaying) void this.play(true);
       this.publish();
     });
@@ -1389,6 +1410,7 @@ export class PairFixture {
     this.preparing = { A: undefined, B: undefined };
     this.mode = 'sources'; this.desiredPlaying = false; this.timing = undefined; this.stopping = true;
     this.offsetRun?.close(); this.offsetRun = undefined; this.offsetToken = undefined; this.offsetDeferredPlay = false;
+    this.offsetDeviation = undefined;
     this.overrides = { A: {}, B: {} }; this.qualitySave = undefined; this.qualityMessage = undefined;
     this.qualityApplication = { A: undefined, B: undefined };
     this.retrying = { A: false, B: false };

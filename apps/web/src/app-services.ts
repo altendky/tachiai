@@ -61,8 +61,6 @@ export interface AppAccounts {
   // Why discovery is unavailable, as Android's catalog access names it.
   access?(provider: AppProvider): AppCatalogAccess;
   browse?(provider: AppProvider, query: AppCatalogQuery, cursor: string | undefined, signal: AbortSignal): Promise<AppCatalogPage>;
-  // Whether a saved collection offers episode choice on the picker (#550).
-  collectionEpisodes?(provider: AppProvider, resource: AppResource): boolean;
   // A collection's episodes, newest first: its first page (of a group, or the
   // first group), or the page a cursor continues.
   episodes?(provider: AppProvider, parent: AppResource, group: string | undefined, cursor: string | undefined, signal: AbortSignal): Promise<AppEpisodePage>;

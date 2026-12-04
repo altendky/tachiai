@@ -19,11 +19,19 @@ application, Kotlin provider/player/storage code and Rust timing core.
 | Device-mode detection | TV adaptations use Android's Configuration UI mode; ordinary phone mode uses the shared default path. | Select the applicable system integration inside one application. Detection is not authorization for every UX branch it selects. | [Configuration detection][detection] |
 
 Android implements [automatic route recovery](prototype-ux.md#automatic-route-recovery)
-(#271) with its native route sessions: the cached viewer's process-owned run
-closes the switched-away route session, a fresh provider startup scope validates
-the next route, and ABEMA's process-wide WebView proxy override moves to the new
-route before its feeds retry. The web viewer and Apple have no configured
-routes yet; the approved common UX applies when they do.
+(#271) and the settings changes during playback decided on 2026-12-03 with the
+shared core's route engine ([#991](https://github.com/altendky/tachiai/issues/991),
+[shared Rust core](shared-rust-core.md#route-ownership)), one per process, and
+its native route sessions: the cached viewer's process-owned run closes the
+switched-away route session, a fresh provider startup scope validates the next
+route, and ABEMA's process-wide WebView proxy override moves to the new route
+before its feeds retry. The viewer notices a settings change by reading the
+provider setup again every three seconds while it plays, and by any other
+settings read in the process (a provider page's startup, a media request's
+owner check); a stream removed from its provider's list is noticed by the same
+check. Desktop keeps its interim playback hold until it adopts the engine. The
+web viewer and Apple have no configured routes yet; the approved common UX
+applies when they do.
 
 Android native Twitch live playback requests Twitch's low-latency playlists,
 plays the trailing prefetch hints as ordinary segments, and targets 6 s behind
@@ -140,13 +148,19 @@ differ:
   with the core's Live plan instead of the player's default-position command.
   The web therefore offers Back to live only for a live feed it can seek.
 - **Which feeds can skip.** A feed the web cannot seek has no transport: that
-  includes replays, where Android always seeks. The app's ABEMA and Twitch
-  players do not seek on the web yet (provider seeking awaits advertisement
-  and timeline verification, [Twitch](web-twitch-proof.md)), so only owned
-  media shows the transport there.
+  includes replays, where Android always seeks. Owned media and the app's
+  Twitch videos (VODs) seek on the web (user decisions, 2026-12-03,
+  [Twitch](web-twitch-proof.md#app-twitch-video-seeking--2026-12-03)). Live
+  Twitch channels and the app's ABEMA player do not seek on the web yet, so
+  they show no transport.
 - **Readiness.** A browser feed is ready to hold, skip or save once its media
-  can play and is not seeking, as for pair offsets. The web reports no
-  advertisement (#973).
+  can play and is not seeking, as for pair offsets. The web has no
+  advertisement signal (#973), so it never holds or refuses a skip, scrub,
+  Start over, resume, mark or Timing step for an advertisement. This applies
+  to Twitch videos too. Android's only signal is Media3's `isPlayingAd`, which
+  does not recognize Twitch's stitched ads, so for Twitch the two behave the
+  same. The user decided on 2026-12-03 that this matches Android's bar, and
+  that seeking past where an ad would play is normal seeking.
 - **Resume.** Android seeks a reloaded replay before it prepares. The web
   seeks once the replay's media is ready, after the player's own start seek,
   and judges loading progress from the media element's buffered range with the
@@ -161,8 +175,13 @@ differ:
   overlay is hidden skip and flash the position, Enter reveals on Play/Pause,
   and the scrub bar takes Left/Right with the core's steps, Enter, Escape (as
   Back) and Up/Down. Media fast-forward/rewind keys and the system's seek
-  forward/backward skip 10 s. The phone double tap is offered for touch input;
-  a mouse click toggles the controls at once.
+  forward/backward skip 10 s. The phone double tap is offered for touch input
+  and, since the user's answer on 2026-12-03, for a mouse double click: both
+  go through the core's tap rule, so while skipping is available a single tap
+  or click toggles the controls after the double-tap interval. Up/Down/Enter
+  revealing the hidden controls is approved as UX-021, and hiding the
+  transport of a feed the web cannot seek as UX-022, in the
+  [UX variation register](ux-variations.md).
 
 Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
 sprite or Twitch storyboard source, and no provider replay it can scrub.
@@ -365,9 +384,10 @@ over the video. Both split the controls into a top bar and a bottom transport
 around the panel and keep the floating feed below the top bar
 ([#972](https://github.com/altendky/tachiai/issues/972)). Android rotates the
 phone for its layout choice; the browser has no orientation to set, so its ⋯
-layout choice picks the landscape or portrait calculation for that Watch and
-otherwise follows the window's shape. The browser's owned diagnostic header
-stays outside its measured usable viewer. This adds no
+layout choice picks the landscape or portrait calculation for that Watch.
+Each Watch opens in the landscape / PiP layout whatever the window's shape,
+as Android's phone viewer does (user answer on 2026-12-03). The browser's
+owned diagnostic header stays outside its measured usable viewer. This adds no
 fullscreen/orientation-lock mechanism, provider behavior or platform-specific
 UX exception.
 
@@ -459,7 +479,13 @@ IndexedDB record, and Android's process-local registry is replaced by an
 in-page flight shared per stored pair plus a per-instance Web Lock, so tabs and
 windows of one origin share one refresh and a user arriving during it waits
 for its result. The browser validates the saved pair on each restoration, check
-and request rather than on Android's foreground hourly schedule. Native
+and request rather than on Android's foreground hourly schedule. Its device
+challenge, poll pacing and answers, token and validation answers and the
+authorization endpoints' limits are the shared core's account schedules, as
+on Android (#991). A fetch cannot tell connecting from waiting for Twitch's
+answer, so Android's 10-second connect and 15-second read timeouts become 25
+seconds for the answer to begin and 15 seconds for each later read, within
+the same 30-second budget. Native
 Android uses its encrypted no-backup stores and Keystore. Browser origin storage is not an OS keystore;
 separating databases does not protect against compromised same-origin script.
 No Tachiai server account store is used or selected.
@@ -485,7 +511,9 @@ direct connection.
 
 The picker follows Android's selection, Watch and startup states
 ([#967](https://github.com/altendky/tachiai/issues/967)); the mechanisms
-differ. A/B choices are part of the public setup record rather than a
+differ. Both take the A/B transitions, selection, episode resolution, Watch
+and its status lines from the shared core's picker
+([#991](https://github.com/altendky/tachiai/issues/991)). A/B choices are part of the public setup record rather than a
 separate selection store, so a removed choice is emptied in the same write
 that removes its item, and an older record's stale choice when it is read.
 While Watch starts, the picker shows the shared route engine's startup
@@ -549,6 +577,34 @@ mechanisms are each platform's own.
 - **Startup failures.** A walk that finds no route opens the viewer, where
   the feed names its route or its startup refusal with no recovery action,
   as on Android (#955).
+- **Connection status.** A provider's Connection line is the core's startup
+  status (`route_startup_status`) in Android's words. Android's provider
+  details walk reads the provider on each route (Twitch validates the saved
+  grant read-only, ABEMA reads its first Channels page): a read that works
+  shows `Using X`; a Twitch grant that is missing, past its stated expiry or
+  refused holds the route, `Using X · sign-in`; a rejection with DNS,
+  connect or pre-TLS timeout evidence (`startup_rejection_retryable`) tries
+  the next route and, after the last, reads `All configured routes failed`;
+  any other rejection reads `Connection stopped` at whatever route it
+  happened. Later account or catalog failures leave the line alone. Here the
+  engine's walk does not read the provider, so the instance's account check
+  or first ABEMA read over the route the engine chose stands in for the
+  attempt, with the same outcomes. On desktop, main hears every app-session
+  request's network error (`webRequest.onErrorOccurred`, the session's one
+  error listener, shared with the CORS rule) and keeps each provider's
+  recent errors as `chromium_transport_evidence`. A failed read asks main
+  for its provider's error since the read began and gets only that
+  evidence, never a URL. When the core says the route was unavailable, main
+  walks on from the instance's next route, skipping that route and those
+  before it; the line follows main's walk, and once the walk moves the
+  provider the instance reads again over the new route. While no route
+  carries a desktop provider, the line is main's latest walk for that
+  provider: its progress for the instance it walked, and its end without a
+  route for every instance. A browser instance without a configured System
+  network has nothing it could run, so its walk is exhausted (D4). A
+  browser's `fetch` exposes no reason for a network failure, so there a
+  failed read always reads `Connection stopped`
+  ([UX-020](ux-variations.md)).
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
@@ -749,12 +805,17 @@ before. The grant is not yet used for desktop playback.
 Desktop ABEMA account renewal
 ([#969](https://github.com/altendky/tachiai/issues/969)) ports Android's
 renewal operation, readiness retry loop, timer and renewal-job schedule to the
-Electron main process (`apps/desktop/src/abema-account.ts`). The rules are
-Android's: early attempts 15, 10 and 5 minutes before natural expiry (none
-before half the grant's lifetime), the timer's retries 30 seconds and 2
-minutes after its first attempt, then natural expiry; a check that finds the
-grant expired renews it first and relaunches a retryable result after 2, 5 and
-15 seconds within its 90-second limit; one renewal per saved grant and route,
+Electron main process (`apps/desktop/src/abema-account.ts`). Since #991 its
+schedule and classification rules are the shared core's account schedules,
+which Android also runs, called through the core's Node build: early attempts
+15, 10 and 5 minutes before natural expiry (none before half the grant's
+lifetime), then natural expiry and, after a retry-safe failure, two more 2 and
+10 minutes apart; the timer's retries 30 seconds and 2 minutes after its
+attempt; what each result means for the plan; and the readiness retry loop,
+which relaunches a temporary failure or a cancellation the caller did not ask
+for after 2, 5 and 15 seconds, within 90 seconds of the failure and while 20
+seconds of the caller's deadline remain. A check that finds the grant expired
+renews it first through that loop. One renewal per saved grant and route,
 which callers join; a 90-second operation limit; the candidate must be ABEMA's
 own email request's grant from a trusted `abema.tv` page, decode to a later
 expiry, pass the profile and registered-email checks over ABEMA's route and
@@ -778,16 +839,25 @@ instance, so it allows one renewal per device and a manual approval holds the
 browser; desktop profiles are per instance, so it allows one renewal per
 instance, and a sign-in for that instance ends its renewal, which the timer
 then postpones until the sign-in ends. Android's renewal job wakes a process
-that is not running; desktop has no closed-app execution, so one in-process
-plan per saved grant combines the timer and the job's schedule while the app
-runs, and at startup each saved account's plan resumes, running a passed due
-time once at once. After natural expiry the job retries only a failure with
-retryable transport-availability evidence; desktop has no such evidence and
-retries any temporary failure or cancellation, at most three attempts 2 and
-10 minutes apart, as the job does. A renewal uses ABEMA's single app route
-rather than a captured job `Network`, so the timer waits, 30 seconds at a
-time, while the page has not reported its routes or ABEMA instances ask for
-different ones. Closing an Electron window is synchronous in main, so
+that is not running; desktop has no closed-app execution, so both the timer
+and the job run in the main process while the app runs. The job's plan is
+kept, as Android's job ledger keeps it, in an encrypted `safeStorage` file of
+public scheduling metadata (`abema-renewal-jobs.bin`), so a restart continues
+the plan without repeating spent attempts, and a plan that was running when
+the app stopped is interrupted, as after Android's process death. A failed
+ledger read or write stops automatic renewal for that run of the app, as it
+disables Android's jobs and timer; a check still renews. After natural expiry
+the plan retries only a failure with transport evidence that ABEMA was
+unavailable; Android classifies its route transport's evidence, while desktop
+counts a renewal's profile or email request over the route failing before
+ABEMA answered, and has no evidence when the hidden browser fails. A job that
+finds another caller's renewal in flight, or one that just ended, adopts its
+result as its own attempt; Android's job runs on its own `Network` and joins
+only a renewal in flight. A renewal uses ABEMA's single app route
+rather than a captured job `Network`, so the timer and the job wait, 30
+seconds at a time, while a sign-in holds the browser, the page has not
+reported its routes or ABEMA instances ask for different ones; Android's job
+waits for its network constraint instead. Closing an Electron window is synchronous in main, so
 Android's unconfirmed-cleanup result, its clock-regression refusals and its
 closed-constant diagnostics are not ported; desktop logs nothing about a
 renewal. A renewed grant keeps the account connected and My List's access
@@ -892,10 +962,29 @@ last playing relationship, else the saved seconds offset, as Android does
 without consistent timestamps. It samples a live feed's distance behind its window
 end, since its observations carry no continuous live offset, and it has no
 playback-speed or advertisement check. The web viewer has no timeline
-evidence, moved-feed recovery or building delay, so it never creates a
+evidence or building delay, so it never creates a
 correspondence or restores marked timestamps: a Mark's alignment is saved as
 the seconds offset alone, as an Advance is. Android's Offset state
 description is exposed as `aria-description`.
+
+Both platforms recover a settled, enabled offset after a feed moved on its own
+with the shared core's deviation guard (`pair_offset_deviation_apply`, #973),
+restore it through the same marked alignment and show "Alignment restored
+after a feed moved on its own; it remains an estimate." The guard's inputs
+differ. The web samples both feeds whenever a player reports a change
+(`timeupdate` and similar events, a few times a second while playing), where
+Android samples on its viewer poll. A browser live feed reports only its
+distance behind its window end, never a continuous live offset, so the web
+always applies the 10 s threshold to a live feed; a replay's position is
+exact on both. The web reports no advertisements, so a feed is never
+excluded for one. Its playback intent revision is the viewer's play
+generation (every Play, Pause and timing hold), and its settlement revision
+counts each finished Timing adjustment and transport move, standing in for
+Android's playback intent and timing settlement revisions. Android stops the
+guard while its activity is in the background and playback is held; a
+browser feed can keep playing in a hidden tab, and the guard keeps running
+with it. The web does not log the recovery, where Android logs
+`timing=OFFSET_RECOVERY`.
 
 Timing's Advance and Mark (#973) take their plans, the marks and the Mark
 line from the shared core on both platforms (`relative_nudge_plan`,

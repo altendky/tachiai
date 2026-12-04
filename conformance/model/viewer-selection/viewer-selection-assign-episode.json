@@ -1,0 +1,335 @@
+{
+  "function": "viewer_selection_assign_episode",
+  "description": "Android assignEpisode: checking sets the episode; unchecking that episode empties the slot.",
+  "cases": [
+    {
+      "name": "check",
+      "input": {
+        "selection": {
+          "a": null,
+          "b": null,
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "slot": "b",
+        "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "episode": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+        },
+        "checked": true
+      },
+      "expected": {
+        "a": null,
+        "b": {
+          "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "episode": {
+            "provider": "abema",
+            "collection": {
+              "kind": "series",
+              "identity": "394-72",
+              "intent": {
+                "kind": "collection"
+              }
+            },
+            "episode": {
+              "kind": "episode",
+              "identity": "394-72_s10_p8541",
+              "intent": {
+                "kind": "video"
+              }
+            },
+            "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+          }
+        },
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "replace another episode",
+      "input": {
+        "selection": {
+          "a": null,
+          "b": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8541",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+            }
+          },
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "slot": "b",
+        "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "episode": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "slot",
+            "identity": "sumo/CQ2AnExAX8s7LT",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"
+        },
+        "checked": true
+      },
+      "expected": {
+        "a": null,
+        "b": {
+          "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "episode": {
+            "provider": "abema",
+            "collection": {
+              "kind": "series",
+              "identity": "394-72",
+              "intent": {
+                "kind": "collection"
+              }
+            },
+            "episode": {
+              "kind": "slot",
+              "identity": "sumo/CQ2AnExAX8s7LT",
+              "intent": {
+                "kind": "broadcast"
+              }
+            },
+            "title": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"
+          }
+        },
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "uncheck the same episode",
+      "input": {
+        "selection": {
+          "a": null,
+          "b": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8541",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+            }
+          },
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "slot": "b",
+        "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "episode": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "Other title"
+        },
+        "checked": false
+      },
+      "expected": {
+        "a": null,
+        "b": null,
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "uncheck another episode",
+      "input": {
+        "selection": {
+          "a": null,
+          "b": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": {
+              "provider": "abema",
+              "collection": {
+                "kind": "series",
+                "identity": "394-72",
+                "intent": {
+                  "kind": "collection"
+                }
+              },
+              "episode": {
+                "kind": "episode",
+                "identity": "394-72_s10_p8541",
+                "intent": {
+                  "kind": "video"
+                }
+              },
+              "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+            }
+          },
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "slot": "b",
+        "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "episode": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "slot",
+            "identity": "sumo/CQ2AnExAX8s7LT",
+            "intent": {
+              "kind": "broadcast"
+            }
+          },
+          "title": "大相撲LIVE 十一月場所（幕内）15日目[千秋楽]｜11.22"
+        },
+        "checked": false
+      },
+      "expected": {
+        "a": null,
+        "b": {
+          "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "episode": {
+            "provider": "abema",
+            "collection": {
+              "kind": "series",
+              "identity": "394-72",
+              "intent": {
+                "kind": "collection"
+              }
+            },
+            "episode": {
+              "kind": "episode",
+              "identity": "394-72_s10_p8541",
+              "intent": {
+                "kind": "video"
+              }
+            },
+            "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+          }
+        },
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "uncheck without an episode",
+      "input": {
+        "selection": {
+          "a": null,
+          "b": {
+            "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "instance": "00000000-0000-0000-0000-000000000001",
+            "episode": null
+          },
+          "schemaMinor": 0,
+          "extra": []
+        },
+        "slot": "b",
+        "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "episode": {
+          "provider": "abema",
+          "collection": {
+            "kind": "series",
+            "identity": "394-72",
+            "intent": {
+              "kind": "collection"
+            }
+          },
+          "episode": {
+            "kind": "episode",
+            "identity": "394-72_s10_p8541",
+            "intent": {
+              "kind": "video"
+            }
+          },
+          "title": "大相撲LIVE 十一月場所 12日目｜11.19"
+        },
+        "checked": false
+      },
+      "expected": {
+        "a": null,
+        "b": {
+          "stream": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "episode": null
+        },
+        "schemaMinor": 0,
+        "extra": []
+      }
+    }
+  ]
+}

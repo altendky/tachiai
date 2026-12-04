@@ -10,6 +10,8 @@ import net.fstab.tachiai.platform.network.ProviderTransportPhase
 import org.junit.Assert.*
 import org.junit.Test
 
+// The viewer's inputs to the engine's recovery trigger and its English. Group,
+// walk order and passes are the engine's own, checked by ViewerRouteRunTest.
 class FeedRouteRecoveryTest {
     private fun transport(failure: ProviderTransportFailure = ProviderTransportFailure.CONNECT,
         phase: ProviderTransportPhase = ProviderTransportPhase.UNKNOWN, age: Long = 0, cancelled: Boolean = false,
@@ -97,51 +99,6 @@ class FeedRouteRecoveryTest {
         assertTrue(state.sustained(now - 1_000))
     }
 
-    @Test fun `feeds of one provider on the failed route move together and others keep playing`() {
-        val abemaTokyo1 = FeedRouteSlot(PrototypeService.ABEMA, "abema", "tokyo-1")
-        assertEquals(listOf(0, 1), routeSwitchGroup(listOf(abemaTokyo1, abemaTokyo1), 0))
-        // Another route keeps playing.
-        assertEquals(listOf(1), routeSwitchGroup(listOf(abemaTokyo1, FeedRouteSlot(PrototypeService.ABEMA, "abema", "tokyo-2")), 1))
-        // Another provider on the same route keeps playing.
-        assertEquals(listOf(0), routeSwitchGroup(listOf(abemaTokyo1, FeedRouteSlot(PrototypeService.TWITCH, "twitch", "tokyo-1")), 0))
-        // Separate instances of one provider sharing the route move together.
-        assertEquals(listOf(0, 1), routeSwitchGroup(listOf(FeedRouteSlot(PrototypeService.TWITCH, "a", "r"),
-            FeedRouteSlot(PrototypeService.TWITCH, "b", "r")), 1))
-        assertEquals(listOf(1), routeSwitchGroup(listOf(null, abemaTokyo1), 1))
-        assertEquals(emptyList<Int>(), routeSwitchGroup(listOf(abemaTokyo1, null), 1))
-    }
-
-    @Test fun `the walk starts from the top skipping only routes that failed in this pass`() {
-        val configured = listOf("tokyo-1", "tokyo-2", "tokyo-3")
-        val walk = FeedRouteWalk()
-        // The first-choice route fails: the walk starts at the next configured route.
-        val first = walk.automatic("abema", "tokyo-1")
-        assertEquals(listOf("tokyo-2", "tokyo-3"), routeWalkOrder(configured, first))
-        // The second route fails before playback is sustained: the same pass continues.
-        val second = walk.automatic("abema", "tokyo-2")
-        assertEquals(listOf("tokyo-3"), routeWalkOrder(configured, second))
-        // The last fails too: one pass found no working route.
-        assertEquals(emptyList<String>(), routeWalkOrder(configured, walk.automatic("abema", "tokyo-3")))
-        // Retry walks the whole list from the top.
-        assertEquals(configured, routeWalkOrder(configured, walk.manual("abema")))
-        assertFalse(walk.active("abema"))
-    }
-
-    @Test fun `a later failure after the new route worked walks from the top again`() {
-        val configured = listOf("tokyo-1", "tokyo-2", "tokyo-3")
-        val walk = FeedRouteWalk()
-        assertEquals(listOf("tokyo-2", "tokyo-3"), routeWalkOrder(configured, walk.automatic("abema", "tokyo-1")))
-        walk.sustained("abema")
-        // Tokyo 2 worked for a while, then failed: the first choice gets another chance.
-        assertEquals(listOf("tokyo-1", "tokyo-3"), routeWalkOrder(configured, walk.automatic("abema", "tokyo-2")))
-        // Passes are separate per group.
-        assertEquals(listOf("tokyo-2", "tokyo-3"), routeWalkOrder(configured, walk.automatic("other", "tokyo-1")))
-        walk.clear(); assertFalse(walk.active("abema")); assertFalse(walk.active("other"))
-        // Physical duplicates are tried once, as in startup.
-        assertEquals(listOf("a", "b"), routeWalkOrder(listOf("a", "a", "b"), emptySet()))
-        assertEquals(emptyList<String>(), routeWalkOrder(listOf("only"), setOf("only")))
-    }
-
     @Test fun `status names each feed's route and follows a switch and Retry after exhaustion`() {
         fun status(a: String?, b: String?) = viewerRouteStatus(listOf("A" to a, "B" to b))
         // Playing on the first configured route; System network has no imported route.
@@ -173,7 +130,8 @@ class FeedRouteRecoveryTest {
         assertEquals("Tokyo 1 isn't responding. Trying another configured route…", routeSwitchMessage("Tokyo 1", null))
         assertEquals("Trying Tokyo 1…", routeSwitchMessage(null, "Tokyo 1"))
         assertEquals("Trying configured routes…", routeSwitchMessage(null, null))
-        assertEquals("Now using Tokyo 2", routeSwitchNotice("Tokyo 2"))
+        assertEquals("Now using Tokyo 2", routeNoticeText(net.fstab.tachiai.core.RouteNotice.NowUsing(
+            net.fstab.tachiai.core.FailureRoute.Imported("Tokyo 2"))))
         val exhausted = PrototypeFeedFailure(PrototypeFailureReason.ROUTES_EXHAUSTED)
         assertTrue(exhausted.viewerMessage.startsWith("No configured route is working."))
         assertEquals(FeedRecoveryAction.RETRY, exhausted.recoveryAction())

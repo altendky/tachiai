@@ -11,8 +11,8 @@ class BindingConformanceTest {
         assertTrue("exports.json lists no functions", exports.functions.isNotEmpty())
         val unreachable = exports.functions.mapNotNull { export ->
             runCatching { ConformanceVectors.function(export) }.exceptionOrNull()?.message
-        } + exports.types.mapNotNull { name ->
-            runCatching { ConformanceVectors.type(name) }.exceptionOrNull()?.let { "$name: $it" }
+        } + exports.types.mapNotNull { type ->
+            runCatching { ConformanceVectors.type(type) }.exceptionOrNull()?.let { "${type.name}: $it" }
         }
         assertEquals(emptyList<String>(), unreachable)
     }

@@ -103,19 +103,21 @@ function markAlignmentText(alignment: MarkAlignment): string {
 }
 
 // Seconds to one decimal place, as Android's "%.1f" of whole milliseconds
-// (half up): 1250 ms is "1.3".
-function tenths(ms: number): string {
+// (half up) in the device's locale: 1250 ms is "1.3", or "1,3" where the
+// locale's decimal separator is a comma. Like "%.1f", no digit grouping.
+function tenths(ms: number, locales?: Intl.LocalesArgument): string {
   const value = Math.floor((Math.abs(ms) + 50) / 100);
-  return `${Math.floor(value / 10)}.${value % 10}`;
+  return new Intl.NumberFormat(locales, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value / 10);
 }
 
 // The Timing panel's line under the Mark buttons: how to mark, the marked
 // estimate of which feed is ahead and the Advance row that closes the gap.
-export function eventMarkText(notice: EventMarkNotice): string {
+// The estimate's seconds follow the browser's locale unless `locales` is given.
+export function eventMarkText(notice: EventMarkNotice, locales?: Intl.LocalesArgument): string {
   switch (notice.kind) {
     case 'updating': return 'Updating marked estimate after adjustment…';
     case 'estimate': {
-      const seconds = tenths(notice.offsetMs);
+      const seconds = tenths(notice.offsetMs, locales);
       const result = notice.offsetMs > 0 ? `A is about ${seconds} s ahead of B. Advance B to close the gap.` :
         notice.offsetMs < 0 ? `B is about ${seconds} s ahead of A. Advance A to close the gap.` : `About ${seconds} s apart.`;
       const message = notice.alignment === null ? '' : `${markAlignmentText(notice.alignment)} `;

@@ -1,0 +1,2359 @@
+{
+  "function": "admit_route_import",
+  "description": "Certificate-only OpenConnect (Android OpenConnectRouteProtocol): server, bootstrap, PEM blocks.",
+  "view": "parsed_route_info",
+  "cases": [
+    {
+      "name": "fixture",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "d3627e25e898766374319c14f9be27b47fa8ff575df01657acf51254ae662c10",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "host lowercased, explicit port",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://VPN.Example.test:8443/group_1/path-name/file.conf\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:8443",
+          "publicKey": null,
+          "configurationKey": "ae7e63ea049d251032f7dfd2af50699daa7a09e6a61db5faa1f89077c0beace5",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "no path",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "d3627e25e898766374319c14f9be27b47fa8ff575df01657acf51254ae662c10",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "double slash path",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:65535//group/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:65535",
+          "publicKey": null,
+          "configurationKey": "e83c68a55dc831877856b5def6aec118bab2e5d14919b47609ad9526e87268b4",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "IPv4 server",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://192.0.2.20/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "192.0.2.20:443",
+          "publicKey": null,
+          "configurationKey": "a1a5b3e2ce24cfc1c254cf6d638f41dcabf71262ae6d860ee0f54408f55d65e6",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "spaces around fields and CRLF",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\r\n[OpenConnect]\r\n Server =  https://vpn.example.test/\r\nBootstrap=192.0.2.10\r\n<ca>\r\n-----BEGIN CERTIFICATE-----\r\nc3ludGhldGljLWNh\r\n-----END CERTIFICATE-----\r\n</ca>\r\n<cert>\r\n-----BEGIN CERTIFICATE-----\r\nc3ludGhldGljLWNlcnQ=\r\n-----END CERTIFICATE-----\r\n</cert>\r\n<key>\r\n-----BEGIN PRIVATE KEY-----\r\nCANARYc3ludGhldGljLWtleQ==\r\n-----END PRIVATE KEY-----\r\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "d3627e25e898766374319c14f9be27b47fa8ff575df01657acf51254ae662c10",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "512-character server",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:443/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "384673621e1d9011a9035d6e222a9b383e36e5ac9f62ae9afc62283f0cb1dd0a",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "513-character server",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:443/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "default port makes the canonical server too long",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "two CA certificates",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "81aab07a3f0cb69e75b6ae2c14991f109b66a373126fd2e479ce72c72419af93",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "RSA PRIVATE KEY key",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN RSA PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END RSA PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "36bd9c7a47ed3bf6fe0a698aa7a4717853f00f903d29340dab1f45b0c98a810b",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "EC PRIVATE KEY key",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN EC PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END EC PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "34849020451508c551ff8925167bd70b7f4a17525acd7bbf5a397137d5149e99",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "DSA PRIVATE KEY key",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN DSA PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END DSA PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "b22d85f9401ecb535c16b0b18f695d0322cfd62fb65490164e398965f88d25a1",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "server http://vpn.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=http://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server HTTPS://vpn.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=HTTPS://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://user:CANARY@vpn.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://user:CANARY@vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test/?CANARY refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/?CANARY\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test/#CANARY refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/#CANARY\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test/%2f refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/%2f\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test/../CANARY refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/../CANARY\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test/a..b refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/a..b\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test/a b refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/a b\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test:0/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:0/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test:65536/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:65536/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test:000443/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:000443/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test:+443/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test:+443/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://[::1]/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://[::1]/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn..example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn..example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://.vpn.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://.vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn.example.test./ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test./\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://-vpn.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://-vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://vpn-.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn-.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://v_on.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://v_on.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://é.example.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://é.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://192.00.2.10/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://192.00.2.10/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "server https://999.0.2.10/ refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://999.0.2.10/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap vpn.example.test refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=vpn.example.test\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 192.00.2.10 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.00.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 192.0.2 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 256.0.0.1 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=256.0.0.1\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap +192.0.2.10 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=+192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 192.0.2.10:443 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10:443\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap ::1 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=::1\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap [::1] refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=[::1]\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 0.0.0.0 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=0.0.0.0\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 0.1.2.3 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=0.1.2.3\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 224.0.0.1 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=224.0.0.1\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 239.255.255.255 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=239.255.255.255\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "bootstrap 255.255.255.255 refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=255.255.255.255\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "loopback bootstrap",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=127.0.0.1\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "openconnect"
+          },
+          "endpoint": "vpn.example.test:443",
+          "publicKey": null,
+          "configurationKey": "cc44390ba46d22725eecc7a02512576e307e72103006ccf46f0654faf3124700",
+          "conflictKey": null
+        }
+      }
+    },
+    {
+      "name": "option Password refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\nPassword=CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "option Username refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\nUsername=CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "option Cookie refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\nCookie=CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "option Script refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\nScript=CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "option CAFile refused",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\nCAFile=CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "option",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "missing header",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "header twice",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\n[OpenConnect]"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "field before the header",
+      "input": {
+        "bytes": {
+          "utf8": "Server=https://vpn.example.test/\n# Synthetic grammar fixture CANARY\n[OpenConnect]\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "other section",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\n[Other]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "missing bootstrap",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "duplicate server",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>\nServer=https://vpn.example.test/"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "missing key block",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unterminated key block",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "encrypted key",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN ENCRYPTED PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "PEM header line",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "empty key body",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "mismatched key end",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END EC PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "two keys",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "three equals signs",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ===\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "CR-only lines: recognized, then refused (Android)",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\r[OpenConnect]\rServer=https://vpn.example.test/\rBootstrap=192.0.2.10\r<ca>\r-----BEGIN CERTIFICATE-----\rc3ludGhldGljLWNh\r-----END CERTIFICATE-----\r</ca>\r<cert>\r-----BEGIN CERTIFICATE-----\rc3ludGhldGljLWNlcnQ=\r-----END CERTIFICATE-----\r</cert>\r<key>\r-----BEGIN PRIVATE KEY-----\rCANARYc3ludGhldGljLWtleQ==\r-----END PRIVATE KEY-----\r</key>"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "DEL",
+      "input": {
+        "bytes": {
+          "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>CANARY"
+        },
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "text",
+          "detail": "general"
+        }
+      }
+    }
+  ]
+}

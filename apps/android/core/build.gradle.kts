@@ -30,6 +30,9 @@ android {
         minSdk = 26
         ndk.abiFilters += setOf("arm64-v8a", "x86_64")
     }
+    lint {
+        lintConfig = file("lint.xml")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

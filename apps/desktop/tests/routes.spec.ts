@@ -102,7 +102,8 @@ const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(asyn
 // The page's saved setup, as a user's earlier session left it, written into
 // its own store; the page reads it again and reports its routes to main.
 const TWITCH_INSTANCE = 'c0000000-0000-4000-8000-000000000001', ABEMA_INSTANCE = 'c0000000-0000-4000-8000-000000000002';
-const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Twitch · Virtual Japan · Live', resource: { kind: 'channel', identity: 'virtualjapan', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
+// A broadcaster: a stream that names a login cannot play, as on Android (#991).
+const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
 async function setup(page: Page, twitch: string[] | null, abema: string[] = ['system']) {
   await page.evaluate(async ({ twitch, abema, ids, stream }) => {
     const providers = [{ id: ids.abema, service: 'abema', defaultName: 'ABEMA', customName: null, routes: abema, streams: [] },
@@ -160,7 +161,7 @@ test.describe('desktop routes', () => {
     try {
       const page = await ready(app);
       expect(await page.evaluate(() => Object.keys((window as any).tachiaiDesktop.routes).sort()))
-        .toEqual(['add', 'bind', 'cancel', 'check', 'current', 'event', 'kinds', 'list', 'listen', 'play', 'ready', 'remove', 'settings', 'startup', 'stop',
+        .toEqual(['add', 'advance', 'bind', 'cancel', 'check', 'current', 'event', 'evidence', 'kinds', 'list', 'listen', 'play', 'ready', 'remove', 'settings', 'startup', 'stop',
           'subscribe', 'unbind']);
       expect(await bridge(page, 'kinds')).toEqual(expectedKinds);
       // Unpackaged runs have no update feed, so the streams screen offers no check.
@@ -564,7 +565,8 @@ test.describe('desktop routes', () => {
       // then the previous setup (ABEMA and Twitch on the System network)
       // answers, so wait for ABEMA to be on its route rather than for a ready
       // answer the previous setup also gives.
-      await expect.poll(() => bridge(page, 'current')).toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
+      await expect.poll(() => bridge(page, 'current').then(({ abema, twitch }: any) => ({ abema, twitch })))
+        .toEqual({ abema: { route: id, name: { kind: 'imported', title: 'Fixture' } }, twitch: null });
       expect(await bridge(page, 'ready', 'abema')).toEqual({ ok: true });
       // A provider without configured routes has none.
       expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: false });
@@ -573,8 +575,14 @@ test.describe('desktop routes', () => {
       expect(proxy.seen[0].authorization).toBe(`Basic ${Buffer.from(`fixture_user:${SECRET}`).toString('base64')}`);
 
       proxy.answer.status = 502;
+      const since = Date.now();
       expect(await routedFetch(app, 'https://owned-abema.localhost/route-check')).toBe('failed');
       expect(proxy.seen.map(entry => entry.target)).toEqual(['CONNECT owned-abema.localhost:443 HTTP/1.1', 'CONNECT owned-abema.localhost:443 HTTP/1.1']);
+      // The page's failed read gets that request's network error as its
+      // route's transport evidence (the route refused the tunnel: connect),
+      // never its URL; another provider has none.
+      expect(await bridge(page, 'evidence', 'abema', since)).toEqual({ ok: true, evidence: { failure: 'connect', phase: 'connect', localCancellation: false } });
+      expect(await bridge(page, 'evidence', 'twitch', since)).toEqual({ ok: true, evidence: null });
       expect(direct.state.connections).toBe(0);
       // An unrouted host goes direct through the dispatcher, never through the route.
       expect(await routedFetch(app, `https://127.0.0.1:${directPort}/route-check`)).toBe('failed');

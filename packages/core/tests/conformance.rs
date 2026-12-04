@@ -125,6 +125,8 @@ functions! {
     startup_rejection_retryable(rejection);
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
+    picker_legacy_twitch_live(instance, stream, resource);
+    configured_legacy_id(instance_id, source);
     picker_collection_episodes(resource);
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
@@ -172,6 +174,7 @@ functions! {
     pair_offset_identity(a, b);
     pair_offset_orient(preference, reversed);
     pair_offset_orient_offset(offset_ms, reversed);
+    pair_offset_requested_delta_ms(origin, delta_ms);
     pair_offset_restore_delta_ms(saved_a, saved_b, a, b);
     pair_offset_restores_after_resume(resumed, feeds);
     pair_offset_resume_baseline_ms(resumed, a, b);
@@ -277,6 +280,10 @@ fn vector_files(directory: &Path, found: &mut Vec<PathBuf>) {
         .collect();
     entries.sort();
     for path in entries {
+        // `tachiai-model` runs its own vectors (`packages/model/tests`).
+        if path == vector_root().join("model") {
+            continue;
+        }
         if path.is_dir() {
             vector_files(&path, found);
         } else if path

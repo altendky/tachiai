@@ -1,0 +1,72 @@
+{
+  "function": "replay_positions_read",
+  "description": "Replay positions for use: an absent or unreadable document reads as empty (Android ReplayPositionStore), the only document with that rule.",
+  "cases": [
+    {
+      "name": "absent",
+      "input": {
+        "json": null
+      },
+      "expected": {
+        "entries": [],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "valid",
+      "input": {
+        "json": "{\"format\":\"tachiai-replay-positions\",\"schema\":{\"major\":1,\"minor\":0},\"entries\":[{\"key\":\"31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf\",\"positionMs\":8045000},{\"key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"positionMs\":0}]}"
+      },
+      "expected": {
+        "entries": [
+          {
+            "key": "31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf",
+            "positionMs": 8045000,
+            "extra": []
+          },
+          {
+            "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "positionMs": 0,
+            "extra": []
+          }
+        ],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "unreadable reads as empty",
+      "input": {
+        "json": "{"
+      },
+      "expected": {
+        "entries": [],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "invalid reads as empty",
+      "input": {
+        "json": "{\"format\":\"tachiai-replay-positions\",\"schema\":{\"major\":1,\"minor\":0},\"entries\":[{\"key\":\"31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf\",\"positionMs\":-1}]}"
+      },
+      "expected": {
+        "entries": [],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    },
+    {
+      "name": "newer major reads as empty",
+      "input": {
+        "json": "{\"format\":\"tachiai-replay-positions\",\"schema\":{\"major\":2,\"minor\":0},\"entries\":[{\"key\":\"31154644c611b94c9e040f08c95b9bcc6e0e8eaa8a9eb561e05068a873e0c7cf\",\"positionMs\":8045000}]}"
+      },
+      "expected": {
+        "entries": [],
+        "schemaMinor": 0,
+        "extra": []
+      }
+    }
+  ]
+}

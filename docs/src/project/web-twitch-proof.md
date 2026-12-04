@@ -561,9 +561,11 @@ refusal to admit another player after failed destruction. Concurrent stop/close
 operations share one cached retirement promise; new preparation cannot be
 admitted until destruction is confirmed. Failed destruction remains sticky.
 It loads the matching
-Rust/Wasm module, but provider seek dispatch remains unsupported until Twitch
-ad/timeline binding is verified. It does not inherit the fixture's ad-free seek
-permission. No provider media is copied, recorded, re-encoded or exported.
+Rust/Wasm module. These diagnostic entries still refuse provider seek dispatch
+and do not inherit the fixture's ad-free seek permission. The app's configured
+Twitch videos do seek, under the user's 2026-12-03 decisions
+([below](#app-twitch-video-seeking--2026-12-03)). No provider media is copied,
+recorded, re-encoded or exported.
 
 Only fixed result categories, the public selected case, numeric frame dimensions,
 decode/advance booleans and the short-lived activation code leave the browser.
@@ -702,6 +704,39 @@ or decoding followed. Media destruction and fresh-grant revocation were
 confirmed, and the owned runner/server ended. This matches the headless failure
 boundary without identifying its cause. That revision did not have the passive
 CDP opt-in above; this change adds no new provider trial or active grant.
+
+## App Twitch video seeking — 2026-12-03
+
+The app's configured Twitch videos (VODs) seek on desktop and in the web app.
+This is the first stage of provider seeking. The user's decisions on
+2026-12-03 settle the earlier gate, which waited for verified Twitch
+advertisement and timeline binding:
+
+- **Seeking past ads is fine.** Skipping, scrubbing or resuming past where an
+  ad would play is normal user seeking. It is not the prohibited advertisement
+  suppression. Tachiai still does not hide, strip or block ads in the media.
+- **The web matches Android's ad handling.** Android's only ad signal is
+  Media3's `isPlayingAd`, which does not recognize Twitch's stitched ads. The
+  web needs no stronger detection before it seeks.
+- **Feeds that can't seek hide their transport**, as before: no position row,
+  skips or Start over.
+
+The app's Twitch player reports a video as seekable once its Shaka player is
+ready with a presentation that is not live. Its range runs from `0` to the
+video's duration. Skips, scrub, Start over and resume reach it through the
+shared core's relative seek plan and the browser seek settlement that owned
+media uses. The web has no advertisement signal, so `playingAd` is always
+false and no plan is refused or held for an ad
+([ledger](implementation-differences.md)). A seek only makes Shaka fetch the
+video's own playlists and segments at the new position. These pass the same
+request filter, media router and host policy, so seeking adds no new kind of
+request. No URL or token is logged.
+
+Live Twitch channels stay unseekable and show no transport, even when their
+media could seek. Live seeking is a later stage. The diagnostic pages above
+are unchanged. Synthetic Playwright tests (`app-twitch-seek.spec.ts`) drive the
+actual app player over owned fixture media served at Twitch's media host. No
+real Twitch session has been observed seeking yet.
 
 ## Offline verification and outstanding acceptance
 

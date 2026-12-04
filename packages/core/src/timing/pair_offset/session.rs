@@ -39,6 +39,20 @@ pub struct PairOffsetCommand {
     pub fallback_offset_ms: Option<i64>,
 }
 
+/// What a dispatched command of `delta_ms` adds to the Timing panel's
+/// requested total ("Requested A relative to B"), the sum of the movements
+/// the viewer asked for. A recovery restores the relationship a feed lost on
+/// its own, so it leaves the total at what was asked for (user, 2026-12-03).
+#[export]
+pub fn pair_offset_requested_delta_ms(origin: PairOffsetCommandOrigin, delta_ms: i64) -> i64 {
+    match origin {
+        PairOffsetCommandOrigin::Recovery => 0,
+        PairOffsetCommandOrigin::Startup
+        | PairOffsetCommandOrigin::Manual
+        | PairOffsetCommandOrigin::Toggle => delta_ms,
+    }
+}
+
 /// An immutable, already-settled preference for the host to store.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq)]

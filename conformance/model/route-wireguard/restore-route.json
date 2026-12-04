@@ -1,0 +1,150 @@
+{
+  "function": "restore_route",
+  "description": "Restoring a stored WireGuard configuration uses parse rules only: no admit rules.",
+  "view": "parsed_route_info",
+  "cases": [
+    {
+      "name": "canonical text",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "configuration": {
+          "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "131f94dd67b2225dafed62a1df826d86107c3a60c52c18a4810862df8e1f713e",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "an older profile without DNS stays usable",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "configuration": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "f0b5e04f741d88d7d91893185637e9f72bfc97be3fe6ecc3fa9008ef84573975",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "an older profile with unrouted DNS stays usable",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "configuration": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 192.0.2.0/24, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "1f8cc57b9a6623695262eded4f1d754323e27a60c757c46a04739ea36d7c61f0",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "an older profile with MTU 1200 stays usable",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "configuration": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1200\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "ok": {
+          "kind": {
+            "kind": "wireguard"
+          },
+          "endpoint": "vpn.example.test:51820",
+          "publicKey": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+          "configurationKey": "1abb139e9367fd789c232664be309a6035926fe30bf735b5376b5c42124e0711",
+          "conflictKey": "a1e7564b44056d222f177089df161674f9f09a5a9facf433c4c128422142d957"
+        }
+      }
+    },
+    {
+      "name": "stored as another kind",
+      "input": {
+        "kind": {
+          "kind": "openvpn"
+        },
+        "configuration": {
+          "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "format",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "parse failures still refuse",
+      "input": {
+        "kind": {
+          "kind": "wireguard"
+        },
+        "configuration": {
+          "utf8": "# CANARY-comment: synthetic fixture, not a real key\n[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "value",
+          "detail": "general"
+        }
+      }
+    },
+    {
+      "name": "unsupported kind",
+      "input": {
+        "kind": {
+          "kind": "unsupported",
+          "token": "future"
+        },
+        "configuration": {
+          "utf8": "[Interface]\nPrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=\nAddress = 10.2.0.2/32, fd00::2/128\nDNS = 10.2.0.1, fd00::1\nMTU = 1280\n\n[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.test:51820\nPersistentKeepalive = 25"
+        }
+      },
+      "expected": {
+        "error": {
+          "kind": "refused",
+          "category": "kind",
+          "detail": "general"
+        }
+      }
+    }
+  ]
+}

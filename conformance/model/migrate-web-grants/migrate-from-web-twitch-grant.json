@@ -1,0 +1,605 @@
+{
+  "function": "migrate_from_web_twitch_grant",
+  "description": "The web's tachiai-twitch-accounts records (also desktop PR #987): revision as generation, null grant cleared, refreshing as Android's marker.",
+  "view": "twitch_grant_info",
+  "cases": [
+    {
+      "name": "ready, revision becomes the generation",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "ready"
+          },
+          "userId": "12345",
+          "login": "sumo_fan",
+          "savedAtMs": 1800000000000,
+          "providerExpiresAtMs": 1800014400000,
+          "retiringAccessToken": false
+        }
+      }
+    },
+    {
+      "name": "validatedAtMs dropped, null login and lifetime",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":null,\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":null}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "ready"
+          },
+          "userId": "12345",
+          "login": null,
+          "savedAtMs": 1800000000000,
+          "providerExpiresAtMs": null,
+          "retiringAccessToken": false
+        }
+      }
+    },
+    {
+      "name": "former retention deadline dropped",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000,\"retentionUntilMs\":1800604800000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "ready"
+          },
+          "userId": "12345",
+          "login": "sumo_fan",
+          "savedAtMs": 1800000000000,
+          "providerExpiresAtMs": 1800014400000,
+          "retiringAccessToken": false
+        }
+      }
+    },
+    {
+      "name": "retiring token kept",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":\"CANARY-access-2\",\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "ready"
+          },
+          "userId": "12345",
+          "login": "sumo_fan",
+          "savedAtMs": 1800000000000,
+          "providerExpiresAtMs": 1800014400000,
+          "retiringAccessToken": true
+        }
+      }
+    },
+    {
+      "name": "refresh marker keeps only the old access token",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000,\"refreshing\":true}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "11111111-1111-4111-8111-111111111111",
+          "state": {
+            "kind": "refreshing"
+          },
+          "userId": null,
+          "login": null,
+          "savedAtMs": null,
+          "providerExpiresAtMs": null,
+          "retiringAccessToken": true
+        }
+      }
+    },
+    {
+      "name": "no grant becomes cleared with a new generation",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":null}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "clientMismatch": false,
+          "generation": "33333333-3333-4333-8333-333333333333",
+          "state": {
+            "kind": "cleared"
+          },
+          "userId": null,
+          "login": null,
+          "savedAtMs": null,
+          "providerExpiresAtMs": null,
+          "retiringAccessToken": false
+        }
+      }
+    },
+    {
+      "name": "no grant with an invalid new generation",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":null}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "x"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "generation",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "schema 2",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":2,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "unknownVersion",
+          "version": 2
+        }
+      }
+    },
+    {
+      "name": "schema as text",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":\"1\",\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "record": {
+          "utf8": "{"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "not an object",
+      "input": {
+        "record": {
+          "utf8": "[]"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "duplicate key",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000},\"schema\":1}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "other instance's record",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "00000000-0000-0000-0000-000000000002",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instance",
+            "reason": {
+              "kind": "notFound"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ABEMA reserved instance",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"00000000-0000-0000-0000-000000000001\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "00000000-0000-0000-0000-000000000001",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instance",
+            "reason": {
+              "kind": "reservedId"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "non-UUID revision",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"r1\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "revision",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown top-level field",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000},\"note\":1}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown grant field",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000,\"note\":1}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "both the retention deadline and the refresh marker",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000,\"retentionUntilMs\":1,\"refreshing\":true}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "malformed"
+        }
+      }
+    },
+    {
+      "name": "refresh marker false",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000,\"refreshing\":false}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.refreshing",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "other client",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"abcdefghij0123456789\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.clientId",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "missing login",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.login",
+            "reason": {
+              "kind": "missing"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "uppercase login",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"Sumo\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.login",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "two scopes",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\",\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.scopes",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "retiring equal to the access token",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":\"CANARY-access-1\",\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.retiringAccessToken",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "validated before saved",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1799999999999,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.validatedAtMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "expiry at saved",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800000000000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.providerExpiresAtMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "lifetime beyond 2^31-1 seconds (the web did not check)",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":3947483648000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "ready.providerExpiresAtMs",
+            "reason": {
+              "kind": "outOfRange"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "fractional saved time",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY-access-1\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000.5,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.savedAtMs",
+            "reason": {
+              "kind": "notInteger"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "invalid access token",
+      "input": {
+        "record": {
+          "utf8": "{\"schema\":1,\"instanceId\":\"3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f\",\"revision\":\"11111111-1111-4111-8111-111111111111\",\"grant\":{\"clientId\":\"ue6666qo983tsx6so1t0vnawi233wa\",\"userId\":\"12345\",\"login\":\"sumo_fan\",\"scopes\":[\"user:read:follows\"],\"accessToken\":\"CANARY access\",\"refreshToken\":\"CANARY-refresh-1\",\"retiringAccessToken\":null,\"savedAtMs\":1800000000000,\"validatedAtMs\":1800000000050,\"providerExpiresAtMs\":1800014400000}}"
+        },
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+        "clearedGeneration": "33333333-3333-4333-8333-333333333333"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "grant.accessToken",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

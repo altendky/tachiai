@@ -173,28 +173,47 @@ test('a pair\'s Start over moves both by one amount until the earlier feed is at
   expect(Math.abs((after.A! - after.B!) - (before.A! - before.B!))).toBeLessThan(200);
 });
 
-test.describe('touch', () => {
-  test.use({ hasTouch: true });
-  test('a double tap on either half skips 10 s and flashes the position; a single tap toggles after the interval', async ({ page }) => {
-    await open(page, null);
-    await page.evaluate(() => window.pair.pause());
-    const box = (await page.locator('#pane-A').boundingBox())!;
-    const right = { x: box.x + box.width * .75, y: box.y + box.height / 2 }, left = { x: box.x + box.width * .25, y: right.y };
-    // The controls are shown while paused; a single tap hides them, a moment later.
-    await page.touchscreen.tap(right.x, right.y);
-    await expect(page.locator('#dock')).toBeVisible();
-    await expect(page.locator('#dock')).toBeHidden();
-    const before = await positions(page);
-    await page.touchscreen.tap(right.x, right.y); await page.touchscreen.tap(right.x, right.y);
-    await expect(notice(page)).toHaveText(/^\+10 s · 0:1\d \/ 1:00$/);
-    await expect(page.locator('#dock')).toBeHidden();
-    await settled(page);
-    expect((await positions(page)).A! - before.A!).toBeGreaterThan(9000);
-    // A new gesture: further quick taps would continue the last one.
-    await page.waitForTimeout(400);
-    await page.touchscreen.tap(left.x, left.y); await page.touchscreen.tap(left.x, left.y);
-    await expect(notice(page)).toHaveText(/^−10 s · 0:0\d \/ 1:00$/);
-    await page.waitForTimeout(500);
-    await expect(page.locator('#dock')).toBeHidden();
+// A double tap and a mouse double click skip alike (user decision, 2026-12-03).
+const tappers = {
+  touch: (page: Page) => (x: number, y: number) => page.touchscreen.tap(x, y),
+  mouse: (page: Page) => (x: number, y: number) => page.mouse.click(x, y),
+};
+for (const [input, tapper] of Object.entries(tappers)) {
+  test.describe(input, () => {
+    test.use({ hasTouch: input === 'touch' });
+    test(`a double ${input === 'touch' ? 'tap' : 'click'} on either half skips 10 s and flashes the position; a single one toggles after the interval`, async ({ page }) => {
+      await open(page, null);
+      await page.evaluate(() => window.pair.pause());
+      const tap = tapper(page);
+      const box = (await page.locator('#pane-A').boundingBox())!;
+      const right = { x: box.x + box.width * .75, y: box.y + box.height / 2 }, left = { x: box.x + box.width * .25, y: right.y };
+      // Count the overlay's changes: a double tap or click never shows or hides it.
+      await page.evaluate(() => {
+        const changes: boolean[] = (window as any).dockChanges = [];
+        const dock = document.getElementById('dock')!;
+        new MutationObserver(() => { if (changes.at(-1) !== dock.hidden) changes.push(dock.hidden); })
+          .observe(dock, { attributes: true, attributeFilter: ['hidden'] });
+      });
+      const changes = () => page.evaluate(() => [...(window as any).dockChanges]);
+      // The controls are shown while paused; a single tap hides them, a moment later.
+      await tap(right.x, right.y);
+      await expect(page.locator('#dock')).toBeVisible();
+      await expect(page.locator('#dock')).toBeHidden();
+      expect(await changes()).toEqual([true]);
+      const before = await positions(page);
+      await tap(right.x, right.y); await tap(right.x, right.y);
+      await expect(notice(page)).toHaveText(/^\+10 s · 0:1\d \/ 1:00$/);
+      await expect(page.locator('#dock')).toBeHidden();
+      await settled(page);
+      expect((await positions(page)).A! - before.A!).toBeGreaterThan(9000);
+      // A new gesture: further quick taps would continue the last one.
+      await page.waitForTimeout(400);
+      await tap(left.x, left.y); await tap(left.x, left.y);
+      await expect(notice(page)).toHaveText(/^−10 s · 0:0\d \/ 1:00$/);
+      await page.waitForTimeout(500);
+      await expect(page.locator('#dock')).toBeHidden();
+      expect(await changes()).toEqual([true]);
+      expect(await page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
+    });
   });
-});
+}

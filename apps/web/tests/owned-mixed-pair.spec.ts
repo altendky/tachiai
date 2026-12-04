@@ -234,7 +234,7 @@ test('common Timing dispatches through actual encrypted media and Wasm and Quali
   await retained(page);
 });
 
-test('swap, floating drag, Fit and portrait resize preserve iframe ownership and common parent gestures', async ({ page }) => {
+test('swap, floating drag, Fit, portrait resize and the stacked layout preserve iframe ownership and common parent gestures', async ({ page }) => {
   await page.setViewportSize({ width: 850, height: 500 });
   await open(page); await watch(page); await playing(page); await remember(page);
   const iframe = page.locator('#mount-A iframe');
@@ -250,12 +250,17 @@ test('swap, floating drag, Fit and portrait resize preserve iframe ownership and
   await page.mouse.move(20, pane.y + 90, { steps: 4 }); await page.mouse.up();
   expect((await page.evaluate(() => window.pair.observe())).floating.x).toBeLessThan(1);
   await page.setViewportSize({ width: 400, height: 800 });
-  // Browser resize/ResizeObserver delivery follows the viewport command. Wait
-  // for the actual portrait layout, retaining the same no-overlap requirement.
-  await expect.poll(() => page.evaluate(() => {
+  // Browser resize/ResizeObserver delivery follows the viewport command. A
+  // tall window keeps the PiP layout (user decision, 2026-12-03); ⋯ stacks it.
+  const panes = () => page.evaluate(() => {
     const a = document.getElementById('pane-A')!.getBoundingClientRect(), b = document.getElementById('pane-B')!.getBoundingClientRect();
-    return { aWidth: a.width, bWidth: b.width, stacked: a.bottom <= b.y + 1 && b.y > a.y };
-  })).toEqual({ aWidth: 400, bWidth: 400, stacked: true });
+    return { aWidth: a.width, bWidth: b.width, floating: a.width < b.width / 2, stacked: a.bottom <= b.y + 1 && b.y > a.y };
+  });
+  await expect.poll(async () => { const { bWidth, floating } = await panes(); return { bWidth, floating }; }).toEqual({ bWidth: 400, floating: true });
+  if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Portrait / stacked layout', exact: true }).click();
+  await expect.poll(panes).toEqual({ aWidth: 400, bWidth: 400, floating: false, stacked: true });
   await retained(page); await expect(page.locator('iframe')).toHaveCount(1);
 });
 

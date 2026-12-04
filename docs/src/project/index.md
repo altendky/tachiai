@@ -172,7 +172,8 @@ packages/
   core/                   # platform-independent Rust rules, one definition per export
   core-macros/            # the #[export] attribute that generates every binding
   core-ffi/               # native library for the generated Kotlin/Swift interface
-  core-web/               # browser/Node Wasm module
+  core-web/               # browser/Node Wasm module of the playback core
+  model-web/              # browser/Node Wasm module of the data model
   web-adapters/           # possible shared provider-page code
 conformance/              # shared input/expected vectors run by every binding
 docs/src/project/

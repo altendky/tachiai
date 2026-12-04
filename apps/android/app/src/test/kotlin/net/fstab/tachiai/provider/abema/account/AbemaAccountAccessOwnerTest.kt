@@ -598,7 +598,7 @@ class AbemaAccountAccessOwnerTest {
         private val reads = ProviderRouteOwnerReads(instances, profiles, ::routeDefaults, maxAgeMs = maxAgeMs)
         // The shape of the Android binding's sameOwner.
         fun sameOwner() = admission.check { expected ->
-            abemaCatalogRouteOwnerRead(reads, captured, abema, expected).takeIf(captured::sameOwnership)?.proof()
+            abemaCatalogRouteOwnerRead(reads, captured, abema, expected).takeIf(captured::sameOwnership)?.routes
         }
         fun decrypts() = instanceSecrets.decrypts.get() + profileSecrets.decrypts.get()
     }

@@ -1,0 +1,85 @@
+{
+  "function": "playback_kind",
+  "description": "Android's playback kind: channel live, broadcast and video replay (drift 18), collection none.",
+  "cases": [
+    {
+      "name": "channel is live",
+      "input": {
+        "resource": {
+          "kind": "channel",
+          "identity": "abema-news",
+          "intent": {
+            "kind": "channel"
+          }
+        }
+      },
+      "expected": "live"
+    },
+    {
+      "name": "Twitch broadcaster is live",
+      "input": {
+        "resource": {
+          "kind": "broadcaster",
+          "identity": "123",
+          "intent": {
+            "kind": "channel"
+          }
+        }
+      },
+      "expected": "live"
+    },
+    {
+      "name": "ABEMA slot broadcast is replay",
+      "input": {
+        "resource": {
+          "kind": "slot",
+          "identity": "abema-sumo/abc",
+          "intent": {
+            "kind": "broadcast"
+          }
+        }
+      },
+      "expected": "replay"
+    },
+    {
+      "name": "video is replay",
+      "input": {
+        "resource": {
+          "kind": "video",
+          "identity": "123",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": "replay"
+    },
+    {
+      "name": "collection has none",
+      "input": {
+        "resource": {
+          "kind": "series",
+          "identity": "90-1",
+          "intent": {
+            "kind": "collection"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported intent has none",
+      "input": {
+        "resource": {
+          "kind": "clip",
+          "identity": "x",
+          "intent": {
+            "kind": "unsupported",
+            "token": "clip"
+          }
+        }
+      },
+      "expected": null
+    }
+  ]
+}

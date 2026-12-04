@@ -75,9 +75,11 @@ Decided in D1. The bold choice applies:
 ### Uniqueness rules a merge can break
 
 Local storage enforces rules that two separately valid devices can violate
-together: provider names are unique per service (ignoring case), and each
-provider has at most one saved stream per `(kind, identity, intent)`. After
-merging, the schema layer checks these rules. A violation becomes a review item,
+together: provider names are unique per service (ignoring case), each
+provider has at most one saved stream per `(kind, identity, intent)`, and a
+setup holds at most 16 providers and 32 streams per provider (the
+[data model](core-data-model.md)'s limits). After merging, the schema layer
+checks these rules. A violation becomes a review item,
 like a conflict:
 
 - **Same name, different provider:** this / that / merge, where merge renames
@@ -337,6 +339,10 @@ The user accepted these proposals as a starting point on 2026-11-29:
   workspace, as the separate `tachiai-sync` crate, so `tachiai-core` stays
   dependency-free. Since 2026-12-03 `tachiai-core` depends on `serde` for its
   canonical form ([shared Rust core](shared-rust-core.md#dependencies)), so
-  that reason no longer holds; phase 2 of
-  [#991](https://github.com/altendky/tachiai/issues/991) brings this schema in
-  line with the core's types.
+  that reason no longer holds. Phase 2 of
+  [#991](https://github.com/altendky/tachiai/issues/991) keeps the separate
+  crate and makes it depend on `tachiai-model`, whose rules now validate the
+  sync fields: UTF-16 text lengths with Cc and BMP Cf refused, resources,
+  route pools, Android's quality bounds, source languages (other well-formed
+  tags are unsupported, not invalid) and services and route kinds (the retired
+  `youtube` is carried as unsupported).

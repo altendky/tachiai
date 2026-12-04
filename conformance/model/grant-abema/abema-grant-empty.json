@@ -1,0 +1,71 @@
+{
+  "function": "abema_grant_empty",
+  "description": "A grant record without an account.",
+  "view": "abema_grant_info",
+  "cases": [
+    {
+      "name": "new instance",
+      "input": {
+        "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f"
+      },
+      "expected": {
+        "ok": {
+          "instance": "3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f",
+          "connected": false,
+          "expiresAtMs": null,
+          "acceptedAtMs": null,
+          "generation": null
+        }
+      }
+    },
+    {
+      "name": "reserved ABEMA ID",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000001"
+      },
+      "expected": {
+        "ok": {
+          "instance": "00000000-0000-0000-0000-000000000001",
+          "connected": false,
+          "expiresAtMs": null,
+          "acceptedAtMs": null,
+          "generation": null
+        }
+      }
+    },
+    {
+      "name": "Twitch reserved ID refused",
+      "input": {
+        "instance": "00000000-0000-0000-0000-000000000002"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instance",
+            "reason": {
+              "kind": "reservedId"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "uppercase ID refused",
+      "input": {
+        "instance": "3F9C2B7E-1D2A-4C5B-8E6F-0A1B2C3D4E5F"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalid",
+          "error": {
+            "path": "instance",
+            "reason": {
+              "kind": "pattern"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

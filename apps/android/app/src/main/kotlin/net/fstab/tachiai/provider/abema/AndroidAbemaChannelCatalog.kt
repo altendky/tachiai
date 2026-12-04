@@ -19,15 +19,17 @@ import net.fstab.tachiai.provider.abema.account.*
 
 internal class AbemaCatalogRouteOwner private constructor(val instance: ProviderInstance, val profile: ConnectionProfile?,
     val configuredInstance: ProviderInstance, private val candidateProof: String?,
-    private val poolProof: String?, private val poolCandidateProofs: List<String>) {
+    private val poolProof: String?, private val poolCandidateProofs: List<String>,
+    // The captured pool's routes for a binding's check (R4); none without a pool.
+    val routes: net.fstab.tachiai.core.InstanceRoutes?) {
     // Direct construction is retained for provider-free ownership fixtures.
-    constructor(instance: ProviderInstance, profile: ConnectionProfile?) : this(instance, profile, instance, null, null, emptyList())
+    constructor(instance: ProviderInstance, profile: ConnectionProfile?) : this(instance, profile, instance, null, null, emptyList(), null)
     // A viewer's worker-built route plan supplies this proof. The first worker
     // ownership check still reconciles its choice/profile with protected state.
     constructor(instance: ProviderInstance, profile: ConnectionProfile?, expectedProof: String) :
-        this(instance, profile, instance, expectedProof, null, emptyList())
+        this(instance, profile, instance, expectedProof, null, emptyList(), null)
     constructor(route: ProviderEffectiveRoute) : this(route.effectiveInstance, route.profile, route.configuredInstance, route.proof,
-        route.poolProof, route.candidateProofs)
+        route.poolProof, route.candidateProofs, route.routes)
     init { require(candidateProof == null || candidateProof.matches(Regex("[a-f0-9]{64}"))) }
     private val choice = checkNotNull(instance.setup.route)
     private val fingerprint = "${instance.id}|${instance.service.name}|${choice.mode.name}|${choice.connectionId ?: ""}|" +
@@ -60,17 +62,20 @@ internal fun captureAbemaCatalogRouteOwner(instanceId: String, readInstances: ()
 internal fun abemaCatalogRouteOwnerRead(reads: ProviderRouteOwnerReads, captured: AbemaCatalogRouteOwner,
     instanceId: String, expectedProof: String?): AbemaCatalogRouteOwner {
     var observed: AbemaCatalogRouteOwner? = null
+    // The observed owner carries its pool's routes; it is the same owner.
     return reads.current(Triple(captured, instanceId, expectedProof)) { instances, profiles ->
         captureAbemaCatalogRouteOwner(instanceId, instances, profiles, expectedProof).also { observed = it }
-            .takeIf(captured::sameOwnership)?.let { captured }
+            .takeIf(captured::sameOwnership)
     } ?: checkNotNull(observed)
 }
 
 // The captured owner's proof while the stores still resolve to it, or null
 // (#752): a catalog's owner check through its revision verdicts.
-internal fun abemaCatalogOwnerProof(reads: ProviderRouteOwnerReads, captured: AbemaCatalogRouteOwner,
-    instanceId: String, expectedProof: String?): String? =
-    abemaCatalogRouteOwnerRead(reads, captured, instanceId, expectedProof).takeIf(captured::sameOwnership)?.proof()
+// The routes a binding checks (R4): the observed owner's pool. A pool that no
+// longer resolves the pinned candidate throws its typed failure.
+internal fun abemaCatalogOwnerRoutes(reads: ProviderRouteOwnerReads, captured: AbemaCatalogRouteOwner,
+    instanceId: String, expectedProof: String?): net.fstab.tachiai.core.InstanceRoutes? =
+    abemaCatalogRouteOwnerRead(reads, captured, instanceId, expectedProof).routes
 
 // Whether the stores still resolve to the candidate an approval request names
 // (#752). A mismatch throws or returns false, and only a match is kept.
@@ -107,8 +112,8 @@ internal fun androidAbemaChannelCatalog(context: Context, instanceId: String,
     fun canRemainActive(): Boolean = canUse() && routeAdmission.canContinue() && !ProviderStartupScopeCleanup.isPoisoned(instanceId) &&
         !synchronized(lock) { closed || cleanupFailed }
     fun current(): Boolean = routeAdmission.check(::canRemainActive) { expected ->
-        if (captured == null) null else runCatching { abemaCatalogOwnerProof(ownerReads, captured, instanceId, expected) }
-            .onFailure { diagnostics.report(FailureStage.CATALOG_LOAD, it) }.getOrNull()
+        if (captured == null) null else runCatching { abemaCatalogOwnerRoutes(ownerReads, captured, instanceId, expected) }
+            .onFailure { if (it is ProviderRoutePoolException) throw it; diagnostics.report(FailureStage.CATALOG_LOAD, it) }.getOrNull()
     }
     startupObservation?.bindCurrent(::current)
     fun canImport(): Boolean = canUse() && !synchronized(lock) { closed } &&

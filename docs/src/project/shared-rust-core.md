@@ -10,11 +10,12 @@ Android uses for its feed failures, waiting, automatic feed recovery and ended
 feeds, and the web viewer for its feed failures and waiting. The third is the
 [timing engine](#timing): Advance, building delay, skip/Live/Start over, the
 pair offset session and remembered replay positions. The fourth is
-[catalog paging](#catalog-paging), which Android's Find streams uses. The fifth
-is the [route ownership engine](#route-ownership), which no platform calls yet.
-The [picker](#picker) holds A/B selection and episode resolution for Android's
-source picker. The core does not own players, accounts, route transports,
-networking, secrets, persistence or a user interface.
+[catalog paging](#catalog-paging), which Android's and the web's Find streams
+use. The fifth is the [route ownership engine](#route-ownership), which
+Android, web and desktop use. The [picker](#picker) holds A/B selection and
+episode resolution for the Android and web source pickers. The core does not
+own players, accounts, route transports, networking, secrets, persistence or a
+user interface.
 
 The [account schedules](#account-schedules) engine decides when Android renews
 ABEMA grants and validates or refreshes Twitch grants, and how Twitch device
@@ -34,15 +35,20 @@ into the core. The principles for everything that moves in:
    WebViews, sockets, route processes, storage, keystore/`safeStorage`,
    lifecycle, rendering and input remain platform code. Platforms send events
    in and carry out the returned effects.
-2. **Typed data models** with one canonical serialized form (the serde form
-   below). Each platform keeps its own storage location and encryption.
-3. **Secrets are redacting typed values** inside the core: no `Debug`/`Display`
-   output, never inside error values, zeroized where possible. The core never
+2. **Typed data models** with one canonical serialized form: stored documents
+   use `tachiai-model`'s canonical JSON; values crossing the bindings use the
+   serde form below. Each platform keeps its own storage location and
+   encryption.
+3. **Secrets are redacting typed values** inside the core: no `Display`, a
+   `Debug` that prints only `Secret(<redacted>)` (decision Q6 of the
+   [data model](core-data-model.md)), no serde, never inside error values,
+   zeroized where possible. The core never
    logs, persists or sends them; encryption and storage stay native. Protected
    media and DRM keys never reach app code. Generated Kotlin data classes and
    Swift structs print every field (`toString`, `description`), so a secret
-   must not be a plain field of an exported record; phase 2 defines how secret
-   values cross the bindings.
+   is never a field of an exported record: records holding secrets cross the
+   bindings as opaque handles, and named `reveal_*` functions return a value
+   only for the native effect that needs it.
 4. **Normalized inputs.** Platform specifics such as Media3 states and player
    codes, Shaka errors and Electron details are mapped to neutral categories
    before they reach the core.
@@ -63,15 +69,17 @@ into the core. The principles for everything that moves in:
 | Item | Purpose | Consumer |
 | --- | --- | --- |
 | `packages/core` / `tachiai-core` | Domain library: typed snapshots, plans and functions, each with one `#[export]` definition. Depends on `serde`; `uniffi` and `wasm` features add the bindings | Other Rust applications and the binding libraries |
-| `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` only |
-| `packages/core-ffi` | Links `tachiai-core` with its `uniffi` feature into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
-| `packages/core-web` | Links `tachiai-core` with its `wasm` feature into one WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
-| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); phase 2 of #991 aligns it with the core's types | Platform sync adapters, through bindings added with them |
+| `packages/model` / `tachiai-model` | Typed setup and account records with one canonical JSON form, validation, public-link parsing, route profiles, grants and legacy migrations ([design](core-data-model.md)); its own UniFFI namespace. Depends on `tachiai-core` for the playback kind, the pair-offset preference and identity and the key derivations, which it does not redefine | The binding libraries and `tachiai-sync` |
+| `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
+| `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
+| `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
+| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code, as it moves to the model |
+| `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
-| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | Not called by product code yet |
+| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | ABEMA account renewal (`abema-account.ts`) |
 
 The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
 wasm-bindgen and tsify are optional and only enabled by the binding libraries.
@@ -144,10 +152,40 @@ throws `RangeError`. Any argument of the wrong shape throws `TypeError` naming
 the function and parameter; messages never quote the rejected value. Kotlin
 and Swift keep the full signed 64-bit range.
 
-`#[export]` accepts owned values only: the types above and other `#[export]`
-types. References, generics, `self`, `HashMap`, `Result` and objects with
-methods are refused at compile time until a phase needs them; add each to the
-attribute together with its mapping in all three bindings and the runners.
+`#[export]` accepts owned values of the types above and other `#[export]`
+types, plus three kinds of top-level value that phase 2 needed:
+
+| Rust | Kotlin | Swift | TypeScript |
+| --- | --- | --- | --- |
+| `Vec<u8>` parameter or result | `ByteArray` | `Data` | `Uint8Array` |
+| `#[export(opaque)] struct`, taken as `&T` and returned as `Arc<T>` | class (`AutoCloseable`) | class | class with `free()` |
+| `Result<T, E>` with an `#[export(error)] enum E` | throws `EException` (`…Error` becomes `…Exception`) | `throws` `E` | throws an `Error` whose `name` is `E` and whose `detail` is the canonical value |
+
+- **Errors** (`#[export(error)]`) are always tagged by `kind` in their
+  canonical form, so every binding sees the same classes. The attribute
+  implements `Display` as `Type.variant`, never a field value, and errors
+  carry no input values.
+- **Opaque handles** (`#[export(opaque)]`) have no serialized form and print
+  no fields in any binding: a Kotlin or Swift class wrapping a pointer, a
+  JavaScript class holding only `__wbg_ptr`. Records that hold secrets cross
+  the bindings this way (generated Kotlin data classes and Swift structs
+  print every field, so a secret is never a record field). Their fields stay
+  private to the crate. Release Kotlin handles with `close()` and JavaScript
+  handles with `free()`; Kotlin also releases them on garbage collection.
+- Each crate that uses `#[export]` provides `crate::wasm` (the marshalling
+  helpers) and its own `uniffi::setup_scaffolding!()`, so it is its own UniFFI
+  namespace: `tachiai-model` is generated as the Kotlin package
+  `net.fstab.tachiai.model` and the Swift module `TachiaiModel`. Each crate is
+  also its own JavaScript module (`tachiai_core_web`, `tachiai_model_web`).
+  Exported function and type names must be unique across crates, as
+  `exports.json` lists them by name. An item both crates need is defined
+  once, in the core, and the model uses it (UniFFI generates the model's
+  Kotlin and Swift with the core's types).
+
+Generics, `self`, `HashMap`, references other than opaque parameters, and
+opaque values inside records, options or lists are refused at compile time
+until a phase needs them; add each to the attribute together with its mapping
+in all three bindings and the runners.
 
 ### Adding a type or function
 
@@ -172,7 +210,11 @@ attribute together with its mapping in all three bindings and the runners.
 2. Add a vector suite, for example `conformance/feed/window-contains.json`
    (format below), and one line naming the function and its parameters in the
    `functions!` table of `packages/core/tests/conformance.rs`:
-   `window_contains(window, at_ms);`.
+   `window_contains(window, at_ms);`. A model function goes under
+   `conformance/model/` and into its area's table in
+   `packages/model/tests/conformance/`, with each parameter's kind:
+   `abema_grant_info(opaque grant) -> plain;`, or `-> opaque or error` for a
+   function returning `Result<Arc<T>, E>`.
 3. Run `mise run core`. The bindings now offer `windowContains(window, atMs)`
    in Kotlin (`net.fstab.tachiai.core`), Swift (`TachiaiCore`) and TypeScript
    (`window: FeedWindow`, a plain object), and every runner executes the new
@@ -181,11 +223,16 @@ attribute together with its mapping in all three bindings and the runners.
 
 ### Export checks
 
-`tools/core-exports` lists the `#[export]` items by parsing the core's Rust
-source, writes `build/core/exports.json` and fails the build when an item is
-missing from the generated Kotlin, Swift or TypeScript declarations, when the
-TypeScript module exports something without `#[export]`, or when an exported
-function has no vector suite. The list does not come from UniFFI or
+`tools/core-exports` lists the `#[export]` items by parsing each binding
+crate's Rust source (`--module tachiai_core=packages/core/src --module
+tachiai_model=packages/model/src`), writes `build/core/exports.json` and fails
+the build when an item is missing from its crate's generated Kotlin, Swift or
+TypeScript declarations, when a JavaScript module exports a function that is
+not one of its crate's `#[export]` functions, or when an exported function has
+no vector suite. The listing records each function's module, parameter kinds (`plain`,
+`bytes`, `opaque`), result kind and thrown error type, and each type's kind
+(`record`, `enum`, `error`, `opaque`); the Kotlin and JavaScript runners use it
+to convert vector values. The list does not come from UniFFI or
 wasm-bindgen metadata, so bindings that silently lose their exports, as in
 [#800](https://github.com/altendky/tachiai/issues/800), fail. The Kotlin test
 (`:core`) and the Node test (`packages/core-web/tests`) also check from
@@ -233,10 +280,27 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
   (`apps/android/core/src/conformance`). The shared text catalog (phase 4)
   replaces these tables.
 
-Runners: `packages/core/tests/conformance.rs` (Rust), `ConformanceVectors`
-in `apps/android/core/src/test` (Kotlin, through the JNA host library and
+The model's vectors (`conformance/model/`) add:
+
+- **Bytes** are written `{"utf8": "text"}` or `{"hex": "00ff"}`; results use
+  `utf8` when the bytes are valid UTF-8 and `hex` otherwise.
+- **Opaque arguments** are written as the call that produces them,
+  `{"$call": "function", "input": {…}}`, which must succeed.
+- **Opaque results** are compared through the suite's `view` function (a
+  suite field naming a function that takes the handle and returns a plain
+  value).
+- **Throwing functions** have the result `{"ok": value}` or
+  `{"error": value}`, the error in its canonical form.
+- **Canary secrets**: secret values in vectors contain `CANARY`. Every runner
+  fails a case whose output, `Debug`/`toString` text or error text contains
+  one, except `reveal_*` results and bytes, which are expected to hold them.
+
+Runners: `packages/core/tests/conformance.rs` and
+`packages/model/tests/conformance/` (Rust; each area of the model lists its
+functions in its own `functions!` table), `ConformanceVectors` in
+`apps/android/core/src/test` (Kotlin, through the JNA host library and
 generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
-(the browser and Node modules under Node).
+(the browser and Node modules of both crates under Node).
 
 ## Feed failures
 
@@ -274,9 +338,8 @@ deadline past the range fails closed.
 stream was removed.") offer no action (user decision 2026-12-03), and an edited
 or removed route enters automatic route recovery
 ([#993](https://github.com/altendky/tachiai/pull/993)); `feed_configuration_change`
-gives those outcomes. Android does not yet detect a removed provider, stream or
-route during playback, since its viewer reads the setup only before playback;
-that detection, and the route recovery itself, belong to the route engine.
+gives those outcomes. On Android the route engine detects them during
+playback and stops or moves the feeds ([below](#adapter-changes)).
 
 The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
@@ -292,16 +355,16 @@ designed in `core-route-ownership.md`
 ([#993](https://github.com/altendky/tachiai/pull/993)): which configured route
 each provider operation uses, the startup walk, fail-closed bindings, playback
 holds, automatic route recovery (#271) and configuration changes during
-playback. It is step 2 of that design's migration plan; Android and desktop
-adopt it in the next changes ([below](#adapter-changes)).
+playback. It is step 2 of that design's migration plan; Android has adopted
+it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 
-| Area | Exports | Android today |
+| Area | Exports | Android |
 | --- | --- | --- |
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
-| Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | `FeedRouteRecovery.kt` |
-| Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `feedRouteLabel`, `routeSwitchMessage` |
-| The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `ProviderRouteStartup`, `ProviderRouteAdmission`, `ProviderInstanceRoutePlan`, `PrototypeActivity`'s switch |
+| Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
+| Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
+| The engine | `route_engine_apply`, `route_engine_run`, `route_for` | `RouteOwnershipEngine` (one per process), `ProviderRouteStartup`, `ProviderRouteAdmission`, `ViewerRouteRun` |
 | Desktop transport evidence (D6) | `chromium_transport_evidence` | — |
 
 ### Engine
@@ -366,18 +429,21 @@ the design's `packages/core/tests/vectors/routes`):
 | `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
 
 `RouteTextConformanceTest` (`:app`) renders the message suites with Android's
-existing text; the approved R12 wordings ("The route {name} changed.
-Reconnecting…", "The route {name} was removed. Trying {next}…") have no
-Android text until the Android adapter adds them.
+text, including the approved R12 wordings ("The route {name} changed.
+Reconnecting…", "The route {name} was removed. Trying {next}…").
 
 ### Differential check
 
-`RouteEngineDifferentialTest` (`:app`) runs the pool, retryability, recovery
-and startup vectors against today's Kotlin classes (`providerRoutePoolSnapshot`,
+`RouteEngineDifferentialTest` (`:app`) runs the pool, retryability and startup
+vectors against Android's Kotlin classes (`providerRoutePoolSnapshot`,
 `ProviderRoutePoolSnapshot`, `ProviderTransportEvidence`,
-`ProviderStartupRejection`, `FeedRouteRecovery.kt`, `FeedRouteWalk` and
-`ProviderRouteStartup`, driven step by step) and requires the Kotlin results to
-equal the core's expected values, including every proof and identity. Cases it
+`ProviderStartupRejection` and `ProviderRouteStartup`, driven step by step) and
+requires the Kotlin results to equal the core's expected values, including
+every proof and identity. The trigger vectors (`switch-wanted`,
+`transport-feed-failure`) run on the feed failures and transport evidence the
+viewer sends with `FeedFailed`. Every `route_engine_run` suite also runs
+through Android's process-wide facade (`RouteOwnershipEngine`), which must hand
+each effect to its scope's or run's owner, in the engine's order. Cases it
 skips, each named in the test:
 
 - D4: a route kind the build cannot run (Android runs every kind);
@@ -387,13 +453,17 @@ skips, each named in the test:
   through its native lease receipts).
 
 `FeedAutoRecoveryState` is already the feed engine's adapter, so it has no
-independent Kotlin behaviour to compare. Binding, plan, recovery orchestration
-and configuration-change vectors have no Kotlin class with the same inputs;
-they are checked by the Rust, Kotlin-binding and JavaScript runners.
+independent Kotlin behaviour to compare. Android no longer has its own
+recovery group, walk order or pass (`FeedRouteRecovery.kt`'s former
+`routeSwitchGroup`, `routeWalkOrder` and `FeedRouteWalk`), so the
+`switch-group`, `walk-order` and `recovery-pass` suites are no longer compared
+with Kotlin; they are the engine's, and `ViewerRouteRunTest` checks grouping
+(D3) and each R12 change through the viewer's run.
 
-The engine differs from Android on purpose, with approval:
+The engine differs from Android before it on purpose, with approval; Android
+now behaves as the engine does:
 
-| Change | Android today | Engine |
+| Change | Android before the engine | Engine |
 | --- | --- | --- |
 | D3 group shared routes | A switch moves one instance's feeds (identity includes the instance); a later instance's walk can never match | Feeds of every instance on the same configuration move together; later instances are limited to the first one's configuration |
 | R12 configuration change | A switch's pool change stops with `Revoked`; owner-bound requests fail closed for good | An unchanged route is re-pinned; an edited route reconnects first; a removed route walks the current list; a removed provider or stream stops its feeds; a change during a walk restarts it |
@@ -402,46 +472,67 @@ The engine differs from Android on purpose, with approval:
 
 ### Adapter changes
 
-The Android change (the design's step 3) keeps every existing Kotlin entry
-point and test, in this order, checking each step on `tachiai-dev` with the
-debug route fault trigger and the `routeSwitch` diagnostics:
+The Android change (the design's step 3) is done. Steps 1 to 3 kept every
+existing Kotlin entry point and test; steps 4 to 6 add the approved visible
+changes:
 
 1. `providerRoutePoolSnapshot` takes its proofs and identities from
    `route_pool`; `retryableAvailability` and `ProviderStartupRejection.retryable`
-   call the core. `ProviderRoutePoolTest` and `ProviderTransportFailureTest`
-   stay unchanged.
-2. `FeedRouteRecovery.kt` delegates to the recovery functions;
-   `feedRouteLabel` and `routeSwitchMessage` render `RouteStatusLine` and
-   `RouteNotice`, adding the two R12 wordings to the Android text table and
-   `RouteTextConformanceTest`.
-3. One engine per process behind a Kotlin facade that holds one lock only
-   while `route_engine_apply` or `route_for` runs and carries out effects
-   after releasing it. `ProviderRouteStartup.runReadOnly` keeps its lease
-   receipts, `CancelAttempts` signalling and cleanup confirmation, and loops
-   `ScopeWalk` → run each `TryRoute` inline → `AttemptResult` (with the owner
-   read from `ProviderRouteOwnerReads`) until `ScopeResult`; its deadline
-   alarm delivers `Tick`; lease cleanup failures and the quarantine gate send
-   `ScopeCleanupUnconfirmed`.
-4. `ProviderRouteAdmission` becomes `BindingOpened`/`BindingChecked`/
-   `route_for(Binding)`; `ProviderInstanceRoutePlan` becomes
-   `PlaybackStarted`'s plan (R5).
-5. `PrototypeActivity`'s switch fields (`routeSwitch`,
-   `pendingRouteSwitches`, `routeTries`, `exhaustedRoutes`, `routeWalk`) move
-   into the engine: `failFeed` sends `FeedFailed` with the feed engine's
-   decision (`allowRecovery` false while paused or held sends
-   `PlaybackPaused`), `processRouteNotices` sends `FeedReady` and
-   `FeedHealthy`, and each effect maps to today's code (`RetireFeeds` →
-   `retireForRouteSwitch` and `cachedCleanup`, `StopRoute`/`StartRoute` →
-   `RouteSessionRegistry`, `AwaitScopeCleanup` →
-   `ProviderStartupScopeCleanup.awaitReady`, `ApplySharedRoute` →
-   `webRoute.install`, `RetryFeeds` → `routeSwitched`/`requestFeedRetry`,
-   `StopViewer` → `stopToPicker`, `Diagnostic` → the `routeSwitch` log line).
-6. As separate, visible changes: group keys (D3), then R12. R12 needs the
-   viewer to observe the setup during playback (store change notifications
-   sent as `SettingsObserved`), `StreamRemoved` from the configured stream
-   lists, the `PROVIDER_REMOVED` and `STREAM_REMOVED` feed reasons already in
-   the feed engine, and `AbemaEpisodePlaybackOwnership` following the run's
-   owner instead of refusing after any pool change.
+   call the core.
+2. `FeedRouteRecovery.kt` renders `RouteStatusLine` and `RouteNotice`
+   (`routeStatusLineText`, `routeNoticeText`), with the two R12 wordings; its
+   other thin wrappers are retired with step 5.
+3. One engine per process, `RouteOwnershipEngine.process`, behind a facade
+   that holds one lock only while `route_engine_apply` or `route_for` runs and
+   carries out effects after releasing it. Each effect goes to its owner: the
+   step's caller receives its own, and the facade hands every other one to the
+   startup scope or viewer run that registered for it (a deadline tick, a
+   settings change another worker read, a switch's completion). Owner reads
+   are full settings snapshots (`captureRouteSettings`, read twice like a pool
+   capture and cached by store revision in `ProviderRouteOwnerReads`), read and
+   applied under one lock so the engine never sees an older snapshot after a
+   newer one. `ProviderRouteStartup` opens its scope from the settings it reads
+   and is revoked when its captured pool is not the current one; it keeps its
+   lease receipts, `CancelAttempts` signalling, cleanup confirmation, quarantine
+   gate and deadline alarm, and loops `ScopeWalk` → `TryRoute` →
+   `AttemptResult`. The engine's wake-ups deliver `Tick`.
+4. `ProviderRouteAdmission` is `BindingOpened`/`BindingChecked`/
+   `route_for(Binding)`: the ABEMA catalog and account connections and the
+   Twitch catalog connection supply the instance's routes they read (the
+   captured pool), and any change to that pool refuses for good. A binding
+   keeps an engine of its own, since it needs only its instance's settings.
+   `ProviderInstanceRoutePlan` still checks ABEMA's shared route before account
+   readiness; when the viewer opens, `PlaybackStarted` revalidates each
+   instance's selected route against a fresh read (R5, R6).
+5. `PrototypeActivity`'s switch fields (`routeSwitch`, `pendingRouteSwitches`,
+   `routeTries`, `exhaustedRoutes`, `routeWalk`) are the engine's run
+   (`ViewerRouteRun`): `failFeed` sends `FeedFailed` with the feed engine's
+   decision, a paused or held viewer sends `PlaybackPaused`, a feed that plays
+   again sends `FeedReady` and a minute of it `FeedHealthy`, and each effect
+   maps to the previous code (`FailFeeds` → `failFeed`, `RetireFeeds` →
+   the switch's feed retirement and `cachedCleanup`, `StopRoute`/`StartRoute`
+   → closing or creating the run's `RouteSession`, `RetireScopes` → retiring
+   startup scopes, `ReadSettings` → a settings read, `AwaitScopeCleanup` →
+   `ProviderStartupScopeCleanup.awaitReady`, `TryRoute` → the existing ABEMA
+   and Twitch startup attempts on a `ProviderRouteStartup` built on the
+   engine's scope, `ApplySharedRoute` → `webRoute.install`, `RetryFeeds` →
+   `routeSwitched`/`requestFeedRetry`, `StopViewer` → `stopToPicker`,
+   `Notice` → the "Now using" notice, `Diagnostic` → the `routeSwitch` log
+   line). Status lines and panes come from `route_for(Feed)`.
+6. Visible changes (user decisions 2026-12-03): feeds on one configuration
+   switch together whichever instance they belong to (D3), and R12. While a
+   run plays, the viewer reads the settings every three seconds
+   (`SettingsObserved`), and any other settings read in the process reaches it
+   too; a configured stream gone from its instance's list sends
+   `StreamRemoved`. An unchanged route is re-pinned to its instance's new pool
+   and the viewer's later preparations and account checks bind to it;
+   `AbemaEpisodePlaybackOwnership` follows the run's owner instead of refusing
+   after any pool change.
+
+Not yet checked on a device: a route switch with the debug route fault
+trigger, D3 with two instances on one saved route, and each R12 change while
+playing (edit, removal and reordering of routes, profile deletion, provider
+and stream removal).
 
 The desktop change (step 4) loads the Node build in Electron main and runs the
 engine with `perService` capabilities; the host (`route-engine-host.ts`, in
@@ -518,9 +609,16 @@ Hosts keep the entries, frames and requests. Each call passes the keys of the
 shown listing (Android builds the state from its snapshot each time); a
 `listed` outcome names each entry by its source (`previous` or `page` with an
 index), and navigation outcomes name the tab listings to keep and forget. Tab
-ids are the host's own (`@all` is Android's All tab). The web's Find streams
-(`app-discovery.ts`) still has its own copy of these rules; its switch follows
-[#1017](https://github.com/altendky/tachiai/pull/1017).
+ids are the host's own (`@all` is Android's All tab).
+
+The web and desktop Find streams (`app-discovery.ts`) call the same exports
+through `app-catalog-paging.ts`, the web's counterpart of `CatalogPaging.kt`,
+with each entry's provider service as the key's provider. Like Android, it
+treats every listing shown or kept as possibly discarding its continuation
+whenever another catalog call runs (a browse, a refresh or an Add link
+lookup); a listed page renews its own. More, and Retry catalog after a failed
+More, then rebuild that listing. The core loads with the page's WebAssembly
+module; Find streams shows its progress bar until it is ready.
 
 ## Timing
 
@@ -540,7 +638,7 @@ those tests assert:
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
 | Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes, English) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
-| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
+| Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
 | Constants | `timing_constants` | Android's constants, checked equal by `TimingTextConformanceTest` |
 
@@ -556,6 +654,14 @@ admission, session identity, holds and resumes, its status text and the
 reasons a held skip refused, while the rules it judges each poll by are the
 core's.
 
+The Timing panel's requested total ("Requested A relative to B") is the sum
+of the movements the viewer asked for, kept by each platform's pair
+(`NativeMixedPair`, `pair.ts`). What a dispatched pair offset command adds to
+it is `pair_offset_requested_delta_ms`: its movement, except a recovery after
+a feed moved on its own, which restores the relationship and adds nothing
+(user, 2026-12-03). A Timing step that adjusts a recovery while it builds
+delay adds only the step.
+
 The web viewer takes its replay and live transport and remembered replay
 positions from these exports (#956): `viewer-transport.ts` maps players and
 keys into the core's values, `pair.ts` carries out the plans and the saver,
@@ -564,9 +670,13 @@ by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
 `START_OVER_MS`, which is beyond the safe-integer range. Its Advance and Mark
 (#973) take their plans, the marks and the Mark line from the core as well:
 `pair.ts` samples both feeds, dispatches the planned targets and keeps the
-marks' state, and `timing-text.ts` renders the Mark line. Its pair offset
-session still uses its own port (`pair-offset.ts`); the JavaScript runner
-already executes those vectors.
+marks' state, and `timing-text.ts` renders the Mark line. Its moved-feed
+recovery takes the deviation guard's rules from the core
+(`pair_offset_deviation_apply`, wrapped by `PairOffsetDeviationGuard` in
+`pair-offset.ts` as Android wraps it), and `pair.ts` feeds it both feeds'
+samples. Its pair offset session still uses its own port (`pair-offset.ts`),
+including the recovery's plan and English; the JavaScript runner already
+executes those vectors.
 
 The Mark vectors (`conformance/timing/mark`) are not recordings: their
 inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and
@@ -582,12 +692,13 @@ second, rounding half up (Android with `String.format("%.1f")`).
 ported from Android's selection with its tests turned into vectors under
 `conformance/picker`:
 
-| Area | Exports | Android adapter |
-| --- | --- | --- |
-| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) |
-| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` |
-| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) |
+| Area | Exports | Android adapter | Web and desktop adapter (`app-picker.ts`) |
+| --- | --- | --- | --- |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply`; `AppConfigStore` writes |
+| Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | `pickerLegacyTwitchLive` in `AppConfigStore` |
+| Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
+| Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) | `PICKER_SELECTION_TEXT`, `pickerStatusLines` |
 
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
@@ -624,8 +735,25 @@ in. The vectors' `text` pins Android's English for each reason
 (`PickerTextConformanceTest` in `:app`). The identity grammars catalog
 adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
 Kotlin until the phase 2 resource identity moves in. Swapping the primary
-feed is the viewer's layout, not a picker rule, and stays native. The web
-picker still has its own rules; its switch follows separately.
+feed is the viewer's layout, not a picker rule, and stays native.
+
+The web picker, which the desktop app reuses, takes the same rules from the
+browser module, loaded with the setup: nothing is listed until both are
+ready. Its public setup keeps the A/B choices, so every setup write passes
+them through `SetupRead`, as each read does. Each stream's provider is its
+instance's service. The web plays every ABEMA path; episode choice needs the
+episode lister. Watch hands the ready feeds' streams and chosen episodes to
+playback, which checks each feed's path with `picker_playback` again. The
+web's English is checked against the vectors in `app-picker.spec.ts`. Reading
+a saved setup drops the former built-in Twitch live entries, which name a
+login, and saves that once; the picker's `SetupRead` then empties a feed that
+chose one. Each platform's store does the dropping. The rule is
+`picker_legacy_twitch_live`, with `configured_legacy_id` (Java's
+`UUID.nameUUIDFromBytes` through the RustCrypto `md-5` crate) giving each
+entry's id under its own instance. The web's `AppConfigStore` and the
+model's Android setup migration use them;
+Android's `ConfiguredSourceStore` keeps its Kotlin `legacyTwitchLiveSource`
+and `configuredLegacyId`, which the vectors pin (JVM-computed ids).
 
 ## Account schedules
 
@@ -681,11 +809,32 @@ turned into vectors under `conformance/accounts`:
   and match. Token format checks, the provider login's zero-scope experiment
   and the activation URL rules stay native.
 
-Web and desktop still use their own ports (#991 "Known drift": the web caps
-the device interval at 60 seconds, requires an interval and uses a 10-second
-timeout; desktop's ABEMA retry classes differ and its plan is not
-persisted). They switch to these exports separately; the JavaScript runner
-already executes the vectors.
+Web and desktop use the same exports:
+
+- **Twitch (web and desktop).** `twitch-app-account.ts`, which both run in
+  the page, loads the browser module and takes the device challenge's
+  timing, poll pacing and answers, the acceptance budget, token and
+  validation answers, the validation plan and status, which failures need
+  reconnecting and the authorization endpoints' request limits from it. It
+  passes the same metadata as Android: lifetimes, status and error codes,
+  scope names and whether identifiers, logins and tokens are well formed and
+  match. A fetch cannot tell connecting from waiting, so Twitch's answer may
+  take the connect and read timeouts together (25 seconds), each later read
+  the read timeout, and the whole request the 30-second budget; Helix and
+  GraphQL requests keep their own 10-second limit. The web validates on each
+  restoration, check and request rather than on the hourly maintenance
+  schedule, so `twitch_maintenance_*`, `twitch_validation_proof` and
+  `twitch_validation_deadline_ms` stay Android's.
+- **ABEMA renewal (desktop).** `apps/desktop/src/abema-account.ts` runs in
+  Electron's main process with the Node module: the timer
+  (`abema_renewal_due_wall_ms`, `abema_renewal_timer_*`), the readiness
+  retry loop (`abema_renewal_retry_*`, `abema_renewal_lead_reached`) and the
+  job with its ledger (`abema_renewal_reconcile`, `_consume`, `_settle`,
+  `abema_renewal_verdict`, `abema_joined_renewal_outcome`). The ledger is
+  kept in an encrypted `safeStorage` file (`abema-renewal-ledger.ts`) with
+  Android's checks. See
+  [Implementation differences](implementation-differences.md) for what
+  desktop counts as transport evidence and how its job joins a renewal.
 
 ## Behavior and platform boundary
 
@@ -765,11 +914,32 @@ outputs are under ignored `build/core/`: native host/Android libraries,
 Kotlin/Swift sources, the browser (`web/`) and Node (`node/`) modules and
 `exports.json`. The compiler and generators are pinned; Cargo.lock is committed.
 
-The Node module is CommonJS and loads its wasm from a plain path beside it, so
-it also works inside Electron's app archive. `apps/desktop` packages it there
+The Node modules are CommonJS and load their wasm from a plain path beside
+them, so they also work inside Electron's app archive. `apps/desktop` packages
+them there
 (`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls it from
 main-process code; run `bash scripts/build-web-core.sh` before building the
-desktop app. CI builds it once in the web job and hands it to the desktop jobs.
+desktop app. CI builds them once in the web job and hands them to the desktop
+jobs.
+
+### Size
+
+The model and the core's exported types are most of the shipped code, so the
+release build keeps them small without changing behavior or losing names:
+
+- `tachiai-model` and `tachiai-core` are built with `opt-level = "z"` in one
+  codegen unit (`Cargo.toml`). None of it is hot.
+- The model is its own WebAssembly module, so the viewer, which loads only
+  `tachiai_core_web`, does not download it.
+- Every build keeps its function names, so stack traces show Rust names: the
+  WebAssembly modules keep their name section and the Android libraries their
+  symbol tables (user decision, 2026-12-03, that readable traces matter more
+  than a few megabytes).
+
+Link-time optimization and `wasm-opt` were measured and left out: LTO saved
+nothing over one codegen unit, and `wasm-opt -Oz` made the gzip-compressed
+module larger. Panics still unwind on native targets, as UniFFI turns them
+into exceptions.
 
 Before building Android, provision its targets in the selected toolchain
 (before mounting that toolchain read-only in a build container):

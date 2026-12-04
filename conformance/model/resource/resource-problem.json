@@ -1,0 +1,298 @@
+{
+  "function": "resource_problem",
+  "description": "Resource kind, identity and intent rules (Android CatalogResource).",
+  "cases": [
+    {
+      "name": "ABEMA slot",
+      "input": {
+        "resource": {
+          "kind": "slot",
+          "identity": "abema-sumo/abc123",
+          "intent": {
+            "kind": "broadcast"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "ABEMA episode",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "90-1234_s1_p5",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "Twitch broadcaster",
+      "input": {
+        "resource": {
+          "kind": "broadcaster",
+          "identity": "123456789",
+          "intent": {
+            "kind": "channel"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "kind with underscore and digits",
+      "input": {
+        "resource": {
+          "kind": "slot_group",
+          "identity": "x",
+          "intent": {
+            "kind": "collection"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "kind of 32 characters",
+      "input": {
+        "resource": {
+          "kind": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "identity": "x",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "kind of 33 characters",
+      "input": {
+        "resource": {
+          "kind": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "identity": "x",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "kind",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "uppercase kind",
+      "input": {
+        "resource": {
+          "kind": "Slot",
+          "identity": "x",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "kind",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "kind starting with a digit",
+      "input": {
+        "resource": {
+          "kind": "1slot",
+          "identity": "x",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "kind",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "empty kind",
+      "input": {
+        "resource": {
+          "kind": "",
+          "identity": "x",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "kind",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "identity of 256 characters",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "identity of 257 characters",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "identity",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "identity starting with a dot",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": ".a",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "identity",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "identity with a space",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "a b",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "identity",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "identity with percent",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "a%20",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "identity",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "empty identity",
+      "input": {
+        "resource": {
+          "kind": "episode",
+          "identity": "",
+          "intent": {
+            "kind": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "identity",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "unsupported intent token kept",
+      "input": {
+        "resource": {
+          "kind": "clip",
+          "identity": "x",
+          "intent": {
+            "kind": "unsupported",
+            "token": "clip"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "unsupported intent with a known spelling",
+      "input": {
+        "resource": {
+          "kind": "clip",
+          "identity": "x",
+          "intent": {
+            "kind": "unsupported",
+            "token": "video"
+          }
+        }
+      },
+      "expected": {
+        "path": "intent",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    },
+    {
+      "name": "malformed unsupported intent",
+      "input": {
+        "resource": {
+          "kind": "clip",
+          "identity": "x",
+          "intent": {
+            "kind": "unsupported",
+            "token": "Clip"
+          }
+        }
+      },
+      "expected": {
+        "path": "intent",
+        "reason": {
+          "kind": "pattern"
+        }
+      }
+    }
+  ]
+}

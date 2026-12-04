@@ -1,21 +1,28 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { TachiaiModel } from '#shared/app-model';
 
-// The shared Rust core for the main process: the Node build of the same wasm
-// the interface uses (scripts/build-web-core.sh). Its functions take and
-// return plain objects typed by the generated declarations. The route
-// manager runs its route engine (route-manager.ts), and ABEMA renewal uses its
-// account schedules (abema-account.ts).
+// The shared Rust core for the main process: the Node builds of the same wasm
+// modules the interface uses (scripts/build-web-core.sh). Their functions
+// take and return plain objects typed by the generated declarations. The
+// route manager runs the core's route engine (route-manager.ts), ABEMA renewal
+// uses its account schedules (abema-account.ts), and the data model parses
+// and restores saved routes (route-store.ts).
 export type TachiaiCore = typeof import('../../../build/core/node/tachiai_core_web.js');
+export type { TachiaiModel };
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// Packaged apps carry it in the app archive beside dist/ (electron-builder.yml);
+// Packaged apps carry them in the app archive beside dist/ (electron-builder.yml);
 // unpackaged runs and tests use the repository build.
 export const coreDirectory = (packaged: boolean) =>
   packaged ? join(here, '..', 'core') : join(here, '..', '..', '..', 'build', 'core', 'node');
 
 export function loadCore(directory = coreDirectory(false)): TachiaiCore {
   return createRequire(import.meta.url)(join(directory, 'tachiai_core_web.js')) as TachiaiCore;
+}
+
+export function loadModel(directory = coreDirectory(false)): TachiaiModel {
+  return createRequire(import.meta.url)(join(directory, 'tachiai_model_web.js')) as TachiaiModel;
 }

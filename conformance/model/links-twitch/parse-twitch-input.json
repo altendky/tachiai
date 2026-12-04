@@ -343,6 +343,18 @@
       }
     },
     {
+      "name": "video ID of 32 digits (Android's limit)",
+      "input": {
+        "input": "https://twitch.tv/videos/99999999999999999999999999999999"
+      },
+      "expected": {
+        "ok": {
+          "kind": "videoId",
+          "id": "99999999999999999999999999999999"
+        }
+      }
+    },
+    {
       "name": "video ID of 33 digits",
       "input": {
         "input": "https://twitch.tv/videos/999999999999999999999999999999999"

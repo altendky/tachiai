@@ -191,6 +191,67 @@ test('public links preview before Add, persist only normalized resources and rej
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
 });
 
+// The shared model's link parsers (decision Q2): surrounding white space,
+// including a pasted trailing tab or newline, and any scheme case are
+// accepted; an empty userinfo is refused (Android).
+test('public links accept surrounding white space and any scheme case but refuse empty userinfo', async ({ page }) => {
+  // The model's module loads on first use, not with the app page.
+  const modelLoaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(entry => entry.name.includes('tachiai_model_web')));
+  expect(await modelLoaded()).toBe(false);
+  await openProvider(page);
+  await page.getByRole('button', { name: 'Add link', exact: true }).click();
+  const field = page.getByRole('textbox', { name: 'Provider URL or channel', exact: true });
+  await field.fill('https://@abema.tv/video/episode/394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Enter a supported public ABEMA URL.');
+  expect(await modelLoaded()).toBe(true);
+  await field.fill('HTTPS://abema.tv/video/episode/394-72_s10_p9999\t');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('ABEMA episode · 394-72_s10_p9999');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect((await setup(page)).providers[0].streams[2].resource).toEqual({ kind: 'episode', identity: '394-72_s10_p9999', intent: 'VIDEO' });
+  // A text field drops line breaks itself, so a pasted newline is checked at the parser.
+  expect(await page.evaluate(async () => {
+    const { localPublicLink } = await import('/harness/src/app-public-links.ts');
+    return [await localPublicLink('abema', 'https://abema.tv/channels/news\n'), await localPublicLink('twitch', 'Https://www.twitch.tv/videos/123\r\n'),
+      await localPublicLink('abema', 'https://abema.tv/channels/news\u0000'), await localPublicLink('abema', 'https://abema.tv/channels/\ud800')]
+      .map(entry => entry?.resource ?? null);
+  })).toEqual([{ kind: 'channel', identity: 'news', intent: 'CHANNEL' }, { kind: 'video', identity: '123', intent: 'VIDEO' }, null, null]);
+});
+
+// Android's TwitchCatalogPublicInput takes video IDs of up to 32 digits, for
+// local import and for lookup alike; the model's parser keeps that limit.
+test('Twitch video links are accepted up to 32 digits, as on Android', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const { localPublicLink, twitchPublicInput } = await import('/harness/src/app-public-links.ts');
+    const { loadAppModel } = await import('/harness/src/app-model-loader.ts');
+    const model = await loadAppModel(), link = (digits: number) => `https://www.twitch.tv/videos/${'9'.repeat(digits)}`;
+    return [(await localPublicLink('twitch', link(32)))?.resource ?? null, (await localPublicLink('twitch', link(33)))?.resource ?? null,
+      twitchPublicInput(model, link(32)) ?? null, twitchPublicInput(model, link(33)) ?? null];
+  })).toEqual([{ kind: 'video', identity: '9'.repeat(32), intent: 'VIDEO' }, null, { kind: 'video', identity: '9'.repeat(32) }, null]);
+});
+
+test('a WireGuard import whose DNS server is not routed through the peer is refused with Android\'s text', async ({ page }) => {
+  await page.getByRole('button', { name: 'Routes', exact: true }).click();
+  await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();
+  const key = (byte: number) => Buffer.from(Array(32).fill(byte)).toString('base64');
+  const config = (dns: string) => `[Interface]\nPrivateKey = ${key(1)}\nAddress = 10.0.0.2/32\nDNS = ${dns}\n\n[Peer]\nPublicKey = ${key(2)}\n` +
+    'AllowedIPs = 10.0.0.0/8\nEndpoint = 192.0.2.1:51820\n';
+  const paste = (text: string) => page.getByLabel('Route configuration', { exact: true }).evaluate((element, text) => {
+    const data = new DataTransfer(); data.setData('text', text);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  await paste(config('1.1.1.1'));
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('WireGuard needs DNS servers routed through the peer for its interface addresses. Nothing was saved.');
+  await expect(page.getByRole('heading', { name: 'Add route', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();
+  await paste(config('10.0.0.1'));
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await expect(page.getByText('WireGuard · Endpoint: 192.0.2.1:51820', { exact: true })).toBeVisible();
+});
+
 test('provider pointer drag commits the preview once on release', async ({ page }) => {
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   const from = await page.getByRole('button', { name: 'Reorder Twitch', exact: true }).boundingBox();

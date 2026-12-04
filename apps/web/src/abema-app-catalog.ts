@@ -210,7 +210,8 @@ export class AbemaAppCatalog {
   async lookup(input: string, signal?: AbortSignal): Promise<AbemaAppChannelEntry> {
     this.check(signal); this.snapshot = undefined;
     if (typeof input !== 'string') fail('INVALID_INPUT');
-    const imported = localPublicLink('abema', input), identity = imported?.resource.kind === 'channel' ? imported.resource.identity : input.replace(/^ +| +$/g, '');
+    const imported = await localPublicLink('abema', input); this.check(signal);
+    const identity = imported?.resource.kind === 'channel' ? imported.resource.identity : input.replace(/^ +| +$/g, '');
     if (!channelId(identity)) fail('INVALID_INPUT');
     const found = (await this.channels(signal)).find(entry => entry.resource.identity === identity); this.check(signal);
     if (found) return found;

@@ -11,6 +11,10 @@
 // when the actual disagreements differ from the register in either direction,
 // so a new difference or a removed one is noticed. Suites without a legacy
 // TypeScript equivalent are listed in the register's `skipped`.
+//
+// Link parsing and route import/restore on web and desktop now call the model
+// itself (through the Node build here), so those adapters check the
+// TypeScript wrappers: their projections, refusals and error mapping.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire, register } from 'node:module';
@@ -27,8 +31,8 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, catalog, config, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
-  pairStore] = await Promise.all([web('app-public-links'), web('twitch-app-catalog'), web('app-config'), web('quality'),
+const [links, config, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
+  pairStore] = await Promise.all([web('app-public-links'), web('app-config'), web('quality'),
   web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
   desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
 const [qualityStore, picker] = await Promise.all([web('app-quality-store'), web('app-picker')]);
@@ -36,6 +40,9 @@ const [qualityStore, picker] = await Promise.all([web('app-quality-store'), web(
 // (#991); under Node they are given the core's Node module instead of
 // fetching the browser one.
 const core = createRequire(import.meta.url)('../../build/core/node/tachiai_core_web.js');
+// The page loads the model's browser build; Node runs its Node build.
+const model = createRequire(import.meta.url)(join(root, 'build/core/node/tachiai_model_web.js'));
+(await web('app-model-loader')).provideAppModel(model);
 
 // --- vector values -------------------------------------------------------
 
@@ -52,6 +59,11 @@ const lowerIntent = intent => intent.toLowerCase();
 const resource = value => ({ kind: value.kind, identity: value.identity, intent: upper(value.intent) });
 const plainResource = value => ({ kind: value.kind, identity: value.identity, intent: value.intent.kind === 'unsupported' ? value.intent.token : value.intent.kind });
 const routeKindToken = kind => ({ httpConnect: 'http-connect' })[kind.kind] ?? (kind.kind === 'unsupported' ? kind.token : kind.kind);
+// The web's kinds; an unsupported model kind has no web spelling.
+const appRouteKind = kind => (routes.APP_ROUTE_KINDS.includes(routeKindToken(kind)) ? routeKindToken(kind) : undefined);
+// The web's import failures as the model's categories: WireGuard's admit
+// detail has its own message (Android's) under the model's Value.
+const routeCategory = error => !(error instanceof routes.AppRouteError) ? 'thrown' : error.category === 'DNS' ? 'value' : error.category.toLowerCase();
 const service = value => value.kind === 'unsupported' ? value.token : value.kind;
 const attempt = async work => { try { return await work(); } catch (error) { return error instanceof TypeError ? 'TypeError' : REFUSED; } };
 
@@ -152,14 +164,14 @@ const validResponse = { status: 200, body: JSON.stringify({ client_id: 'ue6666qo
 const adapters = {
   parse_abema_link: {
     legacy: async ({ input }) => {
-      const entry = await attempt(() => links.localPublicLink('abema', input) ?? REFUSED);
+      const entry = await attempt(async () => (await links.localPublicLink('abema', input)) ?? REFUSED);
       return typeof entry === 'string' ? entry : { resource: { ...entry.resource, intent: lowerIntent(entry.resource.intent) }, title: entry.title };
     },
     expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : { resource: plainResource(value.resource), title: value.title }; },
   },
   parse_twitch_input: {
     legacy: async ({ input }) => {
-      const value = await attempt(() => catalog.twitchPublicInput(input));
+      const value = await attempt(() => links.twitchPublicInput(model, input) ?? REFUSED);
       if (typeof value === 'string') return value;
       return { kind: { broadcaster: 'broadcasterId', login: 'login', video: 'videoId' }[value.kind], value: value.identity };
     },
@@ -169,7 +181,7 @@ const adapters = {
   'parse_twitch_input [local import]': {
     function: 'parse_twitch_input',
     legacy: async ({ input }) => {
-      const entry = await attempt(() => links.localPublicLink('twitch', input) ?? REFUSED);
+      const entry = await attempt(async () => (await links.localPublicLink('twitch', input)) ?? REFUSED);
       return typeof entry === 'string' ? entry : { video: entry.resource.identity };
     },
     expected: expected => { const value = ok(expected); return value !== REFUSED && value.kind === 'videoId' ? { video: value.id } : REFUSED; },
@@ -308,29 +320,29 @@ const adapters = {
       ({ key: record.key, offsetMs: record.offsetMs, enabled: record.enabled, correspondence: record.correspondence })); },
   },
   admit_route_import: {
-    legacy: async ({ bytes: input }) => {
+    legacy: async ({ bytes: input, offered }) => {
       try {
-        const profile = routes.parseAppRoute(bytes(input));
-        return { kind: profile.kind, endpoint: profile.endpoint, publicKey: await routes.appRoutePublicKey(profile) };
-      } catch (error) { return { category: error instanceof routes.AppRouteError ? error.category.toLowerCase() : 'thrown' }; }
+        const profile = routes.parseAppRoute(model, bytes(input), offered.map(appRouteKind).filter(Boolean));
+        return { kind: profile.kind, endpoint: profile.endpoint, publicKey: profile.publicKey };
+      } catch (error) { return { category: routeCategory(error) }; }
     },
     expected: expected => 'error' in expected ? { category: expected.error.category } :
       { kind: routeKindToken(expected.ok.kind), endpoint: expected.ok.endpoint, publicKey: expected.ok.publicKey },
   },
-  // Web and desktop restore a stored profile only when it parses as its kind
-  // and equals the parser's canonical output (drift 25).
+  // Web and desktop restore a stored profile (a string) by parse rules only.
   restore_route: {
     legacy: async ({ kind, configuration }) => {
       try {
-        const value = text(configuration), profile = routes.parseAppRoute(value);
-        if (profile.kind !== routeKindToken(kind) || routes.privateAppRouteConfiguration(profile) !== value) return REFUSED;
-        return { endpoint: profile.endpoint, publicKey: await routes.appRoutePublicKey(profile) };
+        if (!appRouteKind(kind)) return REFUSED;
+        const profile = routes.restoreAppRoute(model, appRouteKind(kind), text(configuration));
+        return { endpoint: profile.endpoint, publicKey: profile.publicKey };
       } catch { return REFUSED; }
     },
     expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : { endpoint: value.endpoint, publicKey: value.publicKey }; },
   },
   reveal_route_configuration: {
-    legacy: async ({ route }) => attempt(() => routes.privateAppRouteConfiguration(routes.parseAppRoute(bytes(route.input.bytes ?? route.input.configuration)))),
+    legacy: async ({ route }) => attempt(() => routes.privateAppRouteConfiguration(routes.parseAppRoute(model, bytes(route.input.bytes),
+      route.input.offered.map(appRouteKind).filter(Boolean)))),
     expected: expected => expected,
   },
   'migrate_from_web_route_inventory [desktop store]': {

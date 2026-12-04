@@ -10,7 +10,7 @@ import { AbemaRenewalLedgerStore } from './abema-renewal-ledger.js';
 import { AbemaRuntimeStore, electronRuntimeFetch, RUNTIME_CACHE, RUNTIME_DIRECTORY, serveAbemaRuntime } from './abema-runtime.js';
 import { applicationMenuTemplate, devToolsShortcut } from './app-menu.js';
 import { APP_SCHEME_PRIVILEGES, installAppProtocol } from './app-protocol.js';
-import { coreDirectory, loadCore } from './core.js';
+import { coreDirectory, loadCore, loadModel, type TachiaiModel } from './core.js';
 import { installKeepAwakeIpc, KeepAwake } from './keep-awake-ipc.js';
 import { installPairOffsetIpc } from './pair-offset-ipc.js';
 import { PairOffsetStore } from './pair-offset-store.js';
@@ -204,10 +204,13 @@ if (!app.requestSingleInstanceLock()) {
       decrypt: async (data: Buffer) => (await safeStorage.decryptStringAsync(checked(data))).result,
     };
     const routesChanged = () => { for (const contents of appWindows) if (isAppUrl(contents.getURL())) contents.send(ROUTE_CHANNELS.changed); };
+    // The shared data model's Node module, from the app archive when packaged;
+    // loaded when saved routes are first read.
+    let model: TachiaiModel | undefined;
     const store = new RouteStore(app.getPath('userData'), encryption, () => {
       void routes.refresh();
       routesChanged();
-    }, kind => routes.kinds.includes(kind));
+    }, kind => routes.kinds.includes(kind), () => model ??= loadModel(coreDirectory(app.isPackaged)));
     // The route engine and ABEMA renewal's rules run on the shared core's Node build.
     const core = loadCore(coreDirectory(app.isPackaged));
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,

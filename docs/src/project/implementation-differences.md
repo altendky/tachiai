@@ -769,11 +769,14 @@ Android imports and restores routes with the same model through its Kotlin
 bindings; its Kotlin route parsers are gone. Each Android route kind keeps
 only its native backend start, and an OpenConnect backend takes its server,
 bootstrap address, certificates and key from the model's parts of the parsed
-route rather than reparsing the text. Android still runs its Kotlin link
-parsers, which the model reproduces except for the decided rules
-([core data model](core-data-model.md#decisions-2026-12-03)). The model's
-import errors map to the existing messages; WireGuard's DNS admit refusal uses
-Android's text.
+route rather than reparsing the text. Android parses public links with the
+same model too; like the page, it refuses a string that is not well-formed
+UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
+therefore now follows the decided rules
+([core data model](core-data-model.md#decisions-2026-12-03), Q2): surrounding
+Unicode white space, a trailing tab or line feed included, is trimmed, and
+both parsers accept an upper-case scheme. The model's import errors map to the
+existing messages; WireGuard's DNS admit refusal uses Android's text.
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's

@@ -11,6 +11,10 @@ class TwitchCatalogPublicInputTest {
         assertEquals("123", (parseTwitchCatalogPublicInput("https://twitch.tv/123") as TwitchCatalogPublicInput.Login).login)
         assertEquals("456", (parseTwitchCatalogPublicInput("https://twitch.tv/videos/456/") as TwitchCatalogPublicInput.VideoId).id)
         assertEquals("sumo", (parseTwitchCatalogPublicInput("https://twitch.tv:443/sumo") as TwitchCatalogPublicInput.Login).login)
+        // Surrounding Unicode white space is trimmed first and the scheme is matched in any case (core data model Q2).
+        assertEquals("sumo", (parseTwitchCatalogPublicInput("sumo\n") as TwitchCatalogPublicInput.Login).login)
+        assertEquals("sumo", (parseTwitchCatalogPublicInput("\tsumo") as TwitchCatalogPublicInput.Login).login)
+        assertEquals("sumo", (parseTwitchCatalogPublicInput("HTTPS://twitch.tv/sumo") as TwitchCatalogPublicInput.Login).login)
     }
 
     @Test fun SignedCredentialBearingLookalikeAndAmbiguousUrlsAreRefused() {
@@ -20,7 +24,7 @@ class TwitchCatalogPublicInputTest {
             "https://twitch.tv/%73umo", "https://twitch.tv/sumo%2Fvideos", "https://twitch.tv/sumo//",
             "https://twitch.tv/sumo/videos", "https://twitch.tv/videos/0456", "https://twitch.tv/videos/0",
             "https://twitch.tv/directory", "https://twitch.tv/login", "https://twitch.tv/settings",
-            "https://twitch.tv/../sumo", "https://twitch.tv\\@evil.test/sumo", "sumo\n", "sumo\u200b", "a".repeat(2049),
+            "https://twitch.tv/../sumo", "https://twitch.tv\\@evil.test/sumo", "sumo\u200b", "su\nmo", "a".repeat(2049),
             "https://usher.ttvnw.net/api/channel/hls/sumo.m3u8").forEach { input ->
             val error = assertThrows(TwitchHelixException::class.java) { parseTwitchCatalogPublicInput(input) }
             assertEquals(TwitchHelixFailure.INVALID_INPUT, error.failure)

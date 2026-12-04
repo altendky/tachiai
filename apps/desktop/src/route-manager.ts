@@ -116,6 +116,9 @@ export class RouteManager {
   // What the dispatcher's last acknowledged table did with each provider.
   private pushed: Record<RouteProvider, string> = { abema: 'starting', twitch: 'starting' };
   private tableQueued = false;
+  // The queued table's push: each engine step queues one, behind the step's
+  // own work on the serial queue.
+  private tabled: Promise<void> = Promise.resolve();
   // Set only once the session's proxy is this process, with its table.
   private dispatcher?: RouteProcess;
   private dispatcherCredentials?: ProxyCredentials;
@@ -185,17 +188,20 @@ export class RouteManager {
 
   // ---- Settings
 
-  // The page's provider instances and their ordered routes.
+  // The page's provider instances and their ordered routes. Resolves once
+  // the dispatcher has the table for them.
   settings(instances: readonly RouteInstance[]): Promise<void> {
     return this.serial(async () => {
       if (this.closing) return;
       this.instances = instances.map(instance => ({ id: instance.id, service: instance.service, routes: [...instance.routes] }));
       await this.observe();
-    });
+    }).then(() => this.tabled);
   }
 
   // Saved routes changed: the same instances, with the store's routes now.
-  refresh(): Promise<void> { return this.serial(() => this.observe()); }
+  // Like settings(), resolves once the dispatcher has the table for them, so
+  // a deleted route carries nothing from then on.
+  refresh(): Promise<void> { return this.serial(() => this.observe()).then(() => this.tabled); }
 
   // The engine's settings: each instance's routes with an opaque key for each
   // saved route's configuration, derived here as Android derives it, and
@@ -406,7 +412,7 @@ export class RouteManager {
   private queueTable(): void {
     if (this.tableQueued || this.closing) return;
     this.tableQueued = true;
-    void this.serial(async () => {
+    this.tabled = this.serial(async () => {
       this.tableQueued = false;
       if (this.closing) return;
       if (!this.dispatcher) await this.startDispatcher(); else await this.pushTable();

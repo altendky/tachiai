@@ -151,9 +151,49 @@ jobs:
             ${{ steps.go-cache.outputs.modules }}
           key: ${{ steps.go-cache-restore.outputs.cache-primary-key }}
 
+  # The shared Rust core's Android libraries, host library and Kotlin bindings,
+  # built once for every Android job; scripts/build-android-core.sh checks
+  # each library's ABI, page alignment and dependencies.
+  android-core:
+    name: Android / Core library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-shared-key: android-core
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        with:
+          cache: true
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools platforms;android-37.2 build-tools;37.0.0 ndk;30.0.16248370
+
+      - name: Build the core library and its bindings
+        run: bash scripts/build-android-core.sh
+
+      - name: Upload the core library for this run's Android jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-core-build-${{ github.sha }}
+          path: |
+            build/core/native/android
+            build/core/native/host
+            build/core/bindings/kotlin
+            build/core/exports.json
+            build/core/licenses
+          if-no-files-found: error
+          retention-days: 1
+
   android-unit:
     name: Android / Unit tests
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -161,8 +201,6 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-android
-        with:
-          save-rust-cache: "true"
 
       # The shared suite runs once, on debug. Inspect reuses debug's code and
       # tests, and release has no tests of its own. :core runs the shared
@@ -174,7 +212,7 @@ jobs:
   # and the core's lint with the diagnostic tests, run as parallel jobs.
   android-checks:
     name: Android / ${{ matrix.name }}
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -233,7 +271,7 @@ jobs:
   # shared development key never reaches pull-request jobs.
   android-apks:
     name: Android / APKs
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     outputs:
       version-code: ${{ steps.version.outputs.code }}
@@ -355,7 +393,7 @@ jobs:
 
   android-release:
     name: Android / Release build
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1220,7 +1258,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

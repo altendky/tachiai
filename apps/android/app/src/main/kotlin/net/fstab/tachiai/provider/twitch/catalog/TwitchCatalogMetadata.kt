@@ -57,12 +57,10 @@ internal fun parseTwitchStreams(response: TwitchHelixResponse) =
     parsed { twitchHelixStreams(response.status, response.body) }.let { page ->
         TwitchHelixPage(page.items.map { TwitchCatalogLiveStream(it.id, it.broadcaster.catalog()) }, page.nextCursor)
     }
-// Android has never shown Helix video lengths: its former body projection
-// dropped `duration`, although #608 parsed it and web/desktop show it. The
-// core reads it; using it here is a visible change left for a user decision.
+// A video's length is display metadata (#608), shown as on web/desktop.
 internal fun parseTwitchVideos(response: TwitchHelixResponse) =
     parsed { twitchHelixVideos(response.status, response.body) }.let { page ->
-        TwitchHelixPage(page.items.map { TwitchCatalogVideo(it.id, it.broadcasterId, it.title) }, page.nextCursor)
+        TwitchHelixPage(page.items.map { TwitchCatalogVideo(it.id, it.broadcasterId, it.title, it.durationSeconds) }, page.nextCursor)
     }
 
 // Context from one page only. Cancellation and vacation filtering never

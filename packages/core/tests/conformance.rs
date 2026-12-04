@@ -107,6 +107,7 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    catalog_duration(seconds);
     catalog_limits();
     catalog_navigation_apply(state, events);
     catalog_page_apply(state, events);
@@ -321,6 +322,7 @@ macro_rules! texts {
 }
 
 texts! {
+    catalog_duration_text(CatalogDuration);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);
     feed_waiting_text(FeedWaitingMessage, title);

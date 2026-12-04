@@ -29,9 +29,10 @@ class TwitchCatalogMetadataTest {
         assertEquals("Day one", videos.first().title)
     }
 
-    @Test fun AndroidStillShowsNoHelixVideoLength() {
-        // Pending a user decision: Android's former projection dropped `duration`.
-        assertNull(parseTwitchVideos(response(video() + ("duration" to "1h2m3s"))).items.single().durationSeconds)
+    @Test fun HelixVideoLengthIsKeptAsDisplayMetadata() {
+        assertEquals(3723L, parseTwitchVideos(response(video() + ("duration" to "1h2m3s"))).items.single().durationSeconds)
+        assertNull(parseTwitchVideos(response(video())).items.single().durationSeconds)
+        assertNull(parseTwitchVideos(response(video() + ("duration" to "nonsense"))).items.single().durationSeconds)
     }
 
     @Test fun RefusalsAreInvalidResponsesWithoutRawDetails() {

@@ -13,11 +13,13 @@
 
 use crate::export;
 
+mod catalog;
 mod feed;
 mod picker;
 mod routes;
 mod timing;
 
+pub use catalog::*;
 pub use feed::*;
 pub use picker::*;
 pub use routes::*;

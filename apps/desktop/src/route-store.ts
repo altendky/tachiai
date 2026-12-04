@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AppRouteError, appRoutePublicKey, parseAppRoute, privateAppRouteConfiguration, type AppRouteFailure, type AppRouteKind } from '#shared/app-route-profile';
+import { APP_ROUTE_KINDS, AppRouteError, parseAppRoute, privateAppRouteConfiguration, restoreAppRoute, type AppRouteFailure,
+  type AppRouteKind } from '#shared/app-route-profile';
+import { loadModel, type TachiaiModel } from './core.js';
 import { ROUTE_TEXT_LIMIT, validRouteId, validRouteName } from './policy.js';
 
 // publicKey: a non-secret key to match against the provider's list (WireGuard),
@@ -28,26 +30,28 @@ const MAXIMUM_ROUTES = 8;
 const FILE = 'route-profiles.bin';
 const fail = (category: AppRouteFailure): never => { throw new AppRouteError(category); };
 
-function entries(value: unknown): Entry[] {
+// A stored profile must restore as its kind (parse rules only, as Android);
+// it is kept as stored, not required to equal the parser's canonical output.
+function entries(model: TachiaiModel, value: unknown): Entry[] {
   const record = value as { schema?: unknown; entries?: unknown };
   if (!record || typeof record !== 'object' || Object.keys(record).sort().join(',') !== 'entries,schema' || record.schema !== 1 ||
     !Array.isArray(record.entries) || record.entries.length > MAXIMUM_ROUTES) fail('STORAGE');
   const found = (record.entries as unknown[]).map(raw => {
     const item = raw as Record<string, unknown>;
     if (!item || typeof item !== 'object' || Object.keys(item).sort().join(',') !== 'configuration,id,kind,name' ||
-      !validRouteId(item.id) || !validRouteName(item.name) || typeof item.configuration !== 'string') fail('STORAGE');
-    const profile = parseAppRoute(item.configuration as string);
-    if (profile.kind !== item.kind || privateAppRouteConfiguration(profile) !== item.configuration) fail('STORAGE');
-    return { id: item.id as string, name: item.name as string, kind: profile.kind, configuration: item.configuration as string };
+      !validRouteId(item.id) || !validRouteName(item.name) || !(APP_ROUTE_KINDS as readonly unknown[]).includes(item.kind) ||
+      typeof item.configuration !== 'string') fail('STORAGE');
+    restoreAppRoute(model, item.kind as AppRouteKind, item.configuration as string);
+    return { id: item.id as string, name: item.name as string, kind: item.kind as AppRouteKind, configuration: item.configuration as string };
   });
   if (new Set(found.map(entry => entry.id)).size !== found.length) fail('STORAGE');
   return found;
 }
 
-const summaries = (value: readonly Entry[]): Promise<RouteSummary[]> => Promise.all(value.map(async entry => {
-  const profile = parseAppRoute(entry.configuration);
-  return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: await appRoutePublicKey(profile) };
-}));
+const summaries = (model: TachiaiModel, value: readonly Entry[]): RouteSummary[] => value.map(entry => {
+  const profile = restoreAppRoute(model, entry.kind, entry.configuration);
+  return { id: entry.id, name: entry.name, kind: entry.kind, endpoint: profile.endpoint, publicKey: profile.publicKey };
+});
 
 // Saved route profiles, encrypted with OS-backed storage in the profile
 // directory. Operations run one at a time. If OS encryption is unavailable
@@ -56,9 +60,10 @@ export class RouteStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly file: string;
   // offers(kind) says whether this build runs that kind; a route it cannot run
-  // is not saved.
+  // is not saved. model() supplies the shared data model (core.ts), which
+  // parses and restores the profiles.
   constructor(directory: string, private readonly encryption: RouteEncryption, private readonly changed: () => void,
-    private readonly offers: (kind: AppRouteKind) => boolean = () => true) {
+    private readonly offers: (kind: AppRouteKind) => boolean = () => true, private readonly model: () => TachiaiModel = loadModel) {
     this.file = join(directory, FILE);
   }
   private run<T>(work: () => Promise<T>): Promise<RouteResult<T>> {
@@ -76,7 +81,7 @@ export class RouteStore {
       if (raw!.byteLength > ROUTE_TEXT_LIMIT * 4) fail('STORAGE');
       const plaintext = await this.encryption.decrypt(raw!);
       if (Buffer.byteLength(plaintext, 'utf8') > ROUTE_TEXT_LIMIT) fail('STORAGE');
-      return entries(JSON.parse(plaintext));
+      return entries(this.model(), JSON.parse(plaintext));
     } catch { fail('STORAGE'); }
     return [];
   }
@@ -93,15 +98,18 @@ export class RouteStore {
       fail('STORAGE');
     }
     try { this.changed(); } catch {}
-    return summaries(updated);
+    return summaries(this.model(), updated);
   }
-  list(): Promise<RouteResult<RouteSummary[]>> { return this.run(async () => summaries(await this.read())); }
+  list(): Promise<RouteResult<RouteSummary[]>> {
+    return this.run(async () => { const found = await this.read(); return found.length ? summaries(this.model(), found) : []; });
+  }
   add(name: string, text: string): Promise<RouteResult<RouteSummary[]>> {
     return this.run(async () => {
       if (!validRouteName(name)) fail('NAME');
-      // Parsed again here: the stored text is this parser's canonical output.
-      const profile = parseAppRoute(text), configuration = privateAppRouteConfiguration(profile);
-      if (!this.offers(profile.kind)) fail('KIND');
+      // Admitted again here, for the kinds this build runs: the stored text is
+      // the model's canonical output.
+      const profile = parseAppRoute(this.model(), text, APP_ROUTE_KINDS.filter(kind => this.offers(kind)));
+      const configuration = privateAppRouteConfiguration(profile);
       const previous = await this.read();
       if (previous.length >= MAXIMUM_ROUTES) fail('LIMIT');
       return this.write([...previous, { id: randomUUID(), name, kind: profile.kind, configuration }]);
@@ -125,7 +133,8 @@ export class RouteStore {
     return this.run(async () => {
       const found = validRouteId(id) ? (await this.read()).find(entry => entry.id === id) : undefined;
       if (!found) fail('MISSING');
-      return { kind: found!.kind, configuration: found!.configuration };
+      // The restored canonical configuration, as Android hands its engine.
+      return { kind: found!.kind, configuration: privateAppRouteConfiguration(restoreAppRoute(this.model(), found!.kind, found!.configuration)) };
     });
   }
 }

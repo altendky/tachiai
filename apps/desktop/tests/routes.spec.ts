@@ -22,7 +22,7 @@ const expectedKinds = [...(existsSync(sidecar) ? ['http-connect', 'socks5', 'wir
 const SECRET = 'PRIVATE_route_secret_1';
 // A throwaway pair from `wg genkey | tee private | wg pubkey`.
 const WIREGUARD_PRIVATE_KEY = 'WLtrhYmFsE8J66M2FT2ByYKBWcvw5eEoxezihBKZaHc=', WIREGUARD_PUBLIC_KEY = 'NykjbORXFNbxG2TNL74v2p8JAxmPOLlR1VG2H4s9pUY=';
-const WIREGUARD = `[Interface]\nPrivateKey = ${WIREGUARD_PRIVATE_KEY}\nAddress = 10.0.0.2/32\n\n` +
+const WIREGUARD = `[Interface]\nPrivateKey = ${WIREGUARD_PRIVATE_KEY}\nAddress = 10.0.0.2/32\nDNS = 10.0.0.1\n\n` +
   '[Peer]\nPublicKey = 3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820\n';
 // A synthetic OpenVPN profile the shared parser accepts.
 const OPENVPN = ['client', 'dev tun', 'proto udp', 'remote 192.0.2.10 1194', 'remote-cert-tls server',

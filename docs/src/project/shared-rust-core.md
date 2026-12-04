@@ -73,13 +73,14 @@ into the core. The principles for everything that moves in:
 | `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
 | `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
 | `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
-| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code, as it moves to the model |
+| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code: public links and route import and restore so far |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
-| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | ABEMA account renewal (`abema-account.ts`) |
+| `apps/web/src/app-model.ts`, `app-model-loader.ts` | The page's wrapper for the model: loads `tachiai_model_web` on first use, refuses strings that are not well-formed, frees handles | Web and desktop setup code |
+| `apps/desktop/src/core.ts` | Loads the Node modules in Electron's main process | The route manager and ABEMA account renewal (`abema-account.ts`) use the core; the route store uses the model |
 
 The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
 wasm-bindgen and tsify are optional and only enabled by the binding libraries.
@@ -917,8 +918,9 @@ Kotlin/Swift sources, the browser (`web/`) and Node (`node/`) modules and
 The Node modules are CommonJS and load their wasm from a plain path beside
 them, so they also work inside Electron's app archive. `apps/desktop` packages
 them there
-(`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls it from
-main-process code; run `bash scripts/build-web-core.sh` before building the
+(`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls them from
+main-process code, including the model from inside an `app.asar` laid out the
+same way; run `bash scripts/build-web-core.sh` before building the
 desktop app. CI builds them once in the web job and hands them to the desktop
 jobs.
 

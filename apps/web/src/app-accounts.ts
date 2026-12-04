@@ -428,7 +428,7 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   async lookup(provider: AppProvider, input: string, signal: AbortSignal) {
     if (provider.service === 'abema') {
-      const local = localPublicLink('abema', input);
+      const local = await localPublicLink('abema', input);
       if (local && local.resource.intent !== 'CHANNEL') return local;
       return this.publicAbema(provider, catalog => catalog.lookup(input, signal));
     }

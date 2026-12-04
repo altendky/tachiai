@@ -92,7 +92,9 @@ it is not a strict 45% cap. Narrow landscape and portrait use a bottom sheet
 above the transport. Panel content sizes naturally within a 60%-height scroll
 cap and the space between the bars. The diagnostic header remains outside the
 measured usable viewer; no fullscreen or orientation-lock behavior is implied.
-The layout follows the window's shape until ⋯ chooses one for that Watch.
+Each Watch opens in the landscape / PiP layout whatever the window's shape, as
+Android's phone viewer does (user answer on 2026-12-03); ⋯ chooses the other
+layout for that Watch.
 
 As in the native [playback overlay](prototype-ux.md#playback-overlay--656-step-1),
 the bars alone never reserve space, and hidden controls reserve nothing.

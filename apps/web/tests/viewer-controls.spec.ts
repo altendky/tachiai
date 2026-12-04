@@ -111,19 +111,25 @@ test('a single feed\'s ⋯ says Stop playback; the pair\'s order is Start over, 
   await expect(dialog(page)).toBeVisible();
 });
 
-test('the layout choice in ⋯ stacks or floats the pair without replacing either player', async ({ page }) => {
-  await open(page); await playing(page); await remember(page); await shownControls(page);
-  const boxes = () => page.evaluate(() => ['A', 'B'].map(side => document.getElementById(`pane-${side}`)!.getBoundingClientRect().toJSON()));
-  let [a, b] = await boxes(); expect(b.width).toBeLessThan(a.width / 2);
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Portrait / stacked layout', exact: true }).click();
-  await expect(page.locator('#more-menu')).toBeHidden();
-  [a, b] = await boxes(); expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1); expect(b.width).toBe(a.width);
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Landscape / PiP layout', exact: true }).click();
-  [a, b] = await boxes(); expect(b.width).toBeLessThan(a.width / 2);
-  expect(await retained(page)).toBe(true); await playing(page);
-});
+// The viewer opens in the landscape / PiP layout whatever the window's shape
+// (user decision, 2026-12-03); ⋯ still switches it.
+for (const size of [{ width: 900, height: 520 }, { width: 400, height: 800 }]) {
+  test(`a ${size.width}×${size.height} viewer opens in PiP, and the layout choice in ⋯ stacks or floats the pair without replacing either player`, async ({ page }) => {
+    await open(page, 'b-hls', size); await playing(page); await remember(page); await shownControls(page);
+    const boxes = () => page.evaluate(() => ['A', 'B'].map(side => document.getElementById(`pane-${side}`)!.getBoundingClientRect().toJSON()));
+    let [a, b] = await boxes(); expect(b.width).toBeLessThan(a.width / 2);
+    expect(b.x).toBeGreaterThanOrEqual(a.x); expect(b.y).toBeGreaterThanOrEqual(a.y);
+    expect(b.x + b.width).toBeLessThanOrEqual(a.x + a.width + 1); expect(b.y + b.height).toBeLessThanOrEqual(a.y + a.height + 1);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Portrait / stacked layout', exact: true }).click();
+    await expect(page.locator('#more-menu')).toBeHidden();
+    [a, b] = await boxes(); expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1); expect(b.width).toBe(a.width);
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Landscape / PiP layout', exact: true }).click();
+    [a, b] = await boxes(); expect(b.width).toBeLessThan(a.width / 2);
+    expect(await retained(page)).toBe(true); await playing(page);
+  });
+}
 
 test('status changes, timing results and refusals show as brief notices that fade, but not over Status', async ({ page }) => {
   await open(page); await playing(page); await shownControls(page);

@@ -61,7 +61,7 @@ export const mountedViewerObservation = (): PairObservation | undefined => mount
 // Keys that reveal the hidden overlay without acting, as Android's remote
 // keys: the arrows and Select (Enter). The first press is consumed.
 const REVEAL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']);
-// A touch double tap's interval, as Android's default double-tap timeout.
+// A double tap's or double click's interval, as Android's default double-tap timeout.
 const DOUBLE_TAP_MS = 300;
 
 export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise<SharedViewer> {
@@ -84,7 +84,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   let menu = false;
   // "Stop playback?" is open (#617).
   let confirming = false;
-  // ⋯ More's layout choice for this viewer session; the window's shape otherwise.
+  // ⋯ More's layout choice for this viewer session. The viewer opens in the
+  // landscape / PiP layout whatever the window's shape, as Android's phone
+  // viewer does (user decision, 2026-12-03).
   let layoutOverride: boolean | undefined;
   let idle: number | undefined;
   let repeat: number | undefined;
@@ -115,13 +117,13 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   let revealKey: string | undefined;
   // Replay and live navigation (#655, #660): the shown target, a pending
   // scrub, this viewer's settling skip, presses queued behind it, and the
-  // touch tap gesture.
+  // video tap gesture.
   let shownTarget: TransportTarget | undefined;
   let scrubbingMs: number | undefined, scrubTouch = false, scrubTimer: number | undefined, scrubKeyAt: number | undefined;
   let skipInFlight = false, queuedSkipMs = 0, liveQueued = false, expectedPositionMs: number | undefined;
   let tapState: ViewerTapState = { windowMs: DOUBLE_TAP_MS, pendingTapMs: null, lastSkipMs: null };
   let tapTimer: number | undefined;
-  const landscape = () => layoutOverride ?? window.innerWidth > window.innerHeight;
+  const landscape = () => layoutOverride ?? true;
   const clearIdle = () => { clearTimeout(idle); idle = undefined; };
   const stopRepeat = (cancelled = true, pointerId?: number) => {
     if (pointerId !== undefined && repeatOwner?.pointerId !== pointerId) return;
@@ -885,18 +887,18 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       reset();
       if (tap) {
         if (landscape() && pair.paired && side !== pair.observe().primary) { pair.swap(); reveal(); }
-        else if (event.pointerType === 'touch') touchTap(event);
-        else if (controls) hide(); else reveal();
+        else videoTap(event);
       }
     };
     pane.onpointercancel = pane.onlostpointercapture = (event) => {
       if (gesture?.pointerId === event.pointerId) reset();
     };
   }
-  // A touch double tap on the left or right half skips 10 s, and each further
-  // quick tap skips again; a single tap then toggles the overlay after the
-  // double-tap interval while skipping is available (#655, the phone gesture).
-  function touchTap(event: PointerEvent) {
+  // A double tap or mouse double click on the left or right half skips 10 s,
+  // and each further quick tap or click skips again; a single one then toggles
+  // the overlay after the double-tap interval while skipping is available
+  // (#655, the phone gesture; mouse since the user decision of 2026-12-03).
+  function videoTap(event: PointerEvent) {
     const box = stage.getBoundingClientRect();
     const update = core.viewerTapApply(tapState, [{ kind: 'tap', nowMs: Math.round(performance.now()),
       leftHalf: event.clientX - box.left < box.width / 2, skippable: pair.observe().transport !== undefined }]);

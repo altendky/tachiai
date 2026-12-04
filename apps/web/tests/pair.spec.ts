@@ -433,7 +433,7 @@ test('accepted timing requests enter the ledger before failed or timed-out settl
     timeoutResult: 'failed', timeoutLedger: 200, refused: 'failed', finalLedger: 200 });
 });
 
-test('swap, floating drag and viewport resize retain both media elements and sessions', async ({ page }) => {
+test('swap, floating drag, viewport resize and the stacked layout retain both media elements and sessions', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 720 });
   await watch(page);
   await playing(page);
@@ -459,6 +459,14 @@ test('swap, floating drag and viewport resize retain both media elements and ses
   expect(floating.x).toBeCloseTo(0.2, 1);
   expect(floating.y).toBeCloseTo(0.7, 1);
   await page.setViewportSize({ width: 430, height: 850 });
+  // A tall window keeps the PiP layout (user decision, 2026-12-03); ⋯ stacks it.
+  await expect.poll(async () => {
+    const a = (await page.locator('#pane-A').boundingBox())!, b = (await page.locator('#pane-B').boundingBox())!;
+    return b.width === 430 && a.width < b.width / 2;
+  }).toBe(true);
+  if (!await page.locator('#more').isVisible()) await page.locator('#stage').click({ position: { x: 3, y: 3 } });
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Portrait / stacked layout', exact: true }).click();
   await expect.poll(async () => {
     const a = (await page.locator('#pane-A').boundingBox())!, b = (await page.locator('#pane-B').boundingBox())!;
     return Math.abs(b.y - (a.y + a.height));
@@ -653,6 +661,25 @@ test('Mark rows follow Android: Advance <feed>, its steps and Mark, and the mark
   await markB.click();
   await expect(markA).toHaveText('Mark'); await expect(markB).toHaveText('Mark');
   await expect(result).toHaveText('Press Mark in each row when you see or hear the same event. The second mark aligns the feeds.');
+});
+
+// The marked estimate's seconds use the browser locale's decimal separator, as
+// Android's "%.1f" in the device locale does (user decision, 2026-12-03).
+test.describe('comma locale', () => {
+  test.use({ locale: 'de-DE' });
+  test('the marked estimate uses the locale\'s decimal separator', async ({ page }) => {
+    await watch(page);
+    await playing(page);
+    await pause(page);
+    await page.getByRole('button', { name: 'Timing', exact: true }).click();
+    const result = page.locator('#mark-result');
+    await page.getByRole('button', { name: 'Mark matching event in feed A · Fixture A · DASH', exact: true }).click();
+    await page.evaluate(() => window.pair.slots.A.current!.seekRelative(2000n, true));
+    await page.evaluate(() => { window.pair.slots.A.current!.seekRelative = async () => 'failed'; });
+    await page.getByRole('button', { name: 'Mark matching event in feed B · Fixture B · HLS', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.pair.observe().busy)).toBe(false);
+    await expect(result).toHaveText(/^Alignment requested from the marked event\. Marked estimate: A is about (1,9|2,0|2,1) s ahead of B\. Advance B to close the gap\. Press a Marked button to clear both marks\.$/);
+  });
 });
 
 test('100 ms cannot settle at an unchanged clock', async ({ page }) => {

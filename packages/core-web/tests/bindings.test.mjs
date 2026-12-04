@@ -2,7 +2,8 @@
 // the wasm bytes) and the Node modules used by Electron's main process, one of
 // each for the playback core and for the data model. Together they must reach
 // every #[export] function, each from its own crate's module, and pass every
-// conformance vector. This is not a browser compatibility test.
+// conformance vector, rendering the core's English with the web's renderer.
+// This is not a browser compatibility test.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
@@ -11,7 +12,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadExports, loadSuites, runSuites } from './conformance.mjs';
-import { TEXT_FUNCTIONS, textCases } from './text-vectors.mjs';
+import { hostText, textCases, tokenFormats } from './text-vectors.mjs';
+import { BEFORE_CORE, renderText } from '../../../apps/web/src/core-text.ts';
 
 const root = path.resolve(fileURLToPath(import.meta.url), '../../../..');
 const output = path.join(root, 'build/core');
@@ -29,13 +31,10 @@ for (const [module, file] of Object.entries(MODULES)) {
 }
 const MAX = Number.MAX_SAFE_INTEGER;
 
-test('every structured message vector pins its English', () => {
-  const cases = textCases(suites);
-  assert.deepEqual([...new Set(cases.map(item => item.function))].sort(), [...TEXT_FUNCTIONS].sort());
-  for (const item of cases) {
-    assert.ok(typeof item.text === 'string' || item.text === null, `${item.file}: ${item.name}`);
-  }
-});
+// A text function's result as the vectors' `text`: lines join with a line
+// break, and no text is null.
+const english = value => value === null ? null : Array.isArray(value) ?
+  value.map(line => renderText(line, tokenFormats)).join('\n') || null : renderText(value, tokenFormats);
 
 for (const [name, modules] of [['browser modules', web], ['Node modules', node]]) {
   const core = modules.tachiai_core;
@@ -53,6 +52,23 @@ for (const [name, modules] of [['browser modules', web], ['Node modules', node]]
         assert.equal(exported[entry.binding].length, entry.parameters.length, entry.binding);
       }
     }
+  });
+
+  test(`${name}: every vector's text renders through the core and the web's renderer`, () => {
+    const cases = textCases(suites);
+    assert.ok(cases.length > 400);
+    for (const item of cases) {
+      const entry = exports.functions.find(value => value.rust === item.function);
+      assert.ok(entry, `${item.file}: ${item.function} is not exported`);
+      const value = item.value === null ? null : core[entry.binding](item.value, ...hostText(entry.parameters));
+      assert.equal(english(value), item.text, `${item.file}: ${item.name}`);
+    }
+  });
+
+  test(`${name}: the web's lines before the core loads are the core's`, () => {
+    assert.equal(renderText(core.routeStartupStatusText({ kind: 'waitingForRoute' })), BEFORE_CORE.waitingForRoute);
+    assert.deepEqual(core.pickerStatusLines(core.pickerStatus(null, true, false, false)).map(line => renderText(line)),
+      [BEFORE_CORE.setupUnread]);
   });
 
   test(`${name}: every conformance vector passes`, () => {

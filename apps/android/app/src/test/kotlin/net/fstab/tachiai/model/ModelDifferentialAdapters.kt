@@ -16,13 +16,7 @@ import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.platform.media.NativeQualityRequest
 import net.fstab.tachiai.platform.media.NativeQualityTrack
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_LIMIT
-import net.fstab.tachiai.platform.network.ConnectionImportFailure
-import net.fstab.tachiai.platform.network.ConnectionProfile
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
-import net.fstab.tachiai.platform.network.parseConnectionProfile
-import net.fstab.tachiai.platform.network.routeConfigurationKey
-import net.fstab.tachiai.platform.network.routeConflictKey
-import net.fstab.tachiai.platform.network.routeProtocols
 import net.fstab.tachiai.platform.network.validConnectionName
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.ConfiguredEpisodeChoice
@@ -158,33 +152,6 @@ internal object ModelDifferentialAdapters {
     }
 
     private fun kindTag(id: String) = if (id == "http-connect") "httpConnect" else id
-    private fun kindId(tag: String) = when (tag) {
-        "wireguard", "socks5", "openvpn", "openconnect" -> tag
-        "httpConnect" -> "http-connect"
-        else -> throw NotApplicable()
-    }
-
-    private fun routeInfo(profile: ConnectionProfile) = mapOf("kind" to mapOf("kind" to kindTag(profile.kind.id)),
-        "endpoint" to profile.endpoint, "publicKey" to profile.protocol.publicKey(profile),
-        "configurationKey" to routeConfigurationKey(profile), "conflictKey" to routeConflictKey(profile))
-
-    private fun routeOutcome(block: () -> ConnectionProfile): Any? = try { ok(routeInfo(block())) }
-        catch (failure: ConnectionImportFailure) { err(failure.category.name.lowercase(Locale.ROOT)) }
-        catch (_: IllegalStateException) { err("format") } // restore(): the stored kind's recognizer refused the text.
-
-    /** `{"error": {"kind": "refused", "category": c, …}}` becomes `{"error": c}`: Android has no detail enum. */
-    private fun routeExpected(expected: Any?): Any? {
-        val map = expected as Map<*, *>
-        val error = map["error"] as Map<*, *>? ?: return expected
-        return err(if (error["kind"] == "refused") error["category"] else error)
-    }
-
-    private fun admit(input: JSONObject): ConnectionProfile {
-        // Android offers every kind; the offered set is the desktop capability flag (UX-016).
-        if (input.getJSONArray("offered").length() != 5) throw NotApplicable()
-        return parseConnectionProfile(bytes(input.getJSONObject("bytes")))
-    }
-
     private fun playbackKind(intent: CatalogIntent) = when (intent) {
         CatalogIntent.CHANNEL -> PrototypePlaybackKind.LIVE
         CatalogIntent.BROADCAST, CatalogIntent.VIDEO -> PrototypePlaybackKind.REPLAY
@@ -436,26 +403,8 @@ internal object ModelDifferentialAdapters {
                 "maxCatalogDurationSeconds" to MAX_CATALOG_DURATION_SECONDS)
             Compared(android, (expected as Map<*, *>).filterKeys { it in android })
         },
-        // Route import: the full public info, or the error category (Android has no detail enum).
-        "route-wireguard/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-http-connect/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-socks5/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-openvpn/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-openconnect/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-wireguard/restore-route.json" to { input, expected ->
-            Compared(routeOutcome { routeProtocols.restore(kindId(tag(input.getJSONObject("kind"))), bytes(input.getJSONObject("configuration"))) },
-                routeExpected(expected))
-        },
-        "route-openconnect/restore-route.json" to { input, expected ->
-            Compared(routeOutcome { routeProtocols.restore(kindId(tag(input.getJSONObject("kind"))), bytes(input.getJSONObject("configuration"))) },
-                routeExpected(expected))
-        },
-        // Canonical configuration text: ConnectionProfile.configuration of the admitted import.
-        "route-wireguard/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-http-connect/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-socks5/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-openvpn/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-openconnect/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
+        // Route import, restore and canonical text are the shared model's on
+        // Android (#991): there is no separate Kotlin parser left to compare.
         // Pair-offset key: Android's PairOffsetIdentity.forSelection over configured playback feeds
         // (playback kind by Android's rule); `reversed` observed through toCanonical. Errors collapse to refused.
         "pair-offset-key/pair-offset-feeds-identity.json" to { input, expected ->

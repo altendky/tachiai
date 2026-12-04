@@ -17,9 +17,7 @@ class RoutePreparationTest {
         override val kind = ConnectionKind("fixture", "Fixture")
         override val formatLabel = "fixture"
         override val importHint = "fixture"
-        override fun recognizes(text: String) = text == "fixture"
-        override fun parse(text: String) = ConnectionProfile(this, "fixture.example.test", text)
-        override fun configurationIdentity(profile: ConnectionProfile) = profile.configuration
+        fun parse(text: String) = ConnectionProfile(this, "fixture.example.test", text)
         override fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation) = start(preparation)
     }
 

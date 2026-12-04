@@ -304,7 +304,9 @@ export class AppStreamDiscovery {
     }).catch(error => {
       if (request.signal.aborted || serial !== this.serial) return;
       const { failure, retryAtMs } = failureOf(error);
-      this.failed(failure, retryAtMs); this.lastRefresh = target;
+      // Lost access clears discovery and drops the refresh, as Android's
+      // clearDiscovery drops lastRefreshId: Retry then reloads the listing.
+      this.lastRefresh = target; this.failed(failure, retryAtMs);
     }).finally(() => { if (serial === this.serial) { this.loading = this.saving = false; this.request = undefined; this.changed(); } });
   }
   // A configured-stream write that failed (Android's mutate message).
@@ -319,7 +321,8 @@ export class AppStreamDiscovery {
       .finally(() => { if (serial === this.serial) { this.saving = false; this.changed(); } });
   }
   private retryWait() { const at = this.failure?.retryAtMs; return at === undefined ? 0 : at - Date.now(); }
-  // Android's retry: the refresh a failure interrupted, otherwise the listing shown.
+  // Android's retry: the refresh a failure interrupted, unless lost access
+  // cleared it, otherwise the listing shown.
   private retry() {
     if (this.loading || this.saving || this.retryWait() > 0 || !this.provider) return;
     const stream = this.lastRefresh && this.provider.streams.find(item => item.id === this.lastRefresh!.id && samePublicResource(item.resource, this.lastRefresh!.resource));

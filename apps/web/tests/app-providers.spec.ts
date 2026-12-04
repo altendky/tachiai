@@ -539,6 +539,24 @@ test('configured browsable rows browse their videos; Refresh saves title, availa
   await expect(page.locator('#app-error')).toBeHidden();
 });
 
+test('Retry catalog after a Refresh that lost access reloads the listing instead of refreshing again, as Android\'s clearDiscovery', async ({ page }) => {
+  await boot(page, [{ id: '12345678-1234-4234-8234-123456789013', title: 'Saved video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'UNKNOWN' }]);
+  const configured = section(page, 'Configured streams'), find = section(page, 'Find streams');
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  // Lost access clears discovery, and with it the refresh a Retry would repeat.
+  await t(page, 't.fail = new t.AppCatalogError("ACCESS_REQUIRED")');
+  await configured.getByRole('button', { name: 'Refresh metadata for Saved video', exact: true }).click();
+  await expect(find.locator('.snackbar')).toContainText('Catalog account access is required. Your configured streams are retained.');
+  await expect(rows(page)).toHaveCount(0);
+  await t(page, 't.fail = undefined');
+  const from = (await calls(page)).length;
+  await find.getByRole('button', { name: 'Retry catalog', exact: true }).click();
+  await expect(rows(page)).toHaveText(['Followed sample']);
+  expect(await callsSince(page, from)).toEqual([[{ collection: 'following' }, null]]);
+  expect((await calls(page)).filter(call => 'refresh' in call)).toEqual([{ refresh: '9' }]);
+  await expect(configured.locator('.configured-row', { hasText: 'Saved video' })).toHaveCount(1);
+});
+
 test('Android\'s provider labels: Delete…, Remove stream?, help, first route, Add route menu and missing routes', async ({ page }) => {
   await boot(page, [{ id: '12345678-1234-4234-8234-123456789013', title: 'Saved video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'UNKNOWN' }]);
   const configured = section(page, 'Configured streams');

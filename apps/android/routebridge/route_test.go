@@ -249,6 +249,44 @@ func TestProxyRejectsResponseWithoutFallback(t *testing.T) {
 	}
 }
 
+// A dead upstream proxy (its process gone, so the connection is refused) and
+// one answering 502 both reach the app as this route's own 502 CONNECT answer,
+// which the app classifies as route unavailability (#271).
+func TestDeadOrFailingUpstreamProxyAnswers502(t *testing.T) {
+	dead, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	deadAddress := dead.Addr().String()
+	dead.Close()
+	failing, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer failing.Close()
+	go func() {
+		c, e := failing.Accept()
+		if e != nil {
+			return
+		}
+		defer c.Close()
+		readHeaders(bufio.NewReader(c))
+		io.WriteString(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+	}()
+	for _, upstream := range []string{deadAddress, failing.Addr().String()} {
+		r, e := NewHttpProxy("http://"+upstream, localUser, localPassword, localRealm, "example.test")
+		if e != nil {
+			t.Fatal(e)
+		}
+		c, _, status := connect(t, r, "example.test:443", localAuth())
+		c.Close()
+		r.Close()
+		if status != 502 {
+			t.Fatalf("Unavailable upstream answered %d", status)
+		}
+	}
+}
+
 func TestCloseCancelsPendingDial(t *testing.T) {
 	started := make(chan struct{})
 	exited := make(chan struct{})

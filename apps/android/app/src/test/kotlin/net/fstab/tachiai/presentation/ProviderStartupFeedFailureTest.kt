@@ -49,7 +49,7 @@ class ProviderStartupFeedFailureTest {
         assertTrue(refused.routes.isEmpty())
         assertEquals(rejection(AUTHENTICATION), refused.startup)
         val account = providerStartupFeedFailure(PrototypeService.ABEMA, rejection(AUTHENTICATION), tokyo)
-        assertEquals(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE.message, account.viewerMessage)
+        assertEquals(PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE).message, account.viewerMessage)
         // No route session remains to retry on, as for the route failure before.
         for (failure in listOf(refused, account)) assertNull(failure.recoveryAction())
     }

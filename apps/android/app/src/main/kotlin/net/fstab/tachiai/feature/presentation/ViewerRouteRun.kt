@@ -20,6 +20,9 @@ import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.toPrototype
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.routeNoticeText
+import net.fstab.tachiai.core.routeStatusLineText
 
 // One viewer's playback run in the process's route engine (#991 steps 5-6):
 // its plan and holds (R5, R6), automatic route recovery (R7-R10) and
@@ -159,9 +162,9 @@ internal fun FeedFailure.toPrototype(startup: ProviderStartupRejection? = null):
             startup?.takeIf { it.reason.name == reason.name } ?: ProviderStartupRejection(ProviderStartupFailure.valueOf(reason.name))
         })
 
-// The engine's status line and pane for a feed, in Android's English.
+// The engine's status line and pane for a feed, in the core's English.
 internal fun RouteAnswer.Feed?.statusText(): String? = this?.status?.let(::viewerRouteStatusLine)
 internal fun RouteAnswer.Feed?.paneText(): String? = this?.pane?.let(::viewerRouteNotice)
 
-private fun viewerRouteStatusLine(line: RouteStatusLine): String? = net.fstab.tachiai.presentation.routeStatusLineText(line)
-private fun viewerRouteNotice(notice: RouteNotice): String = net.fstab.tachiai.presentation.routeNoticeText(notice)
+private fun viewerRouteStatusLine(line: RouteStatusLine): String? = routeStatusLineText(line).render()
+private fun viewerRouteNotice(notice: RouteNotice): String = routeNoticeText(notice).render()

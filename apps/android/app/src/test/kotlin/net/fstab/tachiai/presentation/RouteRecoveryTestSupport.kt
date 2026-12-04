@@ -1,8 +1,11 @@
 package net.fstab.tachiai.presentation
 
 import net.fstab.tachiai.core.FailureRoute
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.routeNoticeText
 import net.fstab.tachiai.core.routePaneNotice
 import net.fstab.tachiai.core.routeStatusLine
+import net.fstab.tachiai.core.routeStatusLineText
 import net.fstab.tachiai.core.routeSwitchWanted as coreRouteSwitchWanted
 import net.fstab.tachiai.core.routeTransportFeedFailure
 import net.fstab.tachiai.core.FeedAutoRecoveryDecision as CoreDecision
@@ -22,7 +25,7 @@ internal fun routeName(title: String?): FailureRoute? =
     title?.let { if (it == SourceRouteChoice.system.title) FailureRoute.SystemNetwork else FailureRoute.Imported(it) }
 
 internal fun feedRouteLabel(route: String?, switching: Boolean, exhausted: Boolean, trying: String? = null): String? =
-    routeStatusLineText(routeStatusLine(routeName(route), switching, exhausted, routeName(trying)))
+    routeStatusLine(routeName(route), switching, exhausted, routeName(trying))?.let { routeStatusLineText(it).render() }
 
 internal fun routeSwitchMessage(from: String?, trying: String?): String =
-    routeNoticeText(routePaneNotice(routeName(from), routeName(trying), null))
+    routeNoticeText(routePaneNotice(routeName(from), routeName(trying), null)).render()

@@ -233,5 +233,6 @@
     }
   ],
   "description": "The Timing panel's line under the Mark buttons. From NativePairViewer's mark result.",
-  "function": "event_mark_notice"
+  "function": "event_mark_notice",
+  "text": "event_mark_notice_text"
 }

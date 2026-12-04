@@ -1,5 +1,6 @@
 {
   "function": "skip_amount",
+  "text": "skip_amount_text",
   "description": "A skip delta in whole minutes and seconds. From the Android tests: ViewerTransportTest.",
   "cases": [
     {

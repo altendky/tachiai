@@ -1,5 +1,7 @@
 {
   "function": "picker_selection",
+  "text": "picker_selection_failure_text",
+  "textOf": "reason",
   "description": "Resolving the A and B feeds to playable streams, including a collection's chosen episode, and the first failing rule otherwise, with Android's English (ConfiguredPrototypeSelectionTest, ConfiguredEpisodeChoiceTest, ConfiguredBroadcasterSelectionTest).",
   "cases": [
     {

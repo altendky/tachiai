@@ -1,0 +1,60 @@
+{
+  "function": "transport_position",
+  "text": "transport_position_description",
+  "description": "The position row as screen readers hear it. From the Android tests: ViewerTransportTest.",
+  "cases": [
+    {
+      "name": "a live feed behind its live point says how far",
+      "input": {
+        "positionMs": 85000,
+        "spanMs": 180000,
+        "live": true
+      },
+      "expected": {
+        "kind": "behindLive",
+        "behindMs": 95000
+      },
+      "text": "1:35 behind live"
+    },
+    {
+      "name": "a live feed at its live point is live",
+      "input": {
+        "positionMs": 180000,
+        "spanMs": 180000,
+        "live": true
+      },
+      "expected": {
+        "kind": "live"
+      },
+      "text": "Live"
+    },
+    {
+      "name": "a replay names its position of its duration",
+      "input": {
+        "positionMs": 85000,
+        "spanMs": 180000,
+        "live": false
+      },
+      "expected": {
+        "kind": "replay",
+        "positionMs": 85000,
+        "spanMs": 180000
+      },
+      "text": "1:25 of 3:00"
+    },
+    {
+      "name": "a replay of an hour or more shows hours in both",
+      "input": {
+        "positionMs": 6130000,
+        "spanMs": 12240000,
+        "live": false
+      },
+      "expected": {
+        "kind": "replay",
+        "positionMs": 6130000,
+        "spanMs": 12240000
+      },
+      "text": "1:42:10 of 3:24:00"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 {
   "function": "start_over_notice",
+  "text": "start_over_notice_text",
   "description": "Start over's notice. From the Android tests: ReplayPositionsTest.",
   "cases": [
     {

@@ -1,6 +1,7 @@
 package net.fstab.tachiai.provider.abema.account
 
 import net.fstab.tachiai.presentation.PrototypeFailureReason
+import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -37,7 +38,7 @@ class AbemaAccountReadinessMessagesTest {
     }
 
     @Test fun theFeedsUnresolvedAccountFailurePointsToTheSameProvidersPlace() {
-        val feed = PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE.message
+        val feed = PrototypeFeedFailure(PrototypeFailureReason.ABEMA_ACCOUNT_UNAVAILABLE).message
         assertTrue(feed.endsWith("Open ABEMA account in Providers to check the connection."))
         assertTrue(checkNotNull(message(AbemaAccountReadinessResult.FAILURE))
             .endsWith("Open ABEMA account in Providers to check the connection."))

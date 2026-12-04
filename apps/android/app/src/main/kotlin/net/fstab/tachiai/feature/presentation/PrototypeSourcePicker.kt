@@ -75,6 +75,9 @@ import net.fstab.tachiai.presentation.providerTextSource
 import net.fstab.tachiai.provider.catalog.CatalogAvailability
 import net.fstab.tachiai.provider.catalog.CatalogIntent
 import net.fstab.tachiai.provider.catalog.formatCatalogDuration
+import net.fstab.tachiai.core.pickerSelectionFailureText
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.pickerStatusLines as corePickerStatusLines
 
 @Composable
 internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)? = null,
@@ -301,22 +304,12 @@ internal fun PrototypeSourcePicker(message: String?, onConnections: (() -> Unit)
     }
 }
 
-internal fun configuredSelectionMessage(reason: ConfiguredPrototypeSelectionFailure): String = when (reason) {
-    ConfiguredPrototypeSelectionFailure.MISSING_CHOICE -> "Choose at least one configured stream before opening the viewer."
-    ConfiguredPrototypeSelectionFailure.STALE_ITEM -> "A selected item was removed. Choose another configured stream."
-    ConfiguredPrototypeSelectionFailure.STALE_INSTANCE -> "A selected provider instance was removed. Choose another instance."
-    ConfiguredPrototypeSelectionFailure.PROVIDER_MISMATCH -> "A selected item does not belong to its provider. Review it in Providers."
-    ConfiguredPrototypeSelectionFailure.ROUTE_REQUIRED -> "Choose the selected provider's route in Providers before playback."
-    ConfiguredPrototypeSelectionFailure.UNAVAILABLE -> "A selected item is not available now. It stays configured for later."
-    ConfiguredPrototypeSelectionFailure.COLLECTION -> "A collection is selected. Choose a playable item in Providers."
-    ConfiguredPrototypeSelectionFailure.EPISODE_REQUIRED -> "Choose an episode for the selected collection with Episodes ›."
-    ConfiguredPrototypeSelectionFailure.UNSUPPORTED -> "Playback for a selected item is not supported yet. It stays configured."
-}
+// Why a selection cannot play, in the core's English.
+internal fun configuredSelectionMessage(reason: ConfiguredPrototypeSelectionFailure): String =
+    pickerSelectionFailureText(reason.core()).render()
 
 // The picker's status lines below its feeds, in order.
-internal fun pickerStatusLines(status: PickerStatus): List<String> = listOfNotNull(
-    status.selection?.let { configuredSelectionMessage(it.native()) },
-    "Provider setup must be read successfully before playback.".takeIf { status.setupUnread })
+internal fun pickerStatusLines(status: PickerStatus): List<String> = corePickerStatusLines(status).map { it.render() }
 
 // Episodes of one saved collection, newest first, with the same A/B controls as
 // configured items. Choosing assigns that exact episode under the collection

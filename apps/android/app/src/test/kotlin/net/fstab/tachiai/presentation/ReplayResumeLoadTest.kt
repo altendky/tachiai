@@ -93,7 +93,7 @@ class ReplayResumeLoadTest {
             assertEquals("start=$kind", 1_000 + ReplayResumeLoad.STALL_MS, now - 200)
             val failure = load.failure()
             assertEquals(PrototypeFailureReason.PREPARATION_TIMEOUT, failure.reason)
-            assertNotEquals(PrototypeFailureReason.PLAYER_FAILED.message, failure.viewerMessage)
+            assertNotEquals(PrototypeFeedFailure(PrototypeFailureReason.PLAYER_FAILED).message, failure.viewerMessage)
             assertEquals(FeedRecoveryAction.RETRY, failure.recoveryAction())
             // Existing rules: only an active automatic recovery incident continues
             // its bounded backoff; a first start or a manual Retry offers Retry.

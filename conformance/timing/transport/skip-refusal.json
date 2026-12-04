@@ -1,5 +1,6 @@
 {
   "function": "skip_refusal",
+  "text": "skip_refusal_text",
   "description": "A brief notice when a skip moves nothing, naming the feed of a pair that prevented it. From the Android tests: ViewerTransportTest.",
   "cases": [
     {

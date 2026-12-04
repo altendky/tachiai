@@ -1,5 +1,6 @@
 {
   "function": "feed_failure_message",
+  "text": "feed_failure_text",
   "description": "A failed feed's structured text and its exact English (`text`). Every reason's own text, the viewer's shorter wording, named routes, HTTP and player suffixes and the last-checked line of an off-air refusal (#557). `{timeSeconds:N}` stands for epoch N formatted as the device's local time with seconds.",
   "cases": [
     {

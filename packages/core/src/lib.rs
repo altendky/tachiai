@@ -21,6 +21,7 @@ mod catalog;
 mod feed;
 mod picker;
 mod routes;
+mod text;
 mod timing;
 
 pub use accounts::*;
@@ -28,6 +29,7 @@ pub use catalog::*;
 pub use feed::*;
 pub use picker::*;
 pub use routes::*;
+pub use text::*;
 pub use timing::*;
 
 /// Observed timing and capabilities of one playback window.

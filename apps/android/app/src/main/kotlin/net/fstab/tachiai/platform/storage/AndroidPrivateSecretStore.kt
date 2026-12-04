@@ -14,9 +14,9 @@ import javax.crypto.SecretKey
 // No export/backup, SharedPreferences, plaintext fallback, password or browser
 // session access. All key/file I/O is invoked from the worker, never Compose.
 internal class AndroidPrivateSecretStore private constructor(context: Context, bindingName: String,
-    reuseReadKey: Boolean = false) : PrivateSecretStore {
+    reuseReadKey: Boolean = false, private val limit: Int = PRIVATE_SECRET_LIMIT) : PrivateSecretStore {
     constructor(context: Context, slot: PrivateAuthorizationSlot, reuseReadKey: Boolean = false) :
-        this(context, slot.bindingName, reuseReadKey)
+        this(context, slot.bindingName, reuseReadKey, slot.limit)
     companion object {
         // Worker-only retirement of the removed app registration. Do not read,
         // decrypt or convert its grant, or touch any provider/Smart TV binding.
@@ -38,6 +38,9 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
         }
         fun configuredProviderInstance(context: Context, id: String): AndroidPrivateSecretStore {
             return AndroidPrivateSecretStore(context, configuredProviderInstanceBindingName(id))
+        }
+        fun modelStreamList(context: Context, id: String): AndroidPrivateSecretStore {
+            return AndroidPrivateSecretStore(context, modelStreamListBindingName(id), limit = MODEL_DOCUMENT_LIMIT)
         }
         fun twitchCatalogInstance(context: Context, id: String, reuseReadKey: Boolean = false): AndroidPrivateSecretStore {
             return AndroidPrivateSecretStore(context, twitchCatalogInstanceBindingName(id), reuseReadKey)
@@ -74,12 +77,12 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
         if (readKey == null) {
             val envelope = readEnvelope()
             return SealedPrivateSecret(envelope == null, PrivateSecretRevision.of(envelope)) {
-                envelope?.let { decryptPrivateSecret(key(create = false), binding, it) }
+                envelope?.let { decryptPrivateSecret(key(create = false), binding, it, limit) }
             }
         }
         val sealed = readKey.seal(::readEnvelope)
         return SealedPrivateSecret(sealed.envelope == null, PrivateSecretRevision.of(sealed.envelope)) {
-            sealed.open { key, bytes -> decryptPrivateSecret(key, binding, bytes) }
+            sealed.open { key, bytes -> decryptPrivateSecret(key, binding, bytes, limit) }
         }
     }
 
@@ -97,7 +100,7 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
             while (true) {
                 val count = it.read(buffer)
                 if (count < 0) break
-                check(output.size() + count <= PRIVATE_SECRET_LIMIT + 29)
+                check(output.size() + count <= limit + 29)
                 output.write(buffer, 0, count)
             }
             output.toByteArray()
@@ -105,10 +108,25 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
         return bytes
     }
 
+    // The record's files, then its key. A missing record or key is already deleted.
+    override fun delete() {
+        readKey?.invalidate()
+        try {
+            file.delete()
+            val siblings = listOf(file.baseFile, File(file.baseFile.path + ".bak"), File(file.baseFile.path + ".new"))
+            siblings.forEach { if (it.exists()) check(it.delete()) }
+            check(siblings.none { it.exists() })
+            val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (keys.containsAlias(alias)) keys.deleteEntry(alias)
+        } finally {
+            readKey?.invalidate()
+        }
+    }
+
     override fun write(plaintext: ByteArray) {
         readKey?.invalidate()
         try {
-            val encrypted = encryptPrivateSecret(key(create = true), binding, plaintext)
+            val encrypted = encryptPrivateSecret(key(create = true), binding, plaintext, limit)
             val output = file.startWrite()
             try {
                 output.write(encrypted)

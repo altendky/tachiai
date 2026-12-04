@@ -1,9 +1,9 @@
 package net.fstab.tachiai.presentation
 
-import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 import java.util.UUID
+import net.fstab.tachiai.feature.connections.LegacyMemory
 import net.fstab.tachiai.feature.connections.ViewerSelectionStore
+import net.fstab.tachiai.feature.connections.legacySelection
 import net.fstab.tachiai.feature.presentation.ConfiguredRecoveryCheckpoint
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.provider.catalog.*
@@ -176,23 +176,28 @@ class ConfiguredEpisodeChoiceTest {
         var bytes: ByteArray? = null
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
+        override fun delete() { bytes = null }
     }
 
-    @Test fun selectionStoreKeepsVersionOneWithoutEpisodesAndRoundTripsThem() {
+    // Android's version 1 (no episodes) and version 2 records migrate to the
+    // shared model's document (#991), which then round-trips episodes.
+    @Test fun selectionStoreMigratesBothLegacyVersionsAndRoundTripsEpisodes() {
+        val plain = ConfiguredFeedAssignments(series.choice, null)
+        val both = ConfiguredFeedAssignments(series.choice, season.choice, day12, null)
+        for (assignments in listOf(plain, both)) {
+            val legacy = LegacyMemory(legacySelection(assignments)); val memory = Memory()
+            assertEquals(assignments, ViewerSelectionStore(memory, legacy = legacy).read())
+            assertNull(legacy.bytes)
+            assertEquals(assignments, ViewerSelectionStore(memory).read())
+        }
         val memory = Memory()
         val store = ViewerSelectionStore(memory)
-        val plain = ConfiguredFeedAssignments(series.choice, null)
         store.save(plain)
-        val legacy = ByteArrayOutputStream().also { DataOutputStream(it).use { data ->
-            data.writeInt(0x5456534c); data.writeInt(1); data.writeByte(1)
-            data.write(series.id.toByteArray()); data.write(series.instanceId.toByteArray()); data.writeByte(0)
-        } }.toByteArray()
-        assertArrayEquals(legacy, memory.bytes)
         assertEquals(plain, store.read())
-        val both = ConfiguredFeedAssignments(series.choice, season.choice, day12, null)
-        store.save(both)
-        assertEquals(both, store.read())
-        assertEquals(2, java.nio.ByteBuffer.wrap(memory.bytes!!, 4, 4).int)
+        val episodes = ConfiguredFeedAssignments(series.choice, series.choice, day12, day11)
+        store.save(episodes)
+        assertEquals(episodes, store.read())
+        assertTrue(String(memory.bytes!!, Charsets.UTF_8).contains(day12.title))
     }
 
     @Test fun recoveryCheckpointWritesV2WithoutEpisodesAndV3WithThem() {

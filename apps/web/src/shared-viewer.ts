@@ -12,8 +12,8 @@ import { feedPane } from './feed-pane';
 import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
   adjustmentText, markStatus, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
-import { eventMarkText, liveNoticeText, resumingText, skipAmountText, skipRefusalText, startOverText, transportPositionDescription,
-  transportPositionText } from './timing-text';
+import { resumingText } from './timing-text';
+import { renderText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
 import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
@@ -292,7 +292,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     element('mix-label').textContent = `Mix A ↔ B · ${state.mix.balance}% toward B (50% = equal)`;
     const labels = { A: label(state, 'A'), B: label(state, 'B') };
     const marks = pair.markView();
-    element('mark-result').textContent = eventMarkText(marks.notice);
+    element('mark-result').textContent = renderText(core.eventMarkNoticeText(marks.notice));
     element('mark-result').setAttribute('aria-label', `Event marks for ${labels.A} and ${labels.B}: ${element('mark-result').textContent}`);
     element('balance').setAttribute('aria-label', `Mix: ${labels.A} to ${labels.B}; centre is equal`);
     element('toward-A').setAttribute('aria-label', `Mix one percent toward ${labels.A}; hold to repeat`);
@@ -570,16 +570,17 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   generated.push(positionRow, transportRow, startOverItem, ...Object.values(backToLiveItems));
 
   const sourceLabel = (state: PairObservation, side: Side) => fixtures.find(source => source.id === state.selected[side])?.label ?? side;
-  const positionText = (ms: number, target: TransportTarget) => transportPositionText(core, core.transportPosition(ms, target.durationMs, target.live));
+  const positionText = (ms: number, target: TransportTarget) =>
+    renderText(core.transportPositionText(core.transportPosition(ms, target.durationMs, target.live)));
   const positionDescription = (ms: number, target: TransportTarget) =>
-    transportPositionDescription(core, core.transportPosition(ms, target.durationMs, target.live));
+    renderText(core.transportPositionDescription(core.transportPosition(ms, target.durationMs, target.live)));
   const flashPosition = (deltaMs: number, positionMs: number, target: TransportTarget) =>
-    showNotice(`${skipAmountText(core.skipAmount(deltaMs))} · ${positionText(positionMs, target)}`);
+    showNotice(`${renderText(core.skipAmountText(core.skipAmount(deltaMs)))} · ${positionText(positionMs, target)}`);
   // Why a move moved nothing; a pair that refused after holding names its reason.
   const refusal = (result: PairMove, forward: boolean, live = false): string | undefined => {
     if (!moved(result.plan) && result.reason) return `${result.reason}; neither feed moved.`;
     const value = core.skipRefusal(result.plan, forward, pair.paired, live);
-    return value ? skipRefusalText(value) : undefined;
+    return value ? renderText(core.skipRefusalText(value)) : undefined;
   };
   const skipDispatched = (positionMs: number | undefined) => { skipInFlight = true; expectedPositionMs = positionMs; };
   // Keys, taps, buttons and the scrub bar all skip here. While this viewer's
@@ -623,7 +624,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (moved(result.plan)) {
       skipDispatched(result.plan.targets.find(value => value.side === (target.side === 'A' ? 'a' : 'b'))?.targetMs ?? target.positionMs);
       const notice = core.liveNotice(result.plan, pair.paired);
-      if (notice) showNotice(liveNoticeText(notice));
+      if (notice) showNotice(renderText(core.liveNoticeText(notice)));
     } else { const text = refusal(result, true, true); if (text) showNotice(text); }
     render();
   };
@@ -640,7 +641,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const text = !moved(result.plan) && result.reason ? `${result.reason}; neither feed moved.` : (() => {
       const notice = core.startOverNotice(result.plan, result.plan.targets.find(value => value.side === targetSide)?.targetMs ?? null,
         target.durationMs, pair.paired);
-      return notice ? startOverText(core, notice) : undefined;
+      return notice ? renderText(core.startOverNoticeText(notice)) : undefined;
     })();
     if (text) showNotice(text);
     render();

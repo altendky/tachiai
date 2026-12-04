@@ -6,36 +6,19 @@ import { resolve } from 'node:path';
 import { withSavedStreams } from './app-saved-streams';
 import { FEED_FAILURE_REASONS, coreFeedReason, feedFailure, reportedObservation, webFeedReason,
   type FeedObservation } from '../src/feed-failure';
-import { FEED_RECOVERY_LABEL, feedFailureText, feedWaitingText, localFeedClockText, waitingRemainingText } from '../src/feed-text';
+import { localTextFormats, renderText } from '../src/core-text';
 import { feedPane } from '../src/feed-pane';
 import { failureObservation, feedFailureOf, playbackFailureView, type PlaybackFailure } from '../src/playback-failure';
 import { shakaPlayerCategory, twitchAccountFeedReason, twitchCatalogFeedReason, twitchPlayerReason,
   twitchRequestReason } from '../src/twitch-feed-failure';
 import type { TimingCore } from '../src/player';
-import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
-import { TITLE_TOKEN, textCases, tokenClock } from '../../../packages/core-web/tests/text-vectors.mjs';
 
 // Feed failure messages and waiting for live shows (#971, #587). The shared
-// core decides them (#991); the web maps its classification and renders text.
+// core decides them and writes their English (#991); the web maps its
+// classification and renders the text.
 
 // The core's Node module: the same wasm the viewer loads in the browser.
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
-
-test('the web renders every feed text vector exactly', async () => {
-  const cases = textCases(await loadSuites(fileURLToPath(new URL('../../../conformance/feed', import.meta.url)))) as
-    { file: string; function: string; name: string; expected: any; text: string | null }[];
-  expect(cases.length).toBeGreaterThan(100);
-  const render = (testCase: typeof cases[number]): string | null => {
-    switch (testCase.function) {
-      case 'feed_failure_message': return feedFailureText(testCase.expected, tokenClock);
-      case 'feed_recovery_action': return testCase.expected === null ? null : FEED_RECOVERY_LABEL[testCase.expected as keyof typeof FEED_RECOVERY_LABEL];
-      case 'feed_waiting_message': return feedWaitingText(testCase.expected, TITLE_TOKEN, tokenClock);
-      case 'waiting_remaining': return waitingRemainingText(testCase.expected);
-      default: throw Error(`No renderer for ${testCase.function}`);
-    }
-  };
-  for (const testCase of cases) expect(render(testCase), `${testCase.file}: ${testCase.name}`).toBe(testCase.text);
-});
 
 test('the web\'s reasons name exactly the core\'s reasons', () => {
   for (const reason of FEED_FAILURE_REASONS) {
@@ -129,11 +112,11 @@ test('Twitch refusals map to Android\'s reasons', () => {
 
 // FeedWaitingMessageTest.kt: America/New_York, US English; 2026-11-20 21:00 local.
 const zone = { timeZone: 'America/New_York', locale: 'en-US' };
-const local = localFeedClockText(zone);
+const local = localTextFormats(zone);
 const now = Date.parse('2026-11-21T02:00:00Z');
 const clock = (epochMs: number) => local.time(epochMs);
 const waiting = (kind: 'channel' | 'occurrence', start?: number, checked?: number, program?: { startEpochMs: number; endEpochMs: number; now: boolean }) =>
-  feedWaitingText(core.feedWaitingMessage(kind, start ?? null, checked ?? null, now, program ?? null, false), '大相撲LIVE 13日目', local);
+  renderText(core.feedWaitingText(core.feedWaitingMessage(kind, start ?? null, checked ?? null, now, program ?? null, false), '大相撲LIVE 13日目'), local);
 
 test('local times name another local day, not another UTC day', () => {
   expect(clock(now).replaceAll(' ', ' ')).toBe('9:00 PM');
@@ -146,12 +129,12 @@ test('local times name another local day, not another UTC day', () => {
   const end = now + 4 * 3_600_000;
   expect(waiting('channel', undefined, undefined, { startEpochMs: now - 60_000, endEpochMs: end, now: true }))
     .toBe(`Waiting for this channel to go live.\nScheduled now: 大相撲LIVE 13日目 (until Sat ${clock(end)}).`);
-  const tokyo = localFeedClockText({ timeZone: 'Asia/Tokyo', locale: 'en-GB' });
-  expect(feedWaitingText(core.feedWaitingMessage('channel', null, null, now,
-    { startEpochMs: Date.parse('2026-11-21T02:30:00Z'), endEpochMs: Date.parse('2026-11-21T03:30:00Z'), now: false }, false), 'Sumo', tokyo))
+  const tokyo = localTextFormats({ timeZone: 'Asia/Tokyo', locale: 'en-GB' });
+  expect(renderText(core.feedWaitingText(core.feedWaitingMessage('channel', null, null, now,
+    { startEpochMs: Date.parse('2026-11-21T02:30:00Z'), endEpochMs: Date.parse('2026-11-21T03:30:00Z'), now: false }, false), 'Sumo'), tokyo))
     .toBe('Waiting for this channel to go live.\nNext: Sumo at 11:30 (in 30 min).');
   const checked = Date.UTC(2026, 10, 21, 15, 10, 36);
-  expect(feedFailureText(core.feedFailureMessage(feedFailure('channelNotOpen'), true, checked), localFeedClockText({ timeZone: 'UTC', locale: 'en-US' }))
+  expect(renderText(core.feedFailureText(core.feedFailureMessage(feedFailure('channelNotOpen'), true, checked)), localTextFormats({ timeZone: 'UTC', locale: 'en-US' }))
     .replaceAll(' ', ' '))
     .toBe('This channel isn\'t open for viewing right now.\nIt may be between broadcasts. Try again when the program starts.\nLast checked at 3:10:36 PM.');
 });

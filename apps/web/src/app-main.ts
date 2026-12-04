@@ -2,7 +2,7 @@ import './app-style.css';
 import { AppConfigStore, configuredSources, createProvider, defaultAppConfig, isDefaultProvider, providerName,
   providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource,
   type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
-import { loadPickerCore, PICKER_SETUP_UNREAD_TEXT, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
+import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { AppEpisodesError, type AppAccounts } from './app-services';
@@ -11,7 +11,7 @@ import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, CLOSE, entryDetails, icon, metadataRefreshExplanation, REFRESH } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
 import type { AppRoutes } from './app-route-run';
-import { routeStartupStatusText } from './app-route-text';
+import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
@@ -902,7 +902,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // cleanup blocks playback; accounts and routes are checked after it.
     const state = resolved && picker!.pickerStatus(resolved.kind === 'failed' ? resolved.reason : null, true, setupReady(),
       !code && !stopping && writes === 0 && !routes.pending);
-    const lines = state ? pickerStatusLines(state) : setupFailed ? [PICKER_SETUP_UNREAD_TEXT] : [];
+    const lines = state ? pickerStatusLines(picker!, state) : !setupFailed ? [] :
+      picker ? pickerStatusLines(picker, picker.pickerStatus(null, true, false, false)) : [BEFORE_CORE.setupUnread];
     if (state && !state.selection && !playback) lines.unshift('Playback is not connected yet.');
     element('app-selection-status').textContent = lines.join('\n');
     element<HTMLButtonElement>('watch').disabled = !playback || !state?.watch; notice();
@@ -988,7 +989,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       signal: controller.signal,
       progress: step => {
         if (starting !== controller) return;
-        playMessage = routeStartupStatusText(step.status); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
+        playMessage = renderText(picker!.routeStartupStatusText(step.status)); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
       },
       entered: () => {
         if (starting === controller) starting = undefined;

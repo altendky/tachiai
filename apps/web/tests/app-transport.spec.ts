@@ -1,12 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import type { TimingCore } from '../src/player';
-import { eventMarkText, liveNoticeText, playbackClockText, replayResumeText, skipAmountText, skipRefusalText, startOverText,
-  transportPositionText } from '../src/timing-text';
+import { localTextFormats, renderText } from '../src/core-text';
 import { START_OVER_MS, mediaKey, remoteKey } from '../src/viewer-transport';
-import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
-import { TEXT_FUNCTIONS, textCases } from '../../../packages/core-web/tests/text-vectors.mjs';
 
 // Live navigation (#660), replay-and-live views and remembered replay
 // positions (#655 part 2) in the app viewer (#956), with owned fixture
@@ -16,44 +12,15 @@ import { TEXT_FUNCTIONS, textCases } from '../../../packages/core-web/tests/text
 // The core's Node module: the same wasm the viewer loads in the browser.
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
-// The web's English for the timing messages it shows, against the vectors.
-const RENDERED: Record<string, (value: any) => string | null> = {
-  playback_clock: value => playbackClockText(value),
-  transport_position: value => transportPositionText(core, value),
-  behind_live_position: value => transportPositionText(core, value),
-  skip_amount: value => skipAmountText(value),
-  skip_refusal: value => value === null ? null : skipRefusalText(value),
-  live_notice: value => value === null ? null : liveNoticeText(value),
-  replay_resume_notice: value => value === null ? null : replayResumeText(core, value),
-  start_over_notice: value => value === null ? null : startOverText(core, value),
-  // The vectors' English uses a full stop; the viewer follows the browser's locale.
-  event_mark_notice: value => eventMarkText(value, 'en-US'),
-};
-test('the web renders every timing text vector it shows exactly', async () => {
-  const cases = textCases(await loadSuites(fileURLToPath(new URL('../../../conformance/timing', import.meta.url)))) as
-    { file: string; function: string; name: string; expected: any; text: string | null }[];
-  const checked = new Set<string>();
-  for (const testCase of cases) {
-    const render = RENDERED[testCase.function];
-    if (!render) continue;
-    checked.add(testCase.function);
-    expect(render(testCase.expected), `${testCase.file}: ${testCase.name}`).toBe(testCase.text);
-  }
-  expect([...checked].sort()).toEqual(Object.keys(RENDERED).sort());
-  // The rest belong to building delay and the live rewind buffer (#973) and
-  // the pair offset session, which the web does not take from the core yet.
-  expect(TEXT_FUNCTIONS.filter(name => !(name in RENDERED) && !name.startsWith('feed_') && name !== 'waiting_remaining').sort())
-    .toEqual(['delay_build_countdown', 'oldest_resume_notice', 'pair_offset_session_view']);
-});
-
 test('the marked estimate\'s seconds use the locale\'s decimal separator, as Android\'s "%.1f" does', () => {
-  const notice = (offsetMs: number) => ({ kind: 'estimate', offsetMs, alignment: null }) as Parameters<typeof eventMarkText>[0];
-  expect(eventMarkText(notice(1250), 'de-DE')).toBe('Marked estimate: A is about 1,3 s ahead of B. Advance B to close the gap. Press a Marked button to clear both marks.');
-  expect(eventMarkText(notice(-1250), 'en-US')).toBe('Marked estimate: B is about 1.3 s ahead of A. Advance A to close the gap. Press a Marked button to clear both marks.');
+  const eventMarkText = (offsetMs: number, locale: string) =>
+    renderText(core.eventMarkNoticeText({ kind: 'estimate', offsetMs, alignment: null }), localTextFormats({ locale }));
+  expect(eventMarkText(1250, 'de-DE')).toBe('Marked estimate: A is about 1,3 s ahead of B. Advance B to close the gap. Press a Marked button to clear both marks.');
+  expect(eventMarkText(-1250, 'en-US')).toBe('Marked estimate: B is about 1.3 s ahead of A. Advance A to close the gap. Press a Marked button to clear both marks.');
   // Half up on whole milliseconds, and no digit grouping.
-  expect(eventMarkText(notice(1_234_549), 'de-DE')).toContain('about 1234,5 s ahead');
-  expect(eventMarkText(notice(1_234_550), 'en-US')).toContain('about 1234.6 s ahead');
-  expect(eventMarkText(notice(0), 'fr-FR')).toContain('About 0,0 s apart.');
+  expect(eventMarkText(1_234_549, 'de-DE')).toContain('about 1234,5 s ahead');
+  expect(eventMarkText(1_234_550, 'en-US')).toContain('about 1234.6 s ahead');
+  expect(eventMarkText(0, 'fr-FR')).toContain('About 0,0 s apart.');
 });
 
 test('desktop keys map to the core\'s remote and media keys, and Start over passes the most negative safe delta', () => {

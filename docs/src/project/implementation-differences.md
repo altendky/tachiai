@@ -175,8 +175,13 @@ differ:
   overlay is hidden skip and flash the position, Enter reveals on Play/Pause,
   and the scrub bar takes Left/Right with the core's steps, Enter, Escape (as
   Back) and Up/Down. Media fast-forward/rewind keys and the system's seek
-  forward/backward skip 10 s. The phone double tap is offered for touch input;
-  a mouse click toggles the controls at once.
+  forward/backward skip 10 s. The phone double tap is offered for touch input
+  and, since the user's answer on 2026-12-03, for a mouse double click: both
+  go through the core's tap rule, so while skipping is available a single tap
+  or click toggles the controls after the double-tap interval. Up/Down/Enter
+  revealing the hidden controls is approved as UX-021, and hiding the
+  transport of a feed the web cannot seek as UX-022, in the
+  [UX variation register](ux-variations.md).
 
 Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
 sprite or Twitch storyboard source, and no provider replay it can scrub.
@@ -379,9 +384,10 @@ over the video. Both split the controls into a top bar and a bottom transport
 around the panel and keep the floating feed below the top bar
 ([#972](https://github.com/altendky/tachiai/issues/972)). Android rotates the
 phone for its layout choice; the browser has no orientation to set, so its ⋯
-layout choice picks the landscape or portrait calculation for that Watch and
-otherwise follows the window's shape. The browser's owned diagnostic header
-stays outside its measured usable viewer. This adds no
+layout choice picks the landscape or portrait calculation for that Watch.
+Each Watch opens in the landscape / PiP layout whatever the window's shape,
+as Android's phone viewer does (user answer on 2026-12-03). The browser's
+owned diagnostic header stays outside its measured usable viewer. This adds no
 fullscreen/orientation-lock mechanism, provider behavior or platform-specific
 UX exception.
 

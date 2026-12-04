@@ -849,6 +849,18 @@ Twitch channels and ABEMA feeds don't seek there yet and show no transport. As
 on Android, seeking past where an ad would play is ordinary seeking, and
 nothing is held for Twitch's stitched ads, which neither platform detects.
 
+Following the user's answers on 2026-12-03, the web and desktop viewer always
+opens in the landscape layout (one full-size primary feed with the other
+floating), as the phone does, and ⋯ still switches layouts. A mouse double
+click on the left or right part of a feed skips ±10 s like the phone's double
+tap, with the same interval, feedback and rules, so a single click toggles the
+controls after the double-tap interval while skipping is available. Its keys
+play the TV remote's part: with the controls hidden, Up, Down and Enter reveal
+them and Left/Right skip (UX-021). A web or desktop feed that can't seek hides
+the position row, the skip buttons and Start over (UX-022). The Timing panel's
+marked estimate uses the browser locale's decimal separator, as Android's
+`%.1f` uses the device locale's.
+
 Pair skip planning, time formatting, key mapping, tap disambiguation and the
 pair/single-feed seek transactions have JVM tests. New instrumentation tests
 for the transport row, scrub focus, TV keys and phone double tap compile; they

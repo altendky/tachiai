@@ -20,7 +20,7 @@ import { AbemaAccounts } from '../dist/abema-account.js';
 import { AbemaRenewalLedgerStore } from '../dist/abema-renewal-ledger.js';
 import { loadCore } from '../dist/core.js';
 import { ABEMA_ACCOUNT_CHANNELS, installAbemaAccountIpc } from '../dist/abema-account-ipc.js';
-import { ABEMA_MY_LIST_RESPONSE, ABEMA_MY_LIST_RESPONSE_LIMIT, abemaMyListRetryAt, abemaMyListUrl, myListJsonContentType, parseAbemaMyList } from '../dist/abema-my-list.js';
+import * as myList from '../dist/abema-my-list.js';
 import { APP_ENTRY } from '../dist/policy.js';
 
 const NOW = 1_800_000_000_000;
@@ -294,6 +294,12 @@ function host(replies = {}) {
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const core = loadCore();
+// My List through the shared core, as the accounts use it.
+const ABEMA_MY_LIST_RESPONSE_LIMIT = 512 * 1024;
+const parseAbemaMyList = body => myList.parseAbemaMyList(core, body);
+const abemaMyListUrl = next => myList.abemaMyListUrl(core, next);
+const abemaMyListRetryAt = (header, now) => myList.abemaMyListRetryAt(core, header, now);
+const myListJsonContentType = type => myList.abemaMyListResponse(core).contentType(type);
 // The renewal plans kept between runs, in memory; `fail` refuses reads or writes.
 function memoryLedger(entries = []) {
   return {
@@ -721,8 +727,10 @@ test('My List needs a validated account; its first page proves access and is the
   assert.equal(view().myList, 'CHECKING');
   await settle();
   assert.equal(view().myList, 'AVAILABLE');
-  assert.deepEqual(window.lists, [{ url: abemaMyListUrl(), response: ABEMA_MY_LIST_RESPONSE }]);
-  assert.deepEqual([ABEMA_MY_LIST_RESPONSE.limit, ABEMA_MY_LIST_RESPONSE.contentType], [ABEMA_MY_LIST_RESPONSE_LIMIT, myListJsonContentType]);
+  assert.deepEqual(window.lists.map(({ url }) => url), [abemaMyListUrl()]);
+  const [{ response }] = window.lists;
+  assert.equal(response.limit, ABEMA_MY_LIST_RESPONSE_LIMIT);
+  assert.deepEqual(['application/json; charset=utf8', 'text/html'].map(response.contentType), [true, false]);
   assert.ok(window.requests.every(request => request.bearer === store.records.get(INSTANCE).bearer));
   // The proof's page is the first browse; its continuation is a single-use token.
   const first = await value.myList(INSTANCE, null);

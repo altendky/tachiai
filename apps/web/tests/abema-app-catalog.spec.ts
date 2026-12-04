@@ -10,7 +10,7 @@ test.beforeEach(async ({ page, baseURL }) => {
       const result = new Response(body, { status, headers });
       Object.defineProperty(result, 'url', { value: 'https://api.abema.io/v1/channels' }); return result;
     };
-    (window as any).channelOwned = { ...api, response, catalogs: [] };
+    (window as any).channelOwned = { ...api, core: await api.loadAbemaChannelCore(), response, catalogs: [] };
   });
 });
 test.afterEach(async ({ page }) => {
@@ -34,9 +34,9 @@ test('public Channels request is fixed and projects metadata without playback or
   expect(JSON.stringify(result)).not.toMatch(/PRIVATE_SENTINEL|connected|entitled|playback/);
 });
 
-test('native channel parser rejects ambiguous JSON, bad identities and unsafe names including ignored Unicode', async ({ page }) => {
+test('the core\'s channel parser rejects ambiguous JSON, bad identities and unsafe names including ignored Unicode', async ({ page }) => {
   expect(await page.evaluate(() => {
-    const parse = (window as any).channelOwned.parseAbemaAppChannels;
+    const own = (window as any).channelOwned, parse = (body: string) => own.parseAbemaAppChannels(own.core, body);
     const body = (id: unknown, name: unknown) => JSON.stringify({ channels: [{ id, name }] });
     const invalid = [body('', 'News'), body('bad id', 'News'), body('a'.repeat(65), 'News'), body(1, 'News'), body('news', ''),
       body('news', ' '.repeat(3)), body('news', 'a'.repeat(161)), body('news', '\nNews'), body('news', 'News\u007f'), body('news', 'News\u200b'), body('news', 'News\u202e'),
@@ -50,9 +50,9 @@ test('native channel parser rejects ambiguous JSON, bad identities and unsafe na
   })).toBe(true);
 });
 
-test('native byte, row, depth and value budgets include all ignored metadata', async ({ page }) => {
+test('the core\'s byte, row, depth and value budgets include all ignored metadata', async ({ page }) => {
   expect(await page.evaluate(() => {
-    const parse = (window as any).channelOwned.parseAbemaAppChannels;
+    const own = (window as any).channelOwned, parse = (body: string) => own.parseAbemaAppChannels(own.core, body);
     const channels = Array.from({ length: 500 }, (_, i) => ({ id: 'channel' + i, name: 'Channel ' + i }));
     if (parse(JSON.stringify({ channels })).length !== 500) return false;
     const prefix = '{"channels":[],"ignored":"', suffix = '"}', exact = prefix + 'a'.repeat(512 * 1024 - prefix.length - suffix.length) + suffix;
@@ -165,7 +165,8 @@ test('HTTP refusal and rate-limit metadata stay closed and never parse a private
         if (error.category !== 'NETWORK_FAILED' || error.httpStatus !== status || String(error).includes('PRIVATE_SENTINEL')) return false;
       }
     }
-    const now = Date.now(), catalog = new own.AbemaAppCatalog(async () => own.response('PRIVATE_SENTINEL', 429, { 'Retry-After': '9999999999999999999' })); own.catalogs.push(catalog);
+    // Android's rule, from the shared core: seconds are believed for at most a day.
+    const now = Date.now(), catalog = new own.AbemaAppCatalog(async () => own.response('PRIVATE_SENTINEL', 429, { 'Retry-After': '999999999999999999' })); own.catalogs.push(catalog);
     try { await catalog.browse({ collection: 'channels' }); return false; } catch (error: any) {
       return error.category === 'RATE_LIMITED' && error.httpStatus === 429 && error.retryAtEpochMs >= now + 86400000 && error.retryAtEpochMs <= Date.now() + 86400000;
     }

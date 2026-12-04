@@ -270,6 +270,15 @@ functions! {
     twitch_validation_response(response);
     twitch_validation_status(status, allow_refresh);
     // Provider responses (#991).
+    abema_channels(body_text) -> Result;
+    abema_collection_continuation_valid(value);
+    abema_collection_title_valid(value);
+    abema_history(body_text) -> Result;
+    abema_json_check(body_text);
+    abema_json_content_type(value);
+    abema_my_list(body_text) -> Result;
+    abema_response_limits();
+    abema_retry_at_ms(retry_after, now_wall_ms);
     twitch_helix_following(status, body) -> Result;
     twitch_helix_limits();
     twitch_helix_retry_at_ms(reset_header, now_wall_ms);

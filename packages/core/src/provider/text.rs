@@ -24,13 +24,33 @@ pub(crate) fn utf16_len(value: &str) -> usize {
     value.encode_utf16().count()
 }
 
-/// Category Cc anywhere, or Cf in the BMP.
-fn forbidden(character: char) -> bool {
+/// Supplementary-plane code points of general category Cf, Unicode 16.0.
+const SUPPLEMENTARY_FORMAT: &[(u32, u32)] = &[
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0001, 0xE0001),
+    (0xE0020, 0xE007F),
+];
+
+fn within(table: &[(u32, u32)], character: char) -> bool {
     let code = u32::from(character);
-    character.is_control()
-        || BMP_FORMAT
-            .iter()
-            .any(|(first, last)| (*first..=*last).contains(&code))
+    table
+        .iter()
+        .any(|(first, last)| (*first..=*last).contains(&code))
+}
+
+/// Category Cc anywhere, or Cf in the BMP: what Android's per-unit checks
+/// find (a supplementary character's surrogate units are neither).
+fn forbidden(character: char) -> bool {
+    character.is_control() || within(BMP_FORMAT, character)
+}
+
+/// General category Cf in any plane, as Android's per-code-point checks find.
+pub(crate) fn is_format(character: char) -> bool {
+    within(BMP_FORMAT, character) || within(SUPPLEMENTARY_FORMAT, character)
 }
 
 /// No control or format character.

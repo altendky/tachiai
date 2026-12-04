@@ -439,6 +439,22 @@ class RoutedHttpsConnectionTest {
         }
     }
 
+    // #271: a first route whose proxy died answers CONNECT with its own 502;
+    // startup walks to the next route, as for a refused connection.
+    @Test fun realChannelsGetWalksPastARouteThatCannotReachTheProvider() {
+        ProxyFixture(originHost = "api.abema.io", connectStatus = 502).use { first ->
+            ProxyFixture(originHost = "api.abema.io", responseBody = channelsJson, responseType = "application/json").use { second ->
+                ChannelStartupNetwork(first, second).use { fixture ->
+                    val result = fixture.prepare() as ProviderStartupResult.Ready
+                    assertEquals(secondRouteId, result.owner.choice.connectionId)
+                    assertEquals(listOf(firstRouteId, secondRouteId), fixture.created.toList())
+                    assertNull(first.originHeaders.get()); assertEquals(1, second.originRequests.get())
+                    assertTrue(fixture.closed[0].get())
+                }
+            }
+        }
+    }
+
     @Test fun realTlsProviderRefusalAndMalformedChannelsNeverReachTheSecondExit() {
         for (mode in 0..2) {
             ProxyFixture(originHost = "api.abema.io", responseBody = if (mode == 2) "not-json" else channelsJson,
@@ -595,14 +611,53 @@ class RoutedHttpsConnectionTest {
             assertNull(connection.failureDiagnostic)
             connection.disconnect()
         }
-        // Other CONNECT statuses (such as the route's 502 dial failure) stay generic.
-        ProxyFixture(connectStatus = 502).use { fixture ->
+        // Other CONNECT statuses the route never sends stay generic.
+        ProxyFixture(connectStatus = 500).use { fixture ->
             val connection = RoutedHttpsConnection(url, fixture.client(), { true })
             val failure = assertThrows(IOException::class.java) { connection.responseCode }
-            assertEquals(ProviderTransportExceptionKind.IO, providerTransportEvidence(failure).exceptionKind)
+            val evidence = providerTransportEvidence(failure)
+            assertEquals(ProviderTransportExceptionKind.IO, evidence.exceptionKind)
+            assertEquals(ProviderTransportFailure.UNKNOWN, evidence.failure); assertFalse(evidence.retryableAvailability)
             assertEquals("Routed HTTPS request failed", failure.message)
             connection.disconnect()
         }
+    }
+
+    // #271: the route's 502 is its own dial failure (a dead proxy, VPN or
+    // network) before any provider answer: connect evidence of route
+    // unavailability, as desktop's dispatcher answer is (D6).
+    @Test fun ownRouteDialFailureIsRouteUnavailabilityEvidence() {
+        ProxyFixture(connectStatus = 502).use { fixture ->
+            val connection = RoutedHttpsConnection(url, fixture.client(), { true })
+            assertTrue(connection.observeFailures { })
+            val failure = assertThrows(IOException::class.java) { connection.responseCode }
+            val diagnostic = checkNotNull(connection.failureDiagnostic)
+            assertEquals(RoutedHttpsFailureCategory.IO, diagnostic.category)
+            assertEquals(RoutedHttpsCallPhase.CONNECT, diagnostic.phase)
+            val evidence = providerTransportEvidence(failure)
+            assertEquals(ProviderTransportFailure.CONNECT, evidence.failure)
+            assertEquals(ProviderTransportPhase.CONNECT, evidence.phase)
+            assertEquals(ProviderTransportOperation.CONNECT, evidence.operation)
+            assertTrue(evidence.proxyPresent); assertFalse(evidence.localCancellationRequested)
+            assertTrue(evidence.retryableAvailability)
+            assertEquals("Routed HTTPS request failed", failure.message); assertNull(failure.cause)
+            assertNull(fixture.originHeaders.get())
+            connection.disconnect()
+        }
+        // The provider's own 502 through a working route is an HTTP response.
+        ProxyFixture(responseStatus = 502).use { fixture ->
+            val connection = RoutedHttpsConnection(url, fixture.client(), { true })
+            assertEquals(502, connection.responseCode)
+            assertNull(connection.failureDiagnostic)
+            connection.disconnect()
+        }
+        // Without our route's proxy, the same text is no route evidence.
+        val direct = RoutedHttpsConnection(url, OkHttpClient.Builder().proxy(Proxy.NO_PROXY).addInterceptor {
+            throw IOException("Unexpected response code for CONNECT: 502")
+        }.build(), { true })
+        val evidence = providerTransportEvidence(assertThrows(IOException::class.java) { direct.responseCode })
+        assertEquals(ProviderTransportFailure.UNKNOWN, evidence.failure); assertFalse(evidence.retryableAvailability)
+        direct.disconnect()
     }
 
     @Test fun boundedAdditionalObserverPreservesTheOriginalObserverAndIsolatesBothFailures() {

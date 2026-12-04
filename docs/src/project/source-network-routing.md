@@ -123,7 +123,13 @@ callers name the refusal too: their transport evidence reports
 `ROUTE_REFUSED` instead of generic I/O, and the failure journal records
 `TRANSPORT_ROUTE_REFUSED`. Coarse failure and retry decisions are unchanged.
 A WebView behind a route sees only its own tunnel error, so the bridge's
-warning is the record there.
+warning is the record there. The bridge's 502 is different: its own dial
+toward the provider host failed (a dead or refusing proxy, VPN or network)
+before any provider answer, so routed HTTPS callers report it as `Connect`
+evidence of route unavailability, as desktop does for its dispatcher's answer
+([D6](core-route-ownership.md#d6-chromium-transport-evidence),
+[#271](https://github.com/altendky/tachiai/issues/271)). A provider's own HTTP
+502 through a working route stays an HTTP response.
 
 On 2026-11-21 on the NVIDIA SHIELD (Android 11, Windscribe Tokyo WireGuard,
 saved ABEMA account):

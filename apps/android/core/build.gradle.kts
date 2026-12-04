@@ -10,6 +10,9 @@ version = "0.1.0"
 
 val repositoryRoot = layout.projectDirectory.dir("../../..")
 val generatedCore = repositoryRoot.dir("build/core")
+// CI builds the core once per run with the same script and places its output
+// in build/core before setting this; every other build runs the script.
+val prebuiltCore = providers.environmentVariable("TACHIAI_PREBUILT_CORE").orNull == "true"
 val prepareCore = tasks.register<Exec>("prepareCore") {
     group = "build"
     description = "Build the pinned Rust library and generate its Kotlin bindings."
@@ -17,6 +20,7 @@ val prepareCore = tasks.register<Exec>("prepareCore") {
     commandLine("bash", repositoryRoot.file("scripts/build-android-core.sh").asFile.absolutePath)
     // Cargo owns dependency/incremental tracking. Always invoke its checked build,
     // so changed or absent native outputs cannot silently reuse stale bindings.
+    enabled = !prebuiltCore
 }
 
 android {

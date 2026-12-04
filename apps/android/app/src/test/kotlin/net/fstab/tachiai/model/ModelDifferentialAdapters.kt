@@ -39,13 +39,11 @@ import net.fstab.tachiai.presentation.SourceRouteMode
 import net.fstab.tachiai.presentation.replayPositionKey
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.presentation.validSourceSetupName
-import net.fstab.tachiai.provider.abema.abemaPublicResourceTitle
 import net.fstab.tachiai.provider.abema.account.AbemaAccountException
 import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
 import net.fstab.tachiai.provider.abema.account.AbemaAccountGrantStore
 import net.fstab.tachiai.provider.abema.account.AbemaAccountStorage
 import net.fstab.tachiai.provider.abema.account.decodedAbemaGrant
-import net.fstab.tachiai.provider.abema.parseAbemaPublicResource
 import net.fstab.tachiai.provider.catalog.CatalogAvailability
 import net.fstab.tachiai.provider.catalog.CatalogEntry
 import net.fstab.tachiai.provider.catalog.CatalogIntent
@@ -55,11 +53,9 @@ import net.fstab.tachiai.provider.twitch.DEVICE_RESPONSE_LIMIT
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogGrantStore
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogPublicInput
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixException
-import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogPublicInput
 import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogToken
 import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogValidation
 import org.json.JSONArray
@@ -246,27 +242,8 @@ internal object ModelDifferentialAdapters {
     }
 
     val all: Map<String, (JSONObject, Any?) -> Compared> = mapOf(
-        // Public links: exact result shape (resource, title) or invalidInput.
-        "links-abema/parse-abema-link.json" to { input, expected ->
-            val entry = parseAbemaPublicResource(input.string("input"))
-            Compared(entry?.let { ok(mapOf("resource" to resourceJson(it.resource), "title" to it.title)) }
-                ?: err(mapOf("kind" to "invalidInput")), expected)
-        },
-        "links-abema/abema-link-title.json" to { input, expected ->
-            val resource = runCatching { resource("abema", input.getJSONObject("resource")) }
-                .getOrElse { if (it is NotApplicable) throw it else null }
-            Compared(resource?.let(::abemaPublicResourceTitle), expected)
-        },
-        "links-twitch/parse-twitch-input.json" to { input, expected ->
-            val actual = try {
-                ok(when (val parsed = parseTwitchCatalogPublicInput(input.string("input"))) {
-                    is TwitchCatalogPublicInput.BroadcasterId -> mapOf("kind" to "broadcasterId", "id" to parsed.id)
-                    is TwitchCatalogPublicInput.Login -> mapOf("kind" to "login", "login" to parsed.login)
-                    is TwitchCatalogPublicInput.VideoId -> mapOf("kind" to "videoId", "id" to parsed.id)
-                })
-            } catch (_: TwitchHelixException) { err(mapOf("kind" to "invalidInput")) }
-            Compared(actual, expected)
-        },
+        // Public links are the shared model's parsers on Android (#991):
+        // there is no separate Kotlin parser left to compare.
         // Text: valid/invalid under the Android rule for that limit.
         "text/text-problem.json" to { input, expected ->
             Compared(textValid(input.string("value"), input.getLong("max")), expected == null)

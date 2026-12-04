@@ -78,7 +78,8 @@ class TwitchLocalVideoImportCatalogTest {
         val fixture = Fixture(); val catalog = TwitchLocalVideoImportCatalog(fixture)
         catalog.capabilities()
         val entries = listOf("https://www.twitch.tv/videos/335921245", "https://twitch.tv/videos/335921245/",
-            " https://WWW.TWITCH.TV:443/videos/335921245 ").map { value(catalog.lookup(it)) }
+            " https://WWW.TWITCH.TV:443/videos/335921245 ", "https://twitch.tv/videos/335921245\n")
+            .map { value(catalog.lookup(it)) }
         assertEquals(1, entries.distinct().size)
         assertEquals(resource("335921245"), entries.first().resource)
         assertEquals("Public Twitch video 335921245 (metadata not checked)", entries.first().title)
@@ -108,7 +109,7 @@ class TwitchLocalVideoImportCatalogTest {
             "https://twitch.tv/videos/0", "https://twitch.tv/videos/0123", "https://twitch.tv/videos/${"9".repeat(33)}",
             "https://twitch.tv/videos/123//", "https://twitch.tv/videos/123/extra", "https://clips.twitch.tv/Fixture",
             "https://twitch.tv/directory", "https://usher.ttvnw.net/api/vod/123.m3u8",
-            "https://twitch.tv/videos/123\n", "https://twitch.tv/videos/123\u200B", "x".repeat(2049))
+            "https://twitch.tv/videos/12\n3", "https://twitch.tv/videos/123\u200B", "x".repeat(2049))
             .forEach { failure(catalog.lookup(it), CatalogFailure.INVALID_INPUT) }
         fixture.assertNoOperations()
         assertEquals("TwitchLocalVideoImportCatalog(redacted)", catalog.toString())

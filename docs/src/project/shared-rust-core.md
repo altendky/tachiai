@@ -28,8 +28,8 @@ On 2026-12-03 the user decided to grow the core so that behavior is defined
 once and each platform keeps only its native UI and effects
 ([#991](https://github.com/altendky/tachiai/issues/991)). Phase 1, the binding
 infrastructure described here, makes adding a shared type or function cheap and
-safe; later phases move data models, decision engines and a shared text catalog
-into the core. The principles for everything that moves in:
+safe; later phases move data models, decision engines and the English for the
+core's own messages into the core. The principles for everything that moves in:
 
 1. **Decisions and data in the core; effects stay native.** Players, DRM,
    WebViews, sockets, route processes, storage, keystore/`safeStorage`,
@@ -53,9 +53,10 @@ into the core. The principles for everything that moves in:
    codes, Shaka errors and Electron details are mapped to neutral categories
    before they reach the core.
 5. **Structured messages.** The core returns a reason plus data (for example
-   `{ kind, routeNames, atMs }`), never user-visible English. Text comes from
-   one shared string catalog generated for each platform; local time
-   formatting stays native.
+   `{ kind, routeNames, atMs }`). The English for its own messages is written
+   once in the core and rendered by each platform, with local times, weekdays,
+   the local day and the decimal separator formatted natively
+   ([core text](#core-text); user decision 2026-12-04).
 6. **Approved differences are capability flags** passed in by the host, never
    per-platform branches inside the core.
 7. **Conformance vectors**: shared input/expected JSON files run by the Rust
@@ -73,13 +74,14 @@ into the core. The principles for everything that moves in:
 | `packages/core-macros` | The `#[export]` attribute that derives the serde form and generates the UniFFI and wasm-bindgen exports | `tachiai-core` and `tachiai-model` |
 | `packages/core-ffi` | Links `tachiai-core` and `tachiai-model` with their `uniffi` features into the `tachiai_core_ffi` shared/static library | Generated Kotlin and Swift bindings |
 | `packages/core-web` | Links `tachiai-core` with its `wasm` feature into the `tachiai_core_web` WebAssembly module, generated as a browser ES module and a Node CommonJS module | The web interface and Electron's main process |
-| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code, as it moves to the model |
+| `packages/model-web` | Links `tachiai-model` with its `wasm` feature into a separate `tachiai_model_web` module, generated the same way, so loading the playback core never loads the model. It is built without the core's exports (in its own Cargo invocation) and its declarations import the core types it names from `tachiai_core_web` beside it | Web and desktop setup code: public links and route import and restore so far |
 | `packages/sync` / `tachiai-sync` | Canonical setup sync schema and merge engine ([design](setup-sync.md)); validates fields with `tachiai-model`'s rules | Platform sync adapters, through bindings added with them |
 | `tools/core-bindgen` | UniFFI generator pinned to the native runtime version | Local builds and CI |
 | `tools/core-exports` | Lists the `#[export]` items from the Rust source and checks every generated binding and the vectors against it | Local builds and CI |
 | `conformance/` | Shared input/expected vectors | Rust, Kotlin and TypeScript test runners |
 | `apps/android/core` / `:core` | Reusable Android library containing Kotlin bindings and native runtime dependencies | Android applications, including `:app` |
-| `apps/desktop/src/core.ts` | Loads the Node module in Electron's main process | ABEMA account renewal (`abema-account.ts`) |
+| `apps/web/src/app-model.ts`, `app-model-loader.ts` | The page's wrapper for the model: loads `tachiai_model_web` on first use, refuses strings that are not well-formed, frees handles | Web and desktop setup code |
+| `apps/desktop/src/core.ts` | Loads the Node modules in Electron's main process | The route manager and ABEMA account renewal (`abema-account.ts`) use the core; the route store uses the model |
 
 The core has no Android, Media3, JVM or JavaScript dependency; UniFFI,
 wasm-bindgen and tsify are optional and only enabled by the binding libraries.
@@ -268,17 +270,15 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
 - Case names say what the case shows; the runners report the file and name of
   each failure.
 - A function returning a structured message may give each case's exact
-  English as `text` (a string, or `null` for no text). The core has no text,
-  so the Rust and binding runners only check that `text` is a string or null;
-  each platform's text test renders `expected` with its own table and compares.
-  Times stay native, so text uses a token clock: `{time:N}` is epoch N as the
-  device's short local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its
-  short weekday, and "another local day" compares UTC days. `{title}` is a
-  title the host adds, and `{reason}` a pair offset message the host wrote
-  itself. Android's checks are `FeedTextConformanceTest` and
-  `TimingTextConformanceTest` in `:app`, which share `:core`'s runner
-  (`apps/android/core/src/conformance`). The shared text catalog (phase 4)
-  replaces these tables.
+  English as `text` (a string, or `null` for no text). The suite's `text`
+  names the core's text function that renders `expected`, or its field named
+  by the suite's `textOf` (`null` or a missing field has no text); further
+  parameters of that function are host text, given as `{parameter}`, such as
+  a waiting program's `{title}`. Each runner renders it with the vectors'
+  fixed formats and compares ([core text](#core-text)). Times stay native,
+  so text uses a token clock: `{time:N}` is epoch N as the device's short
+  local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its short weekday,
+  "another local day" compares UTC days, and tenths use a full stop.
 
 The model's vectors (`conformance/model/`) add:
 
@@ -302,6 +302,51 @@ functions in its own `functions!` table), `ConformanceVectors` in
 generated types, by reflection), and `packages/core-web/tests/conformance.mjs`
 (the browser and Node modules of both crates under Node).
 
+## Core text
+
+The core writes the English for its own messages once (#991; user decision
+2026-12-04): feed failures, recovery actions and waiting panes, route
+startup, Status and pane notices, the viewer's transport and timing notices,
+Mark, the pair offset session's status line and the picker's selection and
+status lines. Each structured message has a text function
+(`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
+English literals in order, with typed holes for what follows the device's
+locale:
+
+| Hole | Rendered natively as |
+| --- | --- |
+| `Time`, `TimeWithSeconds` | Short local time, with seconds |
+| `Weekday` | Short local weekday |
+| `LocalDay` | One of two runs of literals, times and weekdays, chosen by whether the time falls on the local day of "now" ("at 9:30 PM" or "Sat 9:30 PM") |
+| `Tenths` | One fraction digit with the locale's decimal separator and no grouping; the core rounds half up |
+
+Counts and codes are ASCII digits, and the playback clock keeps its fixed
+`h:mm:ss` form, so the core writes both as literals. Host text, such as a
+waiting program's title or a route's name, enters as an argument or a field
+of the message; a pair offset message the host words itself has no core text.
+Each platform has one generic renderer: Android's is `Text.render` in `:core`
+(`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
+locale, and the web's (also the desktop app's) is `renderText` in
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Two web
+lines can show before the core module has loaded (`BEFORE_CORE`: the waiting
+route status and the unreadable-setup line); a test checks they equal the
+core's. The structured messages stay, so hosts still decide on them and the
+vectors still pin them.
+
+The text functions have no vectors of their own: each text-bearing suite
+names its text function, and the Rust runner
+(`packages/core/tests/conformance.rs`), Android's `TextConformanceTest`
+(`:core`) and the Node binding test (`packages/core-web/tests`, through the
+browser and Node modules and the web's renderer) render every case's
+`expected` through it and compare it with `text`. The vectors keep the
+English, so a wording change shows in the cases where it appears. The mixed
+straight and typographic apostrophes are kept as they were.
+
+Only the English moved: there is no catalog file, generator, Android string
+resource or key indirection yet, and UI-only text stays in each platform.
+When translations are wanted, the core's English moves out into a catalog;
+that move is mechanical because the English is already in one place.
+
 ## Feed failures
 
 `packages/core/src/feed` holds the feed-failure engine (#991 phase 3), ported
@@ -310,10 +355,10 @@ from Android's presentation rules with their tests turned into vectors under
 
 | Area | Exports | Android adapter |
 | --- | --- | --- |
-| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names, English text), `PrototypeFeedFailure` |
+| Reasons and records | `FeedFailureReason`, `FeedFailure`, `feed_failure_is_valid` | `PrototypeFailureReason` (same names), `PrototypeFeedFailure` |
 | Which cause wins | `feed_failure_latch_apply` | `PrototypeFeedFailureLatch` |
-| Recovery actions | `feed_recovery_action` | `FeedRecovery.kt` (labels) |
-| Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` | `FeedCore.kt` renders them |
+| Recovery actions | `feed_recovery_action`, `feed_recovery_action_text` | `FeedRecovery.kt` |
+| Messages | `feed_failure_message`, `feed_waiting_message`, `waiting_remaining` and their text functions | Rendered with `Text.render` |
 | Provider startup | `provider_startup_failure_reason`, `provider_startup_feed_failure` | `PrototypeFeedFailure.kt` |
 | Waiting for live shows | `feed_waiting_signal`, `feed_failure_transient_while_waiting`, `feed_failure_rate_limited`, `feed_waiting_apply` | `FeedWaitingState` |
 | Schedule lookups (#560) | `feed_airing_apply` | `FeedAiringLookup` (keeps titles) |
@@ -344,9 +389,8 @@ playback and stops or moves the feeds ([below](#adapter-changes)).
 The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
 reasons and its observed failures onto the core's records and latch,
-`pair.ts` keeps each feed's waiting state, and `feed-text.ts` renders the
-structured messages with `Intl`. Its text test renders every text vector
-(`app-feed-states.spec.ts`).
+`pair.ts` keeps each feed's waiting state, and `feed-pane.ts` shows the
+core's text.
 
 ## Route ownership
 
@@ -428,9 +472,10 @@ the design's `packages/core/tests/vectors/routes`):
 | `chromium-transport.json` | 27 | New (D6 candidates) |
 | `engine-apply.json`, `route-for.json` | 3, 7 | The host-kept state and queries |
 
-`RouteTextConformanceTest` (`:app`) renders the message suites with Android's
-text, including the approved R12 wordings ("The route {name} changed.
-Reconnecting…", "The route {name} was removed. Trying {next}…").
+The message suites' English, including the approved R12 wordings ("The route
+{name} changed. Reconnecting…", "The route {name} was removed. Trying
+{next}…"), is the core's (`route_startup_status_text`,
+`route_status_line_text`, `route_notice_text`).
 
 ### Differential check
 
@@ -526,8 +571,9 @@ changes:
    too; a configured stream gone from its instance's list sends
    `StreamRemoved`. An unchanged route is re-pinned to its instance's new pool
    and the viewer's later preparations and account checks bind to it;
-   `AbemaEpisodePlaybackOwnership` follows the run's owner instead of refusing
-   after any pool change.
+   `AbemaEpisodePlaybackOwnership` and a playing Twitch feed's connection
+   (`TwitchCatalogRunOwner`) follow the run's owner instead of refusing after
+   any pool change.
 
 Not yet checked on a device: a route switch with the debug route fault
 trigger, D3 with two instances on one saved route, and each R12 change while
@@ -633,14 +679,14 @@ those tests assert:
 | Neutral input | `TimingSample` (ready, play requested, playing, a `PlaybackSpeed` category, live/dynamic window, clocks), `FeedSample`, `FeedSide`, `SeekOutcome` | `TimingCore.kt` maps `NativeTimingSnapshot` (Media3 state 3 is `ready`) |
 | Live windows and the 6:00 limit (#618, #895) | `live_rewind_span_ms`, `behind_live_ms`, `live_delay_ms`, `live_delay_room_ms`, `live_delay_exceeded`, `configured_live_start_ms`, `stale_live_resume`, `oldest_resume_plan`, `oldest_resume_notice` | `NativeLiveRewind.kt` |
 | Advance (#660, #707) | `relative_nudge_plan`, `nudge_delay_limited`, `live_forward_room_ms`, `live_forward_exceeded` | `NativeRelativeNudge.kt` |
-| Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` (English in `TimingCore.kt`) |
+| Mark (#973) | `marked_alignment_plan`, `event_marks_apply`, `mark_alignment`, `event_mark_notice` | `NativeMarkedAlignment.kt`, `NativeEventMarks.kt`, `NativePairViewer.kt` |
 | Building delay (#618) | `delay_build_plan`, `delay_build_recorded_ms`, `delay_build_need_ms`, `delay_build_remaining_ms`, `delay_build_countdown` | `NativeDelayBuild.kt` |
 | Skip, Live and Start over (#655, #660, #961) | `pair_skip_plan`, `live_plan`, `replay_start_plan`, `skip_plan_drift`, `behind_live_point_ms`, `live_skip_range` | `NativePairSkip.kt` |
-| Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes, English) |
+| Transport (#655, #660) | `playback_clock`, `transport_position`, `behind_live_position`, `skip_amount`, `viewer_hidden_key`, `viewer_media_skip_ms`, `viewer_scrub_step_ms`, `viewer_tap_apply`, `skip_refusal`, `live_notice` | `ViewerTransport.kt` (key codes) |
 | Replay positions (#655, #747) | `replay_position_key`, `replay_position_keys`, `valid_replay_position_key`, `replay_resume_target_ms`, `remembered_replay_position_ms`, `pair_offset_resume_baseline_ms`, `pair_offset_restores_after_resume`, `start_over_moves_only_replays`, `replay_resume_notice`, `start_over_notice`, `replay_position_saver_apply`, `replay_resume_load_apply` | `ReplayPositions.kt`, `ReplayResumeLoad.kt` |
 | Pair offsets (#897) | `pair_offset_identity`, `pair_offset_orient`, `compare_timeline_evidence`, `pair_offset_clock_point`, `pair_offset_restore_delta_ms`, `pair_offset_retry_apply`, `pair_offset_drift_apply`, `pair_offset_deviation_apply`, `pair_offset_session_apply`, `pair_offset_session_view`, `pair_offset_requested_delta_ms` | `PairOffsetPreference.kt`, `PairOffsetRetryEstimate.kt`, `PairOffsetDriftObserver.kt`, `PairOffsetDeviationGuard.kt`, `PairOffsetSession.kt` |
 | Settling a held move | `settle_tolerance_ms`, `settle_expired`, `target_settled`, `skip_target_settled`, `timing_target_problem`, `buffered_continuation_clock`, `can_continue_buffered`, `delay_build_progress`, `delay_build_restore_shift_ms`, `delay_build_reanchor_target_ms`, `delay_build_resumed` | `NativeMixedPair.kt` |
-| Constants | `timing_constants` | Android's constants, checked equal by `TimingTextConformanceTest` |
+| Constants | `timing_constants` | Android's constants, checked equal by `TimingConstantsTest` |
 
 Pair and timing-anchor tokens cross as host ids (`TokenIds` gives the same
 object the same id), and a pair offset command as an `instance`, so a command
@@ -665,12 +711,11 @@ delay adds only the step.
 The web viewer takes its replay and live transport and remembered replay
 positions from these exports (#956): `viewer-transport.ts` maps players and
 keys into the core's values, `pair.ts` carries out the plans and the saver,
-and `timing-text.ts` renders the English, checked against the vectors' `text`
-by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
+and the viewer shows the core's text. A web host passes `-(2^53 - 1)` for
 `START_OVER_MS`, which is beyond the safe-integer range. Its Advance and Mark
 (#973) take their plans, the marks and the Mark line from the core as well:
 `pair.ts` samples both feeds, dispatches the planned targets and keeps the
-marks' state, and `timing-text.ts` renders the Mark line. Its moved-feed
+marks' state, and the viewer shows the core's Mark line. Its moved-feed
 recovery takes the deviation guard's rules from the core
 (`pair_offset_deviation_apply`, wrapped by `PairOffsetDeviationGuard` in
 `pair-offset.ts` as Android wraps it), and `pair.ts` feeds it both feeds'
@@ -683,8 +728,9 @@ inputs are those of Android's `NativeMarkedAlignmentPlannerTest` and
 `NativeEventMarksTest`, and their results the core's. Android's adapters call
 the same exports, and its existing tests of both pass unchanged. The Mark
 line carries the marked estimate as signed milliseconds (`offset_ms`,
-positive when A is ahead); each platform shows it to one decimal place of a
-second, rounding half up (Android with `String.format("%.1f")`).
+positive when A is ahead); its text rounds it half up to tenths of a second,
+which each platform writes with the locale's decimal separator (Android with
+`String.format("%.1f")`).
 
 ## Picker
 
@@ -698,7 +744,7 @@ ported from Android's selection with its tests turned into vectors under
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | `pickerLegacyTwitchLive` in `AppConfigStore` |
 | Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status` | `PrototypeSourcePicker` (`configuredSelectionMessage`, English) | `PICKER_SELECTION_TEXT`, `pickerStatusLines` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
@@ -731,8 +777,8 @@ ported from Android's selection with its tests turned into vectors under
 Hosts keep their streams, instances, saved selection and storage, and pass
 identities as `CatalogResourceKey` (intents by Android's names, for example
 `COLLECTION`). A ready feed names its stream by index in the streams passed
-in. The vectors' `text` pins Android's English for each reason
-(`PickerTextConformanceTest` in `:app`). The identity grammars catalog
+in. The vectors' `text` pins the core's English for each reason
+(`picker_selection_failure_text`, `picker_status_lines`). The identity grammars catalog
 adapters and imports use (`validAbema*`, `validTwitchCatalogId`) remain
 Kotlin until the phase 2 resource identity moves in. Swapping the primary
 feed is the viewer's layout, not a picker rule, and stays native.
@@ -743,8 +789,7 @@ ready. Its public setup keeps the A/B choices, so every setup write passes
 them through `SetupRead`, as each read does. Each stream's provider is its
 instance's service. The web plays every ABEMA path; episode choice needs the
 episode lister. Watch hands the ready feeds' streams and chosen episodes to
-playback, which checks each feed's path with `picker_playback` again. The
-web's English is checked against the vectors in `app-picker.spec.ts`. Reading
+playback, which checks each feed's path with `picker_playback` again. Reading
 a saved setup drops the former built-in Twitch live entries, which name a
 login, and saves that once; the picker's `SetupRead` then empties a feed that
 chose one. Each platform's store does the dropping. The rule is
@@ -917,8 +962,9 @@ Kotlin/Swift sources, the browser (`web/`) and Node (`node/`) modules and
 The Node modules are CommonJS and load their wasm from a plain path beside
 them, so they also work inside Electron's app archive. `apps/desktop` packages
 them there
-(`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls it from
-main-process code; run `bash scripts/build-web-core.sh` before building the
+(`electron-builder.yml`) and `apps/desktop/tests/core.test.mjs` calls them from
+main-process code, including the model from inside an `app.asar` laid out the
+same way; run `bash scripts/build-web-core.sh` before building the
 desktop app. CI builds them once in the web job and hands them to the desktop
 jobs.
 

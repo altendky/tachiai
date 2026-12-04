@@ -158,7 +158,7 @@ android {
         manifest.srcFile("src/debug/AndroidManifest.xml")
     }
     sourceSets.getByName("testInspect").kotlin.directories += "src/testDebug/kotlin"
-    // :core's vector runner, for checking the English tables against conformance/.
+    // :core's vector runner, for the route engine's differential test.
     sourceSets.getByName("test").kotlin.directories += "../core/src/conformance/kotlin"
 
     compileOptions {

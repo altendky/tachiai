@@ -151,9 +151,49 @@ jobs:
             ${{ steps.go-cache.outputs.modules }}
           key: ${{ steps.go-cache-restore.outputs.cache-primary-key }}
 
+  # The shared Rust core's Android libraries, host library and Kotlin bindings,
+  # built once for every Android job; scripts/build-android-core.sh checks
+  # each library's ABI, page alignment and dependencies.
+  android-core:
+    name: Android / Core library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-shared-key: android-core
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        with:
+          cache: true
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools platforms;android-37.2 build-tools;37.0.0 ndk;30.0.16248370
+
+      - name: Build the core library and its bindings
+        run: bash scripts/build-android-core.sh
+
+      - name: Upload the core library for this run's Android jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-core-build-${{ github.sha }}
+          path: |
+            build/core/native/android
+            build/core/native/host
+            build/core/bindings/kotlin
+            build/core/exports.json
+            build/core/licenses
+          if-no-files-found: error
+          retention-days: 1
+
   android-unit:
     name: Android / Unit tests
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -161,8 +201,6 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-android
-        with:
-          save-rust-cache: "true"
 
       # The shared suite runs once, on debug. Inspect reuses debug's code and
       # tests, and release has no tests of its own. :core runs the shared
@@ -170,22 +208,41 @@ jobs:
       - working-directory: apps/android
         run: ./gradlew --no-daemon :core:testDebugUnitTest :app:testDebugUnitTest
 
+  # Gradle runs at most two workers (gradle.properties), so the app's lint,
+  # and the core's lint with the diagnostic tests, run as parallel jobs.
   android-checks:
-    name: Android / Lint and variant tests
-    needs: routebridge
+    name: Android / ${{ matrix.name }}
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            name: App lint and device test compile
+            save-gradle-cache: "true"
+          - part: core-diagnostic
+            name: Core lint and diagnostic tests
+            save-gradle-cache: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      # This job lints every variant, compiles device tests and runs unit
-      # tests, so its Gradle cache holds the other Android jobs' dependencies.
+      # The app part lints the app with its device and unit test sources and
+      # compiles the device tests, so its Gradle cache holds the other Android
+      # jobs' dependencies. Only it saves the cache.
       - uses: ./.github/actions/setup-android
         with:
-          save-gradle-cache: "true"
+          save-gradle-cache: ${{ matrix.save-gradle-cache }}
 
-      - name: Lint, compile device tests and run diagnostic-only unit tests
+      - name: Lint the app and compile its device tests
+        if: matrix.part == 'app'
+        working-directory: apps/android
+        run: ./gradlew --no-daemon :app:lint :app:compileDebugAndroidTestKotlin
+
+      - name: Lint the core and run diagnostic-only unit tests
+        if: matrix.part == 'core-diagnostic'
         working-directory: apps/android
         run: |
           # Run only the classes under src/testDiagnostic on the diagnostic
@@ -205,7 +262,7 @@ jobs:
           if ((${#task_filters[@]})); then
             task_diagnostic=(:app:testDiagnosticUnitTest "${task_filters[@]}")
           fi
-          ./gradlew --no-daemon lint :app:compileDebugAndroidTestKotlin "${task_diagnostic[@]}"
+          ./gradlew --no-daemon :core:lint "${task_diagnostic[@]}"
 
   # The debug app (the APK published as each pre-release) and its
   # instrumented tests, built once and shared with every job that needs them:
@@ -214,7 +271,7 @@ jobs:
   # shared development key never reaches pull-request jobs.
   android-apks:
     name: Android / APKs
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     outputs:
       version-code: ${{ steps.version.outputs.code }}
@@ -336,7 +393,7 @@ jobs:
 
   android-release:
     name: Android / Release build
-    needs: routebridge
+    needs: [routebridge, android-core]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -467,7 +524,8 @@ jobs:
   prerelease:
     name: Publish pre-release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [android-debug, desktop]
+    # The desktop jobs do not wait for the web tests; publishing does.
+    needs: [android-debug, desktop, web]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -660,6 +718,65 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The interface and the core's Node build for the desktop jobs, built as the
+  # web jobs build them, so the desktop jobs need not wait for the browser
+  # tests. The harness job saves the caches this job restores.
+  web-build:
+    name: Web / Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-shared-key: web
+          cache-save: "false"
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        with:
+          cache: true
+
+      - name: Install fixture packaging prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg build-essential curl xz-utils
+
+      - name: Install the interface's dependencies
+        working-directory: apps/web
+        run: npm ci --ignore-scripts
+
+      - name: Restore owned FFmpeg fixture packager
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: apps/web/build/tools/ffmpeg-8.1
+          key: web-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-web-fixture-ffmpeg.sh') }}
+
+      - name: Build the browser interface
+        working-directory: apps/web
+        run: |
+          npm run prepare:assets
+          npm run build
+
+      # The desktop jobs load this build from the app scheme on each OS.
+      - name: Upload the interface build for the desktop jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: web-interface-${{ github.sha }}
+          path: apps/web/build/dist
+          if-no-files-found: error
+          retention-days: 1
+
+      # The shared core's Node build, for the desktop main process.
+      - name: Upload the core Node module for the desktop jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: core-node-${{ github.sha }}
+          path: build/core/node
+          if-no-files-found: error
+          retention-days: 1
+
   web:
     name: Web / ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -754,26 +871,6 @@ jobs:
         if: matrix.part == 'harness'
         working-directory: apps/web
         run: npm test
-
-      # The desktop jobs load this build from the app scheme on each OS.
-      - name: Upload the interface build for the desktop jobs
-        if: matrix.part == 'harness'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: web-interface-${{ github.sha }}
-          path: apps/web/build/dist
-          if-no-files-found: error
-          retention-days: 1
-
-      # The shared core's Node build, for the desktop main process.
-      - name: Upload the core Node module for the desktop jobs
-        if: matrix.part == 'harness'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: core-node-${{ github.sha }}
-          path: build/core/node
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Test local browser manifest CORS and owned snapshot cleanup
         if: matrix.part == 'abema'
@@ -950,21 +1047,34 @@ jobs:
 
   desktop:
     name: Desktop / ${{ matrix.name }}
-    needs: [web, native-sources, windows-natives]
+    needs: [web-build, native-sources, windows-natives]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        # Linux tests its shell and packages in parallel jobs; macOS and
+        # Windows do both in one.
         include:
           - os: ubuntu-latest
             name: Linux
             native: linux-x86_64
+            shell-tests: true
+            package: false
+          - os: ubuntu-latest
+            name: Linux packages
+            native: linux-x86_64
+            shell-tests: false
+            package: true
           - os: macos-latest
             name: macOS
             native: darwin-arm64
+            shell-tests: true
+            package: true
           - os: windows-latest
             name: Windows
             native: windows-x86_64
+            shell-tests: true
+            package: true
     defaults:
       run:
         shell: bash
@@ -1017,7 +1127,7 @@ jobs:
 
       # OpenVPN and OpenConnect (#862): Linux builds in the pinned
       # manylinux_2_28 container, macOS on the runner, and each is tested
-      # there. Only main saves the cache.
+      # there. Only main saves the cache, from the shell-test job.
       - name: Restore native route builds
         if: matrix.native && runner.os != 'Windows'
         id: desktop-native
@@ -1043,14 +1153,16 @@ jobs:
         if: matrix.native && runner.os == 'macOS'
         run: brew install gpatch
 
+      # The Linux packages job packages the same build and runs its smoke
+      # tests; the Linux shell-test job runs the native route engine tests.
       - name: Build and test the native route sidecar
         if: matrix.native && runner.os != 'Windows'
         env:
-          TACHIAI_NATIVE_TESTS: "1"
+          TACHIAI_NATIVE_TESTS: ${{ matrix.shell-tests && '1' || '' }}
         run: bash scripts/build-desktop-natives.sh ${{ matrix.native }}
 
       - name: Save native route builds
-        if: matrix.native && runner.os != 'Windows' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
+        if: matrix.native && runner.os != 'Windows' && matrix.shell-tests && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.desktop-native.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -1081,16 +1193,27 @@ jobs:
       # The route tests run the route sidecar and dispatcher built here, and the
       # native sidecar built or downloaded above.
       - name: Test the desktop shell
+        if: matrix.shell-tests
         working-directory: apps/desktop
         run: |
           npm ci
           npm run build:sidecar
           npm test
 
+      # The packaging inputs the shell tests build where they run.
+      - name: Build the desktop shell
+        if: matrix.package && !matrix.shell-tests
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build:sidecar
+          npm run build
+
       # Every run packages this OS's installer, so packaging breakage shows on
       # pull requests. Only pushes to main publish it, beside the APK, under
       # the same pre-release version.
       - name: Package the desktop installer
+        if: matrix.package
         working-directory: apps/desktop
         env:
           # macOS signs ad hoc (no certificate or secret), so pull requests
@@ -1100,7 +1223,7 @@ jobs:
 
       # appstreamcli validates the packages' AppStream metadata (#880).
       - name: Install the AppStream validator
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.package
         run: sudo apt-get install --yes --no-install-recommends appstream
 
       # The deb and rpm (#873): install them, upgrade through a local signed
@@ -1108,12 +1231,13 @@ jobs:
       # with Chromium's namespace sandbox under Ubuntu's AppArmor restriction,
       # and that both carry their AppStream metadata and licenses (#880).
       - name: Test the Linux packages
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.package
         run: bash scripts/tests/linux-packages.sh apps/desktop
 
       # A flat artifact: the installer, its update metadata and, where this OS
       # ships native route libraries, their corresponding source.
       - name: Stage the desktop installer
+        if: matrix.package
         run: |
           mkdir -p "$RUNNER_TEMP/desktop-installer"
           cp apps/desktop/build/installers/tachiai-* apps/desktop/build/installers/latest*.yml "$RUNNER_TEMP/desktop-installer/"
@@ -1122,6 +1246,7 @@ jobs:
           fi
 
       - name: Upload the desktop installer
+        if: matrix.package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-installer-${{ runner.os }}-${{ github.sha }}
@@ -1133,7 +1258,7 @@ jobs:
   all:
     name: all
     if: ${{ !cancelled() }}
-    needs: [mise, repository, routebridge, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web, native-sources, windows-natives, desktop]
+    needs: [mise, repository, routebridge, android-core, android-unit, android-checks, android-apks, android-device, android-release, android-debug, core, web-build, web, native-sources, windows-natives, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

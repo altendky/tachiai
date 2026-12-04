@@ -4,6 +4,7 @@ import net.fstab.tachiai.core.FeedFailure
 import net.fstab.tachiai.core.OwnerRead
 import net.fstab.tachiai.core.RouteAnswer
 import net.fstab.tachiai.core.RouteCandidate
+import net.fstab.tachiai.core.RouteChoice
 import net.fstab.tachiai.core.RouteEffect
 import net.fstab.tachiai.core.RouteEngineState
 import net.fstab.tachiai.core.RouteEvent
@@ -20,6 +21,9 @@ import net.fstab.tachiai.platform.network.ProviderStartupFailure
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
 import net.fstab.tachiai.presentation.toPrototype
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.routeNoticeText
+import net.fstab.tachiai.core.routeStatusLineText
 
 // One viewer's playback run in the process's route engine (#991 steps 5-6):
 // its plan and holds (R5, R6), automatic route recovery (R7-R10) and
@@ -150,6 +154,21 @@ internal class ViewerRouteRun(
     override fun toString() = "ViewerRouteRun(status only)"
 }
 
+// R6, R12: whether a playing feed's owner-bound operation (an ABEMA media
+// request, a Twitch feed's connection) may continue: true while the run still
+// plays the slot through this route (choice and configuration), false once it
+// does not or the settings cannot be read, null for a cancelled read. Each
+// check first passes a fresh settings read to the run, so a changed or removed
+// route starts its switch before the operation is refused. Worker only.
+internal fun ViewerRouteRun.ownerCheck(slot: Int, instanceId: String, choice: RouteChoice, configuration: String,
+    read: () -> OwnerRead): () -> Boolean? = {
+    when (observeSettings(read)) {
+        OwnerRead.Cancelled -> null
+        OwnerRead.Failed -> false
+        else -> owner(instanceId)?.let { it.choice == choice && it.configuration == configuration } == true && !moving(slot)
+    }
+}
+
 // A feed failure the engine decided, as the viewer's record. A startup
 // refusal keeps Android's own rejection when the viewer knows it, for its
 // transport diagnostics.
@@ -159,9 +178,9 @@ internal fun FeedFailure.toPrototype(startup: ProviderStartupRejection? = null):
             startup?.takeIf { it.reason.name == reason.name } ?: ProviderStartupRejection(ProviderStartupFailure.valueOf(reason.name))
         })
 
-// The engine's status line and pane for a feed, in Android's English.
+// The engine's status line and pane for a feed, in the core's English.
 internal fun RouteAnswer.Feed?.statusText(): String? = this?.status?.let(::viewerRouteStatusLine)
 internal fun RouteAnswer.Feed?.paneText(): String? = this?.pane?.let(::viewerRouteNotice)
 
-private fun viewerRouteStatusLine(line: RouteStatusLine): String? = net.fstab.tachiai.presentation.routeStatusLineText(line)
-private fun viewerRouteNotice(notice: RouteNotice): String = net.fstab.tachiai.presentation.routeNoticeText(notice)
+private fun viewerRouteStatusLine(line: RouteStatusLine): String? = routeStatusLineText(line).render()
+private fun viewerRouteNotice(notice: RouteNotice): String = routeNoticeText(notice).render()

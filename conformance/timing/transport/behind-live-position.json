@@ -1,5 +1,6 @@
 {
   "function": "behind_live_position",
+  "text": "transport_position_text",
   "description": "A live feed's distance behind its live point, as the position row shows it. From the Android tests: ViewerTransportTest.",
   "cases": [
     {

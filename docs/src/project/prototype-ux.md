@@ -1299,9 +1299,9 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   it move. Authentication, entitlement, provider denials, any HTTP response,
   TLS, DRM, policy and unsafe cleanup never change the route. A paused or held
   viewer starts no switch, as with other automatic recovery. This applies to
-  every provider: a Twitch validation or access request that fails before any
-  Twitch response with that evidence is a retryable network failure with
-  **Retry**, as ABEMA's preparation failures are.
+  every provider: a Twitch validation, channel lookup or access request that
+  fails before any Twitch response with that evidence is a retryable network
+  failure with **Retry**, as ABEMA's preparation failures are.
 - **Scope.** Every feed of the same provider on the failed route moves together
   to the same next route; feeds on another route or provider keep playing.
   Feeds share a route when they use the same saved route, or System network,

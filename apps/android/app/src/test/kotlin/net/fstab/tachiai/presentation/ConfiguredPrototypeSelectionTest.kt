@@ -517,4 +517,11 @@ class ConfiguredPrototypeSelectionTest {
         assertEquals(listOf(source, source), pair.sourceSlots)
         assertEquals(pair.selection.slots, pair.selection.feeds)
     }
+
+    @Test fun androidsReasonsAreTheCores() {
+        assertEquals(net.fstab.tachiai.core.PickerSelectionFailure.entries.map { it.name },
+            ConfiguredPrototypeSelectionFailure.entries.map { it.name })
+        assertEquals("Choose at least one configured stream before opening the viewer.",
+            net.fstab.tachiai.feature.presentation.configuredSelectionMessage(ConfiguredPrototypeSelectionFailure.MISSING_CHOICE))
+    }
 }

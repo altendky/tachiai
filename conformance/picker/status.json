@@ -1,5 +1,6 @@
 {
   "function": "picker_status",
+  "text": "picker_status_lines",
   "description": "Whether Watch is enabled and what the picker shows below its feeds, with Android's English, lines joined by a newline (PrototypeSourcePicker).",
   "cases": [
     {

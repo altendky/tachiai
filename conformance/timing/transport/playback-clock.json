@@ -1,5 +1,6 @@
 {
   "function": "playback_clock",
+  "text": "playback_clock_text",
   "description": "A playback time in whole seconds. From the Android tests: ReplayPositionsTest, ViewerTransportTest.",
   "cases": [
     {

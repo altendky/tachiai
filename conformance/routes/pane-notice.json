@@ -1,5 +1,6 @@
 {
   "function": "route_pane_notice",
+  "text": "route_notice_text",
   "description": "The pane during a route switch (routeSwitchMessage, FeedRouteRecoveryTest) and the approved configuration-change wordings of 2026-12-03 (R12). `text` is the English; Android renders the R12 wordings from its adapter change.",
   "cases": [
     {

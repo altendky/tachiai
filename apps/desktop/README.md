@@ -318,10 +318,11 @@ npm start --prefix apps/desktop
 `route-dispatcher` commands (Go, from `apps/android/routebridge`) into
 `apps/desktop/build/`, with `.exe` names on Windows.
 
-The main process loads the shared Rust core's Node module (`src/core.ts`),
-which `bash scripts/build-web-core.sh` writes to `build/core/node`; the app,
-its unit tests and installers need it. Main's route manager runs the core's
-route engine on it.
+The main process loads the shared Rust core's Node modules
+(`src/core.ts`), which `bash scripts/build-web-core.sh` writes to
+`build/core/node`; the app, its unit tests and installers need them. Main's
+route manager runs the core's route engine on the playback core's module; the
+data model's module parses and restores saved routes.
 
 On Windows the package scripts need bash. Install Git for Windows and run
 npm's scripts with its bash:

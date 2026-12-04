@@ -1,5 +1,6 @@
 {
   "function": "route_startup_status",
+  "text": "route_startup_status_text",
   "description": "A provider page's startup status line for each phase (providerStartupStatus). `text` is Android's English.",
   "cases": [
     {

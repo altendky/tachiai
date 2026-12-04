@@ -1,5 +1,6 @@
 {
   "function": "feed_waiting_message",
+  "text": "feed_waiting_text",
   "description": "A waiting feed's structured pane text and its English (FeedWaitingMessageTest). The text runner formats `{time:N}` as epoch N in the device's local short time, `{weekday:N}` as its short weekday, and decides \"another local day\" against nowEpochMs; vectors use a UTC test clock. `{title}` is the program title the host adds.",
   "cases": [
     {

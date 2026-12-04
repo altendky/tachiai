@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
 import { saveStreams, SAVED_STREAMS, withSavedStreams } from './app-saved-streams';
-import { PICKER_SELECTION_TEXT, pickerStatusLines, type PickerSelectionFailure, type PickerStatus } from '../src/app-picker';
-import { loadSuites } from '../../../packages/core-web/tests/conformance.mjs';
 
 // The picker's selection, Watch gating, startup and recovery states match
 // Android's PrototypeSourcePicker and PrototypeActivity (#967). Its rules are
@@ -37,20 +34,6 @@ async function bootFake(page: Page, options: { change?: string; desktopRestart?:
   await expect(page.locator('#app-source-list input')).toHaveCount(options.inputs ?? 12);
 }
 const drive = (page: Page, run: string) => page.evaluate(run);
-
-test('the web renders every picker text vector exactly', async () => {
-  const suites = await loadSuites(fileURLToPath(new URL('../../../conformance/picker', import.meta.url))) as
-    { file: string; function: string; cases: { name: string; expected: any; text: string | null }[] }[];
-  const cases = (name: string) => suites.find(suite => suite.function === name)!.cases;
-  const selected = cases('picker_selection'), statuses = cases('picker_status');
-  expect(selected.length).toBeGreaterThan(100); expect(statuses.length).toBeGreaterThan(5);
-  for (const testCase of selected) expect(testCase.expected.kind === 'failed' ?
-    PICKER_SELECTION_TEXT[testCase.expected.reason as PickerSelectionFailure] : null, testCase.name).toBe(testCase.text);
-  for (const testCase of statuses) expect(pickerStatusLines(testCase.expected as PickerStatus).join('\n') || null, testCase.name).toBe(testCase.text);
-  // Every reason has its text in the vectors.
-  expect(new Set(selected.flatMap(testCase => testCase.expected.kind === 'failed' ? [testCase.expected.reason] : [])))
-    .toEqual(new Set(Object.keys(PICKER_SELECTION_TEXT)));
-});
 
 test('a saved Twitch login channel cannot play, as on Android; an offline one is unavailable first', async ({ page }) => {
   // A login channel that is not a built-in entry stays listed, as on Android.

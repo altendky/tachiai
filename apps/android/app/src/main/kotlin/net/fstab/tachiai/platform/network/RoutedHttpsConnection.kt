@@ -270,8 +270,14 @@ internal class RoutedHttpsConnection(
         // Our route's CONNECT refusal keeps its coarse UNKNOWN failure (and so
         // existing retry decisions) but is named in diagnostics and messages.
         val routeRefused = !cancelled && usingProxy() && isRouteConnectRefusal(error)
+        // Our route's 502 is its own failed dial (a dead proxy, VPN or
+        // network): connect evidence of route unavailability (#271), as
+        // desktop's dispatcher answer is (D6). Its exception kind stays I/O.
+        val routeUnavailable = !cancelled && usingProxy() && isRouteConnectUnavailable(error)
         val classified = providerTransportEvidence(error).let {
-            if (routeRefused) it.copy(exceptionKind = ProviderTransportExceptionKind.ROUTE_REFUSED) else it
+            if (routeRefused) it.copy(exceptionKind = ProviderTransportExceptionKind.ROUTE_REFUSED)
+            else if (routeUnavailable) it.copy(failure = ProviderTransportFailure.CONNECT, phase = ProviderTransportPhase.CONNECT)
+            else it
         }
         val base = if (cancelled) ProviderTransportEvidence(ProviderTransportFailure.CANCELLED, observedPhase, true)
             else if (setupExpired) ProviderTransportEvidence(ProviderTransportFailure.TIMEOUT, observedPhase)

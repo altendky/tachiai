@@ -9,8 +9,8 @@ import { AbemaAppCatalog, AbemaAppChannelError, type AbemaAppChannelQuery } from
 import { AbemaAppSeriesCatalog, abemaAppSeriesParent } from './abema-app-series';
 import { localPublicLink } from './app-public-links';
 import type { AppRouteAdmission, AppRoutes } from './app-route-run';
-import { routeStartupStatusText } from './app-route-text';
-import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
+import { BEFORE_CORE, renderText } from './core-text';
+import type { ProviderStartupFailure, RouteStartupPhase, RouteStartupProgress, RouteStartupStatus, RouteTransportEvidence } from '../../../build/core/web/tachiai_core_web.js';
 
 const messages = {
   disconnected: 'Not connected', restoring: 'Reading saved Twitch account…', requesting: 'Requesting Twitch activation…',
@@ -30,7 +30,8 @@ function status(value: TwitchAppAccountObservation) {
 // The shared core's startup status (route_startup_status), as Android's
 // providerStartupStatus reads it, and whether a rejection may try the next
 // route (startup_rejection_retryable).
-type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'startupRejectionRetryable'>;
+type StartupCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'routeStartupStatus' | 'routeStartupStatusText' |
+  'startupRejectionRetryable'>;
 let loadingCore: Promise<StartupCore> | undefined;
 function loadStartupCore(): Promise<StartupCore> {
   const loading = loadingCore ??= (async () => {
@@ -330,10 +331,12 @@ export class BrowserAppAccounts implements AppAccounts {
   connectionStatus(provider: AppProvider) {
     const count = provider.routes.length;
     if (!count) return 'Choose a route';
-    const core = this.core, waiting = routeStartupStatusText({ kind: 'waitingForRoute' });
-    if (!this.admitted || !core) return waiting;
+    const core = this.core;
+    if (!core) return BEFORE_CORE.waitingForRoute;
+    const status = (value: RouteStartupStatus) => renderText(core.routeStartupStatusText(value)), waiting = status({ kind: 'waitingForRoute' });
+    if (!this.admitted) return waiting;
     const line = (progress: Partial<RouteStartupProgress> & Pick<RouteStartupProgress, 'phase'>) =>
-      routeStartupStatusText(core.routeStartupStatus({ ordinal: 0, count, route: null, failure: null, exhausted: false, ...progress }));
+      status(core.routeStartupStatus({ ordinal: 0, count, route: null, failure: null, exhausted: false, ...progress }));
     // A browser runs no saved route, so its walk skips every route but a
     // configured System network (D4): without one, none could be tried.
     if (!this.configured(provider)) return line({ phase: 'failed', failure: 'configurationUnavailable', exhausted: true });
@@ -342,7 +345,7 @@ export class BrowserAppAccounts implements AppAccounts {
       // Main walks on from the instance's next route: its walk's line, once
       // that walk has begun; until then, the route whose read just failed.
       const walk = routes?.walk?.(provider.service);
-      return walk && walk.instanceId === provider.id && walk.progress > moving.after ? routeStartupStatusText(walk.status)
+      return walk && walk.instanceId === provider.id && walk.progress > moving.after ? status(walk.status)
         : line({ phase: 'trying', ordinal: moving.ordinal, route: moving.name });
     }
     let ordinal: number, name: RouteStartupProgress['route'];
@@ -358,7 +361,7 @@ export class BrowserAppAccounts implements AppAccounts {
       // every instance of the provider.
       const walk = routes.walk?.(provider.service);
       return walk && (walk.instanceId === provider.id || walk.status.kind === 'allFailed' || walk.status.kind === 'stopped')
-        ? routeStartupStatusText(walk.status) : waiting;
+        ? status(walk.status) : waiting;
     } else { ordinal = provider.routes.indexOf('system') + 1; name = { kind: 'systemNetwork' }; }
     let read: StartupRead;
     if (provider.service === 'abema') {
@@ -428,7 +431,7 @@ export class BrowserAppAccounts implements AppAccounts {
   }
   async lookup(provider: AppProvider, input: string, signal: AbortSignal) {
     if (provider.service === 'abema') {
-      const local = localPublicLink('abema', input);
+      const local = await localPublicLink('abema', input);
       if (local && local.resource.intent !== 'CHANNEL') return local;
       return this.publicAbema(provider, catalog => catalog.lookup(input, signal));
     }

@@ -14,7 +14,7 @@ import { AbemaProviderFrame } from './abema-provider-frame';
 import { failureObservation, PlaybackFailureError, type PlaybackFailure } from './playback-failure';
 import { coreFailure, engineFailure, type AppRouteRun, type AppRoutes } from './app-route-run';
 import { PageAppRoutes } from './app-route-page';
-import { routeNoticeText, routeStatusLineText } from './app-route-text';
+import { renderText } from './core-text';
 import type { PlayerSession, TimingCore } from './player';
 import type { Side } from './pair';
 import { PairOffsetIdentity, type PairOffsetFeed, type PairOffsetStore } from './pair-offset';
@@ -214,7 +214,7 @@ export class BrowserAppPlayback implements AppPlayback {
       qualityStore: store,
       // Status names each feed's route (#732): the route engine's line, which
       // follows the feed through its startup walk and any switch.
-      routeName: id => { const status = engineView(id)?.status; return status ? routeStatusLineText(status) : undefined; },
+      routeName: id => { const status = engineView(id)?.status; return status ? renderText(core.routeStatusLineText(status)) : undefined; },
       ...(this.offsets ? { pairOffsets: { store: this.offsets, identity: selected => {
         const feed = (id: string): PairOffsetFeed => {
           const source = catalogue.get(id);
@@ -234,7 +234,7 @@ export class BrowserAppPlayback implements AppPlayback {
       // An account that is missing or no longer current fails its own feed.
       lifecycle: { canWatch: () => current(), retire },
       // Each feed's pane during a route switch.
-      routes: { pane: id => { const pane = engineView(id)?.pane; return pane ? routeNoticeText(pane) : undefined; } },
+      routes: { pane: id => { const pane = engineView(id)?.pane; return pane ? renderText(core.routeNoticeText(pane)) : undefined; } },
       factory: (publicSource, core, changed) => {
         timing = core;
         const source = catalogue.get(publicSource.id), account = source && accountOwners.get(source.instanceId), entry = routed.get(publicSource.id);
@@ -302,7 +302,7 @@ export class BrowserAppPlayback implements AppPlayback {
           break;
         case 'retryFeeds': for (const feed of effect.feeds) { const entry = byFeed(feed); if (entry) viewer.retry(entry.side); } break;
         // "Now using Tokyo 2" once a moved feed plays again, as Android's announce.
-        case 'notice': if (effect.notice.kind === 'nowUsing') viewer.announce(routeNoticeText(effect.notice)); break;
+        case 'notice': if (effect.notice.kind === 'nowUsing') viewer.announce(renderText(core.routeNoticeText(effect.notice))); break;
         case 'stopViewer': void viewer.stop().catch(() => {}); break;
       }
       viewer.refresh();

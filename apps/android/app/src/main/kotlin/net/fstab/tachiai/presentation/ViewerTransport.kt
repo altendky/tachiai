@@ -2,13 +2,8 @@ package net.fstab.tachiai.presentation
 
 import android.view.KeyEvent
 import net.fstab.tachiai.core.HiddenKeyAction
-import net.fstab.tachiai.core.LiveNotice
 import net.fstab.tachiai.core.MediaKey
-import net.fstab.tachiai.core.OutsideFeeds
-import net.fstab.tachiai.core.PlaybackClock
 import net.fstab.tachiai.core.RemoteKey
-import net.fstab.tachiai.core.SkipAmount
-import net.fstab.tachiai.core.SkipRefusal
 import net.fstab.tachiai.core.TransportPosition
 import net.fstab.tachiai.core.ViewerTapEvent
 import net.fstab.tachiai.core.ViewerTapState
@@ -25,6 +20,13 @@ import net.fstab.tachiai.core.viewerTapApply
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.core
+import net.fstab.tachiai.core.liveNoticeText
+import net.fstab.tachiai.core.playbackClockText
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.skipAmountText
+import net.fstab.tachiai.core.skipRefusalText
+import net.fstab.tachiai.core.transportPositionDescription
+import net.fstab.tachiai.core.transportPositionText
 
 // Replay navigation (#655 part 1), also on live feeds (#660): on-screen skips
 // of 10 s and 1 min, remote and gesture skips of 10 s, and a scrub bar.
@@ -42,58 +44,30 @@ internal object ViewerTransportSteps {
 }
 
 // h:mm:ss, or m:ss while the total is under an hour. Negative values show 0.
-internal fun formatPlaybackTime(ms: Long, totalMs: Long = ms): String = playbackClockText(playbackClock(ms, totalMs))
-
-internal fun playbackClockText(clock: PlaybackClock): String =
-    if (clock.withHours) "${clock.hours}:${pad(clock.minutes)}:${pad(clock.seconds)}"
-    else "${clock.minutes}:${pad(clock.seconds)}"
-
-private fun pad(value: Long) = value.toString().padStart(2, '0')
+internal fun formatPlaybackTime(ms: Long, totalMs: Long = ms): String = playbackClockText(playbackClock(ms, totalMs)).render()
 
 internal fun formatPlaybackPosition(positionMs: Long, durationMs: Long): String =
-    "${formatPlaybackTime(positionMs, durationMs)} / ${formatPlaybackTime(durationMs, durationMs)}"
+    transportPositionText(TransportPosition.Replay(positionMs, durationMs)).render()
 
 // A live feed's distance behind its live point: "−1:35" (h:mm:ss from an
 // hour), or "LIVE" within 3 s of it (#660). The margin absorbs a feed started
 // at the window's default position, which the player snaps to the start of a
 // segment, slightly behind its live point.
-internal fun formatBehindLive(behindMs: Long): String = transportPositionText(behindLivePosition(behindMs))
+internal fun formatBehindLive(behindMs: Long): String = transportPositionText(behindLivePosition(behindMs)).render()
 
 // The position row's time. On a replay the scrub bar spans 0 to the duration;
 // on a live feed it spans the oldest available point to the live point, so
 // spanMs is the live point and the position reads as the distance behind it.
 internal fun formatTransportPosition(positionMs: Long, spanMs: Long, live: Boolean): String =
-    transportPositionText(transportPosition(positionMs, spanMs, live))
-
-internal fun transportPositionText(position: TransportPosition): String = when (position) {
-    is TransportPosition.Replay -> formatPlaybackPosition(position.positionMs, position.spanMs)
-    is TransportPosition.BehindLive -> "−${formatPlaybackTime(position.behindMs)}"
-    is TransportPosition.Live -> "LIVE"
-}
+    transportPositionText(transportPosition(positionMs, spanMs, live)).render()
 
 // The same position for screen readers: "2:14:05 of 4:45:00", "1:35 behind
 // live" or "Live".
 internal fun describeTransportPosition(positionMs: Long, spanMs: Long, live: Boolean): String =
-    transportPositionDescription(transportPosition(positionMs, spanMs, live))
-
-internal fun transportPositionDescription(position: TransportPosition): String = when (position) {
-    is TransportPosition.Replay ->
-        "${formatPlaybackTime(position.positionMs, position.spanMs)} of ${formatPlaybackTime(position.spanMs, position.spanMs)}"
-    is TransportPosition.BehindLive -> "${formatPlaybackTime(position.behindMs)} behind live"
-    is TransportPosition.Live -> "Live"
-}
+    transportPositionDescription(transportPosition(positionMs, spanMs, live)).render()
 
 // "+10 s", "−1 min", "+1 min 30 s".
-internal fun formatSkipAmount(deltaMs: Long): String = skipAmountText(skipAmount(deltaMs))
-
-internal fun skipAmountText(amount: SkipAmount): String {
-    val sign = if (amount.backward) "−" else "+"
-    return sign + when {
-        amount.minutes == 0L -> "${amount.seconds} s"
-        amount.seconds == 0L -> "${amount.minutes} min"
-        else -> "${amount.minutes} min ${amount.seconds} s"
-    }
-}
+internal fun formatSkipAmount(deltaMs: Long): String = skipAmountText(skipAmount(deltaMs)).render()
 
 internal enum class ViewerHiddenKey { SKIP_BACK, SKIP_FORWARD, REVEAL, REVEAL_ON_PLAY }
 
@@ -164,46 +138,11 @@ internal class ViewerTapGesture(windowMs: Long) {
 internal fun viewerSkipRefusal(plan: NativePairSkipPlan, forward: Boolean, pair: Boolean, live: Boolean = false): String? {
     if (plan.outcome != NativeSeekOutcome.REQUESTED && plan.outcome != NativeSeekOutcome.CLAMPED)
         plan.reason?.let { return "$it; neither feed moved." } // A pair's refusal after holding (#660).
-    return skipRefusal(plan.core(), forward, pair, live)?.let(::skipRefusalText)
-}
-
-internal fun skipRefusalText(refusal: SkipRefusal): String = when (refusal) {
-    is SkipRefusal.Live -> refusal.feed?.let { "${it.name} is live; neither feed moved." } ?: "Already live."
-    is SkipRefusal.AtEnd -> refusal.feed?.let { "${it.name} is at its end; neither feed moved." } ?: "At the end."
-    is SkipRefusal.AtStart -> refusal.feed?.let { "${it.name} is at its start; neither feed moved." } ?: "At the start."
-    is SkipRefusal.Advertisement -> refusal.feed?.let { "Skipping waits for ${it.name}'s advertisement; neither feed moved." }
-        ?: "Skipping waits for the advertisement to finish."
-    is SkipRefusal.CannotSkip -> refusal.feed?.let { "${it.name} can't skip, so neither feed moved." } ?: "This feed can't skip."
-    // A feed outside its window (#660): name it and what brings it back.
-    is SkipRefusal.OutsideWindow -> {
-        val feed = refusal.feed?.name
-        when {
-            refusal.backToLive && feed != null -> "$feed is outside its window; use Back to live $feed in ⋯ More."
-            refusal.backToLive -> "The feed is outside its window; use Back to live in ⋯ More."
-            feed != null -> "$feed is outside its window; neither feed moved. Live brings it back."
-            else -> "The feed is outside its window. Live brings it back."
-        }
-    }
-    is SkipRefusal.Unavailable -> refusal.feed?.let { "Skipping waits for ${it.name}; neither feed moved." }
-        ?: "Skipping is unavailable right now."
+    return skipRefusal(plan.core(), forward, pair, live)?.let { skipRefusalText(it).render() }
 }
 
 // Live's notice when it brought a feed back from outside its window (#660):
 // whether the pair kept its offset. Null for an ordinary move to live, which
 // the position row shows.
 internal fun viewerLiveNotice(plan: NativePairSkipPlan, pair: Boolean): String? =
-    liveNotice(plan.core(), pair)?.let(::liveNoticeText)
-
-internal fun liveNoticeText(notice: LiveNotice): String {
-    fun subject(outside: OutsideFeeds) = when (outside) {
-        is OutsideFeeds.Unnamed -> "A feed was outside its window"
-        is OutsideFeeds.Side -> "${outside.side.name} was outside its window"
-        is OutsideFeeds.Both -> "Both feeds were outside their windows"
-    }
-    return when (notice) {
-        is LiveNotice.EachReturned -> "${subject(notice.outside)}, so each feed returned to live; the offset was not kept."
-        is LiveNotice.MovedTogether ->
-            "${subject(notice.outside)}; both feeds moved forward to live together, keeping the offset."
-        is LiveNotice.FeedReturned -> "The feed was outside its window; it returned to live."
-    }
-}
+    liveNotice(plan.core(), pair)?.let { liveNoticeText(it).render() }

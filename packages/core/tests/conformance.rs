@@ -123,6 +123,7 @@ functions! {
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
     startup_rejection_retryable(rejection);
+    twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
     picker_legacy_twitch_live(instance, stream, resource);
@@ -266,6 +267,120 @@ fn camel_case(snake: &str) -> String {
     result
 }
 
+/// A suite's `text` function renders each case's `expected` value, or its
+/// field named by the suite's `textOf`, as English; `null` or a missing field
+/// has no text. Further parameters are host-supplied text, given as
+/// `{parameter}`, as the vectors write it.
+macro_rules! texts {
+    ($($name:ident($value:ty $(, $host:ident)*);)*) => {
+        const TEXT_FUNCTIONS: &[&str] = &[$(stringify!($name)),*];
+
+        fn text_of(function: &str, expected: &Value) -> Result<Option<String>, String> {
+            match function {
+                $(stringify!($name) => {
+                    if expected.is_null() {
+                        return Ok(None);
+                    }
+                    let value: $value = serde_json::from_value(expected.clone())
+                        .map_err(|error| format!("`expected` for {function}: {error}"))?;
+                    Ok($name(value $(, format!("{{{}}}", camel_case(stringify!($host))))*).english())
+                })*
+                other => Err(format!("no text entry for function `{other}`")),
+            }
+        }
+    };
+}
+
+texts! {
+    feed_failure_text(FeedFailureMessage);
+    feed_recovery_action_text(FeedRecoveryAction);
+    feed_waiting_text(FeedWaitingMessage, title);
+    waiting_remaining_text(WaitingRemaining);
+    route_notice_text(RouteNotice);
+    route_startup_status_text(RouteStartupStatus);
+    route_status_line_text(RouteStatusLine);
+    picker_selection_failure_text(PickerSelectionFailure);
+    picker_status_lines(PickerStatus);
+    countdown_clock_text(CountdownClock);
+    event_mark_notice_text(EventMarkNotice);
+    live_notice_text(LiveNotice);
+    oldest_resume_notice_text(OldestResumeNotice);
+    pair_offset_message_text(PairOffsetMessage);
+    playback_clock_text(PlaybackClock);
+    replay_resume_notice_text(ReplayResumeNotice);
+    skip_amount_text(SkipAmount);
+    skip_refusal_text(SkipRefusal);
+    start_over_notice_text(StartOverNotice);
+    transport_position_description(TransportPosition);
+    transport_position_text(TransportPosition);
+}
+
+const DAY_MS: i64 = 86_400_000;
+
+/// Renders a `Text` with the vectors' fixed formats: times as tokens
+/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`), the local day in UTC and a
+/// full stop before tenths.
+fn render(text: &Text) -> String {
+    let mut rendered = String::new();
+    for part in &text.parts {
+        match part {
+            TextPart::Literal { text } => rendered.push_str(text),
+            TextPart::Time { epoch_ms } => rendered.push_str(&format!("{{time:{epoch_ms}}}")),
+            TextPart::TimeWithSeconds { epoch_ms } => {
+                rendered.push_str(&format!("{{timeSeconds:{epoch_ms}}}"))
+            }
+            TextPart::Weekday { epoch_ms } => rendered.push_str(&format!("{{weekday:{epoch_ms}}}")),
+            TextPart::Tenths { tenths } => {
+                rendered.push_str(&format!("{}.{}", tenths / 10, tenths % 10))
+            }
+            TextPart::LocalDay {
+                epoch_ms,
+                now_epoch_ms,
+                same_day,
+                other_day,
+            } => {
+                let same = epoch_ms.div_euclid(DAY_MS) == now_epoch_ms.div_euclid(DAY_MS);
+                for part in if same { same_day } else { other_day } {
+                    match part {
+                        TextDayPart::Literal { text } => rendered.push_str(text),
+                        TextDayPart::Time { epoch_ms } => {
+                            rendered.push_str(&format!("{{time:{epoch_ms}}}"))
+                        }
+                        TextDayPart::Weekday { epoch_ms } => {
+                            rendered.push_str(&format!("{{weekday:{epoch_ms}}}"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    rendered
+}
+
+/// A text function's result as the vectors' `text`: lines join with a line
+/// break, and no text is `null`.
+trait English {
+    fn english(self) -> Option<String>;
+}
+
+impl English for Text {
+    fn english(self) -> Option<String> {
+        Some(render(&self))
+    }
+}
+
+impl English for Option<Text> {
+    fn english(self) -> Option<String> {
+        self.map(|text| render(&text))
+    }
+}
+
+impl English for Vec<Text> {
+    fn english(self) -> Option<String> {
+        (!self.is_empty()).then(|| self.iter().map(render).collect::<Vec<_>>().join("\n"))
+    }
+}
+
 fn vector_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../conformance")
@@ -324,6 +439,10 @@ fn check_safe_integers(value: &Value, location: &str) -> Result<(), String> {
 struct Suite {
     path: PathBuf,
     function: String,
+    /// The function that renders `expected` as each case's `text`.
+    text: Option<String>,
+    /// The field of `expected` that `text` renders, if not all of it.
+    text_of: Option<String>,
     cases: Vec<Value>,
 }
 
@@ -342,13 +461,26 @@ fn load_suites() -> Vec<Suite> {
             };
             for key in fields.keys() {
                 assert!(
-                    ["function", "description", "cases"].contains(&key.as_str()),
+                    ["function", "description", "text", "textOf", "cases"].contains(&key.as_str()),
                     "{}: unknown suite field `{key}`",
                     path.display()
                 );
             }
             let Some(Value::String(function)) = fields.remove("function") else {
                 panic!("{}: `function` names the Rust function", path.display());
+            };
+            let text = match fields.remove("text") {
+                None => None,
+                Some(Value::String(text)) => Some(text),
+                Some(_) => panic!("{}: `text` names a text function", path.display()),
+            };
+            let text_of = match fields.remove("textOf") {
+                None => None,
+                Some(Value::String(field)) if text.is_some() => Some(field),
+                Some(_) => panic!(
+                    "{}: `textOf` names a field of `expected` for the suite's `text`",
+                    path.display()
+                ),
             };
             let Some(Value::Array(cases)) = fields.remove("cases") else {
                 panic!("{}: `cases` is an array", path.display());
@@ -357,6 +489,8 @@ fn load_suites() -> Vec<Suite> {
             Suite {
                 path,
                 function,
+                text,
+                text_of,
                 cases,
             }
         })
@@ -393,13 +527,32 @@ fn every_vector_matches_the_core() {
             {
                 failures.push(format!("{location}: unknown case field `{unknown}`"));
             }
-            // English for a structured message, checked by the platforms'
-            // own text tables; the core has no text.
-            if case
-                .get("text")
-                .is_some_and(|text| !text.is_string() && !text.is_null())
-            {
-                failures.push(format!("{location}: `text` is a string or null"));
+            // English for a structured message: the suite's text function
+            // renders `expected`.
+            match (&suite.text, case.get("text")) {
+                (None, None) => {}
+                (None, Some(_)) => failures.push(format!(
+                    "{location}: `text` needs the suite's text function"
+                )),
+                (Some(_), None) => failures.push(format!("{location}: no `text`")),
+                (Some(_), Some(text)) if !text.is_string() && !text.is_null() => {
+                    failures.push(format!("{location}: `text` is a string or null"))
+                }
+                (Some(function), Some(text)) => {
+                    let expected = case.get("expected").unwrap_or(&Value::Null);
+                    let value = match &suite.text_of {
+                        None => expected,
+                        Some(field) => expected.get(field).unwrap_or(&Value::Null),
+                    };
+                    match text_of(function, value) {
+                        Ok(english) if english.as_deref() == text.as_str() => {}
+                        Ok(english) => failures.push(format!(
+                            "{location}: text expected {text}, got {}",
+                            english.map_or("null".to_owned(), |english| format!("{english:?}"))
+                        )),
+                        Err(error) => failures.push(format!("{location}: {error}")),
+                    }
+                }
             }
             if let Err(error) = check_safe_integers(&Value::Object(case.clone()), &location) {
                 failures.push(error);
@@ -440,4 +593,20 @@ fn every_runner_entry_has_vectors() {
         .filter(|function| !covered.contains(**function))
         .collect();
     assert!(missing.is_empty(), "no vectors for {missing:?}");
+}
+
+#[test]
+fn every_text_entry_renders_a_suite() {
+    let named: BTreeSet<_> = load_suites()
+        .into_iter()
+        .filter_map(|suite| suite.text)
+        .collect();
+    let missing: Vec<_> = TEXT_FUNCTIONS
+        .iter()
+        .filter(|function| !named.contains(**function))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "no suite renders its text with {missing:?}"
+    );
 }

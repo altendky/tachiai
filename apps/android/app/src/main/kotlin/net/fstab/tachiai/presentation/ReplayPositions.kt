@@ -4,9 +4,7 @@ import net.fstab.tachiai.core.CatalogIdentity
 import net.fstab.tachiai.core.PlaybackItem
 import net.fstab.tachiai.core.PlaybackKind
 import net.fstab.tachiai.core.ReplayPositionSaverEvent
-import net.fstab.tachiai.core.ReplayResumeNotice
 import net.fstab.tachiai.core.SideResumed
-import net.fstab.tachiai.core.StartOverNotice
 import net.fstab.tachiai.core.StoredPosition
 import net.fstab.tachiai.core.pairOffsetRestoresAfterResume as corePairOffsetRestoresAfterResume
 import net.fstab.tachiai.core.pairOffsetResumeBaselineMs as corePairOffsetResumeBaselineMs
@@ -26,6 +24,9 @@ import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeTimingSnapshot
 import net.fstab.tachiai.platform.media.core
 import net.fstab.tachiai.provider.catalog.CatalogResource
+import net.fstab.tachiai.core.render
+import net.fstab.tachiai.core.replayResumeNoticeText
+import net.fstab.tachiai.core.startOverNoticeText
 
 // Remembered replay positions (#655 part 2). Each replay or on-demand item's
 // position is kept locally and resumed the next time it is opened. There is no
@@ -88,13 +89,7 @@ internal data class ReplayResumed(val positionMs: Long, val durationMs: Long)
 // "Resumed at 2:14:05." or, in a pair, "Resumed A at 2:14:05, B at 2:14:17."
 internal fun replayResumeNotice(resumed: Map<NativeMixedSide, ReplayResumed>, pair: Boolean): String? =
     coreReplayResumeNotice(resumed.map { (side, value) -> SideResumed(side.core(), value.positionMs, value.durationMs) }, pair)
-        ?.let(::replayResumeText)
-
-internal fun replayResumeText(notice: ReplayResumeNotice): String {
-    val where = if (!notice.named) notice.feeds.first().let { "at ${formatPlaybackTime(it.positionMs, it.durationMs)}" }
-        else notice.feeds.joinToString(", ") { "${it.side.name} at ${formatPlaybackTime(it.positionMs, it.durationMs)}" }
-    return "Resumed $where. Start over is in ⋯ More."
-}
+        ?.let { replayResumeNoticeText(it).render() }
 
 // Start over (in More) moves every feed back by one shared amount, as far as
 // the earliest feed's start, so a pair keeps its offset (#655).
@@ -108,12 +103,7 @@ internal fun startOverMovesOnlyReplays(selection: ConfiguredPlaybackSelection?):
 internal fun startOverNotice(plan: NativePairSkipPlan, targetMs: Long?, durationMs: Long, pair: Boolean): String? {
     if (plan.outcome != NativeSeekOutcome.REQUESTED && plan.outcome != NativeSeekOutcome.CLAMPED)
         plan.reason?.let { return "$it; neither feed moved." } // A pair's refusal after holding (#660).
-    return coreStartOverNotice(plan.core(), targetMs, durationMs, pair)?.let(::startOverText)
-}
-
-internal fun startOverText(notice: StartOverNotice): String = when (notice) {
-    is StartOverNotice.StartedOver -> "Started over · ${formatPlaybackPosition(notice.positionMs, notice.durationMs)}"
-    is StartOverNotice.Refused -> skipRefusalText(notice.refusal)
+    return coreStartOverNotice(plan.core(), targetMs, durationMs, pair)?.let { startOverNoticeText(it).render() }
 }
 
 // Decides when positions are written: every interval while they change, and

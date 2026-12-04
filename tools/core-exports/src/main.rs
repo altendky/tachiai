@@ -2,7 +2,9 @@
 //!
 //! The list comes from the Rust source, not from UniFFI or wasm-bindgen
 //! metadata, so a binding that silently loses its exports (#800) fails here.
-//! Each exported function must also have a conformance vector suite.
+//! Each exported function must also have a conformance vector suite, as the
+//! suite's `function` or as its `text` function, which renders the suite's
+//! `expected` values as English.
 //!
 //! Each crate is one UniFFI namespace (`--module NAME=SOURCE`), with its own
 //! generated Kotlin and Swift file and its own JavaScript module.
@@ -361,6 +363,18 @@ fn run() -> Result<Vec<String>, String> {
                 path.display()
             )),
             None => errors.push(format!("{}: missing `function`", path.display())),
+        }
+        // A suite's `text` function renders its `expected` values as English.
+        match suite.get("text") {
+            None => {}
+            Some(Value::String(function)) if exports.functions.contains_key(function) => {
+                covered.insert(function.clone());
+            }
+            Some(Value::String(function)) => errors.push(format!(
+                "{}: text function `{function}` is not an exported function",
+                path.display()
+            )),
+            Some(_) => errors.push(format!("{}: `text` names a text function", path.display())),
         }
     }
     for function in exports

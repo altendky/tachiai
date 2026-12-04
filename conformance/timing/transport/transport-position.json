@@ -1,5 +1,6 @@
 {
   "function": "transport_position",
+  "text": "transport_position_text",
   "description": "The position row for a position within its span (the live point on a live feed). From the Android tests: ViewerTransportTest.",
   "cases": [
     {

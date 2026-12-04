@@ -2,7 +2,7 @@ import './app-style.css';
 import { AppConfigStore, configuredSources, createProvider, defaultAppConfig, isDefaultProvider, providerName,
   providerNames, sameEpisode, serviceTitle, streamTitle, validName, type AppChoice, type AppConfig, type AppConfiguredSource,
   type AppEpisodeChoice, type AppProvider, type AppService, type AppSide, type AppStream } from './app-config';
-import { loadPickerCore, PICKER_SETUP_UNREAD_TEXT, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
+import { loadPickerCore, pickerApply, pickerAssign, pickerAssignEpisode, pickerCollectionEpisodes, pickerSelection, pickerSetupRead, pickerStatusLines,
   type PickerAssignmentEvent, type PickerCapabilities, type PickerCore, type PickerSelection } from './app-picker';
 import { localPublicLink, samePublicResource } from './app-public-links';
 import { AppEpisodesError, type AppAccounts } from './app-services';
@@ -11,7 +11,7 @@ import { toCanvas } from 'qrcode';
 import { AppStreamDiscovery, CLOSE, entryDetails, icon, metadataRefreshExplanation, REFRESH } from './app-discovery';
 import { AppRouteSettings } from './app-route-settings';
 import type { AppRoutes } from './app-route-run';
-import { routeStartupStatusText } from './app-route-text';
+import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
@@ -401,22 +401,26 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const field = node('label', undefined, 'name-field'), input = node('input'), feedback = node('p');
     field.append(node('span', 'Provider URL or channel'), input); input.type = 'text'; input.maxLength = 2048; input.autocomplete = 'off';
     const preview = node('div'), actions = node('div', undefined, 'dialog-actions');
-    let resolved: ReturnType<typeof localPublicLink>, saving = false, committing = false;
+    let resolved: Awaited<ReturnType<typeof localPublicLink>>, saving = false, committing = false;
     const lifetime = new AbortController(); dialog.addEventListener('close', () => lifetime.abort(), { once: true });
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); }, { signal: lifetime.signal });
     const submit = button('Add', () => {
       if (saving) return;
       if (!resolved) {
-        if (provider.service === 'abema' && !localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
-          feedback.textContent = 'Enter a supported public ABEMA URL.'; return;
-        }
         const metadata = (accounts?.canDiscover?.(provider) ?? accounts?.observe(provider)?.connected) && accounts?.lookup;
-        saving = true; submit.disabled = true; input.disabled = true; feedback.textContent = 'Resolving stream…';
+        saving = true; submit.disabled = true; input.disabled = true;
         void (async () => {
           try {
+            // The link parsers are the shared model's, loaded on first use.
+            if (provider.service === 'abema' && !await localPublicLink('abema', input.value) && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.value.trim())) {
+              if (lifetime.signal.aborted) return;
+              input.disabled = false; feedback.textContent = 'Enter a supported public ABEMA URL.'; return;
+            }
+            if (lifetime.signal.aborted) return;
+            feedback.textContent = 'Resolving stream…';
             // A lookup is a catalog call, as on Android: shown listings' continuations may be discarded.
             if (metadata) discovery?.catalogCall();
-            resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : localPublicLink(provider.service, input.value);
+            resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw Error('Invalid link');
             preview.append(node('strong', resolved.title), node('p', entryDetails(resolved)));
@@ -902,7 +906,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // cleanup blocks playback; accounts and routes are checked after it.
     const state = resolved && picker!.pickerStatus(resolved.kind === 'failed' ? resolved.reason : null, true, setupReady(),
       !code && !stopping && writes === 0 && !routes.pending);
-    const lines = state ? pickerStatusLines(state) : setupFailed ? [PICKER_SETUP_UNREAD_TEXT] : [];
+    const lines = state ? pickerStatusLines(picker!, state) : !setupFailed ? [] :
+      picker ? pickerStatusLines(picker, picker.pickerStatus(null, true, false, false)) : [BEFORE_CORE.setupUnread];
     if (state && !state.selection && !playback) lines.unshift('Playback is not connected yet.');
     element('app-selection-status').textContent = lines.join('\n');
     element<HTMLButtonElement>('watch').disabled = !playback || !state?.watch; notice();
@@ -988,7 +993,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       signal: controller.signal,
       progress: step => {
         if (starting !== controller) return;
-        playMessage = routeStartupStatusText(step.status); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
+        playMessage = renderText(picker!.routeStartupStatusText(step.status)); if (step.final && step.status.kind !== 'using' && step.status.kind !== 'usingSignIn') final = playMessage; render();
       },
       entered: () => {
         if (starting === controller) starting = undefined;

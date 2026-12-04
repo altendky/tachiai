@@ -17,8 +17,8 @@ import org.json.JSONObject
  * reflection, following the canonical serde form: records are objects with
  * camelCase fields, fieldless enums are camelCase strings and data-carrying
  * enums (and thrown errors) are objects tagged by `kind`. No per-function code
- * is needed here. `:app`'s tests share this file to check their text tables
- * against the vectors' `text`.
+ * is needed here. `:core`'s text test renders each suite's `text` through it,
+ * and `:app`'s tests share this file.
  *
  * Beyond plain values (see `packages/model/tests/conformance/main.rs`): bytes
  * are `{"utf8": …}` or `{"hex": …}`; an opaque argument is the call producing

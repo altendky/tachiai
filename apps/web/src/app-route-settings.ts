@@ -1,4 +1,5 @@
-import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, appRoutePublicKey, APP_ROUTE_LIMIT, type AppRouteImport, type AppRouteKind } from './app-route-profile';
+import { AppRouteError, parseAppRoute, validAppRouteName, appRouteTitle, APP_ROUTE_KINDS, APP_ROUTE_LIMIT, type AppRouteImport, type AppRouteKind } from './app-route-profile';
+import { loadAppModel } from './app-model-loader';
 import { AppRouteStore, type AppRouteSummary } from './app-route-store';
 import { desktopAppRoutes } from './app-route-desktop';
 
@@ -18,7 +19,6 @@ export class AppRouteSettings {
   private readonly store: Pick<AppRouteStore, 'summaries' | 'add' | 'remove' | 'subscribe'> = desktopAppRoutes() ?? new AppRouteStore();
   private routes?: AppRouteSummary[];
   private draft?: AppRouteImport;
-  private draftPublicKey: string | null = null;
   private name = '';
   private manual = false;
   private input = '';
@@ -54,13 +54,12 @@ export class AppRouteSettings {
     this.input = ''; this.manual = false; this.message = '';
     const generation = this.generation;
     try {
-      const draft = parseAppRoute(input);
-      // The desktop offers only the kinds its build runs.
-      const desktop = desktopAppRoutes();
-      if (desktop && !desktop.offers(draft.kind)) throw new AppRouteError('KIND');
-      const publicKey = await appRoutePublicKey(draft);
+      // The shared model, loaded on first use. The desktop offers only the
+      // kinds its build runs.
+      const model = await loadAppModel(), desktop = desktopAppRoutes();
       if (generation !== this.generation) return;
-      this.draft = draft; this.draftPublicKey = publicKey; this.name = ''; this.message = 'Review before saving. No connection was started.';
+      const draft = parseAppRoute(model, input, desktop ? APP_ROUTE_KINDS.filter(kind => desktop.offers(kind)) : APP_ROUTE_KINDS);
+      this.draft = draft; this.name = ''; this.message = 'Review before saving. No connection was started.';
     } catch (error) { if (generation !== this.generation) return; this.draft = undefined; this.error(error); }
     this.changed();
   }
@@ -120,7 +119,7 @@ export class AppRouteSettings {
       const heading = add.querySelector('h2')!, row = node('div'); row.className = 'section-heading';
       heading.replaceWith(row); row.append(heading, help('Saving a route', SAVING_A_ROUTE));
       add.append(node('p', `${appRouteTitle(this.draft.kind)} · Endpoint: ${this.draft.endpoint}`),
-        ...this.draftPublicKey ? [node('p', `Public key: ${this.draftPublicKey}`)] : [],
+        ...this.draft.publicKey ? [node('p', `Public key: ${this.draft.publicKey}`)] : [],
         node('p', 'Private keys and credentials: hidden'), node('p', 'Not connected or tested.'));
       const field = node('label'); field.className = 'name-field'; const input = node('input'); input.maxLength = 48; input.value = this.name;
       field.append(node('span', 'Route name'), input);

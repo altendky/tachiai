@@ -6,18 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RouteProtocolTest {
-    // Test-only protocol demonstrates extension without editing generic import,
-    // storage, session or sharing code. It never opens a listener or uses JNI.
-    private class FixtureProtocol(id: String = "fixture") : RouteProtocol {
+    // A test-only handler for a kind the shared model parses: the registry
+    // chooses which handler starts a parsed route's backend, without editing
+    // generic import, storage, session or sharing code. It never opens a
+    // listener or uses JNI.
+    private class FixtureProtocol(id: String = "http-connect") : RouteProtocol {
         override val kind = ConnectionKind(id, "Fixture route")
         override val formatLabel = "fixture configuration"
         override val importHint = "a fixture configuration"
         var creations = 0
         var closes = 0
-        override fun recognizes(text: String) = text.startsWith("fixture:")
-        override fun parse(text: String) = ConnectionProfile(this, "fixture.example.test:443", text)
-        override fun configurationIdentity(profile: ConnectionProfile) = profile.configuration
-        override fun conflictIdentity(profile: ConnectionProfile) = "fixture-peer"
+        fun fixture(text: String) = ConnectionProfile(this, "fixture.example.test:443", text)
         override fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation): RouteBackend {
             creations++
             return object : RouteBackend {
@@ -27,13 +26,15 @@ class RouteProtocolTest {
         }
     }
 
+    private val proxy = "http://fixture:private-token@proxy.example.test:3128"
+
     @Test fun registeredHandlerDrivesImportsMetadataStorageAndBackendCreation() {
         val protocol = FixtureProtocol()
         val protocols = RouteProtocols(listOf(protocol))
         assertEquals(protocol.formatLabel, protocols.formatLabel)
         assertEquals(protocol.importHint, protocols.importHint)
         assertEquals(protocol.kind.title, protocols.titles)
-        val profile = protocols.parse("fixture:private-token".toByteArray())
+        val profile = protocols.admit(proxy.toByteArray())
         assertSame(protocol, profile.protocol)
         assertFalse(profile.toString().contains("private-token"))
         var stored: ByteArray? = null
@@ -54,20 +55,23 @@ class RouteProtocolTest {
         assertEquals(1, protocol.closes)
     }
 
-    @Test fun sharedTextBoundsAndAmbiguousFormatsApplyToEveryHandler() {
+    @Test fun sharedTextBoundsAndOfferedKindsApplyToEveryHandler() {
         val protocol = FixtureProtocol()
         val protocols = RouteProtocols(listOf(protocol))
         val oversized = assertThrows(ConnectionImportFailure::class.java) {
-            protocols.parse(("fixture:" + "é".repeat(CONNECTION_IMPORT_LIMIT / 2)).toByteArray())
+            protocols.admit(("http://" + "é".repeat(CONNECTION_IMPORT_LIMIT / 2)).toByteArray())
         }
         assertEquals(ConnectionImportFailure.Category.SIZE, oversized.category)
-        val binary = assertThrows(ConnectionImportFailure::class.java) { protocols.parse(byteArrayOf(0xC0.toByte())) }
+        val binary = assertThrows(ConnectionImportFailure::class.java) { protocols.admit(byteArrayOf(0xC0.toByte())) }
         assertEquals(ConnectionImportFailure.Category.TEXT, binary.category)
-        assertThrows(ConnectionImportFailure::class.java) { protocols.parse("fixture:secret\u0000".toByteArray()) }
-        assertThrows(IllegalStateException::class.java) { protocols.restore("unknown", "fixture:x".toByteArray()) }
-        val ambiguous = RouteProtocols(listOf(protocol, FixtureProtocol("other")))
-        val error = assertThrows(ConnectionImportFailure::class.java) { ambiguous.parse("fixture:x".toByteArray()) }
-        assertEquals(ConnectionImportFailure.Category.FORMAT, error.category)
+        val control = assertThrows(ConnectionImportFailure::class.java) { protocols.admit("$proxy\u0000".toByteArray()) }
+        assertEquals(ConnectionImportFailure.Category.TEXT, control.category)
+        assertThrows(IllegalStateException::class.java) { protocols.restore("unknown", proxy.toByteArray()) }
+        // A kind no registered handler runs is refused like an unknown format.
+        val unoffered = assertThrows(ConnectionImportFailure::class.java) {
+            protocols.admit("socks5://proxy.example.test:1080".toByteArray())
+        }
+        assertEquals(ConnectionImportFailure.Category.FORMAT, unoffered.category)
         assertThrows(IllegalStateException::class.java) { RouteProtocols(listOf(protocol, FixtureProtocol())) }
     }
 
@@ -81,19 +85,19 @@ class RouteProtocolTest {
             override fun write(plaintext: ByteArray) { writes++; stored = plaintext.copyOf() }
         }
         val store = ConnectionProfileStore(secrets, protocols = protocols)
-        val existing = store.add("Existing", protocols.parse("fixture:original".toByteArray())).single()
+        val existing = store.add("Existing", protocols.admit("http://proxy.example.test:3128".toByteArray())).single()
         val previous = checkNotNull(stored).copyOf()
         val rejected = listOf(
-            FixtureProtocol("unregistered").parse("fixture:private-token"),
-            FixtureProtocol().parse("fixture:private-token"), // Same ID, different owner.
-            ConnectionProfile(registered, "untrusted endpoint", "unsupported:private-token"),
+            IllegalStateException::class.java to FixtureProtocol("socks5").fixture("socks5://proxy.example.test:1080"),
+            IllegalStateException::class.java to FixtureProtocol().fixture(proxy), // Same ID, different owner.
+            ConnectionImportFailure::class.java to registered.fixture("unsupported:private-token"),
         )
-        rejected.forEach { profile ->
-            assertThrows(IllegalStateException::class.java) { store.add("Rejected", profile) }
+        rejected.forEach { (error, profile) ->
+            assertThrows(error) { store.add("Rejected", profile) }
             assertArrayEquals(previous, stored)
             assertEquals(1, writes)
             assertEquals(listOf(existing), store.summaries())
-            assertEquals("fixture:original", store.selected(existing.id).configuration)
+            assertEquals("http://proxy.example.test:3128", store.selected(existing.id).configuration)
         }
     }
 
@@ -119,11 +123,11 @@ class RouteProtocolTest {
         } finally { session.close() }
     }
 
-    @Test fun conflictKeysAreProtocolScopedAndProxyProfilesHaveNoPeerConflicts() {
-        val first = FixtureProtocol("first").parse("fixture:private-token")
-        val second = FixtureProtocol("second").parse("fixture:private-token")
+    @Test fun configurationKeysAreKindScopedAndProxyProfilesHaveNoPeerConflicts() {
+        val first = FixtureProtocol("first").fixture("fixture:private-token")
+        val second = FixtureProtocol("second").fixture("fixture:private-token")
         assertNotEquals(routeConfigurationKey(first), routeConfigurationKey(second))
-        assertNotEquals(routeConflictKey(first), routeConflictKey(second))
+        assertNotNull(routeConflictKey(parseConnectionProfile(fixtureWireGuard().toByteArray())))
         val proxy = parseConnectionProfile("http://user:private-password@proxy.example.test:3128".toByteArray())
         assertNull(routeConflictKey(proxy))
         assertFalse(routeConfigurationKey(proxy).contains("private-password"))

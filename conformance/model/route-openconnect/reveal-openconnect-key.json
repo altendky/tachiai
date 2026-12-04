@@ -1,0 +1,99 @@
+{
+  "function": "reveal_openconnect_key",
+  "description": "An OpenConnect route's private key PEM block for the native route process; null for another kind.",
+  "cases": [
+    {
+      "name": "fixture",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "# Synthetic grammar fixture CANARY\n[OpenConnect]\nServer=https://vpn.example.test/\nBootstrap=192.0.2.10\n<ca>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNh\n-----END CERTIFICATE-----\n</ca>\n<cert>\n-----BEGIN CERTIFICATE-----\nc3ludGhldGljLWNlcnQ=\n-----END CERTIFICATE-----\n</cert>\n<key>\n-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n</key>"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "-----BEGIN PRIVATE KEY-----\nCANARYc3ludGhldGljLWtleQ==\n-----END PRIVATE KEY-----\n"
+    },
+    {
+      "name": "EC key",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "[OpenConnect]\r\nServer = https://VPN.Example.test:8443/tunnel\r\nBootstrap=198.51.100.7\r\n<ca>\r\n-----BEGIN CERTIFICATE-----\r\nc3ludGhldGljLWNh\r\nYQ==\r\n-----END CERTIFICATE-----\r\n-----BEGIN CERTIFICATE-----\r\nc2Vjb25k\r\n-----END CERTIFICATE-----\r\n</ca>\r\n<cert>\r\n-----BEGIN CERTIFICATE-----\r\nc3ludGhldGljLWNlcnQ=\r\n-----END CERTIFICATE-----\r\n</cert>\r\n<key>\r\n-----BEGIN EC PRIVATE KEY-----\r\nCANARYa2V5\r\n-----END EC PRIVATE KEY-----\r\n</key>\r\n"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "-----BEGIN EC PRIVATE KEY-----\nCANARYa2V5\n-----END EC PRIVATE KEY-----\n"
+    },
+    {
+      "name": "another kind",
+      "input": {
+        "route": {
+          "$call": "admit_route_import",
+          "input": {
+            "bytes": {
+              "utf8": "http://proxy.example.test:3128"
+            },
+            "offered": [
+              {
+                "kind": "wireguard"
+              },
+              {
+                "kind": "httpConnect"
+              },
+              {
+                "kind": "socks5"
+              },
+              {
+                "kind": "openvpn"
+              },
+              {
+                "kind": "openconnect"
+              }
+            ]
+          }
+        }
+      },
+      "expected": null
+    }
+  ]
+}

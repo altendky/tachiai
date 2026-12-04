@@ -37,7 +37,7 @@ class OpenVpnRouteProtocolTest {
         </key>
     """.trimIndent()
 
-    private fun parse(text: String) = protocols.parse(text.toByteArray(Charsets.UTF_8))
+    private fun parse(text: String) = protocols.admit(text.toByteArray(Charsets.UTF_8))
     private fun rejects(text: String, category: ConnectionImportFailure.Category? = null) {
         val error = assertThrows(ConnectionImportFailure::class.java) { parse(text) }
         category?.let { assertEquals(it, error.category) }
@@ -161,7 +161,7 @@ class OpenVpnRouteProtocolTest {
         rejects(base + "\n#" + "é".repeat(CONNECTION_IMPORT_LIMIT / 2), ConnectionImportFailure.Category.SIZE)
         rejects(base + "\u0000private-sentinel", ConnectionImportFailure.Category.TEXT)
         rejects(base + "\u000bprivate-sentinel", ConnectionImportFailure.Category.TEXT)
-        assertThrows(ConnectionImportFailure::class.java) { protocols.parse(byteArrayOf(0xc0.toByte(), 0xaf.toByte())) }
+        assertThrows(ConnectionImportFailure::class.java) { protocols.admit(byteArrayOf(0xc0.toByte(), 0xaf.toByte())) }
     }
 
     @Test fun mixedProtectedStoreRoundTripKeepsCredentialsOutOfSummariesAndRefusesInvalidMutation() {

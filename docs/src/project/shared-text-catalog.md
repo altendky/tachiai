@@ -5,7 +5,9 @@ Status: **decided** for Phase 4 of
 chose a slim design over the full catalog this page first proposed: the shared
 Rust core writes the English for its own messages once, and each platform
 renders what the core returns. A catalog, generated platform files and
-translation wait until translations are wanted.
+translation wait until translations are wanted. The implementation is in
+[#1076](https://github.com/altendky/tachiai/pull/1076) (core and Android) and
+[#1077](https://github.com/altendky/tachiai/pull/1077) (web and desktop).
 
 This page builds on the [shared Rust core](shared-rust-core.md), whose
 conformance vectors pin English in `text`, and keeps its principle 8: where
@@ -114,9 +116,10 @@ unchanged on every device.
   it (`{title}`).
 - **Every runner renders.** The Rust runner
   (`packages/core/tests/conformance.rs`), Android's `TextConformanceTest` in
-  `:core` and the web's `core-text.spec.ts` (Node, through the core's Node
-  module) render each case with the vectors' fixed formats: time tokens, UTC
-  days and a full stop before tenths. The export check counts a suite's text
+  `:core` and the Node binding test (`packages/core-web/tests`, through the
+  browser and Node modules and the web's renderer) render each case with the
+  vectors' fixed formats: time tokens, UTC days and a full stop before
+  tenths. The export check counts a suite's text
   function as covered, so every text function has vectors.
 - **Retired.** Android's `FeedTextConformanceTest`,
   `RouteTextConformanceTest`, `TimingTextConformanceTest` and

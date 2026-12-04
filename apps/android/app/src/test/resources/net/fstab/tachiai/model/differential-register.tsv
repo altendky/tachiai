@@ -2,14 +2,6 @@
 # (ModelDifferentialTest). One line per case: suite<TAB>case<TAB>reason.
 # Reasons cite the design (core-data-model.md) drift register or decision.
 grant-abema/decode-abema-bearer.json	exp beyond the JavaScript-safe bound	Drift 39: the shared exp bound is (2^53-1)/1000; Android allows Long.MAX_VALUE/1000
-links-abema/parse-abema-link.json	trailing tab (Q2)	Q2/drift 14: shared parser trims Unicode white space before the control check; Android checks controls first
-links-abema/parse-abema-link.json	trailing line feed (Q2)	Q2/drift 14: trim before the control check; Android refuses the line feed
-links-abema/parse-abema-link.json	trailing CRLF (Q2)	Q2/drift 14: trim before the control check; Android refuses CR/LF
-links-abema/parse-abema-link.json	surrounding no-break spaces (Q2)	Q2/drift 14: Android's ABEMA parser trims only ASCII spaces
-links-abema/parse-abema-link.json	surrounding ideographic spaces (Q2)	Q2/drift 14: Android's ABEMA parser trims only ASCII spaces
-links-twitch/parse-twitch-input.json	trailing tab (Q2)	Q2/drift 14: Android checks controls before its Kotlin trim()
-links-twitch/parse-twitch-input.json	trailing line feed (Q2)	Q2/drift 14: Android checks controls before its Kotlin trim()
-links-twitch/parse-twitch-input.json	uppercase scheme (Q2)	Q2/drift 15: Android's Twitch parser compares the scheme case-sensitively
 migrate-android-grants/migrate-from-android-abema-grant.json	Twitch reserved instance	Drift 12: the shared rule refuses the other service's reserved ID; Android's ABEMA store accepts any valid instance ID
 migrate-android-grants/migrate-from-android-twitch-grant.json	acceptance beyond the JavaScript-safe range	M10: times are 0..=2^53-1; Android stores any Long >= 0, so such a record fails migration
 migrate-android-keys/migrate-from-android-pair-offsets.json	clock beyond 2^53-1	M10: clocks are 0..=2^53-1; Android allowed the full Long range, so such a record fails migration

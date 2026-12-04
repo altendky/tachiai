@@ -1,7 +1,9 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
-import java.net.URI
-import java.util.Locale
+import net.fstab.tachiai.model.LinkException
+import net.fstab.tachiai.model.TwitchInput
+import net.fstab.tachiai.model.parseTwitchInput
+import net.fstab.tachiai.presentation.wellFormedUtf16
 
 internal fun validTwitchCatalogId(value: String) = value.matches(Regex("[1-9][0-9]{0,31}"))
 internal fun validTwitchCatalogLogin(value: String) = value.matches(Regex("[a-z0-9_]{1,64}"))
@@ -23,28 +25,15 @@ internal sealed interface TwitchCatalogPublicInput {
     }
 }
 
-private val reservedTwitchRoutes = setOf("directory", "videos", "settings", "downloads", "login", "signup",
-    "subscriptions", "inventory", "wallet", "search", "p", "jobs", "turbo", "prime", "friends", "messages",
-    "moderator", "broadcast", "creatorcamp")
-
 // URLs are input aliases only. A Login must be verified with Get Users before
 // canonical Add; neither a current URL nor a recycled login is an account ID.
+// The input rules are the shared model's (#991, core-data-model.md "Public links").
 internal fun parseTwitchCatalogPublicInput(input: String): TwitchCatalogPublicInput {
     fun invalid(): Nothing = throw TwitchHelixException(TwitchHelixFailure.INVALID_INPUT)
-    if (input.length !in 1..2048 || input.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) invalid()
-    val value = input.trim()
-    if (validTwitchCatalogId(value)) return TwitchCatalogPublicInput.BroadcasterId(value)
-    if (value.isNotEmpty() && value.all(Char::isDigit)) invalid()
-    val login = value.lowercase(Locale.ROOT)
-    if (validTwitchCatalogLogin(login)) return TwitchCatalogPublicInput.Login(login)
-    val uri = try { URI(value) } catch (_: Exception) { invalid() }
-    if (uri.scheme != "https" || uri.host?.lowercase(Locale.ROOT) !in setOf("twitch.tv", "www.twitch.tv") ||
-        uri.port !in listOf(-1, 443) || uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null ||
-        uri.rawPath != uri.path) invalid()
-    val video = Regex("/videos/([1-9][0-9]{0,31})/?").matchEntire(uri.rawPath)?.groupValues?.get(1)
-    if (video != null) return TwitchCatalogPublicInput.VideoId(video)
-    val channel = Regex("/([A-Za-z0-9_]{1,64})/?").matchEntire(uri.rawPath)?.groupValues?.get(1)
-        ?.lowercase(Locale.ROOT) ?: invalid()
-    if (channel in reservedTwitchRoutes) invalid()
-    return TwitchCatalogPublicInput.Login(channel)
+    if (!wellFormedUtf16(input)) invalid()
+    return when (val parsed = try { parseTwitchInput(input) } catch (_: LinkException) { invalid() }) {
+        is TwitchInput.BroadcasterId -> TwitchCatalogPublicInput.BroadcasterId(parsed.id)
+        is TwitchInput.Login -> TwitchCatalogPublicInput.Login(parsed.login)
+        is TwitchInput.VideoId -> TwitchCatalogPublicInput.VideoId(parsed.id)
+    }
 }

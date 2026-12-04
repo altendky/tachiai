@@ -6,7 +6,7 @@ import { feedFailure, reportedObservation, type FeedFailure } from './feed-failu
 import type { FeedWaitingEvent, FeedWaitingKind, FeedWaitingOutcome, FeedWaitingState } from '../../../build/core/web/tachiai_core_web.js';
 import { PairOffsetDeviationGuard, PairOffsetRun, type PairOffsetCommand, type PairOffsetReadback, type PairOffsets } from './pair-offset';
 import { START_OVER_MS, UNAVAILABLE_PLAN, coreSide, feedSamples, moved, timingSample, webSide } from './viewer-transport';
-import { replayResumeText } from './timing-text';
+import { renderText } from './core-text';
 import type { ReplayPositionStore, StoredReplayPosition } from './replay-position-record';
 import type { EventMarkNotice, EventMarksEvent, EventMarksOutcome, EventMarksState, FeedSample, MarkAlignment, PairSkipPlan, PlaybackItem,
   PairOffsetCommandOrigin, PlaybackKind, ReplayPositionSaverState, ReplayResumeLoadState, SeekOutcome, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
@@ -1366,7 +1366,7 @@ export class PairFixture {
     this.resumeNoticePending = false;
     const resumed = sides.flatMap(side => this.resumed[side] ? [{ side: coreSide(side), ...this.resumed[side]! }] : []);
     const notice = this.core.replayResumeNotice(resumed, this.paired);
-    if (notice) this.announce(replayResumeText(this.core, notice));
+    if (notice) this.announce(renderText(this.core.replayResumeNoticeText(notice)));
   }
 
   // A resumed pair starts its applied offset at its resumed displacement.

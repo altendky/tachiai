@@ -5,7 +5,7 @@ import type { FeedSample, FeedSide, MediaKey, PairSkipPlan, PlaybackSpeed, Remot
 // The web host's side of the shared core's transport (#655, #660): it maps
 // players, keys and sides into the core's neutral values. Every rule (skip
 // plans, refusals, positions, steps, taps, remembered positions) is the
-// core's; the English is timing-text.ts.
+// core's, and so is their English (rendered by core-text.ts).
 
 export const coreSide = (side: Side): FeedSide => side === 'A' ? 'a' : 'b';
 export const webSide = (side: FeedSide): Side => side === 'a' ? 'A' : 'B';

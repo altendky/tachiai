@@ -326,16 +326,21 @@ waiting program's title or a route's name, enters as an argument or a field
 of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
-locale. The structured messages stay, so hosts still decide on them and the
+locale, and the web's (also the desktop app's) is `renderText` in
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Two web
+lines can show before the core module has loaded (`BEFORE_CORE`: the waiting
+route status and the unreadable-setup line); a test checks they equal the
+core's. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
 The text functions have no vectors of their own: each text-bearing suite
 names its text function, and the Rust runner
-(`packages/core/tests/conformance.rs`) and Android's `TextConformanceTest`
-(`:core`) render every case's `expected` through it and compare it with
-`text`. The vectors keep the English, so a wording change shows in the cases
-where it appears. The mixed straight and typographic apostrophes are kept as
-they were.
+(`packages/core/tests/conformance.rs`), Android's `TextConformanceTest`
+(`:core`) and the Node binding test (`packages/core-web/tests`, through the
+browser and Node modules and the web's renderer) render every case's
+`expected` through it and compare it with `text`. The vectors keep the
+English, so a wording change shows in the cases where it appears. The mixed
+straight and typographic apostrophes are kept as they were.
 
 Only the English moved: there is no catalog file, generator, Android string
 resource or key indirection yet, and UI-only text stays in each platform.
@@ -384,9 +389,8 @@ playback and stops or moves the feeds ([below](#adapter-changes)).
 The web viewer (and the desktop app, which reuses it) calls the same engine
 through the browser module: `feed-failure.ts` maps the web's kebab-case
 reasons and its observed failures onto the core's records and latch,
-`pair.ts` keeps each feed's waiting state, and `feed-text.ts` renders the
-structured messages with `Intl`. Its text test renders every text vector
-(`app-feed-states.spec.ts`).
+`pair.ts` keeps each feed's waiting state, and `feed-pane.ts` shows the
+core's text.
 
 ## Route ownership
 
@@ -707,12 +711,11 @@ delay adds only the step.
 The web viewer takes its replay and live transport and remembered replay
 positions from these exports (#956): `viewer-transport.ts` maps players and
 keys into the core's values, `pair.ts` carries out the plans and the saver,
-and `timing-text.ts` renders the English, checked against the vectors' `text`
-by `app-transport.spec.ts`. A web host passes `-(2^53 - 1)` for
+and the viewer shows the core's text. A web host passes `-(2^53 - 1)` for
 `START_OVER_MS`, which is beyond the safe-integer range. Its Advance and Mark
 (#973) take their plans, the marks and the Mark line from the core as well:
 `pair.ts` samples both feeds, dispatches the planned targets and keeps the
-marks' state, and `timing-text.ts` renders the Mark line. Its moved-feed
+marks' state, and the viewer shows the core's Mark line. Its moved-feed
 recovery takes the deviation guard's rules from the core
 (`pair_offset_deviation_apply`, wrapped by `PairOffsetDeviationGuard` in
 `pair-offset.ts` as Android wraps it), and `pair.ts` feeds it both feeds'
@@ -741,7 +744,7 @@ ported from Android's selection with its tests turned into vectors under
 | Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | `pickerLegacyTwitchLive` in `AppConfigStore` |
 | Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
-| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `PICKER_SELECTION_TEXT`, `pickerStatusLines` |
+| Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
 
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
@@ -786,8 +789,7 @@ ready. Its public setup keeps the A/B choices, so every setup write passes
 them through `SetupRead`, as each read does. Each stream's provider is its
 instance's service. The web plays every ABEMA path; episode choice needs the
 episode lister. Watch hands the ready feeds' streams and chosen episodes to
-playback, which checks each feed's path with `picker_playback` again. The
-web's English is checked against the vectors in `app-picker.spec.ts`. Reading
+playback, which checks each feed's path with `picker_playback` again. Reading
 a saved setup drops the former built-in Twitch live entries, which name a
 login, and saves that once; the picker's `SetupRead` then empties a feed that
 chose one. Each platform's store does the dropping. The rule is

@@ -1,16 +1,19 @@
 import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, PickerCapabilities, PickerEpisode, PickerSelection,
   PickerSelectionFailure, PickerSlot, PickerStatus, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppChoice, AppConfig, AppEpisodeChoice, AppProvider, AppResource, AppService, AppSide, AppStream } from './app-config';
+import { renderText } from './core-text';
 
 // The picker's rules come from the shared core (#991), as on Android
 // (PickerCore.kt): how a choice changes a feed, what a removed stream leaves,
 // which configured streams play and how a collection plays its chosen
 // episode, why a selection cannot play and whether Watch is allowed. This
-// maps the web's setup onto the core's values; the picker keeps its UI,
-// saved setup and English (conformance/picker pins `text`).
+// maps the web's setup onto the core's values; the picker keeps its UI and
+// saved setup, and shows the core's English (conformance/picker pins `text`).
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
+// With the English the picker and Watch show: its status lines, and the
+// startup status, route Status line and pane notices of a starting viewer.
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
-  'pickerLegacyTwitchLive'>;
+  'pickerLegacyTwitchLive' | 'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText'>;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
 
 let loading: Promise<PickerCore> | undefined;
@@ -21,24 +24,9 @@ export function loadPickerCore(): Promise<PickerCore> {
   })();
 }
 
-// Android's picker English (PrototypeSourcePicker.kt), one per core reason,
-// until the shared text catalog replaces this table.
-export const PICKER_SELECTION_TEXT: Readonly<Record<PickerSelectionFailure, string>> = {
-  missingChoice: 'Choose at least one configured stream before opening the viewer.',
-  staleItem: 'A selected item was removed. Choose another configured stream.',
-  staleInstance: 'A selected provider instance was removed. Choose another instance.',
-  providerMismatch: 'A selected item does not belong to its provider. Review it in Providers.',
-  routeRequired: 'Choose the selected provider\'s route in Providers before playback.',
-  unavailable: 'A selected item is not available now. It stays configured for later.',
-  collection: 'A collection is selected. Choose a playable item in Providers.',
-  episodeRequired: 'Choose an episode for the selected collection with Episodes ›.',
-  unsupported: 'Playback for a selected item is not supported yet. It stays configured.',
-};
-export const PICKER_SETUP_UNREAD_TEXT = 'Provider setup must be read successfully before playback.';
-// The picker's status lines below its feeds, in order (Android's pickerStatusLines).
-export const pickerStatusLines = (status: PickerStatus): string[] =>
-  [status.selection === null ? undefined : PICKER_SELECTION_TEXT[status.selection], status.setupUnread ? PICKER_SETUP_UNREAD_TEXT : undefined]
-    .filter(line => line !== undefined);
+// The picker's status lines below its feeds, in order, in the core's English.
+export const pickerStatusLines = (core: PickerCore, status: PickerStatus): string[] =>
+  core.pickerStatusLines(status).map(line => renderText(line));
 
 // A public resource's full identity: its provider is its instance's service.
 export const pickerKey = (service: string, resource: AppResource): CatalogResourceKey =>

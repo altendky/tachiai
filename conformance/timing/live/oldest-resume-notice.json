@@ -1,5 +1,6 @@
 {
   "function": "oldest_resume_notice",
+  "text": "oldest_resume_notice_text",
   "description": "The notice for an oldest-point resume. From the Android tests: NativeLiveRewindPairTest, NativeLiveRewindTest, NativeMarkedAlignmentTest, NativeMixedPairTest.",
   "cases": [
     {

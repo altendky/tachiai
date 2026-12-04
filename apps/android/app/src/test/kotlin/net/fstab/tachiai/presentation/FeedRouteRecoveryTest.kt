@@ -9,6 +9,7 @@ import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.platform.network.ProviderTransportPhase
 import org.junit.Assert.*
 import org.junit.Test
+import net.fstab.tachiai.core.render
 
 // The viewer's inputs to the engine's recovery trigger and its English. Group,
 // walk order and passes are the engine's own, checked by ViewerRouteRunTest.
@@ -130,8 +131,8 @@ class FeedRouteRecoveryTest {
         assertEquals("Tokyo 1 isn't responding. Trying another configured route…", routeSwitchMessage("Tokyo 1", null))
         assertEquals("Trying Tokyo 1…", routeSwitchMessage(null, "Tokyo 1"))
         assertEquals("Trying configured routes…", routeSwitchMessage(null, null))
-        assertEquals("Now using Tokyo 2", routeNoticeText(net.fstab.tachiai.core.RouteNotice.NowUsing(
-            net.fstab.tachiai.core.FailureRoute.Imported("Tokyo 2"))))
+        assertEquals("Now using Tokyo 2", net.fstab.tachiai.core.routeNoticeText(net.fstab.tachiai.core.RouteNotice.NowUsing(
+            net.fstab.tachiai.core.FailureRoute.Imported("Tokyo 2"))).render())
         val exhausted = PrototypeFeedFailure(PrototypeFailureReason.ROUTES_EXHAUSTED)
         assertTrue(exhausted.viewerMessage.startsWith("No configured route is working."))
         assertEquals(FeedRecoveryAction.RETRY, exhausted.recoveryAction())

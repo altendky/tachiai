@@ -1,0 +1,37 @@
+//! The picker's selection and status lines.
+
+use super::Text;
+use crate::{PickerSelectionFailure, PickerStatus, export};
+
+/// Why a selection cannot play.
+#[export]
+pub fn picker_selection_failure_text(failure: PickerSelectionFailure) -> Text {
+    use PickerSelectionFailure as F;
+    Text::from(match failure {
+        F::MissingChoice => "Choose at least one configured stream before opening the viewer.",
+        F::StaleItem => "A selected item was removed. Choose another configured stream.",
+        F::StaleInstance => "A selected provider instance was removed. Choose another instance.",
+        F::ProviderMismatch => {
+            "A selected item does not belong to its provider. Review it in Providers."
+        }
+        F::RouteRequired => "Choose the selected provider's route in Providers before playback.",
+        F::Unavailable => "A selected item is not available now. It stays configured for later.",
+        F::Collection => "A collection is selected. Choose a playable item in Providers.",
+        F::EpisodeRequired => "Choose an episode for the selected collection with Episodes ›.",
+        F::Unsupported => "Playback for a selected item is not supported yet. It stays configured.",
+    })
+}
+
+/// The picker's status lines below its feeds, in order.
+#[export]
+pub fn picker_status_lines(status: PickerStatus) -> Vec<Text> {
+    let setup = status
+        .setup_unread
+        .then(|| Text::from("Provider setup must be read successfully before playback."));
+    status
+        .selection
+        .map(picker_selection_failure_text)
+        .into_iter()
+        .chain(setup)
+        .collect()
+}

@@ -13,6 +13,8 @@ import net.fstab.tachiai.core.pairOffsetSessionView
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
 import net.fstab.tachiai.platform.media.NativeTimelineEvidence
 import net.fstab.tachiai.platform.media.core
+import net.fstab.tachiai.core.pairOffsetMessageText
+import net.fstab.tachiai.core.render
 
 internal enum class PairOffsetCommandOrigin { STARTUP, MANUAL, TOGGLE, RECOVERY }
 internal data class PairOffsetCommand internal constructor(val id: Long, val origin: PairOffsetCommandOrigin,
@@ -85,8 +87,9 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         return PairOffsetMessage.HostReason(id)
     }
 
-    private fun messageText(message: PairOffsetMessage): String =
-        pairOffsetMessageText(message) { hostReasons[it] ?: "" }
+    // The core's English, or a host reason's own text.
+    private fun messageText(message: PairOffsetMessage): String = pairOffsetMessageText(message)?.render()
+        ?: (message as? PairOffsetMessage.HostReason)?.let { hostReasons[it.id] }.orEmpty()
 
     // The first binding's applied offset is normally zero. A pair resumed from
     // remembered replay positions starts at its resumed displacement instead
@@ -189,37 +192,4 @@ internal class PairOffsetSession(initialPreference: PairOffsetPreference?) {
         // Never a bound pair's id or a command's instance.
         const val FOREIGN = -1L
     }
-}
-
-// The session's status line in English; `hostReason` gives a host's own text.
-internal fun pairOffsetMessageText(message: PairOffsetMessage, hostReason: (Long) -> String): String = when (message) {
-    is PairOffsetMessage.BaselineChanged -> "Offset baseline changed; saved preference retained."
-    is PairOffsetMessage.BaselineUnavailable -> "Offset baseline is unavailable; saved preference retained."
-    is PairOffsetMessage.AdjustmentCanceled -> "Offset adjustment canceled; saved preference retained."
-    is PairOffsetMessage.RestoreDeferred -> "The saved offset will be restored once both feeds play."
-    is PairOffsetMessage.OutOfRange -> "Offset exceeds the supported range."
-    is PairOffsetMessage.MarkedOutOfRange -> "Marked timestamp adjustment exceeds the supported range."
-    is PairOffsetMessage.WaitForAdjustment -> "Wait for the current playback adjustment; its result is unconfirmed."
-    is PairOffsetMessage.WaitForSave -> "Wait for the pair offset to finish saving."
-    is PairOffsetMessage.KeptAtResumedPositions ->
-        "Saved offset kept at the resumed positions; alignment remains an estimate."
-    is PairOffsetMessage.NothingToToggle -> "Adjust timing or mark an event before saving an offset."
-    is PairOffsetMessage.ReversalUnavailable -> "Offset baseline is unknown; automatic reversal is unavailable."
-    is PairOffsetMessage.NotConfirmed -> "Offset change could not be confirmed; saved preference retained."
-    is PairOffsetMessage.UnavailableInWindow -> "Offset adjustment is unavailable in the current playback window."
-    is PairOffsetMessage.ChangedOutside -> "Playback changed outside the saved offset; its baseline is unknown."
-    is PairOffsetMessage.RecoveryRestored -> "Alignment restored after a feed moved on its own; it remains an estimate."
-    is PairOffsetMessage.MarkedReapplied ->
-        "Saved marked timestamps reapplied; relative offset baseline remains unknown."
-    is PairOffsetMessage.EstimateReapplied ->
-        "Previous offset reapplied as an estimate; relative offset baseline remains unknown."
-    is PairOffsetMessage.MarkedApplied -> "Saved marked timestamps applied; alignment remains an estimate."
-    is PairOffsetMessage.SavedRequested -> "Saved offset requested for this session; alignment remains an estimate."
-    is PairOffsetMessage.SavingMarked -> "Saving marked timestamps; relative offset baseline remains unknown."
-    is PairOffsetMessage.NotRemembered -> "Timing changed, but its unknown baseline cannot be remembered as an offset."
-    is PairOffsetMessage.Saving -> "Saving pair offset…"
-    is PairOffsetMessage.SavedMarkAgain -> "Pair offset saved. Mark again to save a timestamp mapping for this timing."
-    is PairOffsetMessage.Saved -> "Pair offset saved."
-    is PairOffsetMessage.NotSaved -> "Offset kept for this session; it could not be saved."
-    is PairOffsetMessage.HostReason -> hostReason(message.id)
 }

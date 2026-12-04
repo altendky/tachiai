@@ -10,6 +10,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -78,8 +79,32 @@ internal fun captureTwitchCatalogRouteOwner(instanceId: String, readInstances: (
                 ?.let(onInstanceObserved)
         } }, readProfiles).resolve(expectedProof))
 
+// #991 R6, R12: a playing feed's connection follows its playback run's owner
+// instead of failing closed at any change to its instance's routes (R4). After
+// the binding's first read pins its route, each owner check asks the run:
+// true while the run still plays through that route, false once it does not
+// (for good), null for a cancelled read (refusing only that check).
+internal class TwitchCatalogRunOwner(private val followRun: () -> Boolean?) {
+    private val refused = AtomicBoolean()
+    fun canContinue() = !refused.get()
+    fun follows(): Boolean? {
+        if (refused.get()) return false
+        val follows = try { followRun() } catch (error: Throwable) {
+            if (runCatching { throwIfTwitchCatalogReadCancelled(error) }.isFailure) return null
+            false
+        }
+        if (follows == false) refused.set(true)
+        return follows
+    }
+    override fun toString() = "TwitchCatalogRunOwner(redacted)"
+}
+
+// `followRun`: the binding belongs to a playing feed (see TwitchCatalogRunOwner).
+// Its shared maintenance is separate from bindings that fail closed, so their
+// refusal after a route-list edit cannot stop the playing feed.
 internal fun androidTwitchCatalogConnectionBinding(context: Context,
-    instanceId: String, canUse: () -> Boolean = { true }, expectedOwnerProof: String? = null): TwitchCatalogConnectionBinding {
+    instanceId: String, canUse: () -> Boolean = { true }, expectedOwnerProof: String? = null,
+    followRun: (() -> Boolean?)? = null): TwitchCatalogConnectionBinding {
     val application = context.applicationContext
     AndroidPrivateSecretStore.removeRetiredTwitchRegistration(application)
     val diagnostics = FailureDiagnostics.create(application)
@@ -94,8 +119,22 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
     val routeAdmission = ProviderRouteAdmission(expectedOwnerProof)
     val sharedMaintenance = AtomicReference<TwitchCatalogMaintenanceRegistry.Handle?>()
     val displayInstance = AtomicReference<ProviderInstance?>()
+    val runOwner = followRun?.let(::TwitchCatalogRunOwner)
+    val pinned = AtomicReference<Snapshot?>()
+    fun unavailable(): Snapshot {
+        val instance = displayInstance.get()
+        val choice = instance?.setup?.route
+        return Snapshot(TwitchCatalogConnectionOwner(instanceId, instance?.name ?: "Twitch", "Saved route unavailable",
+            "UNAVAILABLE|$instanceId|${choice?.mode}|${choice?.connectionId}", routeUsable = false), null)
+    }
     fun readOwner(): Snapshot {
         require(validProviderInstanceId(instanceId))
+        // A playing feed's later checks follow its run rather than this pool.
+        if (runOwner != null) pinned.get()?.let { owner ->
+            val follows = runOwner.follows()
+            throwIfTwitchCatalogReadCancelled()
+            return if (follows == true) owner else unavailable()
+        }
         var resolved: TwitchCatalogRouteOwner? = null
         val matched = routeAdmission.check({ sharedMaintenance.get()?.canContinue() != false },
             readCancelled = { Thread.currentThread().isInterrupted }) { expected ->
@@ -108,14 +147,10 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
         throwIfTwitchCatalogReadCancelled()
         if (!matched) resolved = null
         val owner = resolved
-        return if (owner != null) Snapshot(owner.presentation, owner.profile, owner.proof) else {
-            val instance = displayInstance.get()
-            val choice = instance?.setup?.route
-            Snapshot(TwitchCatalogConnectionOwner(instanceId, instance?.name ?: "Twitch", "Saved route unavailable",
-                "UNAVAILABLE|$instanceId|${choice?.mode}|${choice?.connectionId}", routeUsable = false), null)
-        }
+        return if (owner != null) Snapshot(owner.presentation, owner.profile, owner.proof) else unavailable()
     }
     val captured = readOwner()
+    if (captured.presentation.routeUsable) pinned.set(captured)
     fun maintenanceOwner(): Boolean = captured.presentation.routeUsable &&
         !ProviderStartupScopeCleanup.isPoisoned(instanceId) &&
         routeAdmission.canContinue() && sharedMaintenance.get()?.canContinue() != false &&
@@ -127,7 +162,7 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
     val storage = "${application.packageName}|${application.noBackupFilesDir.canonicalPath}|" +
         twitchCatalogInstanceBindingName(instanceId)
     val maintenance = twitchCatalogMaintenance.acquire(TwitchCatalogMaintenanceScope(storage,
-        captured.presentation, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE)) { onIdle ->
+        captured.presentation, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE, followsRun = runOwner != null)) { onIdle ->
         TwitchCatalogMaintenanceCoordinator(androidTwitchCatalogGrantStore(application, instanceId),
             transportFactory = { canRequest ->
                 check(maintenanceOwner())
@@ -152,7 +187,7 @@ internal fun androidTwitchCatalogConnectionBinding(context: Context,
         // imported profile or encrypted grant. Durable checks remain below.
         override fun canPublishLocally(): Boolean = canUse() && captured.presentation.routeUsable &&
             !ProviderStartupScopeCleanup.isPoisoned(instanceId) &&
-            routeAdmission.canContinue() && maintenance.canContinue() &&
+            routeAdmission.canContinue() && runOwner?.canContinue() != false && maintenance.canContinue() &&
             !TwitchContinueWatchingAdmission.poisoned(instanceId) &&
             !synchronized(lock) { closed || cleanupFailed }
         private fun currentOwner(): Boolean = canPublishLocally() &&

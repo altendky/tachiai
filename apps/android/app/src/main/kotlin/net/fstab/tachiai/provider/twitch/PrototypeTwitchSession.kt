@@ -19,7 +19,12 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.media.BoundedNativePlayer
 import net.fstab.tachiai.platform.media.NativeFailureStage
+import net.fstab.tachiai.core.twitchCatalogFeedFailureReason
+import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.platform.network.ProviderTransportException
+import net.fstab.tachiai.platform.network.toRouteCore
+import net.fstab.tachiai.presentation.toPrototype
 import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.platform.media.NativeLiveSegmentCache
 import net.fstab.tachiai.platform.media.NativeMediaEvent
@@ -254,14 +259,12 @@ internal class PrototypeTwitchSession(
     private fun <T> catalogValue(result: CatalogResult<T>): T = when (result) {
         is CatalogResult.Value -> result.value
         is CatalogResult.Failure -> {
-            val reason = when (result.reason) {
-                CatalogFailure.ACCESS_REQUIRED, CatalogFailure.NOT_VERIFIED -> PrototypeFailureReason.CATALOG_CONNECTION_REQUIRED
-                CatalogFailure.RATE_LIMITED -> PrototypeFailureReason.CATALOG_RATE_LIMITED
-                CatalogFailure.TEMPORARY -> PrototypeFailureReason.CATALOG_UNAVAILABLE
-                CatalogFailure.NOT_FOUND -> PrototypeFailureReason.MEDIA_NOT_FOUND
-                CatalogFailure.UNSUPPORTED -> PrototypeFailureReason.UNSUPPORTED_MEDIA
-                CatalogFailure.INVALID_INPUT -> PrototypeFailureReason.PREPARATION_FAILED
-            }
+            val reason = twitchCatalogFeedFailure(result)
+            // #271: a Helix request that never reached Twitch is a retryable
+            // network failure. Leave it unrecorded, so the failure handler
+            // below records it with its route transport evidence.
+            if (reason == PrototypeFailureReason.NETWORK_FAILED)
+                throw IllegalStateException("Catalog identity unavailable", ProviderTransportException(checkNotNull(result.transport)))
             remember(PrototypeFeedFailure(reason))
             throw IllegalStateException("Catalog identity unavailable")
         }
@@ -341,6 +344,12 @@ internal fun twitchNotLiveFailure(lookup: Boolean, status: () -> CatalogResult<C
             scheduledStartEpochMs = value.scheduledStartEpochMs?.takeIf { it in 1..MAX_SCHEDULED_START_EPOCH_MS })
     }
 }
+
+// A Twitch catalog failure while preparing a feed as its reason (the shared
+// core's rule): a temporary failure that never reached Twitch, with route
+// availability evidence, is a retryable network failure (#271).
+internal fun twitchCatalogFeedFailure(failure: CatalogResult.Failure): PrototypeFailureReason =
+    twitchCatalogFeedFailureReason(failure.reason.page(), failure.transport?.toRouteCore()).toPrototype()
 
 // #271: route availability evidence (#270) anywhere in a Twitch preparation
 // failure's cause chain: DNS, connect, or a timeout known to precede TLS.

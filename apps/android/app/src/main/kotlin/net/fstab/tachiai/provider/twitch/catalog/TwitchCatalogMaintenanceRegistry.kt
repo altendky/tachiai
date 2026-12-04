@@ -11,12 +11,15 @@ internal class TwitchCatalogMaintenanceScope(
     private val owner: TwitchCatalogConnectionOwner,
     private val client: String,
     private val scope: String,
+    // A playing feed's bindings follow its run (TwitchCatalogRunOwner) and
+    // never share maintenance with bindings that fail closed.
+    private val followsRun: Boolean = false,
 ) {
     val instanceId: String get() = owner.instanceId
     override fun equals(other: Any?): Boolean = other is TwitchCatalogMaintenanceScope &&
         storage == other.storage && client == other.client && scope == other.scope &&
-        owner.sameOwnership(other.owner)
-    override fun hashCode(): Int = listOf(storage, owner.instanceId, client, scope).hashCode()
+        followsRun == other.followsRun && owner.sameOwnership(other.owner)
+    override fun hashCode(): Int = listOf(storage, owner.instanceId, client, scope, followsRun).hashCode()
     override fun toString() = "TwitchCatalogMaintenanceScope(redacted)"
 }
 

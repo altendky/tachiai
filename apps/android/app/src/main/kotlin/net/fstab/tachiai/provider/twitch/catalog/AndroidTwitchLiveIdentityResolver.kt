@@ -37,14 +37,15 @@ internal class TwitchBroadcasterRetryGate(private val wallMs: () -> Long = Syste
 internal fun androidTwitchLiveIdentityResolver(context: Context, instanceId: String,
     expectedProfile: ConnectionProfile?, canUse: () -> Boolean,
     retryGate: TwitchBroadcasterRetryGate? = null,
-    expectedRoute: SourceRouteChoice? = null, expectedOwnerProof: String? = null): TwitchLiveIdentityResolver {
+    expectedRoute: SourceRouteChoice? = null, expectedOwnerProof: String? = null,
+    followRun: (() -> Boolean?)? = null): TwitchLiveIdentityResolver {
     val application = context.applicationContext
     val diagnostics = FailureDiagnostics.create(application)
     val route = captureTwitchCatalogRouteOwner(instanceId,
         { providerInstanceStore(application).read { legacyProviderSettings(application) } },
         connectionProfileStore(application)::snapshot, expectedOwnerProof)
     requireExpectedTwitchRoute(route, expectedRoute)
-    val binding = androidTwitchCatalogConnectionBinding(application, instanceId, canUse, route.proof)
+    val binding = androidTwitchCatalogConnectionBinding(application, instanceId, canUse, route.proof, followRun)
     return try {
         ownedTwitchLiveIdentityResolver(instanceId, expectedProfile, route, binding, canUse,
             { profile, gate, cleanup -> OwnedTwitchHelixTransport(profile, gate,

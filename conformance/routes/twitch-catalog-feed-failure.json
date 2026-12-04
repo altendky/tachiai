@@ -1,0 +1,166 @@
+{
+  "function": "twitch_catalog_feed_failure_reason",
+  "description": "A Twitch catalog failure while preparing a feed (PrototypeTwitchSession.catalogValue): a temporary failure whose request never reached Twitch, with route availability evidence, is a retryable network failure (#271); every other failure keeps its catalog reason.",
+  "cases": [
+    {
+      "name": "a connection that never reached Twitch is a retryable network failure",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "a DNS failure is a retryable network failure",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"dns","phase":"dns","localCancellation":false}
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "a timeout before TLS is a retryable network failure",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"timeout","phase":"connect","localCancellation":false}
+      },
+      "expected": "networkFailed"
+    },
+    {
+      "name": "a timeout after the request was sent keeps the catalog reason",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"timeout","phase":"response","localCancellation":false}
+      },
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "a TLS failure keeps the catalog reason",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"tls","phase":"tls","localCancellation":false}
+      },
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "an unclassified transport failure keeps the catalog reason",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"unknown","phase":"unknown","localCancellation":false}
+      },
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "a locally cancelled connection keeps the catalog reason",
+      "input": {
+        "failure": "temporary",
+        "transport": {"failure":"connect","phase":"connect","localCancellation":true}
+      },
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "a temporary failure without transport evidence (an HTTP answer) keeps the catalog reason",
+      "input": {
+        "failure": "temporary",
+        "transport": null
+      },
+      "expected": "catalogUnavailable"
+    },
+    {
+      "name": "accessRequired keeps its reason without evidence",
+      "input": {
+        "failure": "accessRequired",
+        "transport": null
+      },
+      "expected": "catalogConnectionRequired"
+    },
+    {
+      "name": "accessRequired keeps its reason even with route evidence",
+      "input": {
+        "failure": "accessRequired",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "catalogConnectionRequired"
+    },
+    {
+      "name": "notVerified keeps its reason without evidence",
+      "input": {
+        "failure": "notVerified",
+        "transport": null
+      },
+      "expected": "catalogConnectionRequired"
+    },
+    {
+      "name": "notVerified keeps its reason even with route evidence",
+      "input": {
+        "failure": "notVerified",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "catalogConnectionRequired"
+    },
+    {
+      "name": "rateLimited keeps its reason without evidence",
+      "input": {
+        "failure": "rateLimited",
+        "transport": null
+      },
+      "expected": "catalogRateLimited"
+    },
+    {
+      "name": "rateLimited keeps its reason even with route evidence",
+      "input": {
+        "failure": "rateLimited",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "catalogRateLimited"
+    },
+    {
+      "name": "notFound keeps its reason without evidence",
+      "input": {
+        "failure": "notFound",
+        "transport": null
+      },
+      "expected": "mediaNotFound"
+    },
+    {
+      "name": "notFound keeps its reason even with route evidence",
+      "input": {
+        "failure": "notFound",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "mediaNotFound"
+    },
+    {
+      "name": "unsupported keeps its reason without evidence",
+      "input": {
+        "failure": "unsupported",
+        "transport": null
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "unsupported keeps its reason even with route evidence",
+      "input": {
+        "failure": "unsupported",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "unsupportedMedia"
+    },
+    {
+      "name": "invalidInput keeps its reason without evidence",
+      "input": {
+        "failure": "invalidInput",
+        "transport": null
+      },
+      "expected": "preparationFailed"
+    },
+    {
+      "name": "invalidInput keeps its reason even with route evidence",
+      "input": {
+        "failure": "invalidInput",
+        "transport": {"failure":"connect","phase":"unknown","localCancellation":false}
+      },
+      "expected": "preparationFailed"
+    }
+  ]
+}

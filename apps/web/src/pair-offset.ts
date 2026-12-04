@@ -1,12 +1,14 @@
 // Remembered pair offsets (#897), ported from Android's PairOffsetIdentity
 // (presentation/PairOffsetPreference.kt), PairOffsetSession and the Timing
 // panel's offset readback (NativePairViewer.refreshPairOffset), with
-// PairOffsetRetryEstimate's retry fallback. The browser has no Mark, timeline
-// evidence or moved-feed recovery, so only the seconds offset or the retry
-// estimate is applied here; a saved correspondence is kept unchanged until a
-// new manual adjustment replaces it, as on Android.
+// PairOffsetRetryEstimate's retry fallback and PairOffsetDeviationGuard's
+// moved-feed recovery (the core's rules). The browser has no timeline
+// evidence, so only the seconds offset or the retry estimate is applied here;
+// a saved correspondence is kept unchanged until a new manual adjustment
+// replaces it, as on Android.
 import { MAX_PAIR_OFFSET_MS, validPairOffsetMs, type PairOffsetCorrespondence, type PairOffsetPreference } from './pair-offset-record';
-import type { Observation } from './player';
+import type { Observation, TimingCore } from './player';
+import type { PairOffsetDeviationEvent, PairOffsetDeviationState, TimingSample } from '../../../build/core/web/tachiai_core_web.js';
 
 export interface PairOffsetFeed {
   instanceId: string;
@@ -71,7 +73,7 @@ export class PairOffsetIdentity {
   }
 }
 
-type Origin = 'STARTUP' | 'MANUAL' | 'TOGGLE';
+type Origin = 'STARTUP' | 'MANUAL' | 'TOGGLE' | 'RECOVERY';
 export interface PairOffsetCommand {
   readonly id: number; readonly origin: Origin; readonly token: object; readonly deltaMs: number;
   readonly targetEnabled: boolean; readonly targetOffsetMs: number | null; readonly fallbackOffsetMs: number | null;
@@ -175,6 +177,15 @@ export class PairOffsetSession {
     return this.plan(token, 'STARTUP', fallbackCorrectionMs ?? desired.offsetMs, true, null, desired.offsetMs);
   }
 
+  // Restores the applied relationship after a feed moved on its own. Only an
+  // already settled, enabled offset with nothing pending can be recovered;
+  // the saved preference and its correspondence never change.
+  planRecovery(token: object, deltaMs: number): PairOffsetCommand | undefined {
+    if (this.token !== token || !this.enabledApplied || this.command || this.pendingSave || deltaMs === 0) return undefined;
+    const target = this.applied;
+    return this.plan(token, 'RECOVERY', deltaMs, true, target, target ?? this.preference?.offsetMs ?? null);
+  }
+
   planManual(token: object, deltaMs: number): PairOffsetCommand | undefined {
     if (this.token !== token) return undefined;
     this.startupAttempted = true; // A user action supersedes an unstarted restore.
@@ -219,6 +230,8 @@ export class PairOffsetSession {
 
   private complete(value: PairOffsetCommand): void {
     this.applied = value.targetOffsetMs; this.command = undefined;
+    // The same relationship as before the feed moved; nothing new to save.
+    if (value.origin === 'RECOVERY') { this.message = 'Alignment restored after a feed moved on its own; it remains an estimate.'; return; }
     const target = value.targetOffsetMs;
     this.enabledApplied = value.targetEnabled && (target !== null && target !== 0 ||
       value.origin === 'STARTUP' && value.fallbackOffsetMs !== null ||
@@ -288,6 +301,51 @@ export class PairOffsetRetryEstimate {
     if (!saved || nowMs < saved.sampledMs) return undefined;
     const pa = pairOffsetClockPoint(a, nowMs), pb = pairOffsetClockPoint(b, nowMs);
     return pa && pb ? pairOffsetRestoreDeltaMs(saved.a, saved.b, pa, pb) : undefined;
+  }
+}
+
+type DeviationCore = Pick<TimingCore, 'pairOffsetDeviationApply' | 'pairOffsetDeviationDefaults' | 'pairOffsetDeviationExhausted' |
+  'pairOffsetDeviationStart'>;
+
+// Recovers an applied pair offset after a feed moved on its own, as Android's
+// PairOffsetDeviationGuard, with the shared core's rules
+// (pair_offset_deviation_apply). After the offset settles, the first steady
+// playing sample freezes the A/B relationship; any change of pair, playback
+// intent or timing settlement discards it. A correction is recommended only
+// when both clocks advanced in step with real time, the relationship moved
+// beyond the threshold (3 s, or 10 s for a window-end distance) and stayed
+// there for 2 s. Dispatched attempts are at least 15 s apart and at most
+// three per ten minutes, for the guard's life (one viewer run). A heuristic
+// over player clocks, not proof of content synchronization.
+export class PairOffsetDeviationGuard {
+  private state: PairOffsetDeviationState;
+  private readonly pairs = new WeakMap<object, number>();
+  private nextPair = 0;
+  constructor(private readonly core: DeviationCore) {
+    this.state = core.pairOffsetDeviationStart(core.pairOffsetDeviationDefaults());
+  }
+  // True once the rolling attempt cap is reached.
+  get exhausted(): boolean { return this.core.pairOffsetDeviationExhausted(this.state); }
+  // The alignment delta (positive advances A) that restores the frozen
+  // relationship, or undefined. `active` is false whenever the offset is not
+  // settled and applied or playback is not plainly running.
+  observe(pair: object | undefined, intentRevision: number, settlementRevision: number, active: boolean,
+    a: TimingSample | null, b: TimingSample | null, nowMs: number): number | undefined {
+    return this.apply({ kind: 'observe', pair: pair === undefined ? null : this.pairId(pair), intentRevision, settlementRevision,
+      active, a, b, nowMs }) ?? undefined;
+  }
+  // The caller dispatched a recommended correction; only dispatched attempts
+  // count toward the cooldown and cap.
+  attempted(nowMs: number): void { this.apply({ kind: 'attempted', nowMs }); }
+  private pairId(pair: object): number {
+    let id = this.pairs.get(pair);
+    if (id === undefined) { id = ++this.nextPair; this.pairs.set(pair, id); }
+    return id;
+  }
+  private apply(event: PairOffsetDeviationEvent): number | null {
+    const update = this.core.pairOffsetDeviationApply(this.state, [event]);
+    this.state = update.state;
+    return update.outcomes[0] ?? null;
   }
 }
 

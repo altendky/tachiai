@@ -128,6 +128,9 @@ export class RouteManager {
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
   private closing = false;
+  // Route sidecars whose stop is queued or still running. Watch waits for
+  // them, as Android's picker does while a previous route is stopping.
+  private stopping = 0;
   // The app session's current proxy, which attached sessions share.
   private proxy: ProxyConfig = { mode: 'system' };
   // Other sessions that must use the app session's route, such as ABEMA's
@@ -358,7 +361,15 @@ export class RouteManager {
     if (transport.held || transport.attempts > 0 || this.transports.get(transport.key) !== transport) return;
     this.transports.delete(transport.key);
     this.queueTable();
-    void this.serial(async () => { await transport.process?.stop(); });
+    void this.stopTransport(transport);
+  }
+
+  // Stops a released transport's sidecar on the serial queue. Until it has
+  // exited, routesStopping() holds Watch back.
+  private stopTransport(transport: Transport): Promise<void> {
+    this.stopping++; this.changed();
+    return this.serial(async () => { await transport.process?.stop(); })
+      .finally(() => { this.stopping--; this.changed(); });
   }
 
   private startRoute(route: string): void {
@@ -378,7 +389,7 @@ export class RouteManager {
     if (transport.attempts > 0) { stopped(); return; }
     this.transports.delete(route);
     this.queueTable();
-    void this.serial(async () => { await transport.process?.stop(); }).then(stopped);
+    void this.stopTransport(transport).then(stopped);
   }
 
   // ---- The dispatcher's table
@@ -681,6 +692,11 @@ export class RouteManager {
     };
     return { abema: named('abema'), twitch: named('twitch') };
   }
+
+  // Whether a route that playback or a walk released is still stopping: the
+  // picker keeps Watch unavailable until it has (Android's "The previous
+  // route is still stopping").
+  routesStopping(): boolean { return this.stopping > 0; }
 
   // Each provider's latest walk (main's own, or a Watch startup's): its
   // status line and the instance it walked. A page's Connection shows it

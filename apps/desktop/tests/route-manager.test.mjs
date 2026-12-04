@@ -513,6 +513,39 @@ test('a removed System network stops carrying its provider at once, even while a
   }
 });
 
+// A route the engine stops (here the one a settings change moved playback
+// off) is reported stopping until its sidecar has exited, so the picker
+// keeps Watch back as Android's does ("The previous route is still
+// stopping"), and pages hear when that starts and ends.
+test('a stopped route is reported stopping until its sidecar exits', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const route = await upstream(), other = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port), saved(OTHER, 'Tokyo 2', other.port)]);
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [ROUTE, OTHER] }]);
+    await manager.startup('7/w', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    const { log, sink, event } = viewer(manager);
+    const run = manager.play('7/', '7/w', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
+    event(run, { kind: 'feedReady', feed: 0 });
+    assert.equal(await manager.ready('twitch'), true);
+    assert.equal(manager.routesStopping(), false);
+    const seen = [false];
+    manager.subscribe(() => { if (seen.at(-1) !== manager.routesStopping()) seen.push(manager.routesStopping()); });
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [OTHER] }]);
+    await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
+    event(run, { kind: 'feedsRetired', switch: log.effects.find(effect => effect.kind === 'retireFeeds').switch, confirmed: true });
+    await until(() => log.effects.some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched'));
+    await until(() => !manager.routesStopping());
+    assert.deepEqual(seen, [false, true, false]);
+    assert.equal(children('route-sidecar').length, 1);
+    manager.stopPlayback('7/', run);
+  } finally {
+    await manager.stopAll();
+    route.close(); other.close();
+  }
+});
+
 // A page's provider read that failed gets its request's network error as
 // transport evidence (D6), never its URL. Route-unavailability evidence walks
 // on from the instance's next route, as Android's walk does; after the last

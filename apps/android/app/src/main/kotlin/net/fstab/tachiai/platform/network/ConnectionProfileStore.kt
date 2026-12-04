@@ -47,7 +47,7 @@ internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, p
                 // encrypted record; only an explicit mutation writes v2.
                 val protocolId = if (version == 2) input.readUTF() else null
                 val configuration = input.readUTF().toByteArray(Charsets.UTF_8)
-                val profile = if (protocolId == null) protocols.parse(configuration) else protocols.restore(protocolId, configuration)
+                val profile = if (protocolId == null) protocols.restoreUnlabelled(configuration) else protocols.restore(protocolId, configuration)
                 Entry(id, name, profile)
             }
             check(entries.map { it.id }.distinct().size == count && input.read() == -1)
@@ -86,7 +86,7 @@ internal class ConnectionProfileStore(private val secrets: PrivateSecretStore, p
 
     private fun summaries(entries: List<Entry>, publicKeys: Boolean = true) = entries.map { entry ->
         ConnectionSummary(entry.id, entry.name, entry.profile.kind, entry.profile.endpoint,
-            if (!publicKeys) null else protocols.protocols.firstOrNull { it.kind == entry.profile.kind }?.publicKey(entry.profile))
+            if (!publicKeys) null else entry.profile.publicKey)
     }
 
     // Worker-only secret snapshot; never sent through intents, UI state or diagnostics.

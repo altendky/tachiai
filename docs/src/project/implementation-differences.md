@@ -735,8 +735,8 @@ A saved WireGuard route's public key, shown beside it as on Android, is
 derived by the shared model in the main process and sent with the summary; its
 private key stays in main. The page derives the key for an import preview,
 whose configuration it already holds, with the model's browser module, as the
-browser's own route store does for its summaries. Android derives it with its
-Kotlin X25519 implementation until it switches to the model.
+browser's own route store does for its summaries. Android derives it with the
+same model through its Kotlin bindings.
 
 Public links (ABEMA and Twitch) and route import and restore on the web and
 desktop use the shared data model (`packages/model`) rather than TypeScript
@@ -747,10 +747,15 @@ main loads the module's Node build from its app archive when it first reads
 saved routes. Before a string reaches the model, the page refuses one that is
 not well-formed UTF-16, which the binding would otherwise alter, and it frees
 each parsed route's handle once it has read the summary and configuration.
-Android still runs its Kotlin parsers, which the model reproduces except for
-the decided rules ([core data model](core-data-model.md#decisions-2026-12-03)).
-The model's import errors map to the existing messages; WireGuard's DNS admit
-refusal uses Android's text.
+Android imports and restores routes with the same model through its Kotlin
+bindings; its Kotlin route parsers are gone. Each Android route kind keeps
+only its native backend start, and an OpenConnect backend takes its server,
+bootstrap address, certificates and key from the model's parts of the parsed
+route rather than reparsing the text. Android still runs its Kotlin link
+parsers, which the model reproduces except for the decided rules
+([core data model](core-data-model.md#decisions-2026-12-03)). The model's
+import errors map to the existing messages; WireGuard's DNS admit refusal uses
+Android's text.
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's

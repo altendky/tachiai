@@ -10,9 +10,11 @@ import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
 import net.fstab.tachiai.platform.network.ProviderRouteAdmission
 import net.fstab.tachiai.platform.network.ProviderRouteOwnerReads
+import net.fstab.tachiai.platform.network.RouteSettingsReads
 import net.fstab.tachiai.platform.network.parseConnectionProfile
 import net.fstab.tachiai.platform.storage.EnvelopeSecretStore
 import net.fstab.tachiai.presentation.*
+import net.fstab.tachiai.provider.abema.abemaCatalogRouteKept
 import net.fstab.tachiai.provider.abema.abemaCatalogRouteOwnerRead
 import net.fstab.tachiai.provider.abema.captureAbemaCatalogRouteOwner
 import org.junit.Assert.*
@@ -45,6 +47,8 @@ class AbemaAccountAccessOwnerTest {
         var profileAction: () -> Unit = {}
         val marks = java.util.Collections.synchronizedList(mutableListOf<String>())
         @Volatile var routeRefusal: Any? = null
+        // R12: whether the owner's route is still configured, for following attachments.
+        @Volatile var routeKept: () -> Boolean = { true }
         val owner: AbemaAccountAccessOwner
         fun awaitCleanup() {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
@@ -64,7 +68,8 @@ class AbemaAccountAccessOwnerTest {
                     override fun token(challenge: AbemaAccountChallenge): AbemaAccountTokenResult = error("NO TOKEN EXCHANGE")
                     override fun cancelActiveRequest() { cancels.incrementAndGet() }
                     override fun close() { closes.incrementAndGet(); closeAction(); if (closeThrows) error("PRIVATE CLOSE ERROR") }
-                } }, { cleanupAction(); cleanup }, mark = { marks += it }, routeRefusal = { routeRefusal })
+                } }, { cleanupAction(); cleanup }, mark = { marks += it }, routeRefusal = { routeRefusal },
+                routeKept = { routeKept() })
         }
     }
     @Test fun sameRecordProofIsSharedUntilLastForegroundAttachmentClosesWithoutWrites() {
@@ -583,6 +588,89 @@ class AbemaAccountAccessOwnerTest {
         }
     }
 
+    // R12 (SHIELD, main 8cf6c36): removing an unused route from a playing
+    // ABEMA setup's list revoked the shared proof, so the feed briefly failed
+    // with ABEMA_ACCOUNT_UNAVAILABLE. A playing feed's attachment follows its
+    // route; everything else still fails closed on the changed pool.
+    @Test fun aPlayingFeedsLeaseFollowsItsRouteAcrossAnUnrelatedOwnerChange() {
+        val f = Fixture(); val playing = f.owner.attach(follow = true); val other = f.owner.attach()
+        val lease = (playing.acquire() as AbemaAccountAccessResult.Account).lease
+        val otherLease = (other.acquire() as AbemaAccountAccessResult.Account).lease
+        f.ownerCurrent = false
+        assertTrue(lease.checkWorker()); assertTrue(lease.current())
+        assertFalse(otherLease.checkWorker()); assertFalse(otherLease.current())
+        assertTrue(f.marks.none { it.startsWith("PROOF_REVOKED") })
+        assertTrue("PROOF_FOLLOWING cause=DURABLE_OWNER_MISMATCH route=NONE" in f.marks)
+        // Refused for good: a restored owner, a later acquisition or a new
+        // attachment that does not follow cannot use the proof again.
+        f.ownerCurrent = true
+        assertFalse(otherLease.current()); assertFalse(otherLease.checkWorker())
+        assertTrue(other.acquire() is AbemaAccountAccessResult.Failed)
+        assertThrows(AbemaAccountException::class.java) { f.owner.attach() }
+        // Another playing feed joins the kept proof without validating again.
+        val joined = f.owner.attach(follow = true)
+        assertTrue((joined.acquire() as AbemaAccountAccessResult.Account).lease.checkWorker())
+        assertEquals(1, f.profiles.get())
+        repeat(5) { assertTrue(lease.checkWorker()) }
+        assertTrue(lease.current())
+        joined.close(); other.close(); playing.close(); f.awaitCleanup()
+    }
+    @Test fun aPlayingFeedsLeaseIsLostOnceItsRouteIsNoLongerConfigured() {
+        for (owner in listOf(true, false)) {
+            val f = Fixture(); val playing = f.owner.attach(follow = true); val peer = f.owner.attach(follow = true)
+            val lease = (playing.acquire() as AbemaAccountAccessResult.Account).lease
+            f.ownerCurrent = owner
+            f.routeKept = { false }
+            assertFalse(lease.checkWorker()); assertFalse(lease.current())
+            assertEquals(listOf("PROOF_REVOKED cause=DURABLE_ROUTE_NOT_KEPT attachments=2"),
+                f.marks.filter { it.startsWith("PROOF_REVOKED") })
+            peer.close(); playing.close(); f.awaitCleanup()
+        }
+    }
+    @Test fun withoutAPlayingFeedAnOwnerChangeStillRevokesTheSharedProof() {
+        val f = Fixture(); val first = f.owner.attach(); val second = f.owner.attach()
+        val a = (first.acquire() as AbemaAccountAccessResult.Account).lease
+        val b = (second.acquire() as AbemaAccountAccessResult.Account).lease
+        f.ownerCurrent = false
+        assertFalse(a.checkWorker()); assertFalse(a.current()); assertFalse(b.current())
+        assertEquals(listOf("PROOF_REVOKED cause=DURABLE_OWNER_MISMATCH route=NONE attachments=2"),
+            f.marks.filter { it.startsWith("PROOF_REVOKED") })
+        assertTrue(f.marks.none { it.startsWith("PROOF_FOLLOWING") })
+        second.close(); first.close()
+    }
+    // The Android binding's checks over the real stores: adding and removing
+    // an unused route keeps a playing feed's lease and refuses the others;
+    // removing the playing route or its saved profile loses it.
+    @Test fun routedLeasesFollowOnlyAnUnchangedConfiguredRoute() {
+        for (change in listOf("ROUTE_ADDED_AND_REMOVED", "ROUTES_REORDERED", "ROUTE_REMOVED", "PROFILE_REMOVED")) {
+            val r = RouteStores()
+            val f = Fixture(); f.ownerRead = r::sameOwner; f.routeKept = r::keepsRoute
+            val playing = f.owner.attach(follow = true); val other = f.owner.attach()
+            val lease = (playing.acquire() as AbemaAccountAccessResult.Account).lease
+            val otherLease = (other.acquire() as AbemaAccountAccessResult.Account).lease
+            assertTrue(change, lease.checkWorker() && otherLease.checkWorker())
+            val routes = ProviderInstanceStore(r.instanceSecrets)
+            val unused = ConnectionProfileStore(r.profileSecrets).add("Osaka", routeProfile("second")).last().id
+            when (change) {
+                "ROUTE_ADDED_AND_REMOVED" -> {
+                    routes.saveRoutes(r.abema, null, listOf(routeChoice(r.routeId, "Japan"), routeChoice(unused, "Osaka")), ::routeDefaults)
+                    // The others see the changed pool; the restored one cannot readmit them.
+                    assertTrue(change, lease.checkWorker()); assertFalse(change, otherLease.checkWorker())
+                    routes.saveRoutes(r.abema, null, listOf(routeChoice(r.routeId, "Japan")), ::routeDefaults)
+                }
+                "ROUTES_REORDERED" -> routes.saveRoutes(r.abema, null,
+                    listOf(routeChoice(unused, "Osaka"), routeChoice(r.routeId, "Japan")), ::routeDefaults)
+                "ROUTE_REMOVED" -> routes.saveRoutes(r.abema, null, listOf(routeChoice(unused, "Osaka")), ::routeDefaults)
+                "PROFILE_REMOVED" -> ConnectionProfileStore(r.profileSecrets).remove(r.routeId)
+            }
+            val kept = change == "ROUTE_ADDED_AND_REMOVED" || change == "ROUTES_REORDERED"
+            assertEquals(change, kept, lease.checkWorker())
+            assertEquals(change, kept, lease.current())
+            assertFalse(change, otherLease.checkWorker()); assertFalse(change, otherLease.current())
+            other.close(); playing.close(); f.awaitCleanup()
+        }
+    }
+
     // #745: the provider-instance and connection-profile stores behind the
     // route owner check, with the Android binding's verdict reads.
     private class RouteStores(decryptMs: Long = 0, maxAgeMs: Long = ProviderRouteOwnerReads.VERDICT_MAX_AGE_MS) {
@@ -600,6 +688,9 @@ class AbemaAccountAccessOwnerTest {
         fun sameOwner() = admission.check { expected ->
             abemaCatalogRouteOwnerRead(reads, captured, abema, expected).takeIf(captured::sameOwnership)?.routes
         }
+        // The shape of the Android binding's keepsRoute (R12).
+        private val settings = RouteSettingsReads(ProviderRouteOwnerReads(instances, profiles, ::routeDefaults, maxAgeMs = maxAgeMs))
+        fun keepsRoute() = abemaCatalogRouteKept(settings::read, captured)
         fun decrypts() = instanceSecrets.decrypts.get() + profileSecrets.decrypts.get()
     }
     private fun routedLease(r: RouteStores = RouteStores()): Triple<Fixture, AbemaAccountAccessOwner.Attachment, AbemaAccountAccessLease> {

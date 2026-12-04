@@ -1,0 +1,78 @@
+{
+  "function": "route_pool_repin",
+  "description": "R12 (core-route-ownership.md): the candidate an owner keeps in its instance's current routes, with the same choice and configuration. Other routes added, removed or reordered and renames keep it under a new proof; an edited, removed or deleted route keeps none.",
+  "cases": [
+    {
+      "name": "another route removed keeps the route under a new proof",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Tokyo 1"}]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},
+        "configuration": "key-tokyo-1"
+      },
+      "expected": {"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"fe92b4863db1424dfafa6d9cc53e99ea925b42bdc8f17e62cfa18dc5b66ce64f","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"}
+    },
+    {
+      "name": "reordering keeps the route under a new proof",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"config":{"kind":"key","key":"key-tokyo-2"},"runnable":true,"name":"Tokyo 2"},{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Tokyo 1"}]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},
+        "configuration": "key-tokyo-1"
+      },
+      "expected": {"ordinal":2,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Tokyo 1"},"available":true,"proof":"deeca5b5c12f3dcb861a164f871fa6c443081dae59374e5ca806d6b9cce42425","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"}
+    },
+    {
+      "name": "renamed routes keep the route",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Renamed first"},{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"config":{"kind":"key","key":"key-tokyo-2"},"runnable":true,"name":"Renamed second"}]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},
+        "configuration": "key-tokyo-1"
+      },
+      "expected": {"ordinal":1,"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"configuration":"key-tokyo-1","name":{"kind":"imported","title":"Renamed first"},"available":true,"proof":"57281edbc823bcbe4d280fb117e2c4b14e7e66b16e0fc2fe6ef90d7b1425c1a8","identity":"1235a182a7872b9329099dd04f5363368f21e32f9d43b0fb7300b6eaddf53b3f"}
+    },
+    {
+      "name": "an edited route is not kept",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Tokyo 1"},{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},"config":{"kind":"key","key":"key-tokyo-2"},"runnable":true,"name":"Tokyo 2"}]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},
+        "configuration": "key-tokyo-1-before-edit"
+      },
+      "expected": null
+    },
+    {
+      "name": "a removed route is not kept",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"key","key":"key-tokyo-1"},"runnable":true,"name":"Tokyo 1"}]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000002"},
+        "configuration": "key-tokyo-2"
+      },
+      "expected": null
+    },
+    {
+      "name": "a deleted profile is not kept",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"missing"},"runnable":true,"name":"Tokyo 1"},{"choice":{"kind":"systemNetwork"},"config":{"kind":"systemNetwork"},"runnable":true,"name":"System network"}]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},
+        "configuration": "key-tokyo-1"
+      },
+      "expected": null
+    },
+    {
+      "name": "System network is kept while configured",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[{"choice":{"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},"config":{"kind":"missing"},"runnable":true,"name":"Tokyo 1"},{"choice":{"kind":"systemNetwork"},"config":{"kind":"systemNetwork"},"runnable":true,"name":"System network"}]},
+        "choice": {"kind":"systemNetwork"},
+        "configuration": "SYSTEM"
+      },
+      "expected": {"ordinal":2,"choice":{"kind":"systemNetwork"},"configuration":"SYSTEM","name":{"kind":"systemNetwork"},"available":true,"proof":"8efe9f3d1c53d0e7d347969604ac12bfab2ad65aaf564f85c68d1a1d90240e98","identity":"6bedcef81e9247be341065d91dbcb718f77d8bb343a50f6b5bff8d6a1ad1f5f3"}
+    },
+    {
+      "name": "an unconfigured instance keeps nothing",
+      "input": {
+        "instance": {"instanceId":"10000000-0000-0000-0000-00000000000a","service":"abema","routes":[]},
+        "choice": {"kind":"saved","routeId":"00000000-0000-0000-0000-000000000001"},
+        "configuration": "key-tokyo-1"
+      },
+      "expected": null
+    }
+  ]
+}

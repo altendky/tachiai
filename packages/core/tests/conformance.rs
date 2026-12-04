@@ -113,6 +113,7 @@ functions! {
     route_for(state, query);
     route_pane_notice(from, trying, change);
     route_pool(instance);
+    route_pool_repin(instance, choice, configuration);
     route_pool_resolve(pool, expected_proof);
     route_recovery_pass_apply(state, events);
     route_startup_status(progress);

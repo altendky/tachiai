@@ -10,6 +10,9 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
+import net.fstab.tachiai.platform.network.providerTransportEvidence
 import net.fstab.tachiai.provider.twitch.*
 
 internal enum class TwitchHelixOperation(val path: String) {
@@ -106,7 +109,10 @@ internal interface TwitchHelixTransport : AutoCloseable {
 }
 internal data class TwitchHelixHttpFailure(val operation: TwitchHelixOperation, val stage: DeviceRequestStage,
     val category: DeviceNetworkFailure, val elapsedMs: Long)
-internal class TwitchHelixNetworkException(val category: DeviceNetworkFailure) : IOException(category.name)
+// #271: a request that failed before Twitch answered keeps its route transport
+// evidence (no exception, URL or message) for the feed's classification.
+internal class TwitchHelixNetworkException(val category: DeviceNetworkFailure,
+    override val transportFailure: ProviderTransportEvidence? = null) : IOException(category.name), ProviderTransportFailureCarrier
 private class HelixBudgetExceeded : InterruptedIOException()
 internal const val TWITCH_HELIX_RESPONSE_LIMIT = 128 * 1024
 
@@ -225,7 +231,7 @@ internal class TwitchHelixHttpTransport(
                 catch (_: Exception) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
             }
             if (paused || error is DeviceRequestPaused) throw DeviceRequestPaused()
-            throw TwitchHelixNetworkException(category)
+            throw TwitchHelixNetworkException(category, providerTransportEvidence(error))
         } catch (error: TwitchHelixException) { throw error }
         catch (_: Exception) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
         finally {

@@ -8,6 +8,8 @@ import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import net.fstab.tachiai.presentation.validProviderInstanceId
+import net.fstab.tachiai.platform.network.ProviderTransportEvidence
+import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.provider.twitch.TwitchAccessCase
 import net.fstab.tachiai.provider.twitch.validTwitchPlaybackResource
@@ -44,7 +46,8 @@ internal class TwitchProviderCatalog(
         val raw: String, val visited: Set<String>) {
         override fun toString() = "TwitchCatalogCursor(redacted)"
     }
-    private class Abort(val failure: CatalogFailure, val retryAt: Long? = null) : Exception(failure.name)
+    private class Abort(val failure: CatalogFailure, val retryAt: Long? = null,
+        val transport: ProviderTransportEvidence? = null) : Exception(failure.name)
     private class Restart(val lease: TwitchCatalogLease) : Exception("AUTHORIZATION_CHANGED")
     private class RetryBudget(var refreshed: Boolean = false, var retriedService: Boolean = false)
     private class Context(val localRevision: Long, val lease: TwitchCatalogLease, val budget: RetryBudget)
@@ -65,6 +68,10 @@ internal class TwitchProviderCatalog(
         TwitchCatalogSessionState.SUPERSEDED -> CatalogFailure.ACCESS_REQUIRED
         TwitchCatalogSessionState.UNVERIFIED -> CatalogFailure.NOT_VERIFIED
         else -> CatalogFailure.TEMPORARY
+    }
+    // A validation or refresh that never reached Twitch keeps its evidence (#271).
+    private fun accessAbort(result: TwitchCatalogSessionResult): Abort = accessFailure(result.summary).let { failure ->
+        Abort(failure, transport = result.transportFailure.takeIf { failure == CatalogFailure.TEMPORARY })
     }
     private fun clearContinuations() {
         synchronized(cursorLock) {
@@ -118,7 +125,7 @@ internal class TwitchProviderCatalog(
             // not validate/refresh an expired handle into a different admission.
             required?.let(::requireCurrent)
             var lease = required?.lease ?: session.validate().let { authorization ->
-                authorization.lease ?: throw Abort(accessFailure(authorization.summary))
+                authorization.lease ?: throw accessAbort(authorization)
             }
             selectGeneration(lease)
             val budget = required?.budget ?: RetryBudget()
@@ -144,12 +151,14 @@ internal class TwitchProviderCatalog(
             @Suppress("UNREACHABLE_CODE") error("Unreachable")
         } catch (abort: Abort) {
             if (abort.failure == CatalogFailure.ACCESS_REQUIRED) clearContinuations()
-            CatalogResult.Failure(abort.failure, abort.retryAt)
+            CatalogResult.Failure(abort.failure, abort.retryAt, abort.transport)
         } catch (error: TwitchHelixException) {
             CatalogResult.Failure(if (error.failure == TwitchHelixFailure.INVALID_INPUT)
                 CatalogFailure.INVALID_INPUT else CatalogFailure.TEMPORARY)
-        } catch (_: Exception) {
-            CatalogResult.Failure(CatalogFailure.TEMPORARY)
+        } catch (error: Exception) {
+            // #271: a Helix request that failed before Twitch answered keeps
+            // its transport evidence for the feed's classification.
+            CatalogResult.Failure(CatalogFailure.TEMPORARY, null, (error as? ProviderTransportFailureCarrier)?.transportFailure)
         }
     }
 
@@ -177,7 +186,7 @@ internal class TwitchProviderCatalog(
                     if (context.budget.refreshed) throw Abort(CatalogFailure.ACCESS_REQUIRED)
                     context.budget.refreshed = true
                     val refreshed = session.onUnauthorized(context.lease)
-                    val lease = refreshed.lease ?: throw Abort(accessFailure(refreshed.summary))
+                    val lease = refreshed.lease ?: throw accessAbort(refreshed)
                     if (!available() || revision.get() != context.localRevision || !session.isCurrent(lease))
                         throw Abort(CatalogFailure.ACCESS_REQUIRED)
                     // Restart the complete operation: do not mix a preceding

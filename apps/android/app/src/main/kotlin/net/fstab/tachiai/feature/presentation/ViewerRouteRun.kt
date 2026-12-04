@@ -4,6 +4,7 @@ import net.fstab.tachiai.core.FeedFailure
 import net.fstab.tachiai.core.OwnerRead
 import net.fstab.tachiai.core.RouteAnswer
 import net.fstab.tachiai.core.RouteCandidate
+import net.fstab.tachiai.core.RouteChoice
 import net.fstab.tachiai.core.RouteEffect
 import net.fstab.tachiai.core.RouteEngineState
 import net.fstab.tachiai.core.RouteEvent
@@ -148,6 +149,21 @@ internal class ViewerRouteRun(
     }
 
     override fun toString() = "ViewerRouteRun(status only)"
+}
+
+// R6, R12: whether a playing feed's owner-bound operation (an ABEMA media
+// request, a Twitch feed's connection) may continue: true while the run still
+// plays the slot through this route (choice and configuration), false once it
+// does not or the settings cannot be read, null for a cancelled read. Each
+// check first passes a fresh settings read to the run, so a changed or removed
+// route starts its switch before the operation is refused. Worker only.
+internal fun ViewerRouteRun.ownerCheck(slot: Int, instanceId: String, choice: RouteChoice, configuration: String,
+    read: () -> OwnerRead): () -> Boolean? = {
+    when (observeSettings(read)) {
+        OwnerRead.Cancelled -> null
+        OwnerRead.Failed -> false
+        else -> owner(instanceId)?.let { it.choice == choice && it.configuration == configuration } == true && !moving(slot)
+    }
 }
 
 // A feed failure the engine decided, as the viewer's record. A startup

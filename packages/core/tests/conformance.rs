@@ -123,6 +123,7 @@ functions! {
     route_transport_retryable(evidence);
     route_walk_order(configured, skip);
     startup_rejection_retryable(rejection);
+    twitch_catalog_feed_failure_reason(failure, transport);
     // Picker (#991 phase 3).
     picker_assignments_apply(state, events);
     picker_legacy_twitch_live(instance, stream, resource);

@@ -12,6 +12,8 @@ import net.fstab.tachiai.core.liveRewindSpanMs as coreLiveRewindSpanMs
 import net.fstab.tachiai.core.oldestResumeNotice
 import net.fstab.tachiai.core.oldestResumePlan
 import net.fstab.tachiai.core.staleLiveResume
+import net.fstab.tachiai.core.oldestResumeNoticeText
+import net.fstab.tachiai.core.render
 
 // #618: how much history a live feed's in-memory rewind buffer keeps. The rule
 // is the same for every provider; only the recorder is format specific.
@@ -103,5 +105,5 @@ internal fun nativeOldestResumePlan(feeds: Map<NativeMixedSide, NativeTimingSnap
     }
 
 internal fun nativeOldestResumeNotice(plan: NativeOldestResumePlan, pair: Boolean): String =
-    oldestResumeText(oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },
-        plan.keepsOffset, plan.stale.map { it.core() }), pair))
+    oldestResumeNoticeText(oldestResumeNotice(OldestResumePlan(plan.targets.map { SideTarget(it.side.core(), it.targetMs) },
+        plan.keepsOffset, plan.stale.map { it.core() }), pair)).render()

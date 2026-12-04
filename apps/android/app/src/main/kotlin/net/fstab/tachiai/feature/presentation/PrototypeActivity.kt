@@ -172,7 +172,7 @@ import net.fstab.tachiai.platform.network.androidRouteSettingsRead
 import net.fstab.tachiai.platform.network.toCore
 import net.fstab.tachiai.platform.network.toRouteService
 import net.fstab.tachiai.presentation.routeFeedTransport
-import net.fstab.tachiai.presentation.routeNoticeText
+import net.fstab.tachiai.core.routeNoticeText
 import net.fstab.tachiai.presentation.toCore
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativePlaybackAudioGroup
@@ -231,6 +231,7 @@ import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
 import net.fstab.tachiai.platform.diagnostics.FailureSlot
 import net.fstab.tachiai.platform.diagnostics.ViewerMainSteps
+import net.fstab.tachiai.core.render
 
 // Primary picker/viewer. Existing names and process/storage identities are kept
 // so updates retain configured sources, routes and provider authorization.
@@ -2526,7 +2527,7 @@ open class PrototypeActivity : ComponentActivity() {
                 // Once a moved feed is ready again, a brief notice names its
                 // route, once per route.
                 is RouteEffect.Notice -> (effect.notice as? RouteNotice.NowUsing)?.let { notice ->
-                    val text = routeNoticeText(notice)
+                    val text = routeNoticeText(notice).render()
                     if (announced.add(text)) viewer?.announce(text)
                 }
                 is RouteEffect.Diagnostic -> {

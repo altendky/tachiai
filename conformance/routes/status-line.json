@@ -1,5 +1,6 @@
 {
   "function": "route_status_line",
+  "text": "route_status_line_text",
   "description": "A feed's route line in Status (feedRouteLabel, FeedRouteRecoveryTest). `text` is Android's English.",
   "cases": [
     {

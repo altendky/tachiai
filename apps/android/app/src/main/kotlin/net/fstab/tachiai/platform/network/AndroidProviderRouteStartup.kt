@@ -3,8 +3,9 @@ package net.fstab.tachiai.platform.network
 import android.content.Context
 import android.os.SystemClock
 import net.fstab.tachiai.core.RouteEffect
-import net.fstab.tachiai.core.RouteStartupStatus
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.core.routeStartupStatus
+import net.fstab.tachiai.core.routeStartupStatusText
 
 // Worker only: construction reads the settings for the process's route
 // engine and opens the scope from them. Foreground cancellation is separate
@@ -32,19 +33,7 @@ internal fun androidProviderRouteSwitchStartup(context: Context, pool: ProviderR
         engine = RouteOwnershipEngine.process, settings = androidRouteSettingsRead(context), attached = attempt)
 }
 
-// A provider page's startup status line: the shared core's value (R11) in
-// Android's English.
+// A provider page's startup status line: the shared core's value (R11) and
+// English.
 internal fun providerStartupStatus(progress: ProviderStartupProgress): String =
-    when (val status = routeStartupStatus(progress.toCore())) {
-        RouteStartupStatus.WaitingForRoute -> "Waiting for route"
-        is RouteStartupStatus.Trying -> "Trying ${status.ordinal} of ${status.count} · ${status.route.label()}"
-        is RouteStartupStatus.Closing -> "Closing route ${status.ordinal}"
-        is RouteStartupStatus.Using -> "Using ${status.route.label()}"
-        is RouteStartupStatus.UsingSignIn -> "Using ${status.route.label()} · sign-in"
-        RouteStartupStatus.Cancelled -> "Connection cancelled"
-        RouteStartupStatus.TimedOut -> "Connection timed out"
-        RouteStartupStatus.RoutesChanged -> "Routes changed · retry"
-        RouteStartupStatus.CleanupUnconfirmed -> "Connection cleanup unconfirmed"
-        RouteStartupStatus.AllFailed -> "All configured routes failed"
-        RouteStartupStatus.Stopped -> "Connection stopped"
-    }
+    routeStartupStatusText(routeStartupStatus(progress.toCore())).render()

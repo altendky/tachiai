@@ -7,66 +7,65 @@ import net.fstab.tachiai.core.FeedFailureLatchState
 import net.fstab.tachiai.core.feedFailureIsValid
 import net.fstab.tachiai.core.feedFailureLatchApply
 import net.fstab.tachiai.core.feedFailureMessage
+import net.fstab.tachiai.core.feedFailureText
 import net.fstab.tachiai.core.providerStartupFailureReason as coreProviderStartupFailureReason
 import net.fstab.tachiai.core.providerStartupFeedFailure as coreProviderStartupFeedFailure
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.platform.network.ProviderStartupRejection
 
-// The shared core's FeedFailureReason, entry for entry by name, with Android's
-// English text (pinned by conformance/feed/failure-message.json).
-internal enum class PrototypeFailureReason(val message: String) {
-    LOGIN_MISSING("No saved Twitch login is available. Connect in Providers → Twitch."),
-    LOGIN_EXPIRED("The saved Twitch login expired. Reconnect in Providers → Twitch."),
-    LOGIN_UNAVAILABLE("The saved Twitch login could not be read. Reconnect in Providers → Twitch."),
-    LOGIN_REJECTED("Twitch rejected the saved login. Reconnect in Providers → Twitch."),
+// The shared core's FeedFailureReason, entry for entry by name. Its English is
+// the core's (feedFailureText).
+internal enum class PrototypeFailureReason {
+    LOGIN_MISSING,
+    LOGIN_EXPIRED,
+    LOGIN_UNAVAILABLE,
+    LOGIN_REJECTED,
     // Before an account check gives its state; the viewer then shows the shared
     // ABEMA account message for that state (#635 step 7).
-    ABEMA_ACCOUNT_UNAVAILABLE("The saved ABEMA account is unavailable. Open ABEMA account in Providers to check the connection."),
-    CATALOG_CONNECTION_REQUIRED("Connect or reconnect the Twitch account in Providers."),
-    CATALOG_UNAVAILABLE("Twitch channel discovery is unavailable. Check its connection in Providers."),
-    CATALOG_RATE_LIMITED("Twitch channel discovery is rate limited. Try again later."),
-    MEDIA_NOT_FOUND("The stream could not be found. A live channel may be offline."),
-    HTTP_REJECTED("The provider rejected a playback request."),
-    NETWORK_FAILED("A playback network request failed. Check your connection."),
-    NETWORK_SECURITY_FAILED("A secure playback connection could not be established."),
+    ABEMA_ACCOUNT_UNAVAILABLE,
+    CATALOG_CONNECTION_REQUIRED,
+    CATALOG_UNAVAILABLE,
+    CATALOG_RATE_LIMITED,
+    MEDIA_NOT_FOUND,
+    HTTP_REJECTED,
+    NETWORK_FAILED,
+    NETWORK_SECURITY_FAILED,
     // The feed names its route (user decision 2026-12-02); this text is only
     // the fallback when no route is known.
-    ROUTE_FAILED("The selected route could not be prepared."),
+    ROUTE_FAILED,
     // A playback route switch (#271) retired this feed; its pane shows progress.
-    ROUTE_SWITCHING("Switching to another configured route."),
+    ROUTE_SWITCHING,
     // One pass through the configured routes found none working (#271). The
     // feed names them (user decision 2026-12-02); this text is the fallback.
-    ROUTES_EXHAUSTED("No configured route is working."),
-    MEDIA_BLOCKED("A media destination was blocked by this prototype's network policy."),
-    MEDIA_APPROVAL_REQUIRED("A new media destination is blocked pending approval."),
-    UNSUPPORTED_MEDIA("This prototype cannot play the media format or provider configuration."),
-    LICENSE_FAILED("The video license could not be prepared."),
-    PREPARATION_TIMEOUT("The feed did not finish preparing in time."),
-    PREPARATION_FAILED("The provider could not prepare this feed."),
-    // One sentence per line keeps it readable beside a floating feed.
-    CHANNEL_NOT_AIRING("This channel isn't showing a program Tachiai can play right now.\n" +
-        "It may be between broadcasts. Try again when the program starts."),
+    ROUTES_EXHAUSTED,
+    MEDIA_BLOCKED,
+    MEDIA_APPROVAL_REQUIRED,
+    UNSUPPORTED_MEDIA,
+    LICENSE_FAILED,
+    PREPARATION_TIMEOUT,
+    PREPARATION_FAILED,
+    CHANNEL_NOT_AIRING,
     // The provider isn't opening this channel for viewing (#632). The viewer
     // waits for it with its own first line; this text is the fallback.
-    CHANNEL_NOT_OPEN("This channel isn't open for viewing right now.\n" +
-        "It may be between broadcasts. Try again when the program starts."),
+    CHANNEL_NOT_OPEN,
     // The provider says this show hasn't started (#587). The viewer shows a
     // waiting state with an optional scheduled start, not this text.
-    NOT_LIVE_YET("This show hasn't started yet."),
-    PLAYER_FAILED("The video player could not continue."),
+    NOT_LIVE_YET,
+    PLAYER_FAILED,
     // A feed whose player reached the end of its media (#553). Not failures:
     // they are not journaled as such and never start automatic recovery.
-    REPLAY_ENDED("This replay has ended."),
-    BROADCAST_ENDED("This broadcast has ended."),
-    PLAYBACK_LIMIT("A playback time or media size limit was reached."),
-    LIVE_POSITION_FAILED("The current live position could not be prepared."),
-    LIVE_WINDOW_EXPIRED("The live position is outside or missing from the current window."),
-    ORIGINAL_PLAYER_NOT_PAUSED("The original provider player could not be paused."),
-    CLEANUP_FAILED("Playback could not be safely stopped. Close and reopen Tachiai."),
-    STOPPED("Playback stopped."),
+    REPLAY_ENDED,
+    BROADCAST_ENDED,
+    PLAYBACK_LIMIT,
+    LIVE_POSITION_FAILED,
+    LIVE_WINDOW_EXPIRED,
+    ORIGINAL_PLAYER_NOT_PAUSED,
+    CLEANUP_FAILED,
+    STOPPED,
     // The feed's provider or stream was removed from the setup (user decision
     // 2026-12-03). Android does not yet detect either during playback.
-    PROVIDER_REMOVED("This provider was removed."),
-    STREAM_REMOVED("This stream was removed."),
+    PROVIDER_REMOVED,
+    STREAM_REMOVED,
 }
 
 // Loader callbacks and main-thread teardown may report the same failure. The
@@ -178,7 +177,7 @@ internal data class PrototypeFeedFailure(
         require(feedFailureIsValid(toCore()))
     }
 
-    val message: String get() = feedFailureText(feedFailureMessage(toCore(), false, null))
+    val message: String get() = feedFailureText(feedFailureMessage(toCore(), false, null)).render()
 }
 
 // Year 5138; matches the bootstrap's own seconds bound (< 1e11 s).

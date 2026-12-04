@@ -1,5 +1,6 @@
 {
   "function": "waiting_remaining",
+  "text": "waiting_remaining_text",
   "description": "Remaining time until a start, rounded up (FeedWaitingMessageTest). `text` is its English.",
   "cases": [
     {

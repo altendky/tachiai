@@ -1,5 +1,6 @@
 {
   "function": "replay_resume_notice",
+  "text": "replay_resume_notice_text",
   "description": "The notice after feeds resumed remembered positions, in A, B order. From the Android tests: ReplayPositionsTest.",
   "cases": [
     {

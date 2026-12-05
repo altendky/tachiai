@@ -18,6 +18,7 @@ class TextConformanceTest {
         override fun time(epochMs: Long) = "{time:$epochMs}"
         override fun timeWithSeconds(epochMs: Long) = "{timeSeconds:$epochMs}"
         override fun weekday(epochMs: Long) = "{weekday:$epochMs}"
+        override fun dateTime(epochMs: Long) = "{dateTime:$epochMs}"
         override fun sameDay(epochMs: Long, nowEpochMs: Long) =
             Math.floorDiv(epochMs, DAY_MS) == Math.floorDiv(nowEpochMs, DAY_MS)
         override fun tenths(tenths: Long) = LocalTextFormats(locale = Locale.US).tenths(tenths)

@@ -282,6 +282,7 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
   fixed formats and compares ([core text](#core-text)). Times stay native,
   so text uses a token clock: `{time:N}` is epoch N as the device's short
   local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its short weekday,
+  `{dateTime:N}` its medium date and time,
   "another local day" compares UTC days, and tenths use a full stop.
 
 The model's vectors (`conformance/model/`) add:
@@ -312,7 +313,9 @@ The core writes the English for its own messages once (#991; user decision
 2026-12-04): feed failures, recovery actions and waiting panes, route
 startup, Status and pane notices, the viewer's transport and timing notices,
 Mark, the pair offset session's status line, the picker's selection and
-status lines and a catalog item's listed length (`catalog_duration_text`). Each structured message has a text function
+status lines, a catalog item's listed length (`catalog_duration_text`), the
+catalog and episode listing failures and the [viewer](#viewer)'s feed panes
+and pair offset controls. Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:
@@ -321,6 +324,7 @@ locale:
 | --- | --- |
 | `Time`, `TimeWithSeconds` | Short local time, with seconds |
 | `Weekday` | Short local weekday |
+| `DateTime` | Local date and time with seconds in the medium style (Android's `DateFormat.getDateTimeInstance()`) |
 | `LocalDay` | One of two runs of literals, times and weekdays, chosen by whether the time falls on the local day of "now" ("at 9:30 PM" or "Sat 9:30 PM") |
 | `Tenths` | One fraction digit with the locale's decimal separator and no grouping; the core rounds half up |
 
@@ -331,10 +335,11 @@ of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
 locale, and the web's (also the desktop app's) is `renderText` in
-`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Two web
-lines can show before the core module has loaded (`BEFORE_CORE`: the waiting
-route status and the unreadable-setup line); a test checks they equal the
-core's. The structured messages stay, so hosts still decide on them and the
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Four
+web lines can show before the core module has loaded or when it could not
+load (`BEFORE_CORE`: the waiting route status, the unreadable-setup line and
+the catalog and episode lines that could not be loaded); a test checks they
+equal the core's. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
 The text functions have no vectors of their own: each text-bearing suite
@@ -632,6 +637,7 @@ turned into vectors under `conformance/catalog`:
 | Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
 | Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
+| Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -737,6 +743,43 @@ line carries the marked estimate as signed milliseconds (`offset_ms`,
 positive when A is ahead); its text rounds it half up to tenths of a second,
 which each platform writes with the locale's decimal separator (Android with
 `String.format("%.1f")`).
+
+## Viewer
+
+`packages/core/src/viewer` holds the viewer's composition rules (#991),
+ported from Android's viewer, with vectors under `conformance/viewer`:
+
+| Area | Exports | Android adapter | Web and desktop adapter |
+| --- | --- | --- | --- |
+| A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
+| The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
+
+- **Which pane text wins.** The route engine's notice during a switch or
+  configuration change, an account check, waiting for the show (while the
+  feed can be retried), a retry in progress ("Retrying automatically (attempt
+  2 of 3)…" for an automatic one), the failure with what automatic recovery
+  does next ("Retrying automatically shortly…", or that it stopped), resuming
+  a remembered replay position, then "Preparing this feed…". A prepared feed
+  shows its video. A waiting channel's program title and Android's own ABEMA
+  account messages are host text.
+- **The button** only accompanies a message: a moving feed's disabled
+  "Retrying…", Check now for a waiting feed, the failure's own action, then a
+  retry's disabled "Retrying…". Actions are disabled while a retry runs, and
+  a failure's action while the host refuses retries (`held`: the web's
+  Timing and quality saves).
+- **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
+  "Apply offset", with its state for accessibility and what it asks for; the
+  readback lists the offset value and the applied offset in seconds (trailing
+  zeros removed, a full stop, as Android wrote them), whether the value is
+  retained, the marked timestamps' timeline check, an update or
+  unavailability and the session's line. The host also disables the toggle
+  while its pair is busy.
+
+Hosts keep their retries, waiting checks, route runs and sessions. The web's
+route runs (`route-engine-host.ts`) report each feed's move and automatic
+retry burst with its route line and pane notice. The web's pair offset
+session still words its own lines (host text) until it uses the core's
+session.
 
 ## Picker
 

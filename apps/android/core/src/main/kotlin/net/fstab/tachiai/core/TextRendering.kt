@@ -1,10 +1,13 @@
 package net.fstab.tachiai.core
 
+import java.text.DateFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 // The core writes the English for its own messages once (#991) and leaves
 // holes for what follows the device's locale. This fills them natively.
@@ -17,6 +20,8 @@ interface TextFormats {
     fun timeWithSeconds(epochMs: Long): String
     /** A short weekday, e.g. "Sat". */
     fun weekday(epochMs: Long): String
+    /** A local date and time with seconds in the medium style, e.g. "Dec 5, 2026, 9:30:15 PM". */
+    fun dateTime(epochMs: Long): String
     /** Whether both fall on the same local day. */
     fun sameDay(epochMs: Long, nowEpochMs: Long): Boolean
     /** A nonnegative number of tenths with one fraction digit, e.g. "1.3" or "1,3". */
@@ -32,6 +37,10 @@ class LocalTextFormats(private val zone: ZoneId = ZoneId.systemDefault(),
     override fun timeWithSeconds(epochMs: Long): String =
         DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM).withLocale(locale).format(at(epochMs))
     override fun weekday(epochMs: Long): String = DateTimeFormatter.ofPattern("EEE", locale).format(at(epochMs))
+    // As java.text.DateFormat.getDateTimeInstance(), which Android's screens used.
+    override fun dateTime(epochMs: Long): String =
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale)
+            .apply { timeZone = TimeZone.getTimeZone(zone) }.format(Date(epochMs))
     override fun sameDay(epochMs: Long, nowEpochMs: Long) = at(epochMs).toLocalDate() == at(nowEpochMs).toLocalDate()
     // "%.1f" uses the locale's decimal separator and no grouping.
     override fun tenths(tenths: Long): String = String.format(locale, "%.1f", tenths / 10.0)
@@ -44,6 +53,7 @@ fun Text.render(formats: TextFormats = LocalTextFormats()): String = buildString
         is TextPart.Time -> append(formats.time(part.epochMs))
         is TextPart.TimeWithSeconds -> append(formats.timeWithSeconds(part.epochMs))
         is TextPart.Weekday -> append(formats.weekday(part.epochMs))
+        is TextPart.DateTime -> append(formats.dateTime(part.epochMs))
         is TextPart.Tenths -> append(formats.tenths(part.tenths))
         is TextPart.LocalDay ->
             for (day in if (formats.sameDay(part.epochMs, part.nowEpochMs)) part.sameDay else part.otherDay) when (day) {

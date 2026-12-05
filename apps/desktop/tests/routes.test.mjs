@@ -87,7 +87,7 @@ test('arguments are bounded before main parses them', () => {
   // A playback event: only a feed's own closed failure, never route names
   // or startup refusals, which are the engine's.
   const failure = { reason: 'networkFailed', httpStatus: null, player: null, transientPreparation: false, scheduledStartEpochMs: null, routes: [], startup: null };
-  for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
+  for (const event of [{ kind: 'feedReady', feed: 0 }, { kind: 'userRetry', feed: 1 }, { kind: 'manualRetry', feed: 0 }, { kind: 'streamRemoved', feed: 0 }, { kind: 'paused', paused: true },
     { kind: 'feedHealthy', feed: 0, sustained: true }, { kind: 'feedsRetired', switch: 3, confirmed: true },
     { kind: 'feedFailed', feed: 0, failure, waiting: false, retryable: true, live: true, playedAgoMs: 120 },
     { kind: 'feedFailed', feed: 1, failure: { ...failure, reason: 'httpRejected', httpStatus: 503 }, waiting: false, retryable: false, live: false, playedAgoMs: null }])

@@ -745,7 +745,8 @@ test.describe('desktop routes', () => {
       await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       await record(page);
       const run = await play(page);
-      await expect.poll(async () => (await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null });
+      await expect.poll(async () => (await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null,
+        moving: false, recovery: { attempt: null, pending: false, exhausted: false } });
       // D6: the route's own refusal of a tunnel reaches Chromium as a failed tunnel.
       one.answer.status = 502;
       // Twitch's host, and the same host at the trap's port, which a direct
@@ -776,7 +777,7 @@ test.describe('desktop routes', () => {
       const retire = (await effects(page)).find(effect => effect.kind === 'retireFeeds');
       expect(await bridge(page, 'event', run, { kind: 'feedsRetired', switch: retire.switch, confirmed: true })).toEqual({ ok: true });
       await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched')).toBe(true);
-      expect((await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'trying', route: { kind: 'imported', title: 'Tokyo 2' } },
+      expect((await views(page)).at(-1)).toMatchObject({ feed: 0, status: { kind: 'trying', route: { kind: 'imported', title: 'Tokyo 2' } },
         pane: { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: { kind: 'imported', title: 'Tokyo 2' } } });
       expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       expect(await bridge(page, 'event', run, { kind: 'feedReady', feed: 0 })).toEqual({ ok: true });

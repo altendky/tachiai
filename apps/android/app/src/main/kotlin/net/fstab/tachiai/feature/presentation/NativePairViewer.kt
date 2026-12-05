@@ -56,6 +56,7 @@ import net.fstab.tachiai.platform.media.NativeQualityRequest
 import net.fstab.tachiai.presentation.ViewerQualityReadback
 import net.fstab.tachiai.presentation.viewerRouteStatus
 import net.fstab.tachiai.presentation.ViewerPairOffsetReadback
+import net.fstab.tachiai.presentation.view
 import net.fstab.tachiai.presentation.PairOffsetCorrespondence
 import net.fstab.tachiai.presentation.FloatingPosition
 import net.fstab.tachiai.presentation.FloatingFeedSize
@@ -999,11 +1000,7 @@ internal class NativePairViewer(
             pendingMarkAlignment = null
         }
     }
-    private fun pairOffsetAction(value: ViewerPairOffsetReadback): Boolean? {
-        if (!value.available || value.busy || value.appliedOffsetMs == null) return null
-        if (value.offsetActive ?: (value.appliedOffsetMs != 0L)) return false
-        return true.takeIf { value.hasCorrespondence || value.savedOffsetMs != null && value.savedOffsetMs != 0L }
-    }
+    private fun pairOffsetAction(value: ViewerPairOffsetReadback): Boolean? = value.view().action
     private fun requestPairOffset() {
         if (panel != "Timing" || !isAttachedToWindow || !isShown || !overlay.isShown) return
         val current = pair()
@@ -1026,41 +1023,13 @@ internal class NativePairViewer(
             pairOffsetReadback.text = ""
             return
         }
-        val on = value.offsetActive ?: (value.appliedOffsetMs != null && value.appliedOffsetMs != 0L)
-        pairOffsetToggle.text = when {
-            on -> "Offset: On"
-            !value.hasCorrespondence && (value.savedOffsetMs == null || value.savedOffsetMs == 0L) ||
-                !value.enabled && value.appliedOffsetMs == 0L -> "Offset: Off"
-            else -> "Apply offset"
-        }
-        pairOffsetToggle.isSelected = on
-        pairOffsetToggle.isEnabled = current != null && !current.busy && !playbackBusy() && pairOffsetAction(value) != null
-        ViewCompat.setStateDescription(pairOffsetToggle, when {
-            on -> "Offset applied"
-            value.appliedOffsetMs == null -> "Current offset unknown"
-            value.appliedOffsetMs == 0L -> "Offset off"
-            else -> "Offset not applied"
-        })
+        val view = value.view()
+        pairOffsetToggle.text = view.toggle
+        pairOffsetToggle.isSelected = view.on
+        pairOffsetToggle.isEnabled = current != null && !current.busy && !playbackBusy() && view.action != null
+        ViewCompat.setStateDescription(pairOffsetToggle, view.stateDescription)
         pairOffsetToggle.contentDescription = "Pair offset for $labelA and $labelB: ${pairOffsetToggle.text}"
-        fun describe(offset: Long): String {
-            if (offset == 0L) return "no relative advance"
-            val seconds = java.math.BigDecimal.valueOf(offset).movePointLeft(3).abs().stripTrailingZeros().toPlainString()
-            return if (offset > 0) "advance A by $seconds s relative to B"
-                else "advance B by $seconds s relative to A"
-        }
-        pairOffsetReadback.text = buildList {
-            add(value.savedOffsetMs?.let { "Offset value: ${describe(it)}." } ?: "No offset value to apply.")
-            add(when (val applied = value.appliedOffsetMs) {
-                null -> "Current offset is unknown."
-                0L -> "No offset applied."
-                else -> "Applied offset: ${describe(applied)}."
-            })
-            if (value.savedOffsetMs != null && !on) add("Offset value is retained.")
-            value.timelineStatus?.let(::add)
-            if (value.busy) add("Updating offset…")
-            else if (!value.available) add("Offset changes are unavailable right now.")
-            value.message?.takeIf { it.isNotBlank() }?.let(::add)
-        }.joinToString("\n")
+        pairOffsetReadback.text = view.readback
         pairOffsetReadback.contentDescription = "Offset for $labelA and $labelB: ${pairOffsetReadback.text}"
     }
     private fun liveMember(side: NativeMixedSide): NativePairMember? {

@@ -1,46 +1,54 @@
-import type { FeedFailureReason } from './feed-failure';
+import { webFeedReason, type FeedFailureReason } from './feed-failure';
 import type { PlaybackAccountReason } from './playback-failure';
-import type { PlayerFailureCategory } from '../../../build/core/web/tachiai_core_web.js';
+import type { PlayerFailureCategory, ProviderMediaEvent, TwitchPreparationStep } from '../../../build/core/web/tachiai_core_web.js';
 import type { MediaRefusal, TwitchMediaDiagnostic } from './twitch-media-diagnostic';
+import { AppCatalogError } from './app-services';
 
-// Twitch's closed refusals as Android's feed failure reasons
-// (PrototypeTwitchSession and its catalog and native player outcomes).
+// Twitch's closed refusals as Android's feed failure reasons. The reasons
+// are the shared core's (#991), as Android's PrototypeTwitchSession and
+// TwitchNativeEventDispatcher take them; this maps the web's outcomes onto
+// the core's neutral steps and events.
+export type FeedOutcomeCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
+  'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason'>;
 
-// Android's feed reason for the shared Twitch login's closed refusal
-// (PrototypeTwitchSession's account phases): missing, expired or superseded,
-// unreadable, rejected, or a request that failed before Twitch answered.
-export function twitchAccountFeedReason(reason: PlaybackAccountReason | undefined): FeedFailureReason {
-  switch (reason) {
-    case 'network': return 'network-failed';
-    case 'expired': case 'stale': case 'invalidated': return 'login-expired';
-    case 'storage-failed': return 'login-unavailable';
-    case 'validation-failed': case 'denied': return 'login-rejected';
-    case 'cancelled': return 'stopped';
-    case 'cleanup-unconfirmed': return 'cleanup-failed';
-    default: return 'preparation-failed';
-  }
+// The shared Twitch login's closed refusal as a preparation step: expired or
+// superseded, unreadable, rejected, a request that failed before Twitch
+// answered, a cancellation or unconfirmed cleanup.
+const ACCOUNT_STEPS: Partial<Record<PlaybackAccountReason, TwitchPreparationStep>> = {
+  network: 'networkFailed', expired: 'loginExpired', stale: 'loginExpired', invalidated: 'loginExpired',
+  'storage-failed': 'loginUnavailable', 'validation-failed': 'loginRejected', denied: 'loginRejected',
+  cancelled: 'cancelled', 'cleanup-unconfirmed': 'cleanupUnconfirmed' };
+export function twitchAccountFeedReason(core: FeedOutcomeCore, reason: PlaybackAccountReason | undefined): FeedFailureReason {
+  const step = reason === undefined ? undefined : ACCOUNT_STEPS[reason];
+  const decided = step === undefined ? null : core.twitchPreparationFailureReason(step, null, false);
+  return decided === null ? 'preparation-failed' : webFeedReason(decided);
 }
 
-// Android's catalog reasons for Helix identity and stream requests
-// (catalogValue): sign-in refusals need the connection, rate limits wait,
-// anything else is temporarily unavailable.
-export function twitchCatalogFeedReason(status: number | undefined): FeedFailureReason {
-  return status === 401 || status === 403 ? 'catalog-connection-required' : status === 429 ? 'catalog-rate-limited' : 'catalog-unavailable';
+// The playback access request's answer (Android's ACCESS phase): a missing
+// stream, an HTTP refusal, or an answered but unusable token.
+export function twitchAccessFeedReason(core: FeedOutcomeCore, status: number | undefined): FeedFailureReason {
+  const decided = core.twitchPreparationFailureReason('playbackAccess', status ?? null, true);
+  return decided === null ? 'preparation-failed' : webFeedReason(decided);
 }
 
-// Android's reason for a refused owned media request, observed before the
-// player fails (TwitchNativeEventDispatcher): a missing playlist or segment,
-// an HTTP refusal, the media network policy, a request that failed or timed
-// out without a usable response, or the media size limit. Undefined for a
-// request that wasn't refused this way.
-export function twitchRequestReason(http: number | undefined, refusal: MediaRefusal | undefined): FeedFailureReason | undefined {
-  if (http !== undefined && http >= 400) return http === 404 ? 'media-not-found' : 'http-rejected';
-  switch (refusal) {
-    case 'policy': return 'media-blocked';
-    case 'fetch-rejected': case 'fetch-timeout': case 'body-read': return 'network-failed';
-    case 'body-limit': return 'playback-limit';
-    default: return undefined;
-  }
+// A Helix identity or stream request's failure (Android's catalogValue):
+// the catalog's own failure category, temporary when it has none.
+export function twitchCatalogFeedReason(core: FeedOutcomeCore, error: unknown): FeedFailureReason {
+  const failure = error instanceof AppCatalogError ? error.failure.toLowerCase().replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase()) : 'temporary';
+  return webFeedReason(core.twitchCatalogFeedFailureReason(failure as Parameters<FeedOutcomeCore['twitchCatalogFeedFailureReason']>[0], null));
+}
+
+// A refused owned media request, observed before the player fails, as a
+// media event: an HTTP refusal, the media network policy, a request that
+// failed or timed out without a usable response, or the media size limit.
+// Undefined for a request that wasn't refused this way.
+export function twitchRequestReason(core: FeedOutcomeCore, http: number | undefined, refusal: MediaRefusal | undefined): FeedFailureReason | undefined {
+  let event: ProviderMediaEvent | undefined;
+  if (http !== undefined && http >= 400) event = 'httpRejected';
+  else if (refusal === 'policy') event = 'sourceNotAllowed';
+  else if (refusal === 'fetch-rejected' || refusal === 'fetch-timeout' || refusal === 'body-read') event = 'requestFailed';
+  else if (refusal === 'body-limit') event = 'limitReached';
+  return event === undefined ? undefined : webFeedReason(core.providerMediaFailureReason(event, http ?? null));
 }
 
 // The core's neutral category for a Shaka player error, as Android maps

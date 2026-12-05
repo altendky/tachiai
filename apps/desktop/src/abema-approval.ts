@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BaseWindow, ipcMain, net, screen, session, WebContentsView, type Session, type WebContents } from 'electron';
 import {
-  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, ABEMA_PAGE_ORIGIN, ABEMA_REGION_HOSTS, ACCOUNT_RESPONSE_LIMIT, AbemaAccountError,
+  ABEMA_ACCOUNT_START, ABEMA_EMAIL_FILTER, ACCOUNT_RESPONSE_LIMIT, AbemaAccountError,
   abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed, abemaApprovalResourceAllowed, abemaEmailRegistrationId,
   abemaEmailRequestFromPage, abemaTrustedEmailPage, accountJsonContentType, APPROVAL_TEXT, APPROVAL_WINDOW, approvalBarHeight, approvalWindowBounds,
   parseAbemaEmailCandidate, strictAccountUtf8,
@@ -14,9 +14,6 @@ import type {
 import type { RouteManager } from './route-manager.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const REGION_FILTERS = ABEMA_REGION_HOSTS.map(host => `https://${host}/region`);
-// The region resource may carry only ABEMA's account pages as its Origin.
-const REGION_ORIGINS = [ABEMA_PAGE_ORIGIN, 'https://auth.abema.tv'];
 // The bar's channels (abema-approval-bar.cts uses the same names).
 export const APPROVAL_BAR_CHANNELS = {
   status: 'tachiai:abema-approval:status', return: 'tachiai:abema-approval:return', height: 'tachiai:abema-approval:height',
@@ -25,8 +22,6 @@ export const APPROVAL_BAR_CHANNELS = {
 const BAR_PARTITION = 'abema-approval-bar';
 // Until the bar reports its content's height.
 const BAR_INITIAL_HEIGHT = 112;
-// Android's limit for an automatic renewal's page that starts but never commits.
-const RENEWAL_COMMIT_MS = 30_000;
 
 
 // Android's heading: a back control labelled Return to Tachiai, the title, and
@@ -197,23 +192,24 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     // route owner on every request).
     const admitted = owned.routed && (owned.view !== undefined && owned.attempt?.current() === true || owned.renewal?.attempt.current() === true ||
         owned.requests > 0) &&
-        abemaApprovalRequestAllowed(details.url, details.method, details.resourceType === 'mainFrame') &&
+        abemaApprovalRequestAllowed(this.core, details.url, details.method, details.resourceType === 'mainFrame') &&
         this.routes.carries('abema', details.url) && !this.routes.blocks(details.url);
       callback({ cancel: !admitted });
     });
     // One listener for the email observation and Android's region check: the
     // region resource is sent with only Accept and a canonical ABEMA Origin;
     // one carrying credentials or several Origins ends the sign-in.
-    target.webRequest.onBeforeSendHeaders({ urls: [ABEMA_EMAIL_FILTER, ...REGION_FILTERS] }, (details, callback) => {
-      if (!REGION_FILTERS.includes(details.url)) {
+    // The two region resources, exactly (the core's policy).
+    const regions = this.core.abemaApprovalPolicy().regionUrls;
+    target.webRequest.onBeforeSendHeaders({ urls: [ABEMA_EMAIL_FILTER, ...regions] }, (details, callback) => {
+      if (!regions.includes(details.url)) {
         try { this.observe(owned, details); } catch {}
         callback({});
         return;
       }
       const headers = Object.entries(details.requestHeaders);
       const origins = headers.filter(([name]) => name.toLowerCase() === 'origin').map(([, value]) => value);
-      if (origins.length > 1 || origins.some(origin => !REGION_ORIGINS.includes(origin)) ||
-        headers.some(([name]) => ['cookie', 'authorization', 'proxy-authorization'].includes(name.toLowerCase()))) {
+      if (!this.core.abemaApprovalRegionRequestAllowed(details.url, headers.map(([name]) => name), origins)) {
         callback({ cancel: true }); this.refuse(owned); return;
       }
       const agent = headers.find(([name]) => name.toLowerCase() === 'user-agent')?.[1];
@@ -221,19 +217,19 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     });
     // A redirect or an unexpected CORS grant refuses the sign-in; a 403 is
     // ABEMA rejecting the route's region. No cookie is kept from it.
-    target.webRequest.onHeadersReceived({ urls: REGION_FILTERS }, (details, callback) => {
+    target.webRequest.onHeadersReceived({ urls: regions }, (details, callback) => {
       const headers = Object.entries(details.responseHeaders ?? {});
       const grants = headers.filter(([name]) => name.toLowerCase() === 'access-control-allow-origin').flatMap(([, values]) => values);
-      if (details.statusCode >= 300 && details.statusCode <= 399 || details.statusCode < 100 || details.statusCode > 599 || grants.length > 1 ||
-        grants.some(grant => grant !== '*' && !REGION_ORIGINS.includes(grant))) {
+      const reply = this.core.abemaApprovalRegionReply(details.statusCode, grants);
+      if (reply === 'redirectRefused' || reply === 'invalid') {
         callback({ cancel: true }); this.refuse(owned); return;
       }
-      if (details.statusCode === 403 && owned.attempt?.current()) this.status(owned, APPROVAL_TEXT.region);
+      if (reply === 'rejected' && owned.attempt?.current()) this.status(owned, APPROVAL_TEXT.region);
       // An automatic renewal ends at a region rejection.
-      if (details.statusCode === 403 && details.webContents && details.webContents === owned.renewal?.page) owned.renewal.finish();
+      if (reply === 'rejected' && details.webContents && details.webContents === owned.renewal?.page) owned.renewal.finish();
       callback({ responseHeaders: Object.fromEntries(headers.filter(([name]) => name.toLowerCase() !== 'set-cookie')) });
     });
-    target.webRequest.onErrorOccurred({ urls: REGION_FILTERS }, details => {
+    target.webRequest.onErrorOccurred({ urls: regions }, details => {
       // A refused or abandoned request is not a failed check.
       if (details.error !== 'net::ERR_BLOCKED_BY_CLIENT' && details.error !== 'net::ERR_ABORTED' &&
         (owned.attempt?.current() || owned.renewal?.attempt.current())) this.refuse(owned);
@@ -249,8 +245,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     if (hidden && details.webContents === hidden.page) { this.observeRenewal(hidden, details); return; }
     const attempt = owned.attempt, view = owned.view;
     if (!attempt || !view || view.page.isDestroyed() || !attempt.current() || details.webContents !== view.page) return;
-    if (!abemaTrustedEmailPage(view.page.getURL()) || abemaEmailRegistrationId(details.url) === undefined) return;
-    if (!abemaEmailRequestFromPage(details.requestHeaders, details.initiatorOrigin)) return;
+    if (!abemaTrustedEmailPage(this.core, view.page.getURL()) || abemaEmailRegistrationId(this.core, details.url) === undefined) return;
+    if (!abemaEmailRequestFromPage(this.core, details.requestHeaders, details.initiatorOrigin)) return;
     const candidate = parseAbemaEmailCandidate(this.core, details.url, details.method, details.requestHeaders, Date.now());
     if (attempt.current() && owned.view === view) attempt.candidate(candidate);
   }
@@ -259,8 +255,8 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   // and then closes its browser at once (Android's automatic return).
   private observeRenewal(hidden: Hidden, details: Electron.OnBeforeSendHeadersListenerDetails) {
     if (hidden.captured || hidden.page.isDestroyed() || !hidden.attempt.current()) return;
-    if (!abemaTrustedEmailPage(hidden.page.getURL()) || abemaEmailRegistrationId(details.url) === undefined) return;
-    if (!abemaEmailRequestFromPage(details.requestHeaders, details.initiatorOrigin)) return;
+    if (!abemaTrustedEmailPage(this.core, hidden.page.getURL()) || abemaEmailRegistrationId(this.core, details.url) === undefined) return;
+    if (!abemaEmailRequestFromPage(this.core, details.requestHeaders, details.initiatorOrigin)) return;
     const candidate = parseAbemaEmailCandidate(this.core, details.url, details.method, details.requestHeaders, Date.now());
     if (!candidate || !hidden.attempt.current()) return;
     hidden.captured = candidate;
@@ -272,10 +268,10 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
   harden(contents: WebContents): void {
     const owned = this.sessions.get(contents.session);
     const refused = () => { if (owned?.attempt?.current()) this.status(owned, APPROVAL_TEXT.destination); };
-    contents.on('will-navigate', event => { if (!abemaApprovalNavigationAllowed(event.url)) { event.preventDefault(); refused(); } });
+    contents.on('will-navigate', event => { if (!abemaApprovalNavigationAllowed(this.core, event.url)) { event.preventDefault(); refused(); } });
     // Subframes follow the resource rule; a new frame's blank document loads nothing.
-    const frame = (url: string, mainFrame: boolean) => mainFrame ? abemaApprovalNavigationAllowed(url) :
-      url === 'about:blank' || url === 'about:srcdoc' || abemaApprovalResourceAllowed(url);
+    const frame = (url: string, mainFrame: boolean) => mainFrame ? abemaApprovalNavigationAllowed(this.core, url) :
+      url === 'about:blank' || url === 'about:srcdoc' || abemaApprovalResourceAllowed(this.core, url);
     contents.on('will-redirect', event => { if (!frame(event.url, event.isMainFrame)) { event.preventDefault(); if (event.isMainFrame) refused(); } });
     contents.on('will-frame-navigate', event => { if (!frame(event.url, event.isMainFrame)) { event.preventDefault(); if (event.isMainFrame) refused(); } });
     contents.on('will-attach-webview', event => event.preventDefault());
@@ -443,7 +439,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
       page.on('did-start-navigation', details => {
         if (!details.isMainFrame || details.isSameDocument || hidden.started) return;
         hidden.started = true;
-        hidden.commit = setTimeout(() => { if (!hidden.committed) hidden.finish(); }, RENEWAL_COMMIT_MS);
+        hidden.commit = setTimeout(() => { if (!hidden.committed) hidden.finish(); }, this.core.abemaApprovalPolicy().automaticCommitLimitMs);
       });
       page.on('did-navigate', () => { hidden.committed = true; });
       void (async () => {
@@ -467,7 +463,7 @@ export class AbemaApprovalBrowsers implements AbemaApprovalHost {
     const { limit, contentType } = response;
     const owned = await this.prepare(instanceId);
     if (!await this.routes.settled('abema') || signal.aborted) throw new AbemaAccountError(signal.aborted ? 'CANCELLED' : 'TEMPORARY');
-    if (!abemaApprovalResourceAllowed(url) || !this.routes.carries('abema', url) || this.routes.blocks(url)) throw new AbemaAccountError('TEMPORARY');
+    if (!abemaApprovalResourceAllowed(this.core, url) || !this.routes.carries('abema', url) || this.routes.blocks(url)) throw new AbemaAccountError('TEMPORARY');
     owned.requests++;
     try {
       return await new Promise<AbemaApprovalReply>((resolve, reject) => {

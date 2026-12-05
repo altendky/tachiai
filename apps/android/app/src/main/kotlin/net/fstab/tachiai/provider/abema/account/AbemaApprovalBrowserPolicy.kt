@@ -1,7 +1,10 @@
 package net.fstab.tachiai.provider.abema.account
 
-import java.net.URI
-import java.net.URLDecoder
+import java.nio.charset.CharacterCodingException
+import net.fstab.tachiai.core.abemaApprovalNavigationAllowed
+import net.fstab.tachiai.core.abemaApprovalPolicy
+import net.fstab.tachiai.core.abemaApprovalResourceAllowed
+import net.fstab.tachiai.core.abemaApprovalTrustedEmailPage
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
 // Private handoff only: never saved UI state, diagnostics or a catalog resource.
@@ -32,44 +35,22 @@ internal class AbemaApprovalBrowserRequest(
 // same-origin /api/auth requests and declares these auth/modern API origins;
 // Provider-owned *.abema-tv.com resources use the instance route. Top-level
 // login navigation remains on the provider's account origins. Its separate
-// region check selects one of two reviewed GET resources.
+// region check selects one of two reviewed GET resources. The shared core
+// holds the rules and hosts (#991).
 internal object AbemaApprovalBrowserPolicy {
     const val PROFILE_SUFFIX = "abema-provider-approval"
-    const val REGION_HOST = "ds-glb-linear-abematv.akamaized.net"
-    const val GATEWAY_HOST = "gateway.p-c2-x.abema-tv.com"
-    val REGION_HOSTS = setOf(REGION_HOST, "ds-linear-abematv.akamaized.net")
-    val REGION_URIS = REGION_HOSTS.map { "https://$it/region" }.toSet()
-    const val HOSTS = "abema.tv,auth.abema.tv,*.abema-tv.com,$REGION_HOST,ds-linear-abematv.akamaized.net"
-    private val navigationHosts = setOf("abema.tv", "auth.abema.tv")
-    private val resourceHosts = HOSTS.split(',').toSet()
+    private val policy = abemaApprovalPolicy()
+    val REGION_HOST = policy.regionHosts.first()
+    val GATEWAY_HOST = policy.gatewayHost
+    val REGION_HOSTS = policy.regionHosts.toSet()
+    val REGION_URIS = policy.regionUrls.toSet()
+    val HOSTS = policy.routeHosts.joinToString(",")
 
-    fun allowedNavigation(text: String) = allowed(text, navigationHosts)
-    fun allowedResource(text: String, method: String = "GET"): Boolean {
-        if (!allowed(text, resourceHosts, providerResources = true)) return false
-        val uri = URI(text)
-        return uri.host !in REGION_HOSTS || (method == "GET" && text in REGION_URIS)
-    }
-
-    private val dnsLabel = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-    private fun providerResourceHost(host: String): Boolean {
-        val suffix = ".abema-tv.com"
-        return host.length <= 253 && host.endsWith(suffix) && host.removeSuffix(suffix).split('.')
-            .all { it.isNotEmpty() && dnsLabel.matches(it) }
-    }
-
-    private fun allowed(text: String, hosts: Set<String>, providerResources: Boolean = false): Boolean = runCatching {
-        if (text.length !in 1..8192 || text.any { it.code !in 33..126 } || '\\' in text) return false
-        val decoded = URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
-        if (decoded.codePoints().anyMatch {
-            Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() ||
-                it == '\\'.code || it == 0xfffd
-        }) return false
-        val uri = URI(text)
-        val host = uri.host ?: return false
-        uri.scheme == "https" && (host in hosts || providerResources && providerResourceHost(host)) &&
-            uri.port in listOf(-1, 443) && uri.rawUserInfo == null &&
-            uri.rawAuthority == host + (if (uri.port == 443) ":443" else "") &&
-            uri.normalize() == uri && uri.toASCIIString() == text &&
-            uri.path.orEmpty().split('/').none { it == "." || it == ".." }
-    }.getOrDefault(false)
+    fun allowedNavigation(text: String) = coreUrl { abemaApprovalNavigationAllowed(text) }
+    fun allowedResource(text: String, method: String = "GET") = coreUrl { abemaApprovalResourceAllowed(text, method) }
+    fun trustedEmailPage(text: String) = coreUrl { abemaApprovalTrustedEmailPage(text) }
 }
+
+// A string the core cannot receive (an unpaired surrogate) is refused.
+internal inline fun coreUrl(check: () -> Boolean): Boolean =
+    try { check() } catch (_: CharacterCodingException) { false }

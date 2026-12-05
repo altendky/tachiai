@@ -1,0 +1,292 @@
+//! ABEMA's account approval browser, as Android's runs it
+//! (`AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`,
+//! `AbemaApprovalAutomaticReturn.kt` and the email capture in
+//! `AbemaAccountAuthorization.kt`): which pages it shows, which resources
+//! they load, the one region resource it fetches itself, the email request
+//! whose bearer it captures, and when an automatic renewal's page has failed.
+//!
+//! Separate from playback and guest rules. Top-level pages stay on ABEMA's
+//! account origins; provider-owned `*.abema-tv.com` resources and the two
+//! reviewed region resources load too. Hosts own the browser, its route,
+//! requests and clock; nothing here keeps state.
+
+use super::account::account_id;
+use crate::export;
+use crate::provider::text;
+use crate::provider::url::{self, Https};
+
+/// The longest URL any approval rule reads.
+const MAX_URL: usize = 8192;
+const NAVIGATION_HOSTS: [&str; 2] = ["abema.tv", "auth.abema.tv"];
+const REGION_HOSTS: [&str; 2] = [
+    "ds-glb-linear-abematv.akamaized.net",
+    "ds-linear-abematv.akamaized.net",
+];
+const PROVIDER_SUFFIX: &str = ".abema-tv.com";
+const GATEWAY_HOST: &str = "gateway.p-c2-x.abema-tv.com";
+/// ABEMA's account page, the only origin its email request may carry.
+const PAGE_ORIGIN: &str = "https://abema.tv";
+const REGION_ORIGINS: [&str; 2] = [PAGE_ORIGIN, "https://auth.abema.tv"];
+const EMAIL_PREFIX: &str = "https://api.p-c3-e.abema-tv.com/v1/users/";
+const EMAIL_SUFFIX: &str = "/email";
+/// Android's limit for an automatic renewal's page that starts but never
+/// commits.
+const AUTOMATIC_COMMIT_LIMIT_MS: i64 = 30_000;
+/// One region check's own budget, within the approval's deadline.
+const REGION_CHECK_MS: i64 = 15_000;
+
+/// The approval browser's fixed hosts and limits.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AbemaApprovalPolicy {
+    /// Hosts its top-level pages may show.
+    pub navigation_hosts: Vec<String>,
+    /// The two CDN hosts whose `/region` resource the browser fetches itself.
+    pub region_hosts: Vec<String>,
+    /// Those resources, exactly.
+    pub region_urls: Vec<String>,
+    /// The only `Origin` values a region request may carry or its answer
+    /// may grant (besides `*`).
+    pub region_origins: Vec<String>,
+    /// ABEMA's gateway, reported separately in diagnostics.
+    pub gateway_host: String,
+    /// The `Origin` ABEMA's email request may carry: its account page.
+    pub page_origin: String,
+    /// The approval route's host allowlist, `*.` for any subdomain.
+    pub route_hosts: Vec<String>,
+    /// An automatic renewal's page that has not committed after this long
+    /// has failed.
+    pub automatic_commit_limit_ms: i64,
+    /// One region check's budget, within the approval's deadline.
+    pub region_check_ms: i64,
+}
+
+fn strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(|value| (*value).to_owned()).collect()
+}
+
+/// The approval browser's fixed hosts and limits.
+#[export]
+pub fn abema_approval_policy() -> AbemaApprovalPolicy {
+    let mut route_hosts = strings(&NAVIGATION_HOSTS);
+    route_hosts.push(format!("*{PROVIDER_SUFFIX}"));
+    route_hosts.extend(strings(&REGION_HOSTS));
+    AbemaApprovalPolicy {
+        navigation_hosts: strings(&NAVIGATION_HOSTS),
+        region_hosts: strings(&REGION_HOSTS),
+        region_urls: REGION_HOSTS
+            .iter()
+            .map(|host| format!("https://{host}/region"))
+            .collect(),
+        region_origins: strings(&REGION_ORIGINS),
+        gateway_host: GATEWAY_HOST.to_owned(),
+        page_origin: PAGE_ORIGIN.to_owned(),
+        route_hosts,
+        automatic_commit_limit_ms: AUTOMATIC_COMMIT_LIMIT_MS,
+        region_check_ms: REGION_CHECK_MS,
+    }
+}
+
+fn region_url(text: &str) -> bool {
+    REGION_HOSTS.iter().any(|host| {
+        text.strip_prefix("https://")
+            .and_then(|rest| rest.strip_prefix(host))
+            .is_some_and(|rest| rest == "/region")
+    })
+}
+
+/// An approval URL ([`url::https`] within 8 KiB) on one of `hosts`, or on a
+/// provider-owned `*.abema-tv.com` host when `provider_resources`.
+fn approval_url<'a>(text: &'a str, hosts: &[&str], provider_resources: bool) -> Option<Https<'a>> {
+    url::https(text, MAX_URL).filter(|parsed| {
+        hosts.contains(&parsed.host)
+            || provider_resources && url::subdomain_of(parsed.host, PROVIDER_SUFFIX)
+    })
+}
+
+/// Whether the approval browser may show this top-level page: an
+/// `https` page of `abema.tv` or `auth.abema.tv` in Android's canonical form
+/// (an explicit `:443` allowed, no user info; see the vectors).
+#[export]
+pub fn abema_approval_navigation_allowed(url: String) -> bool {
+    approval_url(&url, &NAVIGATION_HOSTS, false).is_some()
+}
+
+/// Whether the approval browser's page may load this resource with
+/// `method`: an account page URL, a provider-owned `*.abema-tv.com` URL with
+/// any method, or exactly a region resource with `GET`.
+#[export]
+pub fn abema_approval_resource_allowed(url: String, method: String) -> bool {
+    resource(&url, &method)
+}
+
+fn resource(text: &str, method: &str) -> bool {
+    let mut hosts = NAVIGATION_HOSTS.to_vec();
+    hosts.extend(REGION_HOSTS);
+    approval_url(text, &hosts, true).is_some_and(|parsed| {
+        !REGION_HOSTS.contains(&parsed.host) || method == "GET" && region_url(text)
+    })
+}
+
+/// A main-frame request follows the navigation rule; any other the resource
+/// rule.
+#[export]
+pub fn abema_approval_request_allowed(url: String, method: String, main_frame: bool) -> bool {
+    if main_frame {
+        approval_url(&url, &NAVIGATION_HOSTS, false).is_some()
+    } else {
+        resource(&url, &method)
+    }
+}
+
+/// Whether the email request may be captured while the main frame shows
+/// this page: an allowed `abema.tv` page (not `auth.abema.tv`).
+#[export]
+pub fn abema_approval_trusted_email_page(url: String) -> bool {
+    approval_url(&url, &NAVIGATION_HOSTS, false).is_some_and(|parsed| parsed.host == "abema.tv")
+}
+
+/// The account ID in ABEMA's own email-registration request URL,
+/// `https://api.p-c3-e.abema-tv.com/v1/users/{id}/email` exactly, with an ID
+/// of 1 to 256 letters, digits, `_` or `-`.
+#[export]
+pub fn abema_email_registration_id(url: String) -> Option<String> {
+    email_id(&url).map(str::to_owned)
+}
+
+fn email_id(text: &str) -> Option<&str> {
+    text.strip_prefix(EMAIL_PREFIX)
+        .and_then(|rest| rest.strip_suffix(EMAIL_SUFFIX))
+        .filter(|id| account_id(id))
+}
+
+/// Secret. The bearer of ABEMA's email request, for the host to verify as
+/// the account's grant: a `GET` of the email URL
+/// ([`abema_email_registration_id`]) with exactly one `Authorization`
+/// header (`authorizations` holds every one's value) of 8 to 6151 UTF-16
+/// units starting `Bearer ` in any case. Only its shape is checked here.
+#[export]
+pub fn reveal_abema_email_candidate_bearer(
+    url: String,
+    method: String,
+    authorizations: Vec<String>,
+) -> Option<String> {
+    if method != "GET" || email_id(&url).is_none() {
+        return None;
+    }
+    let [value] = authorizations.as_slice() else {
+        return None;
+    };
+    let scheme = value.get(..7)?;
+    if !(8..=6151).contains(&text::utf16_len(value)) || !scheme.eq_ignore_ascii_case("Bearer ") {
+        return None;
+    }
+    Some(value[7..].to_owned())
+}
+
+/// Whether the email request's `Origin` values (every one) allow its
+/// capture: none, or one that is ABEMA's account page.
+#[export]
+pub fn abema_email_request_origins_allowed(origins: Vec<String>) -> bool {
+    origins.len() <= 1 && origins.iter().all(|origin| origin == PAGE_ORIGIN)
+}
+
+/// Whether the browser may send this region request itself: one of the two
+/// region resources, with no `Cookie`, `Authorization` or
+/// `Proxy-Authorization` among `header_names` (in any case), and at most one
+/// `Origin` (all of `origins`), one of ABEMA's account pages.
+#[export]
+pub fn abema_approval_region_request_allowed(
+    url: String,
+    header_names: Vec<String>,
+    origins: Vec<String>,
+) -> bool {
+    let credential = |name: &String| {
+        ["cookie", "authorization", "proxy-authorization"]
+            .iter()
+            .any(|credential| name.eq_ignore_ascii_case(credential))
+    };
+    region_url(&url)
+        && !header_names.iter().any(credential)
+        && origins.len() <= 1
+        && origins
+            .iter()
+            .all(|origin| REGION_ORIGINS.contains(&origin.as_str()))
+}
+
+/// A region answer, as the approval reads it.
+#[export]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AbemaApprovalRegionReply {
+    /// 200: ABEMA serves the route's region.
+    Allowed,
+    /// 403: ABEMA refuses the route's region.
+    Rejected,
+    /// Another status from 100 to 599 but not 3xx.
+    Other,
+    /// A redirect, which is never followed.
+    RedirectRefused,
+    /// A status outside 100 to 599, or more than one
+    /// `Access-Control-Allow-Origin`, or one other than `*` or an account
+    /// page.
+    Invalid,
+}
+
+/// A region answer's `status` and its `Access-Control-Allow-Origin` values
+/// (every one).
+#[export]
+pub fn abema_approval_region_reply(
+    status: i32,
+    allow_origins: Vec<String>,
+) -> AbemaApprovalRegionReply {
+    use AbemaApprovalRegionReply::*;
+    if (300..=399).contains(&status) {
+        return RedirectRefused;
+    }
+    let granted = |origin: &String| origin == "*" || REGION_ORIGINS.contains(&origin.as_str());
+    if !(100..=599).contains(&status)
+        || allow_origins.len() > 1
+        || !allow_origins.iter().all(granted)
+    {
+        return Invalid;
+    }
+    match status {
+        200 => Allowed,
+        403 => Rejected,
+        _ => Other,
+    }
+}
+
+/// Whether a failed load ends an automatic renewal: its main frame, or (once
+/// its trusted page's email request was captured for `captured_user_id`)
+/// that same account's email `GET`. A failed image, tracking request or
+/// other resource is not a failed sign-in.
+#[export]
+pub fn abema_automatic_return_fatal_resource(
+    main_frame: bool,
+    url: String,
+    method: String,
+    trusted: bool,
+    captured_user_id: Option<String>,
+) -> bool {
+    main_frame
+        || trusted
+            && method == "GET"
+            && captured_user_id.is_some_and(|captured| email_id(&url) == Some(captured.as_str()))
+}
+
+/// How long an automatic renewal's started page may take to commit before it
+/// has failed: at most 30 seconds and never past the renewal's deadline.
+/// `None` for an interactive approval (which waits for the user) or once the
+/// deadline has passed.
+#[export]
+pub fn abema_automatic_commit_delay_ms(
+    automatic: bool,
+    now_elapsed_ms: i64,
+    deadline_elapsed_ms: i64,
+) -> Option<i64> {
+    if !automatic || now_elapsed_ms >= deadline_elapsed_ms {
+        return None;
+    }
+    Some(AUTOMATIC_COMMIT_LIMIT_MS.min(deadline_elapsed_ms.saturating_sub(now_elapsed_ms)))
+}

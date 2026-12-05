@@ -1,0 +1,95 @@
+{
+  "function": "abema_email_request_origins_allowed",
+  "description": "The email request's Origin values: none, or one that is https://abema.tv.",
+  "cases": [
+    {
+      "name": "none",
+      "input": {
+        "origins": []
+      },
+      "expected": true
+    },
+    {
+      "name": "ABEMA's page",
+      "input": {
+        "origins": [
+          "https://abema.tv"
+        ]
+      },
+      "expected": true
+    },
+    {
+      "name": "the sign-in origin",
+      "input": {
+        "origins": [
+          "https://auth.abema.tv"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "two",
+      "input": {
+        "origins": [
+          "https://abema.tv",
+          "https://abema.tv"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing slash",
+      "input": {
+        "origins": [
+          "https://abema.tv/"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "an explicit port",
+      "input": {
+        "origins": [
+          "https://abema.tv:443"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase",
+      "input": {
+        "origins": [
+          "https://ABEMA.tv"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "null",
+      "input": {
+        "origins": [
+          "null"
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "origins": [
+          ""
+        ]
+      },
+      "expected": false
+    },
+    {
+      "name": "another site",
+      "input": {
+        "origins": [
+          "https://evil.invalid"
+        ]
+      },
+      "expected": false
+    }
+  ]
+}

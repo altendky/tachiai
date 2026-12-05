@@ -709,7 +709,9 @@ get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
 package's own notices, which live outside the web root, at
-`licenses/desktop/`: the main process lists `native-licenses` and Electron's
+`licenses/desktop/`: the main process lists `native-licenses`,
+`desktop-licenses` (the npm packages in `app.asar` and the packaging
+components, which the packaging writes after packing each app) and Electron's
 license files from disk on each request and serves only listed files, as
 plain text, at the app origin. Android enumerates its license asset
 directories instead.

@@ -3,20 +3,21 @@ import { dirname, join, relative, sep } from 'node:path';
 import { APP_BASE, isAppUrl } from './policy.js';
 
 // The desktop package's own notices, which live outside the web root: the
-// native route sidecar's notices (resources/native-licenses) and Electron's
-// license files beside the executable. The Open-source licenses screen (#879)
+// native route sidecar's notices (resources/native-licenses), the package's
+// other notices (resources/desktop-licenses, from packaging/desktop-notices.mjs)
+// and Electron's license files beside the executable. The Open-source licenses screen (#879)
 // reads them at the app origin under licenses/desktop/, from an index listed
 // from disk at request time, so nothing here is maintained by hand.
 export const DESKTOP_LICENSES = 'licenses/desktop/';
 const INDEX = 'index.json';
 const MAXIMUM_FILES = 4096;
 
-export interface DesktopLicenseRoots { native?: string; electron?: string; version?: string }
+export interface DesktopLicenseRoots { native?: string; package?: string; electron?: string; version?: string }
 
-// Where a packaged app keeps them: native-licenses under resources, and
-// Electron's LICENSE files in the directory holding resources.
+// Where a packaged app keeps them: native-licenses and desktop-licenses under
+// resources, and Electron's LICENSE files in the directory holding resources.
 export const packagedLicenseRoots = (resourcesPath: string, version: string): DesktopLicenseRoots =>
-  ({ native: join(resourcesPath, 'native-licenses'), electron: dirname(resourcesPath), version });
+  ({ native: join(resourcesPath, 'native-licenses'), package: join(resourcesPath, 'desktop-licenses'), electron: dirname(resourcesPath), version });
 // CI builds are versioned 0.1.0-pre.N for the GitHub release prerelease-N.
 export const releaseNumber = (version: string | undefined) => {
   const match = /^\d+\.\d+\.\d+-pre\.([1-9][0-9]{0,9})$/.exec(version ?? ''); return match ? Number(match[1]) : undefined;
@@ -43,6 +44,7 @@ async function walk(root: string, directory = root, found: string[] = []): Promi
 // Every file the screen may show, as paths under licenses/desktop/.
 export async function desktopLicenseFiles(roots: DesktopLicenseRoots): Promise<string[]> {
   const files = roots.native ? (await walk(roots.native)).map(path => 'native/' + path) : [];
+  if (roots.package) files.push(...(await walk(roots.package)).map(path => 'desktop-licenses/' + path));
   if (roots.electron) for (const name of ELECTRON_FILES) if (await isFile(join(roots.electron, name))) files.push('electron/' + name);
   return files;
 }
@@ -63,6 +65,6 @@ export async function serveDesktopLicenses(roots: DesktopLicenseRoots | undefine
   if (name === INDEX) return answer(request.method === 'HEAD' ? null : JSON.stringify({ files, release: releaseNumber(roots.version) }), 200, 'application/json; charset=utf-8');
   if (!files.includes(name)) return answer(null, 404);
   const [root, ...rest] = name.split('/');
-  const file = root === 'native' ? join(roots.native!, ...rest) : join(roots.electron!, ...rest);
+  const file = join(root === 'native' ? roots.native! : root === 'desktop-licenses' ? roots.package! : roots.electron!, ...rest);
   try { return answer(request.method === 'HEAD' ? null : new Uint8Array(await readFile(file))); } catch { return answer(null, 404); }
 }

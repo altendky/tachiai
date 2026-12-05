@@ -16,6 +16,8 @@ test.before(async () => {
   await mkdir(join(native, 'openconnect'), { recursive: true });
   await writeFile(join(native, 'THIRD-PARTY-NOTICES.md'), '# Notices\n');
   await writeFile(join(native, 'openconnect', 'COPYING.LGPL'), 'LGPL text\n');
+  await mkdir(join(resources, 'desktop-licenses', 'npm', 'ms@2.1.3'), { recursive: true });
+  await writeFile(join(resources, 'desktop-licenses', 'npm', 'ms@2.1.3', 'license.md'), 'MIT text\n');
   await writeFile(join(directory, 'install', 'LICENSES.chromium.html'), '<p>Chromium</p>');
   await writeFile(join(directory, 'secret.txt'), 'not a notice');
   await symlink(join(directory, 'secret.txt'), join(native, 'linked.txt'));
@@ -23,11 +25,12 @@ test.before(async () => {
 });
 test.after(() => rm(directory, { recursive: true, force: true }));
 
-test('the index lists the native notices and the Electron files present, and names the release', async () => {
-  assert.deepEqual(await desktopLicenseFiles(roots), ['native/THIRD-PARTY-NOTICES.md', 'native/openconnect/COPYING.LGPL', 'electron/LICENSES.chromium.html']);
+test('the index lists the native and package notices and the Electron files present, and names the release', async () => {
+  const files = ['native/THIRD-PARTY-NOTICES.md', 'native/openconnect/COPYING.LGPL', 'desktop-licenses/npm/ms@2.1.3/license.md', 'electron/LICENSES.chromium.html'];
+  assert.deepEqual(await desktopLicenseFiles(roots), files);
   const response = await get(base + 'index.json');
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { files: ['native/THIRD-PARTY-NOTICES.md', 'native/openconnect/COPYING.LGPL', 'electron/LICENSES.chromium.html'], release: 1316 });
+  assert.deepEqual(await response.json(), { files, release: 1316 });
 });
 
 test('listed files are served as plain text, and nothing else is', async () => {
@@ -36,6 +39,7 @@ test('listed files are served as plain text, and nothing else is', async () => {
   assert.equal(html.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(await html.text(), '<p>Chromium</p>');
   assert.equal(await (await get(base + 'native/openconnect/COPYING.LGPL')).text(), 'LGPL text\n');
+  assert.equal(await (await get(base + 'desktop-licenses/npm/ms%402.1.3/license.md')).text(), 'MIT text\n');
   for (const path of ['native/linked.txt', 'native/../../../secret.txt', 'native/%2E%2E/%2E%2E/%2E%2E/secret.txt', 'electron/LICENSE.electron.txt', 'native/openconnect', 'other/x'])
     // Refused here, or (once the URL drops its dot segments) not this module's to answer.
     assert.notEqual((await get(base + path))?.status ?? 404, 200, path);

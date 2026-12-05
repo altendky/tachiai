@@ -1,0 +1,155 @@
+{
+  "comment": [
+    "Components electron-builder's own toolsets put into the desktop packages,",
+    "outside Electron's distribution and the npm packages in app.asar (#879).",
+    "packaging/desktop-notices.mjs lists those for the platform it packages, with",
+    "the texts in this directory, which are verbatim upstream files (each",
+    "directory's SOURCE.txt names them). scripts/check-desktop-attribution.mjs",
+    "fails a package that ships one of `files` without a component here, so a",
+    "toolset update shows up as a failed check, not a missing notice.",
+    "Licenses starting LicenseRef- are unresolved; scripts/license-policy.json",
+    "lists them for the maintainer's decision."
+  ],
+  "components": [
+    {
+      "id": "appimagekit",
+      "platforms": ["linux"],
+      "name": "AppImage runtime (AppImageKit), in the AppImage only",
+      "version": "AppImageKit release 12 (effcebc1d81c5e174a48b870cb420f490fb5fb4d), from electron-builder's appimage-12.0.1",
+      "license": "MIT",
+      "texts": ["appimagekit/LICENSE"],
+      "source": "https://github.com/AppImage/AppImageKit/tree/effcebc1d81c5e174a48b870cb420f490fb5fb4d",
+      "files": []
+    },
+    {
+      "id": "squashfuse",
+      "platforms": ["linux"],
+      "name": "squashfuse, linked into the AppImage runtime",
+      "version": "1f980303b89c779eabfd0a0fdd36d6a7a311bf92",
+      "license": "BSD-2-Clause",
+      "texts": ["squashfuse/LICENSE"],
+      "source": "https://github.com/vasi/squashfuse/tree/1f980303b89c779eabfd0a0fdd36d6a7a311bf92",
+      "files": []
+    },
+    {
+      "id": "libappimage",
+      "platforms": ["linux"],
+      "name": "libappimage (shared code and hash library), linked into the AppImage runtime",
+      "version": "13f401a4a384ec59ec9a144e2a7006adf751571f",
+      "license": "MIT",
+      "texts": ["libappimage/LICENSE"],
+      "source": "https://github.com/AppImage/libappimage/tree/13f401a4a384ec59ec9a144e2a7006adf751571f",
+      "files": []
+    },
+    {
+      "id": "xz",
+      "platforms": ["linux"],
+      "name": "liblzma (XZ Utils), linked into the AppImage runtime",
+      "version": "5.2.3",
+      "license": "LicenseRef-public-domain",
+      "texts": ["xz-5.2.3/COPYING"],
+      "source": "https://github.com/tukaani-project/xz/tree/v5.2.3",
+      "files": []
+    },
+    {
+      "id": "nsis",
+      "platforms": ["win32"],
+      "name": "NSIS: the installer and uninstaller, with its System and nsExec plug-ins",
+      "version": "3.0.4.1 (electron-builder's nsis-3.0.4.1)",
+      "license": "Zlib",
+      "texts": ["nsis/COPYING"],
+      "source": "https://sourceforge.net/projects/nsis/files/NSIS%203/3.04/",
+      "files": ["System.dll", "nsExec.dll"]
+    },
+    {
+      "id": "nsis7z",
+      "platforms": ["win32"],
+      "name": "Nsis7z plug-in (7-Zip), which unpacks the app during installation",
+      "version": "19.00 (electron-builder's nsis-resources-3.4.1)",
+      "license": "LGPL-2.1-or-later",
+      "texts": ["nsis7z/nsis7z.txt", "nsis7z/License.txt", "stdutils/LGPL.txt"],
+      "source": "https://nsis.sourceforge.io/mediawiki/images/6/69/Nsis7z_19.00.7z (its Contrib/nsis7z/CPP directory)",
+      "files": ["nsis7z.dll"],
+      "replaceable": true
+    },
+    {
+      "id": "stdutils",
+      "platforms": ["win32"],
+      "name": "StdUtils plug-in, with its included RHash and BLAKE2 code",
+      "version": "1.14 (1.1.4.0, electron-builder's nsis-resources-3.4.1)",
+      "license": "LGPL-2.1-or-later",
+      "texts": ["stdutils/LGPL.txt", "stdutils/LGPL_CLARIFICATION.txt", "stdutils/RHASH-COPYING.txt", "stdutils/BLAKE2-COPYING.txt"],
+      "source": "https://github.com/lordmulder/stdutils/tree/1.14",
+      "files": ["StdUtils.dll"],
+      "replaceable": true
+    },
+    {
+      "id": "spiderbanner",
+      "platforms": ["win32"],
+      "name": "SpiderBanner plug-in, by Jason Ross (MouseHelmet Software)",
+      "version": "electron-builder's nsis-resources-3.4.1",
+      "license": "LicenseRef-none-stated",
+      "texts": ["spiderbanner/SpiderBanner.txt", "spiderbanner/SpiderBanner.c-header.txt"],
+      "source": "https://nsis.sourceforge.io/mediawiki/images/4/4c/SpiderBanner_plugin.zip",
+      "files": ["SpiderBanner.dll"]
+    },
+    {
+      "id": "winshell",
+      "platforms": ["win32"],
+      "name": "WinShell plug-in, by Anders Kjersem",
+      "version": "20121005 (electron-builder's nsis-resources-3.4.1)",
+      "license": "LicenseRef-freeware",
+      "texts": [],
+      "source": "https://nsis.sourceforge.io/WinShell_plug-in (binary only; its page states \"License: Freeware\")",
+      "files": ["WinShell.dll"]
+    },
+    {
+      "id": "elevate",
+      "platforms": ["win32"],
+      "name": "Elevate (elevate.exe), by Johannes Passing, which the updater uses to install for all users",
+      "version": "1.0.0.2894 (d5cfc93d1ce06844a39d1a334a7a8081d26b6204)",
+      "license": "LicenseRef-conflicting-MIT-or-LGPL-2.1-or-later",
+      "texts": ["elevate/LICENSE.md", "elevate/main.c-header.txt", "stdutils/LGPL.txt"],
+      "source": "https://github.com/jpassing/elevate/tree/d5cfc93d1ce06844a39d1a334a7a8081d26b6204",
+      "files": ["elevate.exe"]
+    },
+    {
+      "id": "squirrel-mac",
+      "platforms": ["darwin"],
+      "name": "Squirrel.Mac (Squirrel.framework), with its Sparkle BinaryDelta and bsdiff code",
+      "version": "fffea30e4a339a7f7d69a3391314b72548d209bd, as Electron pins it",
+      "license": "MIT AND BSD-2-Clause",
+      "texts": ["squirrel-mac/LICENSE"],
+      "source": "https://github.com/Squirrel/Squirrel.Mac/tree/fffea30e4a339a7f7d69a3391314b72548d209bd",
+      "files": ["Squirrel.framework"]
+    },
+    {
+      "id": "mantle",
+      "platforms": ["darwin"],
+      "name": "Mantle (Mantle.framework), with its Proton and extobjc code",
+      "version": "2a8e2123a3931038179ee06105c9e6ec336b12ea, as Electron pins it",
+      "license": "MIT",
+      "texts": ["mantle/LICENSE.md"],
+      "source": "https://github.com/Mantle/Mantle/tree/2a8e2123a3931038179ee06105c9e6ec336b12ea",
+      "files": ["Mantle.framework"]
+    },
+    {
+      "id": "reactiveobjc",
+      "platforms": ["darwin"],
+      "name": "ReactiveObjC (ReactiveObjC.framework), with its extobjc code",
+      "version": "74ab5baccc6f7202c8ac69a8d1e152c29dc1ea76, as Electron pins it",
+      "license": "MIT",
+      "texts": ["reactiveobjc/LICENSE.md"],
+      "source": "https://github.com/ReactiveCocoa/ReactiveObjC/tree/74ab5baccc6f7202c8ac69a8d1e152c29dc1ea76",
+      "files": ["ReactiveObjC.framework"]
+    }
+  ],
+  "npm-without-license-text": {
+    "lazy-val@1.0.5": {
+      "license": "MIT",
+      "author": "Vladimir Krivosheev",
+      "repository": "https://github.com/develar/lazy-val",
+      "text": "MIT.txt"
+    }
+  }
+}

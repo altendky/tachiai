@@ -137,3 +137,33 @@ test('the Linux metadata names the package version and both license texts (#880)
   if (validator.error) t.skip('appstreamcli is not installed');
   else assert.equal(validator.status, 0, validator.stdout + validator.stderr);
 });
+
+test('the native notices name this build\'s release as its corresponding source (#879)', async () => {
+  const { nativeTarget, sourceLocation, SOURCE_SENTENCE } = await import('../packaging/desktop-notices.mjs');
+  assert.equal(nativeTarget('linux', 'x64'), 'linux-x86_64');
+  assert.equal(nativeTarget('darwin', 'arm64'), 'darwin-arm64');
+  assert.equal(nativeTarget('win32', 'x64'), 'windows-x86_64');
+  assert.match(sourceLocation('0.1.0-pre.1400', 'linux-x86_64'),
+    /https:\/\/github\.com\/altendky\/tachiai\/releases\/download\/prerelease-1400\/tachiai-linux-x86_64-native-source\.tar\.xz/);
+  assert.doesNotMatch(sourceLocation('0.1.0', 'linux-x86_64'), /releases\//);
+  // The generator and the relinking notes carry the sentence each build replaces.
+  const generator = await readFile(join(desktop, '..', '..', 'scripts', 'desktop-native-notices.py'), 'utf8');
+  assert.ok(generator.replace(/"\s*\n\s*"/g, '').includes(SOURCE_SENTENCE));
+  assert.ok((await ours('../NATIVE-RELINKING.md')).includes(SOURCE_SENTENCE));
+});
+
+test('every packaging component has its texts and a license the policy knows (#879)', async () => {
+  const { licenseAllowed } = await import('../../../scripts/license-policy.mjs');
+  const { components, 'npm-without-license-text': missing } = JSON.parse(await ours('third-party/components.json'));
+  for (const component of components) {
+    assert.ok(licenseAllowed(component.license, 'separately-replaceable'), component.id);
+    for (const text of component.texts) await readFile(join(desktop, 'packaging', 'third-party', text));
+  }
+  for (const item of Object.values(missing)) await readFile(join(desktop, 'packaging', 'third-party', item.text));
+});
+
+test('electron-builder writes the notices after packing every platform (#879)', async () => {
+  const config = await ours('../electron-builder.yml');
+  assert.match(config, /^afterPack: \.\/packaging\/desktop-notices\.mjs$/m);
+  assert.match(config, /^beforePack: \.\/packaging\/linux-metadata\.mjs$/m);
+});

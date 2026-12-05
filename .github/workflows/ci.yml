@@ -1243,6 +1243,14 @@ jobs:
           CSC_FOR_PULL_REQUEST: "true"
         run: npx electron-builder --publish never -c.extraMetadata.version="0.1.0-pre.$(git rev-list --count HEAD)"
 
+      # Every npm package, Go module, native library, Electron file and
+      # packaging component the package ships is attributed under an allowed
+      # license (#879); licenses awaiting the maintainer's review show as
+      # warnings.
+      - name: Check the package's third-party attribution
+        if: matrix.package
+        run: node scripts/check-desktop-attribution.mjs apps/desktop
+
       # appstreamcli validates the packages' AppStream metadata (#880).
       - name: Install the AppStream validator
         if: runner.os == 'Linux' && matrix.package

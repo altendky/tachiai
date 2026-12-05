@@ -15,7 +15,7 @@ fpr = "fpr"
 [files]
 # Upstream notices, copyright names and patch context must remain verbatim, and
 # key material is not prose.
-extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconnect-fixture/notices/**', 'apps/android/openconnect-fixture/COPYING.LGPL', 'apps/android/openconnect-fixture/patches/**', 'apps/android/routebridge/native/openvpn3-desktop.patch', 'apps/desktop/packaging/package-repository/*.asc',
+extend-exclude = ['apps/android/routebridge/licenses/**', 'apps/android/openconnect-fixture/notices/**', 'apps/android/openconnect-fixture/COPYING.LGPL', 'apps/android/openconnect-fixture/patches/**', 'apps/android/routebridge/native/openvpn3-desktop.patch', 'apps/desktop/packaging/package-repository/*.asc', 'apps/desktop/packaging/third-party/**',
   # Conformance vectors are byte-exact inputs (base64, hex, keys, edge-case
   # text); a corrected spelling would change what they test.
   'conformance/model/**']

@@ -64,7 +64,7 @@ async function openViewer(page: Page) {
       async forget(items) { calls.push(['forget', items]); for (const item of items) positions.delete(item); },
     };
     const offsets = new Map();
-    const feed = id => ({ instanceId: 'instance', providerId: 'twitch', resourceKind: 'video', identity: id, intent: 'VIDEO', kind: id.startsWith('live') ? 'LIVE' : 'REPLAY' });
+    const feed = id => ({ instanceId: '00000000-0000-4000-8000-00000000000a', providerId: 'twitch', resourceKind: 'video', identity: id, intent: 'VIDEO' });
     let stopped = Promise.resolve();
     const viewer = createAppViewer({ sources,
       qualityStore: { read: async () => ({}), save: async () => ({}), subscribe: () => () => {} },

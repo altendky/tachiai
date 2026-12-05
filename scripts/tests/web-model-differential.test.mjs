@@ -82,10 +82,11 @@ const plainChoice = choice => choice ? { stream: choice.stream, instance: choice
   collection: plainResource(choice.episode.collection), episode: plainResource(choice.episode.episode), title: choice.episode.title } : null } : null;
 const sideOf = slot => (slot === 'a' ? 'A' : 'B');
 
-// The web's playback kind for a pair-offset feed (W/app-playback.ts:166):
-// only VIDEO is a replay. Android's (and the model's) makes BROADCAST one too.
+// A pair-offset feed as the web's setup spells it (W/app-playback.ts). The
+// web's key is the model's (#991); its former key, which played only VIDEO as
+// a replay (drift 18), comes with it when it differs.
 const webFeed = feed => ({ instanceId: feed.instance, providerId: feed.provider, resourceKind: feed.resource.kind, identity: feed.resource.identity,
-  intent: upper(feed.resource.intent), kind: feed.resource.intent.kind === 'video' ? 'REPLAY' : 'LIVE' });
+  intent: upper(feed.resource.intent) });
 
 // Desktop main-process stores over a temporary directory and an identity
 // "encryption", so their own decode paths read the vector's plaintext.
@@ -207,8 +208,8 @@ const adapters = {
   pair_offset_legacy_web_identity: {
     function: 'pair_offset_legacy_web_identity',
     legacy: async ({ a, b }) => attempt(async () => {
-      const identity = await pairOffset.PairOffsetIdentity.forPair(webFeed(a), webFeed(b));
-      return { digest: identity.key, reversed: identity.toCanonical(1) === -1 };
+      const identity = await pairOffset.PairOffsetIdentity.forPair(webFeed(a), webFeed(b)), reversed = identity.toCanonical(1) === -1;
+      return identity.legacy ? { digest: identity.legacy.key, reversed: reversed !== identity.legacy.reversed } : { digest: identity.key, reversed };
     }),
     expected: expected => ok(expected),
   },

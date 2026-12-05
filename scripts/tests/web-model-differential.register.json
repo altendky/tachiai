@@ -22,40 +22,8 @@
    "reason": "Twitch grant rule: providerExpiresAtMs - savedAtMs is at most 2^31-1 s in the shared record; the web store did not bound it (drift 30 area)."
   },
   {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
-   "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: Twitch broadcaster with an ABEMA broadcast slot (JVM)",
-   "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA channel with its broadcast slot (JVM)",
-   "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE; the shared key uses REPLAY (Android)."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: a collection has no playback kind",
-   "reason": "Drift 18 area: the web keys any non-VIDEO feed as LIVE, collections included; the shared rule gives a collection no playback kind and refuses to key it."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an unsupported intent cannot be keyed",
-   "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an uppercase instance ID",
-   "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: an uppercase provider",
-   "reason": "Input validation: PairOffsetIdentity.forPair keys any strings (its callers pass validated config); the model validates the feed first. Not a numbered drift item."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-feeds-identity.json :: a non-ASCII identity (the web keyed it; Android's resources refuse it)",
-   "reason": "Input validation: PairOffsetIdentity.forPair keyed a non-ASCII identity; the shared resource rule (Android) refuses it."
-  },
-  {
-   "case": "pair-offset-key/pair-offset-legacy-web-identity.json :: an unsupported intent cannot be keyed",
-   "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
+   "case": "pair-offset-key/pair-offset-legacy-web-identity.json :: a collection was keyed as LIVE",
+   "reason": "Drift 18: the web's former key is computed only beside the shared key, which gives a collection no playback kind (Android), so the web no longer keys a collection under either."
   },
   {
    "case": "quality/quality-preference-problem.json :: unsupported codec kept",
@@ -157,7 +125,7 @@
   },
   {
    "suites": "resource/playback-kind.json",
-   "reason": "The web's playback kind is inline in app-playback.ts; its effect is run through the pair-offset key suites (drift 18)."
+   "reason": "The web's pair keys take the playback kind from the model (pair_offset_feeds_identity, #991); its effect is run through the pair-offset key suites."
   },
   {
    "suites": "resource/resource-problem.json",

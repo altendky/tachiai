@@ -3,6 +3,8 @@ package net.fstab.tachiai.provider.twitch
 import net.fstab.tachiai.platform.media.NativeMediaEvent
 import net.fstab.tachiai.presentation.PrototypeFailureReason
 import net.fstab.tachiai.presentation.PrototypeFeedFailure
+import net.fstab.tachiai.presentation.feedReason
+import net.fstab.tachiai.presentation.providerMedia
 
 // BoundedMediaRequests already deduplicates byte events per player. They carry
 // no Twitch UI work; keep the actual transfer/read-cost observers at the source.
@@ -20,15 +22,8 @@ internal class TwitchNativeEventDispatcher(
         // That request refuses locally; the shared session remains usable.
         if (event == NativeMediaEvent.REQUEST_FAILED && Thread.currentThread().isInterrupted) return
         log(event, code)
-        val reason = when (event) {
-            NativeMediaEvent.HTTP_REJECTED -> if (code == 404) PrototypeFailureReason.MEDIA_NOT_FOUND else PrototypeFailureReason.HTTP_REJECTED
-            NativeMediaEvent.SOURCE_NOT_ALLOWLISTED -> PrototypeFailureReason.MEDIA_BLOCKED
-            NativeMediaEvent.REQUEST_FAILED -> PrototypeFailureReason.NETWORK_FAILED
-            NativeMediaEvent.ENCRYPTION_UNSUPPORTED, NativeMediaEvent.PLAYLIST_UNSUPPORTED -> PrototypeFailureReason.UNSUPPORTED_MEDIA
-            NativeMediaEvent.LIMIT_REACHED -> PrototypeFailureReason.PLAYBACK_LIMIT
-            NativeMediaEvent.PLAYER_FAILED -> PrototypeFailureReason.PLAYER_FAILED
-            else -> null
-        }
+        // The reason is the shared core's (#991).
+        val reason: PrototypeFailureReason? = event.providerMedia()?.feedReason(code)
         if (reason != null) {
             val value = PrototypeFeedFailure(reason,
                 httpStatus = if (event == NativeMediaEvent.HTTP_REJECTED) code.takeIf { it in 100..599 } else null,

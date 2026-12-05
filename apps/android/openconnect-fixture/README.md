@@ -195,7 +195,7 @@ input checksums, NDK version and the referenced immutable dependency build path.
 Retain that dependency build's sources, objects, link recipes and notices plus
 the verified release archives as well. A refresh tree alone is not the complete
 corresponding source or relinking material for all eight LGPL/other components;
-the application/source companion must include the matching material and
+the distributed build's notices must name the matching sources and
 replacement instructions before distribution.
 
 For local artifact-cache reuse, `native-inputs.sha256` records relative-path
@@ -290,10 +290,11 @@ relink this host proof. A local cache is not a distributable application's
 corresponding-source publication.
 
 The Android build packages eight separate dynamic libraries and embedded
-notices. Every distributed debug APK accompanies its matching
-`routebridge-native-source.tar.xz`, containing exact application/native sources,
-pinned archives, patches, build inputs and
-[replacement/rebuild instructions](RELINKING.md).
+notices. Releases do not re-host the sources: each APK's `SOURCES.md` lists
+the pinned upstream archives where their projects publish them, with their
+SHA-256, and names the commit holding the exact application/native sources,
+patches and build recipes, with its native build inputs and
+[replacement/rebuild instructions](RELINKING.md) (#879).
 Notices alone are insufficient. The initial host dependency graph includes
 p11-kit/libidn2; the pinned Android closure disables these and retains bundled
 libtasn1/unistring notices. The application retains its existing licensing.

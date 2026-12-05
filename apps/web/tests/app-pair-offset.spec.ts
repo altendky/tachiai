@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetClockPoint,
+import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession,
   pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
 import { DesktopPairOffsets } from '../src/app-pair-offsets-desktop';
@@ -64,7 +64,7 @@ test('swapping the slots flips the offset and correspondence; identical sources 
 
 test('the session restores once, saves settled changes and keeps the saved value on failure, with Android text', () => {
   const token = {};
-  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true });
+  const session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true });
   session.bind(token);
   const startup = session.planStartup(token)!;
   expect(startup).toMatchObject({ origin: 'STARTUP', deltaMs: 1500 });
@@ -104,23 +104,23 @@ test('the session restores once, saves settled changes and keeps the saved value
   session.bind({});
   expect(session.state).toMatchObject({ appliedOffsetMs: null, message: 'Offset baseline changed; saved preference retained.' });
   // Disabled or absent preferences never restore; a range overflow is refused.
-  const disabled = new PairOffsetSession({ offsetMs: 1500, enabled: false }); disabled.bind(token);
+  const disabled = new PairOffsetSession(core, { offsetMs: 1500, enabled: false }); disabled.bind(token);
   expect(disabled.planStartup(token)).toBeUndefined();
-  const empty = new PairOffsetSession(undefined); empty.bind(token);
+  const empty = new PairOffsetSession(core, undefined); empty.bind(token);
   expect(empty.planStartup(token)).toBeUndefined();
   expect(empty.planToggle(token, true)).toBeUndefined();
   expect(empty.state.message).toBe('Adjust timing or mark an event before saving an offset.');
-  const edge = new PairOffsetSession(undefined); edge.bind(token);
+  const edge = new PairOffsetSession(core, undefined); edge.bind(token);
   const full = edge.planManual(token, MAX_PAIR_OFFSET_MS)!; edge.settle(full, 'completed'); edge.saveCompleted(edge.pendingSave!.id, true);
   expect(edge.planManual(token, 100)).toBeUndefined();
   expect(edge.state.message).toBe('Offset exceeds the supported range.');
   // An explicit Play or Pause before the restore supersedes it.
-  const skipped = new PairOffsetSession({ offsetMs: 1500, enabled: true }); skipped.bind(token); skipped.skipStartup();
+  const skipped = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }); skipped.bind(token); skipped.skipStartup();
   expect(skipped.planStartup(token)).toBeUndefined();
 });
 
 test('after a feed retry the saved offset is reapplied once as an estimate, as Android\'s planRestart', () => {
-  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true }), first = {};
+  const session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }), first = {};
   session.bind(first);
   const startup = session.planStartup(first)!; session.settle(startup, 'completed');
   // A feed failed and was retried: the new pair's baseline is unknown.
@@ -147,17 +147,17 @@ test('after a feed retry the saved offset is reapplied once as an estimate, as A
   session.bind(third);
   expect(session.planRestart(third)).toMatchObject({ deltaMs: 1500, targetOffsetMs: null });
   // An explicit action, or a disabled offset, prevents it.
-  const skipped = new PairOffsetSession({ offsetMs: 1500, enabled: true }); skipped.bind({}); skipped.unbind();
+  const skipped = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }); skipped.bind({}); skipped.unbind();
   const token = {}; skipped.bind(token); skipped.skipStartup();
   expect(skipped.planRestart(token, 100)).toBeUndefined();
-  const disabled = new PairOffsetSession({ offsetMs: 1500, enabled: false }); disabled.bind({}); disabled.unbind();
+  const disabled = new PairOffsetSession(core, { offsetMs: 1500, enabled: false }); disabled.bind({}); disabled.unbind();
   const other = {}; disabled.bind(other);
   expect(disabled.planRestart(other, 100)).toBeUndefined();
 });
 
 test('a moved feed\'s recovery restores the applied relationship without saving, as Android\'s planRecovery', () => {
   const token = {}, restored = 'Alignment restored after a feed moved on its own; it remains an estimate.';
-  const session = new PairOffsetSession({ offsetMs: 1500, enabled: true });
+  const session = new PairOffsetSession(core, { offsetMs: 1500, enabled: true });
   session.bind(token);
   // Only a settled, enabled, applied offset is recovered.
   expect(session.planRecovery(token, -5000)).toBeUndefined();
@@ -184,7 +184,7 @@ test('a moved feed\'s recovery restores the applied relationship without saving,
     message: 'Offset change could not be confirmed; saved preference retained.' });
   expect(session.planRecovery(token, 4000)).toBeUndefined();
   // An offset turned off, or one still saving, is not recovered.
-  const toggled = new PairOffsetSession({ offsetMs: 1500, enabled: true }); toggled.bind(token);
+  const toggled = new PairOffsetSession(core, { offsetMs: 1500, enabled: true }); toggled.bind(token);
   toggled.settle(toggled.planStartup(token)!, 'completed');
   toggled.settle(toggled.planToggle(token, false)!, 'completed');
   expect(toggled.pendingSave).toBeDefined();
@@ -318,18 +318,16 @@ test('a browser live window, which reports only its distance from the window end
 });
 
 test('the retry estimate restores the last playing relationship from each feed\'s own clock', () => {
-  const feed = (positionMs: number, live = false, durationMs = 60_000, paused = false) =>
-    ({ state: 'ready', positionMs, durationMs, live, paused, seeking: false }) as Observation;
-  // Replay position; live distance behind its window end on the sample clock.
-  expect(pairOffsetClockPoint(feed(5000), 1000)).toEqual({ clockMs: 5000, sliding: false });
-  expect(pairOffsetClockPoint(feed(50_000, true), 100_000)).toEqual({ clockMs: 90_000, sliding: true });
-  expect(pairOffsetClockPoint(feed(5000, false, 60_000, true), 1000)).toBeUndefined();
-  expect(pairOffsetClockPoint(feed(70_000, true), 1000)).toBeUndefined();
-  const estimate = new PairOffsetRetryEstimate();
+  // The core's rules: a replay's position; a live feed's distance behind its
+  // window end on the sample clock; nothing unless plainly playing.
+  const feed = (positionMs: number, live = false, durationMs = 60_000) => playing(positionMs, live, durationMs);
+  const estimate = new PairOffsetRetryEstimate(core);
   expect(estimate.correctionMs(feed(1), feed(1), 1)).toBeUndefined();
   estimate.remember(feed(11_000), feed(10_000), 1000);
   // A was restored to its last position while B played on for 3 s.
   expect(estimate.correctionMs(feed(11_000), feed(13_000), 4000)).toBe(3000);
+  // A paused feed has no clock.
+  expect(estimate.correctionMs(feed(11_000), { ...feed(13_000), playing: false }, 4000)).toBeUndefined();
   // A live B that stayed 20 s behind its window end needs A to catch up the same 3 s.
   estimate.remember(feed(11_000), feed(40_000, true), 1000);
   expect(estimate.correctionMs(feed(11_000), feed(40_000, true), 4000)).toBe(3000);

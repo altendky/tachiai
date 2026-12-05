@@ -4,7 +4,9 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.RandomAccessFile
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
+import net.fstab.tachiai.feature.connections.legacyProviderSetup
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.*
@@ -26,7 +28,7 @@ class TwitchCatalogSystemRouteSnapshotTest {
     private class Fixture(committed: Boolean = true, lockFile: File? = null) {
         val memory = Memory()
         val registry = ProviderInstanceStore(memory, lockFile)
-        var legacy = legacyProviderSetups(defaultSourceSetups())
+        var legacy = LegacySetups.ABSENT
         var legacyReads = 0
         val id = if (committed) registry.create(PrototypeService.TWITCH) { legacy }.last().id
             else defaultProviderInstanceId(PrototypeService.TWITCH)
@@ -119,8 +121,7 @@ class TwitchCatalogSystemRouteSnapshotTest {
             assertEquals(2, f.observed.size)
         }
         val importedLegacy = Fixture(committed = false)
-        importedLegacy.legacy = importedLegacy.legacy +
-            (PrototypeService.TWITCH to ProviderSetup(importedLegacy.imported))
+        importedLegacy.legacy = LegacySetups(legacyProviderSetup(mapOf(PrototypeService.TWITCH to importedLegacy.imported)), null)
         importedLegacy.capture()
         assertEquals(2, importedLegacy.memory.reads); assertEquals(2, importedLegacy.profileReads)
         assertEquals(2, importedLegacy.legacyReads); assertNull(importedLegacy.memory.bytes)

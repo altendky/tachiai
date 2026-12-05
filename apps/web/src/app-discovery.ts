@@ -1,6 +1,6 @@
 import type { AppProvider, AppResource, AppStream } from './app-config';
 import { samePublicResource } from './app-public-links';
-import { formatCatalogDuration } from './app-collection-episodes';
+import { formatCatalogDuration, type DurationCore } from './app-collection-episodes';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
   type AppCatalogQuery } from './app-services';
 import { catalogFailureClears, catalogNavigation, catalogPage, catalogPageEvent, catalogPageState, catalogShownListing, loadCatalogCore, resolveEntries,
@@ -23,9 +23,12 @@ const intentDetails = { CHANNEL: 'Ongoing channel', BROADCAST: 'Specific broadca
   COLLECTION: 'Show / series · choose an item before playback' } as const;
 const availabilityDetails = { UNKNOWN: 'Availability unknown', UPCOMING: 'Upcoming', LIVE: 'Live', OFFLINE: 'Offline', AVAILABLE: 'Available',
   EXPIRED: 'Expired', UNAVAILABLE: 'Unavailable' } as const;
-export const entryDetails = (entry: Entry, actionLabel?: string) => `${actionLabel ? actionLabel + ' ›' : intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}` +
-  (entry.scheduledStartMs !== undefined ? ` · Scheduled ${new Date(entry.scheduledStartMs).toLocaleString()}` : '') +
-  (entry.durationSeconds !== undefined ? ` · ${formatCatalogDuration(entry.durationSeconds)}` : '');
+export const entryDetails = (core: DurationCore, entry: Entry, actionLabel?: string) => {
+  const length = entry.durationSeconds !== undefined ? formatCatalogDuration(core, entry.durationSeconds) : undefined;
+  return `${actionLabel ? actionLabel + ' ›' : intentDetails[entry.resource.intent]} · ${availabilityDetails[entry.availability]}` +
+    (entry.scheduledStartMs !== undefined ? ` · Scheduled ${new Date(entry.scheduledStartMs).toLocaleString()}` : '') +
+    (length !== undefined ? ` · ${length}` : '');
+};
 // Android's stream_plus, stream_check, stream_search and stream_remove drawables.
 export const icon = (path: string, size = 24) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -403,7 +406,7 @@ export class AppStreamDiscovery {
       // the action beside the details, a primary Add icon and a divider below.
       const row = node('div', undefined, 'settings-row catalog-row'), children = this.childrenOf(provider, entry.resource);
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
-      const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(entry)));
+      const details = node('span', undefined, 'row-details'); details.append(node('small', entryDetails(this.core, entry)));
       copy.append(node('strong', entry.title), details);
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', 'Browse ' + entry.title); copy.setAttribute('aria-description', children.label);

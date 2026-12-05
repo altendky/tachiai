@@ -4,7 +4,6 @@
 grant-abema/decode-abema-bearer.json	exp beyond the JavaScript-safe bound	Drift 39: the shared exp bound is (2^53-1)/1000; Android allows Long.MAX_VALUE/1000
 migrate-android-grants/migrate-from-android-abema-grant.json	Twitch reserved instance	Drift 12: the shared rule refuses the other service's reserved ID; Android's ABEMA store accepts any valid instance ID
 migrate-android-grants/migrate-from-android-twitch-grant.json	acceptance beyond the JavaScript-safe range	M10: times are 0..=2^53-1; Android stores any Long >= 0, so such a record fails migration
-migrate-android-routes/migrate-from-android-route-inventory.json	lone surrogate in a name	Risk 'Text conversions'/drift 3: Java readUTF keeps a lone surrogate and Android's name rule allows it; the shared decoder refuses it, so the record stays legacy
 quality/quality-preference-problem.json	unsupported codec kept	M6: a well-formed unknown codec is kept as unsupported; Android has only its closed codec set (OTHER is refused)
 text-settings/source-language-from-tag.json	region subtag	Design (text settings): other well-formed BCP 47 tags are unsupported and preserved; Android stores only its offered languages
 text-settings/source-language-from-tag.json	three-letter	Design (text settings): other well-formed tags are unsupported and preserved; Android stores only its offered languages

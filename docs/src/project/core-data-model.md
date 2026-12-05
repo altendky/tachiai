@@ -976,7 +976,7 @@ decoding. Every decoder requires end of input.
 | `provider-instances` | 1–3 | `migrate_from_android_provider_instances` | Layout `A/feature/connections/ProviderInstanceStore.kt:82-115, 159-179`. v1 has one optional route, v2+ a pool. v1/v2 require both default instances. Route modes `SYSTEM`/`SAVED_CONNECTION` (with ID and name snapshot); `YOUTUBE` entries dropped |
 | *(absent registry)* `provider-setup`, `source-setup` | 1 | `migrate_from_android_legacy_setups` | Builds the default registry from the legacy per-service and per-stream routes, resolving `SOURCE_DEFAULT` (`A/presentation/ProviderSetup.kt:22-31`). A four-entry `source-setup` is the obsolete set Android refuses (`ObsoleteLegacy`), as today |
 | `configured-provider-instance-<id>` | 1–2 | `migrate_from_android_stream_list` | Layout `A/feature/connections/ConfiguredSourceStore.kt:51-85, 153-179`. Drops legacy built-in Twitch live entries, as Android's read does (`:83-84`). Quality bitrate `-1` means null |
-| `viewer-selection` | 1–2 | `migrate_from_android_viewer_selection` | Magic `TVSL`, fixed 36-byte ASCII IDs, v2 episode strings `e1\|…`/`e2\|…` (`A/feature/connections/ViewerSelectionStore.kt:47-92`, `A/presentation/ConfiguredSources.kt:39-73`). An undecodable episode is dropped, its slot kept |
+| `viewer-selection` | 1–2 | `migrate_from_android_viewer_selection` | Magic `TVSL`, fixed 36-byte ASCII IDs, v2 episode strings `e1\|…`/`e2\|…` (`A/feature/connections/ViewerSelectionStore.kt:47-92`, `A/presentation/ConfiguredSources.kt:39-73`). An undecodable episode is dropped, its slot kept (**Q9**) |
 | `provider-text-translation` | 1–3 | `migrate_from_android_text_settings` | v1/v2's global switch is discarded, as Android discards it (`A/feature/connections/ProviderTextTranslationStore.kt:48`) |
 | `connection-profiles` | 1–2 | `migrate_from_android_route_inventory` | Layout `A/platform/network/ConnectionProfileStore.kt:33-70`. v1 has no kind; it is inferred by recognition. Every profile must *restore* |
 | `pair-offsets` | 1–2 | `migrate_from_android_pair_offsets` | Layout `A/feature/connections/PairOffsetStore.kt:50-129`; keys unchanged |
@@ -1220,7 +1220,7 @@ edge cases are settled.
 - **Text conversions.** A stored string that is not well-formed UTF-16 (a lone
   surrogate) fails migration and stays in its legacy record with an
   `INVALID_RECORD` report. Android's UI cannot normally produce one; the web
-  could from pasted text.
+  could from pasted text. Accepted (**Q9**).
 - **Web origin keys.** Route and pair-offset ciphertext is bound to the page
   origin and a non-extractable key, so only the page can migrate them; desktop
   main cannot read IndexedDB.
@@ -1296,7 +1296,8 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 
 ## Decisions (2026-12-03)
 
-Q1, Q3, Q6, Q7 and Q8 are technical decisions; Q2, Q4 and Q5 are the user's.
+Q1, Q3, Q6, Q7 and Q8 are technical decisions; Q2, Q4, Q5 and Q9 are the
+user's. Q9 was decided on 2026-12-04.
 
 - **Q1. Supplementary format characters (2a).** Keep Android's rule: Cc is
   refused everywhere, Cf only in the BMP. Android accepts Cf code points
@@ -1339,3 +1340,11 @@ Q1, Q3, Q6, Q7 and Q8 are technical decisions; Q2, Q4 and Q5 are the user's.
   `tachiai-sync` depending on it, for organization. The core's dependency-free
   rule is no longer the reason: #991 Phase 1 may add `serde` to `tachiai-core`
   for wasm marshalling.
+- **Q9. Malformed legacy records (2g).** User decision, "Accept it": a legacy
+  record holding a value the shared rules refuse fails migration. Examples are
+  a lone surrogate in a name (drift 3) and a time or scheduled start beyond
+  the shared bounds (M10, drift 43). The record stays untouched and its store
+  reports it as unreadable, like any other undecodable record. In
+  `viewer-selection`, an episode choice that cannot be decoded (for example a
+  title with a format character, drift 44) is dropped and its slot kept;
+  Android's old reader reported the whole selection as invalid.

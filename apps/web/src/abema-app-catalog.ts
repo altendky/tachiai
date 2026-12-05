@@ -13,89 +13,37 @@ export class AbemaAppChannelError extends Error {
   }
 }
 const endpoint = 'https://api.abema.io/v1/channels';
-const maximum = 512 * 1024, limit = 500;
 const channelId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value);
-const title = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= 160 && !/[\p{Cc}\p{Cf}]/u.test(value);
 function fail(category: AbemaAppChannelFailure): never { throw new AbemaAppChannelError(category); }
-const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-// Native Channels preflight: strict JSON, duplicate decoded keys, valid Unicode,
-// at most 32 nested levels and 16,000 values including ignored metadata.
-function channelJson(body: string): unknown {
-  let cursor = 0, values = 0;
-  const space = () => { while (cursor < body.length && /[\x20\t\r\n]/.test(body[cursor])) cursor++; };
-  const string = (): string => {
-    const start = cursor++;
-    while (cursor < body.length) {
-      const character = body[cursor++];
-      if (character === '\\') cursor++;
-      else if (character === '"') {
-        const value: string = JSON.parse(body.slice(start, cursor));
-        for (let index = 0; index < value.length; index++) {
-          const code = value.charCodeAt(index);
-          if (code >= 0xd800 && code <= 0xdbff) { const next = value.charCodeAt(++index); if (!(next >= 0xdc00 && next <= 0xdfff)) fail('INVALID_RESPONSE'); }
-          else if (code >= 0xdc00 && code <= 0xdfff) fail('INVALID_RESPONSE');
-        }
-        return value;
-      }
-    }
-    fail('INVALID_RESPONSE');
-  };
-  const visit = (depth: number): void => {
-    if (++values > 16000 || depth > 32) fail('INVALID_RESPONSE'); space();
-    if (body[cursor] === '"') { string(); return; }
-    if (body[cursor] === '{' || body[cursor] === '[') {
-      const object = body[cursor++] === '{', end = object ? '}' : ']', keys = new Set<string>();
-      space(); if (body[cursor] === end) { cursor++; return; }
-      for (;;) {
-        space();
-        if (object) {
-          if (body[cursor] !== '"') fail('INVALID_RESPONSE');
-          const key = string(); if (keys.has(key)) fail('INVALID_RESPONSE'); keys.add(key);
-          space(); if (body[cursor++] !== ':') fail('INVALID_RESPONSE');
-        }
-        visit(depth + 1); space(); if (body[cursor] === end) { cursor++; return; }
-        if (body[cursor++] !== ',') fail('INVALID_RESPONSE');
-      }
-    }
-    const scalar = /^(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/.exec(body.slice(cursor));
-    if (!scalar) fail('INVALID_RESPONSE'); cursor += scalar[0].length;
-  };
-  visit(0); space(); if (cursor !== body.length) fail('INVALID_RESPONSE'); return JSON.parse(body);
+// The channel list is read by the shared core (#991), as on Android.
+type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
+export type AbemaChannelCore = Pick<Core, 'abemaChannels' | 'abemaJsonContentType' | 'abemaResponseLimits' | 'abemaRetryAtMs'>;
+let loadingCore: Promise<AbemaChannelCore> | undefined, loadedCore: AbemaChannelCore | undefined;
+export function loadAbemaChannelCore(): Promise<AbemaChannelCore> {
+  const loading = loadingCore ??= (async () => {
+    const core: Core = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+    await core.default(); return loadedCore = core;
+  })();
+  loading.catch(() => { if (loadingCore === loading) loadingCore = undefined; });
+  return loading;
 }
 
 // Discard every provider field except the public channel identity and name.
 // Membership establishes neither live state nor region/account entitlement.
-export function parseAbemaAppChannels(body: string): AbemaAppChannelEntry[] {
+// A refusal carries nothing from the body.
+export function parseAbemaAppChannels(core: AbemaChannelCore, body: string): AbemaAppChannelEntry[] {
   if (typeof body !== 'string') fail('INVALID_RESPONSE');
-  if (body.length > maximum || new TextEncoder().encode(body).byteLength > maximum) fail('RESPONSE_LIMIT');
-  let value: unknown;
-  try { value = channelJson(body); } catch { fail('INVALID_RESPONSE'); }
-  if (!record(value) || !Array.isArray(value.channels)) fail('INVALID_RESPONSE');
-  if (value.channels.length > limit) fail('RESPONSE_LIMIT');
-  const seen = new Set<string>();
-  return value.channels.map(row => {
-    if (!record(row) || !channelId(row.id) || seen.has(row.id) || !title(row.name) || !row.name.trim()) fail('INVALID_RESPONSE');
-    seen.add(row.id);
-    return { resource: { kind: 'channel', identity: row.id, intent: 'CHANNEL' }, title: row.name.trim(), availability: 'UNKNOWN' };
-  });
-}
-function jsonContentType(value: string | null): boolean {
-  if (value === null || value.length > 128) return false;
-  const parts = value.split(';');
-  return parts.length >= 1 && parts.length <= 2 && parts[0].trim().toLowerCase() === 'application/json' &&
-    (parts.length === 1 || /^charset\s*=\s*(?:utf-?8|"utf-?8")$/i.test(parts[1].trim()));
-}
-function retryAt(response: Response): number {
-  const now = Date.now(), header = response.headers.get('retry-after');
-  if (header !== null && header.length <= 128) {
-    const value = header.trim();
-    if (/^[0-9]{1,19}$/.test(value)) return now + Number(BigInt(value) > 86400n ? 86400n : BigInt(value)) * 1000;
-    if (/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), /.test(value)) {
-      const parsed = Date.parse(value); if (Number.isFinite(parsed)) return Math.max(now, Math.min(now + 86400000, parsed));
-    }
+  let channels: ReturnType<Core['abemaChannels']>;
+  try { channels = core.abemaChannels(body); } catch (error) {
+    fail((error as { detail?: { kind?: unknown } }).detail?.kind === 'responseLimit' ? 'RESPONSE_LIMIT' : 'INVALID_RESPONSE');
   }
-  return now + 60000;
+  return channels.map(({ id, name }) => ({ resource: { kind: 'channel', identity: id, intent: 'CHANNEL' }, title: name, availability: 'UNKNOWN' }));
+}
+// The core's Retry-After rule; without a usable value, a minute.
+function retryAt(core: AbemaChannelCore, response: Response): number {
+  const now = Date.now();
+  return core.abemaRetryAtMs(response.headers.get('retry-after'), now) ?? now + 60000;
 }
 interface Active {
   controller: AbortController;
@@ -140,14 +88,16 @@ export class AbemaAppCatalog {
     // injected transport ignores cancellation and the caller returns earlier.
     const work = Promise.resolve().then(async () => {
       try {
+        // Once loaded, the core is used without waiting, so the request starts as before.
+        const core = loadedCore ?? await loadAbemaChannelCore(), maximum = core.abemaResponseLimits().responseBytes;
         check();
         const response = active.response = await this.fetcher(endpoint, { method: 'GET', credentials: 'omit', redirect: 'error',
           cache: 'no-store', mode: 'cors', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' }, signal: active.controller.signal });
         check();
         if (response.url !== endpoint || response.redirected || ['opaque', 'opaqueredirect'].includes(response.type)) fail('POLICY_REFUSED');
-        if (response.status === 429) throw new AbemaAppChannelError('RATE_LIMITED', 429, retryAt(response));
+        if (response.status === 429) throw new AbemaAppChannelError('RATE_LIMITED', 429, retryAt(core, response));
         if (response.status !== 200) throw new AbemaAppChannelError('NETWORK_FAILED', response.status >= 100 && response.status <= 599 ? response.status : undefined);
-        if (!jsonContentType(response.headers.get('content-type')) || !response.body) fail('INVALID_RESPONSE');
+        if (!core.abemaJsonContentType(response.headers.get('content-type')) || !response.body) fail('INVALID_RESPONSE');
         const rawLength = response.headers.get('content-length'); let length = -1;
         if (rawLength !== null) {
           if (!/^(?:-1|[0-9]+)$/.test(rawLength)) fail('INVALID_RESPONSE'); length = Number(rawLength);
@@ -165,7 +115,7 @@ export class AbemaAppCatalog {
         const joined = new Uint8Array(bytes); let offset = 0;
         for (const part of chunks) { joined.set(part, offset); offset += part.byteLength; }
         let body: string; try { body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(joined); } catch { fail('INVALID_RESPONSE'); }
-        const entries = parseAbemaAppChannels(body); check(); return entries;
+        const entries = parseAbemaAppChannels(core, body); check(); return entries;
       } catch (error) {
         if (error instanceof AbemaAppChannelError) throw error;
         check(); fail('NETWORK_FAILED');

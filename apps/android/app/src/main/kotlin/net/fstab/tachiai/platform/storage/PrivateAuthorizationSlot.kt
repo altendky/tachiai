@@ -24,6 +24,9 @@ internal enum class PrivateAuthorizationSlot(val bindingName: String, val limit:
     MODEL_PROVIDER_REGISTRY("model-provider-registry", MODEL_DOCUMENT_LIMIT),
     MODEL_VIEWER_SELECTION("model-viewer-selection", MODEL_DOCUMENT_LIMIT),
     MODEL_TEXT_SETTINGS("model-text-settings", MODEL_DOCUMENT_LIMIT),
+    // The saved route profiles, replacing connection-profiles: import-only network
+    // profiles, never a provider authorization grant.
+    MODEL_ROUTE_INVENTORY("model-route-inventory", MODEL_DOCUMENT_LIMIT),
 }
 
 internal fun twitchProviderInstanceBindingName(id: String): String {

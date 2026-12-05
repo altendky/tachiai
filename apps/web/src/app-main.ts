@@ -423,7 +423,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw Error('Invalid link');
-            preview.append(node('strong', resolved.title), node('p', entryDetails(resolved)));
+            preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
             preview.append(button('Edit link', () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
             const current = config?.providers.find(item => item.id === provider.id);
             feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? 'This stream is already configured.' :
@@ -479,7 +479,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     state.entries.forEach((entry, index) => {
       const row = node('div', undefined, 'source-row'), text = node('div', undefined, 'source-copy');
       text.append(node('span', entry.title));
-      if (entry.durationSeconds !== undefined) text.append(node('small', formatCatalogDuration(entry.durationSeconds)));
+      const length = entry.durationSeconds !== undefined ? formatCatalogDuration(picker!, entry.durationSeconds) : undefined;
+      if (length !== undefined) text.append(node('small', length));
       row.append(text);
       const episode: AppEpisodeChoice = { collection: structuredClone(stream.resource), episode: structuredClone(entry.resource), title: entry.title };
       // A child Tachiai cannot play is listed without A/B controls.
@@ -750,7 +751,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const shown = streamTitle(stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
-      copy.append(node('span', shown), node('small', entryDetails(stream, children?.label)));
+      copy.append(node('span', shown), node('small', entryDetails(picker!, stream, children?.label)));
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', `${children.label} for ${shown}`); copy.disabled = streamsBusy();
         copy.onclick = () => discovery?.children(stream.resource, stream.title);

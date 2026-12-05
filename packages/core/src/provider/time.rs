@@ -94,6 +94,97 @@ pub(crate) fn rfc3339_epoch_ms(text: &str) -> Option<i64> {
     (0..=MAX_EPOCH_MS).contains(&epoch_ms).then_some(epoch_ms)
 }
 
+const MONTHS: [&str; 12] = [
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
+const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/// An HTTP date as Java's `DateTimeFormatter.RFC_1123_DATE_TIME` reads it
+/// (`Tue, 3 Jun 2008 11:05:30 GMT`), case-insensitively: an optional weekday
+/// that must match the date, a one- or two-digit day, an English month, a
+/// four-digit year, `HH:mm` with optional `:ss`, and `GMT` or `±HHMM` of at
+/// most 18 hours. As Java's smart resolution does, a day past the month's
+/// end (up to 31) becomes its last day and `24:00` (or `24:00:00`) is the
+/// next midnight. Java's lenient widths (a two-digit year, a one-digit hour,
+/// a two-digit offset) are not read.
+pub(crate) fn rfc1123_epoch_ms(text: &str) -> Option<i64> {
+    let lower = text.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    let mut weekday = None;
+    if let Some(index) = WEEKDAYS.iter().position(|name| rest.starts_with(name))
+        && let Some(after) = rest[3..].strip_prefix(", ")
+    {
+        weekday = Some(index as i64);
+        rest = after;
+    }
+    let (day, after) = number(rest, 1, 2)?;
+    let after = after.strip_prefix(' ')?;
+    let month = MONTHS.iter().position(|name| after.starts_with(name))? as i64 + 1;
+    let after = after[3..].strip_prefix(' ')?;
+    let (year, after) = number(after, 4, 4)?;
+    let after = after.strip_prefix(' ')?;
+    let (hour, after) = number(after, 2, 2)?;
+    let after = after.strip_prefix(':')?;
+    let (minute, mut after) = number(after, 2, 2)?;
+    let mut second = 0;
+    if let Some(seconds) = after.strip_prefix(':') {
+        let (value, remaining) = number(seconds, 2, 2)?;
+        second = value;
+        after = remaining;
+    }
+    let offset = after.strip_prefix(' ')?;
+    let offset_minutes = if offset == "gmt" {
+        0
+    } else {
+        let bytes = offset.as_bytes();
+        if !offset.is_ascii() || bytes.len() != 5 || !matches!(bytes[0], b'+' | b'-') {
+            return None;
+        }
+        let (hours, minutes) = (
+            number(&offset[1..3], 2, 2)?.0,
+            number(&offset[3..5], 2, 2)?.0,
+        );
+        if minutes > 59 || hours * 60 + minutes > 18 * 60 {
+            return None;
+        }
+        if bytes[0] == b'-' {
+            -(hours * 60 + minutes)
+        } else {
+            hours * 60 + minutes
+        }
+    };
+    if !(1..=31).contains(&day) || minute > 59 || second > 59 {
+        return None;
+    }
+    let day = day.min(month_days(year, month));
+    let next_day = match hour {
+        0..=23 => 0,
+        24 if minute == 0 && second == 0 => 1,
+        _ => return None,
+    };
+    let days = days_from_civil(year, month, day);
+    // 1970-01-01 was a Thursday (index 3 from Monday).
+    if weekday.is_some_and(|weekday| weekday != (days + 3).rem_euclid(7)) {
+        return None;
+    }
+    let seconds = (days + next_day) * 86_400 + (hour % 24) * 3_600 + minute * 60 + second
+        - offset_minutes * 60;
+    seconds.checked_mul(1000)
+}
+
+/// `min..=max` ASCII digits and the rest.
+fn number(text: &str, min: usize, max: usize) -> Option<(i64, &str)> {
+    let count = text
+        .bytes()
+        .take(max)
+        .take_while(u8::is_ascii_digit)
+        .count();
+    if count < min {
+        return None;
+    }
+    Some((text[..count].parse().ok()?, &text[count..]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

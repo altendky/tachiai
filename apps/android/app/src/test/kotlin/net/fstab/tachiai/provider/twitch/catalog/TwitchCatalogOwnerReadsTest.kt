@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.storage.EnvelopeSecretStore
@@ -15,8 +16,8 @@ class TwitchCatalogOwnerReadsTest {
         val instances = ProviderInstanceStore(instanceSecrets)
         val profiles = ConnectionProfileStore(profileSecrets)
         var legacyReads = 0
-        private val setups = legacyProviderSetups(defaultSourceSetups())
-        fun legacy(): Map<PrototypeService, ProviderSetup> { legacyReads++; return setups }
+        private val setups = LegacySetups.ABSENT
+        fun legacy(): LegacySetups { legacyReads++; return setups }
         val id = if (committed) instances.create(PrototypeService.TWITCH, ::legacy).last().id
             else defaultProviderInstanceId(PrototypeService.TWITCH)
         val routeId: String = profiles.add("Japan", profile("synthetic")).single().id

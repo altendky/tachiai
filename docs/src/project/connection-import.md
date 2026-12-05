@@ -685,8 +685,12 @@ so paste remains available even when a provider's descriptor-open call hangs.
 
 The profile record uses the existing AES-GCM AndroidKeyStore/AtomicFile storage
 in a separate fixed no-backup slot, not a Twitch grant slot. Same-process locking
-serializes mutations across Activity recreation. Maximums are eight profiles and
-8 KiB total serialized plaintext. Full/corrupt/unavailable storage fails without
+serializes mutations across Activity recreation. Maximums are eight profiles of
+at most 8 KiB each. Since #991 the record is the shared model's route inventory
+document in its own slot (`model-route-inventory`), sized so all eight fit
+([Q3](core-data-model.md#decisions-2026-12-03)); the binary
+`connection-profiles` record is migrated to it once and deleted, and the old
+8 KiB total no longer applies. Full/corrupt/unavailable storage fails without
 eviction or a plaintext fallback. Save/delete returns sanitized summaries from
 the committed mutation, not a second read that could misreport success.
 

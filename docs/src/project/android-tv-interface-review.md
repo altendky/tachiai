@@ -197,8 +197,8 @@ to change channels. Current local debug/inspection signing is development
 infrastructure, not the proposed public release identity. [App signing][signing]
 
 Direct release hosting should publish the correct signed APK, version/ABI
-requirements, integrity information, required license notices and matching
-native-source companion. Updates initially may be explicit user installs; an
+requirements, integrity information, and required license notices with
+their native source pointers. Updates initially may be explicit user installs; an
 in-app update facility is separate work and must use the system's installation
 and user-consent rules. Never distribute the local inspection exception as the
 normal consumer artifact. See [Android build and inspection policy](android-development.md).

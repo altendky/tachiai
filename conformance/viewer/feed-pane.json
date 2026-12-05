@@ -12,7 +12,6 @@
           "accountFailure": false,
           "canRetry": true,
           "failure": null,
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": true,
           "recovery": {
@@ -41,7 +40,6 @@
           "accountFailure": false,
           "canRetry": true,
           "failure": null,
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -75,7 +73,6 @@
           "accountFailure": false,
           "canRetry": true,
           "failure": null,
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -115,7 +112,6 @@
           "accountFailure": false,
           "canRetry": true,
           "failure": null,
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -155,7 +151,6 @@
           "accountFailure": false,
           "canRetry": true,
           "failure": null,
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": true,
           "recovery": {
@@ -192,7 +187,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -260,7 +254,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -329,7 +322,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -384,7 +376,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -439,7 +430,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -487,7 +477,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -550,7 +539,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -613,7 +601,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -690,7 +677,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -748,7 +734,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -796,7 +781,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -838,7 +822,6 @@
           "accountFailure": false,
           "canRetry": true,
           "failure": null,
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -885,7 +868,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -945,7 +927,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1001,7 +982,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1057,7 +1037,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1113,7 +1092,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1169,7 +1147,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": 1795226400000,
           "prepared": false,
           "recovery": {
@@ -1226,7 +1203,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1259,63 +1235,6 @@
       "text": "{account}\nRetrying automatically shortly…"
     },
     {
-      "name": "a held viewer disables the failure's action",
-      "input": {
-        "input": {
-          "accountCheck": null,
-          "accountFailure": false,
-          "canRetry": true,
-          "failure": {
-            "httpStatus": null,
-            "player": null,
-            "reason": "playerFailed",
-            "routes": [],
-            "scheduledStartEpochMs": null,
-            "startup": null,
-            "transientPreparation": false
-          },
-          "held": true,
-          "notAiringCheckedAtEpochMs": null,
-          "prepared": false,
-          "recovery": {
-            "attempt": null,
-            "exhausted": false,
-            "pending": false
-          },
-          "resumeTargetMs": null,
-          "retrying": false,
-          "routeMoving": false,
-          "routeNotice": null,
-          "waiting": null
-        }
-      },
-      "expected": {
-        "message": {
-          "line": {
-            "kind": "failure",
-            "message": {
-              "line": {
-                "kind": "reason",
-                "reason": "playerFailed"
-              },
-              "httpStatus": null,
-              "playerCode": null,
-              "checkedAtEpochMs": null
-            }
-          },
-          "automatic": null
-        },
-        "action": {
-          "label": {
-            "kind": "recovery",
-            "action": "retry"
-          },
-          "enabled": false
-        }
-      },
-      "text": "The video player could not continue."
-    },
-    {
       "name": "a failure without an action has no button",
       "input": {
         "input": {
@@ -1331,7 +1250,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1382,7 +1300,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1433,7 +1350,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": false,
           "recovery": {
@@ -1484,7 +1400,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": true,
           "recovery": {
@@ -1541,7 +1456,6 @@
             "startup": null,
             "transientPreparation": false
           },
-          "held": false,
           "notAiringCheckedAtEpochMs": null,
           "prepared": true,
           "recovery": {

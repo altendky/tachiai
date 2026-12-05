@@ -863,8 +863,10 @@ export class PairFixture {
     // when both feeds were playing (NativeMixedPair's resume).
     const resume = restore || this.desiredPlaying && SIDES.every(side => before[side]?.playRequested === true);
     this.timing = owned;
+    // A retry of either feed supersedes the adjustment as it starts.
+    const runs = { ...this.feedRuns };
     const current = () => this.generation === generation && this.timing === owned &&
-      this.slots.A.current === a && this.slots.B.current === b;
+      this.slots.A.current === a && this.slots.B.current === b && SIDES.every(side => this.feedRuns[side] === runs[side]);
     let accepted = 0, outcome: CommandResult = 'failed';
     try {
       if (!(resume ? this.holdFeeds() : this.hold())) { this.status = 'failed'; settle('failed', false); return 'failed'; }
@@ -918,6 +920,12 @@ export class PairFixture {
         } else if (outcome === 'completed' && resume) {
           if (this.desiredPlaying) void this.play(true);
         } else { this.desiredPlaying = false; this.offsetDeferredPlay = false; }
+      } else if (this.generation === generation && this.timing === undefined && this.desiredPlaying && !this.offsetDeferredPlay) {
+        // A retry replaced a held feed, which ends the adjustment unsettled:
+        // its hold is released and the pair plays on as requested. The
+        // replacement joins as any retried feed does, after the saved
+        // offset's restore when it waits for one.
+        void this.play(true);
       }
       this.publish();
     }
@@ -1381,8 +1389,11 @@ export class PairFixture {
       restores: this.core.pairOffsetRestoresAfterResume(resumed, this.playbackKinds()) };
   }
 
+  // As Android's, a retry is never held by a Timing adjustment or a quality
+  // save: replacing a held feed ends the adjustment (adjust), and a save
+  // applies to whichever player the feed then has.
   private retryAvailable(side: Side): boolean {
-    return !(this.mode !== 'viewer' || this.timing || this.qualitySave || this.retrying[side] ||
+    return !(this.mode !== 'viewer' || this.retrying[side] ||
       this.slots[side].current?.observe().state !== 'failed' && this.results[side] !== 'failed');
   }
 

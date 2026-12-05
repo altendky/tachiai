@@ -16,7 +16,7 @@ test('Twitch live source binds verified broadcaster, current stream and post-tok
         if (query.variables.login !== 'sample') throw Error('Wrong resource');
         return Response.json({ data: { streamPlaybackAccessToken: { signature: 'signed', value: 'opaque', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
       }
-      if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'sample', type: 'live' }], pagination: {} });
+      if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'sample', user_name: 'Live channel', type: 'live' }], pagination: {} });
       return Response.json({ data: [{ id: changed && url.searchParams.has('login') ? '456' : '123', login: 'sample', display_name: 'Sample' }] });
     } };
     const resource = { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' as const };
@@ -38,7 +38,7 @@ test('Twitch live accepts a next-page cursor beside its one stream and refuses a
         const url = new URL(raw);
         if (url.hostname === 'gql.twitch.tv')
           return Response.json({ data: { streamPlaybackAccessToken: { signature: 'signed', value: 'opaque', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
-        if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'sample', type: 'live' }], pagination });
+        if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '9123', user_id: '123', user_login: 'sample', user_name: 'Live channel', type: 'live' }], pagination });
         return Response.json({ data: [{ id: '123', login: 'sample', display_name: 'Sample' }] });
       } };
       try { return new URL(await prepareTwitchAppSource(account, { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, new AbortController().signal)).hostname; }
@@ -46,7 +46,8 @@ test('Twitch live accepts a next-page cursor beside its one stream and refuses a
     };
     return { cursor: await prepare({ cursor: 'eyJiIjpudWxsfQ' }), extra: await prepare({ cursor: 'next', other: 1 }), wrongType: await prepare({ cursor: 7 }), list: await prepare([]) };
   });
-  expect(result).toEqual({ cursor: 'usher.ttvnw.net', extra: 'refused', wrongType: 'refused', list: 'refused' });
+  // Pagination's other fields are ignored, as on Android (the shared core's rule).
+  expect(result).toEqual({ cursor: 'usher.ttvnw.net', extra: 'usher.ttvnw.net', wrongType: 'refused', list: 'refused' });
 });
 
 test('Twitch resource parsing and explicit live refusal never dispatch an alternate source', async ({ page }) => {
@@ -61,7 +62,7 @@ test('Twitch resource parsing and explicit live refusal never dispatch an altern
     const account = { request: async (raw: string) => {
       const url = new URL(raw); requests.push(url.pathname);
       if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: { signature: 'signed', value: 'opaque', authorization: { isForbidden: true, forbiddenReasonCode: 'GEOBLOCKED' } } } });
-      if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '123', user_login: 'sample', type: 'live' }] });
+      if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '456', user_id: '123', user_login: 'sample', user_name: 'Sample', type: 'live' }] });
       return Response.json({ data: [{ id: '123', login: 'sample', display_name: 'Sample' }] });
     } };
     const entry = await new TwitchAppCatalog(account).lookup('https://twitch.tv/sample');

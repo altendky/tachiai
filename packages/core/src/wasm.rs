@@ -4,7 +4,9 @@
 //! (`Number.isSafeInteger`); a result outside that range throws `RangeError`
 //! rather than losing precision. `None` is returned as `null`; an absent
 //! argument may be `null` or `undefined`. Error messages name the function and
-//! parameter but never quote the rejected value.
+//! parameter but never quote the rejected value. An `Err` is thrown as an
+//! `Error` whose `name` is the error type and whose `detail` is the error's
+//! canonical value (errors never hold input values).
 
 use serde::{Serialize, de::DeserializeOwned};
 use wasm_bindgen::JsValue;
@@ -22,14 +24,28 @@ pub fn argument<T: DeserializeOwned>(
     })
 }
 
-pub fn result<T: Serialize>(value: &T, function: &str) -> Result<JsValue, JsValue> {
-    let serializer = serde_wasm_bindgen::Serializer::new()
+fn serializer() -> serde_wasm_bindgen::Serializer {
+    serde_wasm_bindgen::Serializer::new()
         .serialize_missing_as_null(true)
-        .serialize_maps_as_objects(true);
-    value.serialize(&serializer).map_err(|_| {
+        .serialize_maps_as_objects(true)
+}
+
+pub fn result<T: Serialize>(value: &T, function: &str) -> Result<JsValue, JsValue> {
+    value.serialize(&serializer()).map_err(|_| {
         js_sys::RangeError::new(&format!(
             "{function}: the result cannot be represented exactly in JavaScript"
         ))
         .into()
     })
+}
+
+/// The thrown form of an `#[export(error)]` value.
+pub fn error<E: Serialize>(error: &E, type_name: &str, function: &str) -> JsValue {
+    let thrown = js_sys::Error::new(&format!("{function}: {type_name}"));
+    thrown.set_name(type_name);
+    // An error value is always representable; fall back to `undefined` rather
+    // than replacing the error.
+    let detail = error.serialize(&serializer()).unwrap_or(JsValue::UNDEFINED);
+    let _ = js_sys::Reflect::set(&thrown, &JsValue::from_str("detail"), &detail);
+    thrown.into()
 }

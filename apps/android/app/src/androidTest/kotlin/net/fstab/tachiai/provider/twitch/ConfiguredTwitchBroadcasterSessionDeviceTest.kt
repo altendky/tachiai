@@ -51,7 +51,7 @@ class ConfiguredTwitchBroadcasterSessionDeviceTest {
         override fun getLocalCertificates(): Array<Certificate>? = null
         override fun getServerCertificates(): Array<Certificate> = emptyArray()
     }
-    private fun page(rows: List<Map<String, Any?>>) = TwitchHelixResponse(200,
+    private fun page(rows: List<Map<String, Any?>>) = helixResponse(200,
         mapOf("data" to rows, "pagination" to emptyMap<String, Any?>()))
     private fun user(id: String = "123") = mapOf<String, Any?>("id" to id, "login" to "renamed_channel", "display_name" to "Renamed")
     private fun live() = mapOf<String, Any?>("id" to "456", "user_id" to "123", "user_login" to "renamed_channel",

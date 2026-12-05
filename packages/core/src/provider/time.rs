@@ -1,0 +1,138 @@
+//! Provider timestamps.
+
+/// The last millisecond of 9999-12-31 UTC.
+pub(crate) const MAX_EPOCH_MS: i64 = 253_402_300_799_999;
+
+fn digits(text: &[u8]) -> Option<i64> {
+    if text.is_empty() || !text.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(
+        text.iter()
+            .fold(0, |value, digit| value * 10 + i64::from(digit - b'0')),
+    )
+}
+
+/// Days from 1970-01-01 to a proleptic Gregorian date.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let month_index = (month + 9) % 12;
+    let of_year = (153 * month_index + 2) / 5 + day - 1;
+    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    era * 146_097 + of_era_days - 719_468
+}
+
+fn month_days(year: i64, month: i64) -> i64 {
+    match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// An RFC 3339 date-time with seconds and an offset
+/// (`2026-10-10T00:00:01Z`, `…01.5+09:00`): four-digit year, a real
+/// calendar date and time, seconds `00..=59`, one to nine fraction digits
+/// (truncated to milliseconds), `Z` or an offset of at most 18 hours, and an
+/// instant within `0..=MAX_EPOCH_MS`. Android's schedule rule.
+pub(crate) fn rfc3339_epoch_ms(text: &str) -> Option<i64> {
+    let bytes = text.as_bytes();
+    if bytes.len() < 20 || bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' {
+        return None;
+    }
+    if bytes[13] != b':' || bytes[16] != b':' {
+        return None;
+    }
+    let year = digits(&bytes[0..4])?;
+    let month = digits(&bytes[5..7])?;
+    let day = digits(&bytes[8..10])?;
+    let hour = digits(&bytes[11..13])?;
+    let minute = digits(&bytes[14..16])?;
+    let second = digits(&bytes[17..19])?;
+    let mut rest = &bytes[19..];
+    let mut millis = 0;
+    if let Some(fraction) = rest.strip_prefix(b".") {
+        let count = fraction
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        if !(1..=9).contains(&count) {
+            return None;
+        }
+        let mut padded = [b'0'; 3];
+        for (slot, digit) in padded.iter_mut().zip(&fraction[..count]) {
+            *slot = *digit;
+        }
+        millis = digits(&padded)?;
+        rest = &fraction[count..];
+    }
+    let offset_minutes = match rest {
+        b"Z" => 0,
+        [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] => {
+            let hours = digits(&[*h1, *h2])?;
+            let minutes = digits(&[*m1, *m2])?;
+            if minutes > 59 || hours * 60 + minutes > 18 * 60 {
+                return None;
+            }
+            let total = hours * 60 + minutes;
+            if *sign == b'-' { -total } else { total }
+        }
+        _ => return None,
+    };
+    if !(1..=12).contains(&month) || day < 1 || day > month_days(year, month) {
+        return None;
+    }
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let seconds = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second
+        - offset_minutes * 60;
+    let epoch_ms = seconds * 1000 + millis;
+    (0..=MAX_EPOCH_MS).contains(&epoch_ms).then_some(epoch_ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_and_offsets() {
+        assert_eq!(rfc3339_epoch_ms("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            rfc3339_epoch_ms("2026-10-10T00:00:00Z"),
+            Some(1_791_590_400_000)
+        );
+        assert_eq!(
+            rfc3339_epoch_ms("2026-10-10T09:00:00.1239+09:00"),
+            Some(1_791_590_400_123)
+        );
+        assert_eq!(
+            rfc3339_epoch_ms("2024-02-29T00:00:00Z"),
+            Some(1_709_164_800_000)
+        );
+        assert_eq!(
+            rfc3339_epoch_ms("9999-12-31T23:59:59.999Z"),
+            Some(MAX_EPOCH_MS)
+        );
+        assert_eq!(
+            rfc3339_epoch_ms("2026-10-10T00:00:00+18:00"),
+            Some(1_791_525_600_000)
+        );
+        for invalid in [
+            "2026-02-29T00:00:00Z",
+            "2100-02-29T00:00:00Z",
+            "2026-10-10T00:00:00+18:01",
+            "2026-10-10T00:00:00+05:60",
+            "1969-12-31T23:59:59Z",
+            "2026-10-10t00:00:00Z",
+            "2026-10-10T00:00:00z",
+            "2026-10-10T00:00:00.Z",
+            "2026-10-10T00:00:00+0900",
+        ] {
+            assert_eq!(rfc3339_epoch_ms(invalid), None, "{invalid}");
+        }
+    }
+}

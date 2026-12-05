@@ -42,7 +42,7 @@ class TwitchContinueWatchingCatalogTest {
         val helix = TwitchProviderCatalog(instance, session, { gate -> object : TwitchHelixTransport {
             override fun execute(accessToken: String, request: TwitchHelixRequest): TwitchHelixResponse {
                 check(gate())
-                return TwitchHelixResponse(200, mapOf("data" to if (request.operation == TwitchHelixOperation.VIDEOS)
+                return helixResponse(200, mapOf("data" to if (request.operation == TwitchHelixOperation.VIDEOS)
                     listOf(mapOf("id" to "123", "user_id" to "42", "title" to "Refreshed", "type" to "archive")) else emptyList<Map<String, Any>>(),
                     "pagination" to emptyMap<String, Any>()))
             }

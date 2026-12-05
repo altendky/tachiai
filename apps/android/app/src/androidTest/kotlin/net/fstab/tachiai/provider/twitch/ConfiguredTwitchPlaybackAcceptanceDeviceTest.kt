@@ -214,22 +214,23 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
             admit(regular(file, true), Failure.SETUP)
             return file
         }
-        fun readOnly(secret: PrivateSecretStore, binding: String): PrivateSecretStore = object : PrivateSecretStore {
+        fun readOnly(secret: PrivateSecretStore, binding: String, limit: Int = PRIVATE_SECRET_LIMIT): PrivateSecretStore = object : PrivateSecretStore {
             override fun read(): ByteArray? {
                 stable()
                 val file = File(directory, "$binding.enc")
                 if (!file.exists()) { admit(!Files.isSymbolicLink(file.toPath()), Failure.SETUP); return null }
-                admit(regular(file) && file.length() in 1..(PRIVATE_SECRET_LIMIT + 29).toLong(), Failure.SETUP)
+                admit(regular(file) && file.length() in 1..(limit + 29).toLong(), Failure.SETUP)
                 return secret.read()
             }
             override fun write(plaintext: ByteArray): Unit {
                 mutationRefused.set(true); admit(false, Failure.MUTATION)
             }
         }
-        fun slot(value: PrivateAuthorizationSlot) = readOnly(AndroidPrivateSecretStore(context, value), value.bindingName)
+        fun slot(value: PrivateAuthorizationSlot) = readOnly(AndroidPrivateSecretStore(context, value), value.bindingName, value.limit)
         fun instances(): List<ProviderInstance> {
             stable()
-            return ProviderInstanceStore(slot(PrivateAuthorizationSlot.PROVIDER_INSTANCES), optionalLock("provider-instances.lock")).read {
+            // Read-only: the app has already migrated its records to the model's documents (#991).
+            return ProviderInstanceStore(slot(PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY), optionalLock("provider-instances.lock")).read {
                 val setups = SourceSetupStore(slot(PrivateAuthorizationSlot.SOURCE_SETUP), optionalLock("source-setup.lock")).read()
                 ProviderSetupStore(slot(PrivateAuthorizationSlot.PROVIDER_SETUP), optionalLock("provider-setup.lock")).read(setups)
             }
@@ -243,7 +244,8 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
         fun sources(instance: ProviderInstance): List<ConfiguredSource> {
             stable()
             val binding = configuredProviderInstanceBindingName(instance.id)
-            return ConfiguredSourceStore(readOnly(AndroidPrivateSecretStore.configuredProviderInstance(context, instance.id), binding),
+            return ConfiguredSourceStore(readOnly(AndroidPrivateSecretStore.modelStreamList(context, instance.id),
+                modelStreamListBindingName(instance.id), MODEL_DOCUMENT_LIMIT),
                 instance.id, ProviderId("twitch"), optionalLock("$binding.lock")).read()
         }
 
@@ -318,7 +320,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
             admit(CookieHandler.getDefault() == null, Failure.SETUP)
             before = encryptedRecords(directory)
             val owner = readOwner().also { captured = it }
-            sourceOrigin = if (File(directory, "${configuredProviderInstanceBindingName(instanceId)}.enc").exists())
+            sourceOrigin = if (File(directory, "${modelStreamListBindingName(instanceId)}.enc").exists())
                 SourceOrigin.CONFIGURED_RECORD else SourceOrigin.LEGACY_PROJECTION
             val sourceList = sources(owner.instance)
             sourceCount = sourceList.size
@@ -351,7 +353,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 if (!localCurrent()) return false
                 stable()
                 val currentOwner = readOwner()
-                val configured = File(directory, "${configuredProviderInstanceBindingName(instanceId)}.enc").exists()
+                val configured = File(directory, "${modelStreamListBindingName(instanceId)}.enc").exists()
                 return grantStore.isStoredCurrent(grant) && grant.expiresAtMs.let { it == null || System.currentTimeMillis() < it } &&
                     owner.presentation.sameOwnership(currentOwner.presentation) &&
                     configured == (sourceOrigin == SourceOrigin.CONFIGURED_RECORD) &&
@@ -953,13 +955,13 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
         try {
             for (file in files) {
                 bounded(); check(file.isFile && file.canRead() && !Files.isSymbolicLink(file.toPath()) &&
-                    file.length() in 1..(PRIVATE_SECRET_LIMIT + 29).toLong())
+                    file.length() in 1..(MODEL_DOCUMENT_LIMIT + 29).toLong())
                 val digest = MessageDigest.getInstance("SHA-256")
                 file.inputStream().use { input ->
                     val buffer = ByteArray(8192); var size = 0
                     try { while (true) {
                         bounded(); val count = input.read(buffer); if (count < 0) break
-                        size += count; check(size <= PRIVATE_SECRET_LIMIT + 29); digest.update(buffer, 0, count)
+                        size += count; check(size <= MODEL_DOCUMENT_LIMIT + 29); digest.update(buffer, 0, count)
                     } } finally { buffer.fill(0) }
                 }
                 result[file.name] = digest.digest(); bounded()

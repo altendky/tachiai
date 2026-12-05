@@ -60,9 +60,29 @@ fn output<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
-/// One line per exported function: its name and parameter names.
+/// A fallible function's result: `{"ok": value}` or `{"error": value}`, as
+/// the Kotlin and JavaScript runners compare a thrown error.
+fn fallible<T: Serialize, E: Serialize>(result: Result<T, E>) -> Result<Value, String> {
+    match result {
+        Ok(value) => Ok(serde_json::json!({ "ok": output(value)? })),
+        Err(error) => Ok(serde_json::json!({ "error": output(error)? })),
+    }
+}
+
+/// Plain or fallible output, by the line's optional `-> Result`.
+macro_rules! outcome {
+    ($result:expr) => {
+        output($result)
+    };
+    ($result:expr, Result) => {
+        fallible($result)
+    };
+}
+
+/// One line per exported function: its name and parameter names, and
+/// `-> Result` for a function that returns one.
 macro_rules! functions {
-    ($($name:ident($($parameter:ident),*);)*) => {
+    ($($name:ident($($parameter:ident),*) $(-> $fallible:ident)?;)*) => {
         const FUNCTIONS: &[&str] = &[$(stringify!($name)),*];
 
         fn invoke(function: &str, input: &Map<String, Value>) -> Result<Value, String> {
@@ -73,7 +93,7 @@ macro_rules! functions {
                     let mut call = Call::new(input);
                     let result = $name($(call.arg(stringify!($parameter))?),*);
                     call.finish()?;
-                    output(result)
+                    outcome!(result $(, $fallible)?)
                 })*
                 other => Err(format!("no conformance entry for function `{other}`")),
             }
@@ -113,6 +133,7 @@ functions! {
     route_for(state, query);
     route_pane_notice(from, trying, change);
     route_pool(instance);
+    route_pool_repin(instance, choice, configuration);
     route_pool_resolve(pool, expected_proof);
     route_recovery_pass_apply(state, events);
     route_startup_status(progress);
@@ -252,6 +273,15 @@ functions! {
     twitch_validation_proof(validated_ms, deadline_ms, now_ms);
     twitch_validation_response(response);
     twitch_validation_status(status, allow_refresh);
+    // Provider responses (#991).
+    twitch_helix_following(status, body) -> Result;
+    twitch_helix_limits();
+    twitch_helix_retry_at_ms(reset_header, now_wall_ms);
+    twitch_helix_schedule_start(status, body, broadcaster_id, now_epoch_ms) -> Result;
+    twitch_helix_search(status, body) -> Result;
+    twitch_helix_streams(status, body) -> Result;
+    twitch_helix_users(status, body) -> Result;
+    twitch_helix_videos(status, body) -> Result;
 }
 
 fn camel_case(snake: &str) -> String {

@@ -1,0 +1,14 @@
+{
+  "function": "twitch_helix_limits",
+  "description": "Helix response limits.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "responseBytes": 131072,
+        "maxRows": 100
+      }
+    }
+  ]
+}

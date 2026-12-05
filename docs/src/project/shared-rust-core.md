@@ -103,7 +103,8 @@ models of phase 2 need one canonical serialized form shared by storage
 migration, sync and the conformance vectors, and the web binding marshals
 through serde, so the earlier "dependency-free" goal no longer applies.
 `sha2` computes route proofs byte for byte with Android's
-([D7](https://github.com/altendky/tachiai/pull/993)). The
+([D7](https://github.com/altendky/tachiai/pull/993)). `serde_json` reads
+provider response bodies. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
@@ -405,6 +406,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Area | Exports | Android |
 | --- | --- | --- |
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
+| An owner's route kept by a settings change (R12) | `route_pool_repin` | `abemaCatalogRouteKept` (a playing ABEMA feed's account lease) |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
@@ -460,6 +462,7 @@ the design's `packages/core/tests/vectors/routes`):
 | Suite | Cases | Derived from |
 | --- | --- | --- |
 | `pool.json`, `pool-resolve.json` | 14, 11 | `ProviderRoutePoolTest` |
+| `pool-repin.json` | 8 | R12's unchanged-route rule, on `pool.json`'s pools |
 | `transport-retryable.json`, `startup-rejection-retryable.json` | 72, 36 | `ProviderTransportFailureTest`, `ProviderRouteStartupTest` |
 | `startup.json` | 53 | `ProviderRouteStartupTest` (walk and classification; lease, receipt and threading cases stay Kotlin) |
 | `binding.json` | 17 | `ProviderRouteAdmissionTest`, with cancellation as a cancelled read and races as event orders |
@@ -887,6 +890,51 @@ Web and desktop use the same exports:
   Android's checks. See
   [Implementation differences](implementation-differences.md) for what
   desktop counts as transport evidence and how its job joins a renewal.
+
+## Provider responses
+
+`packages/core/src/provider` reads provider answers into neutral records
+(#991): the native side makes the request and passes the status and body (and
+a header or the clock where a rule needs one). Each provider has its own
+module; the generic engines never use them. Ported from Android's adapters,
+with their tests turned into vectors under `conformance/provider`:
+
+| Area | Exports | Android adapter | Web/desktop adapter |
+| --- | --- | --- | --- |
+| Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
+| Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
+| Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
+
+- **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
+  object whose `data` is an array of at most 100 objects. Only the listed
+  public fields are read; each read field must be a scalar, and a string of
+  at most 2,048 units. Every other field is ignored, whatever its value.
+  `pagination`, when present, is an object whose optional `cursor` is 1 to
+  2,048 UTF-16 units without control or format units; its other fields are
+  ignored. IDs are digits without a leading zero (1 to 32), logins
+  `[a-z0-9_]{1,64}`, and display names and titles 1 to 160 units, trimmed,
+  without control or format units. Search rows must state `is_live`; stream
+  rows must be `live` and carry their broadcast ID; videos are `archive`,
+  `highlight` or `upload`, with a length such as `1h2m3s` of 1 second to 7
+  days when well formed. Duplicate rows are kept for the adapter.
+- **Schedule.** 404 is no schedule. The earliest segment start after now that
+  has no cancellation and does not overlap the vacation; every segment is
+  checked. Timestamps are RFC 3339 with seconds, an offset of at most 18
+  hours and up to nine fraction digits, truncated to milliseconds.
+- **Rate limits.** `Ratelimit-Reset` of 1 to 20 ASCII digits is the reset in
+  epoch seconds; otherwise a minute from now. The result stays within the
+  next day and not before now.
+- **JSON.** A leading byte-order mark is skipped, as both platforms' decoders
+  do. A repeated key keeps its last value, as Android's `org.json` and
+  `JSON.parse` do. Other malformed JSON, including trailing text, is refused.
+- **Privacy.** A refusal is one error variant carrying nothing from the body.
+  Results hold only public metadata; Android keeps its redacted model
+  descriptions.
+
+Adapters keep their requests, the status flow (refresh and retries) and the
+checks of a page against its request: an exact lookup's single row, a page's
+broadcaster and the live check's membership. Android's Helix transport now
+returns the 200 body instead of a projected field map.
 
 ## Behavior and platform boundary
 

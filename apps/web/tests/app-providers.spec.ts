@@ -648,7 +648,7 @@ test('Routes: Proton and Windscribe setup with their steps, Android\'s status li
 
 test('Twitch catalog rows carry Android\'s availability and length from the approved Helix reads', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { TwitchAppCatalog, twitchVideoDurationSeconds } = await import('/harness/src/twitch-app-catalog.ts');
+    const { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
     const { admittedTwitchAppApi } = await import('/harness/src/twitch-app-account.ts');
     const sent: string[] = [], reset = Math.floor(Date.now() / 1000) + 600;
     const account = { request: async (raw: string) => {
@@ -656,8 +656,8 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
       if (url.pathname === '/helix/channels/followed') return Response.json({ data: [{ broadcaster_id: '1', broadcaster_login: 'one', broadcaster_name: 'One' },
         { broadcaster_id: '2', broadcaster_login: 'two', broadcaster_name: 'Two' }], pagination: {} });
       if (url.pathname === '/helix/streams' && url.searchParams.has('user_id')) return Response.json({ data: url.searchParams.getAll('user_id').filter(id => id === '1')
-        .map(id => ({ user_id: id, user_login: 'one', user_name: 'One', type: 'live' })), pagination: {} });
-      if (url.pathname === '/helix/streams') return Response.json({ data: [{ user_id: '3', user_login: 'three', user_name: 'Three', type: 'live' }] });
+        .map(id => ({ id: '9' + id, user_id: id, user_login: 'one', user_name: 'One', type: 'live' })), pagination: {} });
+      if (url.pathname === '/helix/streams') return Response.json({ data: [{ id: '93', user_id: '3', user_login: 'three', user_name: 'Three', type: 'live' }] });
       if (url.pathname === '/helix/search/channels') return Response.json({ data: [{ id: '4', broadcaster_login: 'four', display_name: 'Four', is_live: false }] });
       if (url.pathname === '/helix/users') return Response.json({ data: url.searchParams.get('id') === '404' ? [] : [{ id: '2', login: 'two', display_name: 'Two' }] });
       if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '404') return Response.json({ data: [] });
@@ -679,7 +679,6 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
       gone: [await catalog.refresh({ kind: 'broadcaster', identity: '404', intent: 'CHANNEL' }, signal), await catalog.refresh({ kind: 'video', identity: '404', intent: 'VIDEO' }, signal)]
         .map(entry => [entry.title, entry.availability]),
       limited,
-      durations: ['45s', '1h', '2m3s', '1h60m', '', '12345h', 5].map(value => twitchVideoDurationSeconds(value) ?? null),
       admitted: [admit('user_id=1&user_id=2&first=20'), admit(Array.from({ length: 20 }, (_, i) => 'user_id=' + (i + 1)).join('&') + '&first=20'),
         admit(Array.from({ length: 21 }, (_, i) => 'user_id=' + (i + 1)).join('&') + '&first=20'), admit('user_id=1&user_id=1&first=20'),
         admit('user_id=1&user_id=2&first=20&first=20'), admit('user_id=1&user_id=2&first=100')] };
@@ -689,7 +688,7 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
     live: [['Three', 'LIVE', null]], search: [['Four', 'OFFLINE', null]], videos: [['Nine', 'AVAILABLE', 3723]],
     lookup: [['Two', 'OFFLINE', null], ['Nine', 'AVAILABLE', 3723]], gone: [['Unavailable Twitch channel 404', 'UNAVAILABLE'], ['Unavailable Twitch video 404', 'UNAVAILABLE']],
     limited: { name: 'AppCatalogError', failure: 'RATE_LIMITED', reset: true },
-    durations: [45, 3600, 123, null, null, null, null], admitted: [true, true, false, false, false, false] });
+    admitted: [true, true, false, false, false, false] });
 });
 
 test('saved streams keep a known scheduled start and length within Android\'s bounds', async ({ page }) => {

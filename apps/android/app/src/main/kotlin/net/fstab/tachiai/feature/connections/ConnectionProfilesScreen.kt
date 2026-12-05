@@ -67,7 +67,7 @@ internal fun ConnectionProfilesScreen(profiles: List<ConnectionSummary>, draft: 
         } else {
             SettingsSection("Import preview", actions = { SettingsHelp("Saving a route", "Saved locally with encryption, excluded from backups. The original downloaded file remains outside Tachiai; delete it yourself after saving if no longer needed.") })
             Text("${draft.kind.title}\nEndpoint: ${draft.endpoint}" +
-                (routeProtocols.protocols.firstOrNull { it.kind == draft.kind }?.publicKey(draft)?.let { "\nPublic key: $it" } ?: "") +
+                (draft.publicKey?.let { "\nPublic key: $it" } ?: "") +
                 "\nPrivate keys and credentials: hidden")
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Route name") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())

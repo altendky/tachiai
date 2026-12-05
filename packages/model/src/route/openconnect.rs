@@ -23,6 +23,27 @@ pub(crate) fn recognizes(text: &str) -> bool {
 }
 
 pub(crate) fn parse(text: &str) -> Result<Parsed, RouteImportError> {
+    let fields = fields(text)?;
+    Ok(Parsed {
+        kind: KnownKind::Openconnect,
+        endpoint: fields.endpoint,
+        configuration: fields.canonical,
+    })
+}
+
+/// A parsed configuration's parts: the canonical server and bootstrap
+/// address, each PEM block's lines (each followed by a line feed), the
+/// canonical text and the display endpoint.
+pub(crate) struct Fields {
+    pub server: String,
+    pub bootstrap: String,
+    /// `ca`, `cert` and `key`, in that order.
+    pub pem: [String; 3],
+    pub canonical: String,
+    pub endpoint: String,
+}
+
+pub(crate) fn fields(text: &str) -> Result<Fields, RouteImportError> {
     if text.len() > ROUTE_IMPORT_LIMIT as usize {
         return fail(RouteImportCategory::Size);
     }
@@ -116,12 +137,14 @@ pub(crate) fn parse(text: &str) -> Result<Parsed, RouteImportError> {
         format!("Server={server}"),
         format!("Bootstrap={bootstrap}"),
     ];
-    for name in BLOCKS {
+    let mut blocks_pem: [String; 3] = Default::default();
+    for (index, name) in BLOCKS.into_iter().enumerate() {
         let pem = pem(block_lines(name).expect("checked"), name == "key")?;
         parts.push(format!(
             "<{name}>\n{}\n</{name}>",
             pem.trim_end_matches('\n')
         ));
+        blocks_pem[index] = pem;
     }
     let canonical = parts.join("\n");
     if canonical.len() > ROUTE_IMPORT_LIMIT as usize {
@@ -134,10 +157,12 @@ pub(crate) fn parse(text: &str) -> Result<Parsed, RouteImportError> {
         .next()
         .unwrap_or_default()
         .to_owned();
-    Ok(Parsed {
-        kind: KnownKind::Openconnect,
+    Ok(Fields {
+        server,
+        bootstrap,
+        pem: blocks_pem,
+        canonical,
         endpoint,
-        configuration: canonical,
     })
 }
 

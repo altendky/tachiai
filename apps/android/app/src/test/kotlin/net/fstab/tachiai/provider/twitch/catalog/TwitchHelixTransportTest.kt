@@ -45,7 +45,7 @@ class TwitchHelixTransportTest {
             URLDecoder.decode(pair[0], "UTF-8") to URLDecoder.decode(pair[1], "UTF-8")
         }
     }
-    private fun transport(open: (URL) -> HttpsURLConnection) = TwitchHelixHttpTransport(open = open, decode = { mapOf("data" to emptyList<Any>()) })
+    private fun transport(open: (URL) -> HttpsURLConnection) = TwitchHelixHttpTransport(open = open)
 
     @Test fun AllOperationsUseFixedGetPathsSmartTvClientAndEncodedPublicQueryOnly() {
         val opened = mutableListOf<Connection>()
@@ -139,12 +139,12 @@ class TwitchHelixTransportTest {
 
     @Test fun RedirectAndErrorStatusesAreReturnedWithoutReadingBodiesOrRetrying() {
         listOf(302, 400, 401, 403, 404, 503).forEach { status ->
-            var opens = 0; var decodes = 0
+            var opens = 0
             val request = Connection(TwitchHelixRequest.streams().url, status)
-            val http = TwitchHelixHttpTransport(open = { opens++; request }, decode = { decodes++; error("Must not decode") })
+            val http = TwitchHelixHttpTransport(open = { opens++; request })
             val response = http.execute("fixture-access", TwitchHelixRequest.streams())
-            assertEquals(status, response.status); assertTrue(response.fields.isEmpty()); assertNull(response.retryAtEpochMs)
-            assertEquals(1, opens); assertEquals(0, decodes); assertEquals(0, request.reads); assertTrue(request.disconnected)
+            assertEquals(status, response.status); assertEquals("", response.body); assertNull(response.retryAtEpochMs)
+            assertEquals(1, opens); assertEquals(0, request.reads); assertTrue(request.disconnected)
         }
     }
 
@@ -154,34 +154,33 @@ class TwitchHelixTransportTest {
             Long.MAX_VALUE.toString() to now + 86_400_000, null to now + 60_000, "private" to now + 60_000,
             " 1020" to now + 60_000).forEach { (header, deadline) ->
             val request = Connection(TwitchHelixRequest.streams().url, 429, reset = header)
-            val http = TwitchHelixHttpTransport(open = { request }, decode = { error("Must not decode") }, wallMs = { now })
+            val http = TwitchHelixHttpTransport(open = { request }, wallMs = { now })
             val result = http.execute("fixture-access", TwitchHelixRequest.streams())
             assertEquals(deadline, result.retryAtEpochMs); assertEquals(0, request.reads)
         }
     }
 
-    @Test fun AdvertisedAndStreamedOversizeAreRefusedAndMalformedDecoderTextNeverEscapes() {
+    @Test fun AdvertisedAndStreamedOversizeAreRefusedAndOtherBodiesAreReturnedForTheCore() {
         listOf(-1L, (TWITCH_HELIX_RESPONSE_LIMIT + 1).toLong()).forEach { length ->
-            var decoded = false
             val request = Connection(TwitchHelixRequest.streams().url, body = ByteArray(TWITCH_HELIX_RESPONSE_LIMIT + 1), length = length)
-            val http = TwitchHelixHttpTransport(open = { request }, decode = { decoded = true; emptyMap() })
+            val http = TwitchHelixHttpTransport(open = { request })
             assertEquals(TwitchHelixFailure.INVALID_RESPONSE,
                 assertThrows(TwitchHelixException::class.java) { http.execute("fixture-access", TwitchHelixRequest.streams()) }.failure)
-            assertFalse(decoded); assertTrue(request.disconnected)
+            assertTrue(request.disconnected)
         }
-        val malformed = TwitchHelixHttpTransport(open = { Connection(it) }, decode = { throw IllegalStateException("fixture-private-response") })
-        val error = assertThrows(TwitchHelixException::class.java) { malformed.execute("fixture-access", TwitchHelixRequest.streams()) }
-        assertNull(error.cause); assertFalse(error.toString().contains("fixture-private"))
+        val response = TwitchHelixHttpTransport(open = { Connection(it, body = "fixture-private-response".toByteArray()) })
+            .execute("fixture-access", TwitchHelixRequest.streams())
+        assertEquals("fixture-private-response", response.body); assertFalse(response.toString().contains("fixture-private"))
     }
 
     @Test fun TotalRequestBudgetAndForegroundGateDenyLatePublication() {
-        var now = 0L; var decoded = false
+        var now = 0L
         val failures = mutableListOf<TwitchHelixHttpFailure>()
         val request = Connection(TwitchHelixRequest.streams().url, onStatus = { now = 30_001 })
-        val http = TwitchHelixHttpTransport(open = { request }, decode = { decoded = true; emptyMap() }, clockMs = { now }, onFailure = failures::add)
+        val http = TwitchHelixHttpTransport(open = { request }, clockMs = { now }, onFailure = failures::add)
         assertEquals(DeviceNetworkFailure.BUDGET,
             assertThrows(TwitchHelixNetworkException::class.java) { http.execute("fixture-access", TwitchHelixRequest.streams()) }.category)
-        assertFalse(decoded); assertTrue(request.disconnected)
+        assertTrue(request.disconnected)
         assertEquals(listOf(TwitchHelixHttpFailure(TwitchHelixOperation.STREAMS, DeviceRequestStage.STATUS, DeviceNetworkFailure.BUDGET, 30_001)), failures)
         var opened = false
         assertThrows(DeviceRequestPaused::class.java) {
@@ -238,7 +237,7 @@ class TwitchHelixTransportTest {
             entered.countDown()
             try { check(release.await(5, TimeUnit.SECONDS)) } finally { finished.countDown() }
         })
-        val http = TwitchHelixHttpTransport(open = { request }, decode = { emptyMap() }, cleanupWaitMs = 20)
+        val http = TwitchHelixHttpTransport(open = { request }, cleanupWaitMs = 20)
         try {
             assertThrows(TwitchHelixNetworkException::class.java) { http.execute("fixture-access", TwitchHelixRequest.streams()) }
             assertTrue(entered.await(5, TimeUnit.SECONDS))
@@ -257,7 +256,7 @@ class TwitchHelixTransportTest {
             onInputClose = {
                 try { check(disconnected.await(5, TimeUnit.SECONDS)) } finally { inputClosed.countDown() }
             })
-        val http = TwitchHelixHttpTransport(open = { request }, decode = { emptyMap() }, cleanupWaitMs = 100)
+        val http = TwitchHelixHttpTransport(open = { request }, cleanupWaitMs = 100)
         try {
             assertEquals(200, http.execute("fixture-access", TwitchHelixRequest.streams()).status)
             assertTrue(http.cleanupConfirmed)
@@ -276,7 +275,7 @@ class TwitchHelixTransportTest {
             val request = Connection(TwitchHelixRequest.streams().url, onDisconnect = {
                 if (loseOwner) owner = false else now = 30_000L
             })
-            val http = TwitchHelixHttpTransport(open = { request }, decode = { emptyMap() }, clockMs = { now }, canRequest = { owner })
+            val http = TwitchHelixHttpTransport(open = { request }, clockMs = { now }, canRequest = { owner })
             if (loseOwner) assertThrows(DeviceRequestPaused::class.java) { http.execute("fixture-access", TwitchHelixRequest.streams()) }
             else assertEquals(DeviceNetworkFailure.BUDGET,
                 assertThrows(TwitchHelixNetworkException::class.java) { http.execute("fixture-access", TwitchHelixRequest.streams()) }.category)

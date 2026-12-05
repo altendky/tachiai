@@ -92,7 +92,7 @@ internal class ConfiguredTwitchChannelScope(private val resource: CatalogResourc
             if (stage == Stage.IDENTITY) {
                 // Counts are bounded diagnostics, never a retained raw page.
                 // 101 means the parser's 100-row limit was exceeded.
-                streamsRawCount = (response.fields["data"] as? List<*>)?.size?.coerceAtMost(101) ?: -1
+                streamsRawCount = helixRowCount(response.body)?.coerceAtMost(101) ?: -1
                 val page = try { parseTwitchStreams(response) }
                 catch (_: Throwable) { need(false, Refusal.STREAMS_PARSE); return }
                 streamsParsed = true
@@ -152,7 +152,7 @@ internal class ConfiguredTwitchChannelScope(private val resource: CatalogResourc
 
 class ConfiguredTwitchChannelScopeDeviceTest {
     private val resource = CatalogResource(ProviderId("twitch"), "broadcaster", "123", CatalogIntent.CHANNEL)
-    private fun page(rows: List<Map<String, Any?>>) = TwitchHelixResponse(200,
+    private fun page(rows: List<Map<String, Any?>>) = helixResponse(200,
         mapOf("data" to rows, "pagination" to emptyMap<String, Any?>()))
     private fun user(id: String = "123", login: String = "fixture_channel") =
         mapOf<String, Any?>("id" to id, "login" to login, "display_name" to "Fixture")
@@ -165,7 +165,7 @@ class ConfiguredTwitchChannelScopeDeviceTest {
     }
     private fun source(cursor: Boolean = false): ConfiguredTwitchChannelScope = identity().also { scope ->
         val request = TwitchHelixRequest.streams(listOf("123"))
-        val response = if (cursor) TwitchHelixResponse(200,
+        val response = if (cursor) helixResponse(200,
             mapOf("data" to listOf(live()), "pagination" to mapOf("cursor" to "fixture-cursor"))) else page(listOf(live()))
         scope.beginHelix(request); scope.completeHelix(request, response)
         scope.beginNative(false, "fixture_channel")
@@ -289,9 +289,9 @@ class ConfiguredTwitchChannelScopeDeviceTest {
     }
     @Test fun streamsDiagnosticsDistinguishParserCursorRowCountAndIdentityWithoutAdmittingAny() {
         val responses = listOf(
-            TwitchHelixResponse(200, mapOf("data" to listOf(live().minus("type")), "pagination" to emptyMap<String, Any?>()))
+            helixResponse(200, mapOf("data" to listOf(live().minus("type")), "pagination" to emptyMap<String, Any?>()))
                 to ConfiguredTwitchChannelScope.Refusal.STREAMS_PARSE,
-            TwitchHelixResponse(200, mapOf("data" to emptyList<Any>(), "pagination" to mapOf("cursor" to "fixture-cursor")))
+            helixResponse(200, mapOf("data" to emptyList<Any>(), "pagination" to mapOf("cursor" to "fixture-cursor")))
                 to ConfiguredTwitchChannelScope.Refusal.STREAMS_CURSOR,
             page(listOf(live(), live())) to ConfiguredTwitchChannelScope.Refusal.STREAMS_ROW_COUNT,
             page(listOf(live("other_channel"))) to ConfiguredTwitchChannelScope.Refusal.STREAMS_IDENTITY,
@@ -306,7 +306,7 @@ class ConfiguredTwitchChannelScopeDeviceTest {
             assertEquals(category == ConfiguredTwitchChannelScope.Refusal.STREAMS_CURSOR, scope.streamsHasCursor)
             if (!scope.streamsParsed || scope.streamsTypedCount == 0) assertNull(scope.streamsIdentityMatched)
             else assertEquals(category != ConfiguredTwitchChannelScope.Refusal.STREAMS_IDENTITY, scope.streamsIdentityMatched)
-            assertEquals((response.fields["data"] as List<*>).size.coerceAtMost(101), scope.streamsRawCount)
+            assertEquals(checkNotNull(helixRowCount(response.body)).coerceAtMost(101), scope.streamsRawCount)
             assertEquals(if (scope.streamsParsed) scope.streamsRawCount else -1, scope.streamsTypedCount)
             assertFalse(scope.accepted())
             assertThrows(IOException::class.java) { scope.beginHelix(request) }
@@ -321,7 +321,7 @@ class ConfiguredTwitchChannelScopeDeviceTest {
         for ((values, category) in rows) {
             val scope = identity(); val request = TwitchHelixRequest.streams(listOf("123"))
             scope.beginHelix(request)
-            val response = TwitchHelixResponse(200,
+            val response = helixResponse(200,
                 mapOf("data" to values, "pagination" to mapOf("cursor" to "fixture-cursor")))
             assertThrows(IOException::class.java) { scope.completeHelix(request, response) }
             assertTrue(scope.streamsHasCursor)

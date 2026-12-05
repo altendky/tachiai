@@ -24,6 +24,7 @@ class ConfiguredSourceStoreTest {
         var failWrite = false
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) { check(!failWrite); bytes = plaintext.copyOf(); writes++ }
+        override fun delete() { bytes = null }
     }
     private val instance = defaultProviderInstances().single { it.service == PrototypeService.TWITCH }
     private val secondInstance = ProviderInstance("12345678-1234-1234-1234-123456789abc", PrototypeService.TWITCH, "Twitch 2")
@@ -51,22 +52,25 @@ class ConfiguredSourceStoreTest {
         assertArrayEquals(originalSources, sourceMemory.bytes); assertArrayEquals(originalQuality, qualityMemory.bytes)
     }
 
-    @Test fun savedBuiltInTwitchLiveEntriesAreDroppedOnceWhileOtherSavedItemsStay() {
-        val memory = Memory(); val configured = store(memory)
+    // The migration from Android's binary record (#991) drops saved built-in
+    // Twitch live entries, as Android's read of that record did.
+    @Test fun savedBuiltInTwitchLiveEntriesAreDroppedByTheMigrationWhileOtherSavedItemsStay() {
         val saved = legacyConfiguredSources(instance, defaultSourceSetups(), emptyMap())
-        val all = configured.add(entry(), { saved })
-        assertEquals(saved.size + 1, all.size); assertEquals(1, memory.writes)
-        val expected = all.filterNot { it.entry.resource.kind == "channel" && it.id != all.last().id }
+        val added = ConfiguredSource(UUID.randomUUID().toString(), instance.id, entry())
+        val legacyRecord = LegacyMemory(legacyStreamList(instance.id, "twitch", saved + added)); val memory = Memory()
+        val expected = (saved + added).filterNot(::legacyTwitchLiveSource)
         assertEquals(listOf(prototypeCatalogResource(PrototypeSource.TWITCH_REPLAY), entry().resource), expected.map { it.entry.resource })
-        assertEquals(expected, store(memory).read()); assertEquals(2, memory.writes)
-        assertEquals(expected, store(memory).read { error("Rewritten list must not read legacy slots") })
-        assertEquals(2, memory.writes)
+        assertEquals(expected, ConfiguredSourceStore(memory, instance.id, provider, legacy = legacyRecord).read())
+        assertEquals(1, memory.writes); assertNull(legacyRecord.bytes)
+        assertEquals(expected, store(memory).read { error("Migrated list must not read legacy slots") })
+        assertEquals(1, memory.writes)
         // Saved built-in ABEMA items are ordinary configured items and stay untouched.
         val abema = defaultProviderInstances().single { it.service == PrototypeService.ABEMA }
-        val abemaMemory = Memory(); val abemaStore = ConfiguredSourceStore(abemaMemory, abema.id, ProviderId("abema"))
         val abemaSaved = legacyConfiguredSources(abema, defaultSourceSetups(), emptyMap())
-        abemaStore.saveQuality(abemaSaved.first().id, NativeQualityKind.AUDIO, audio) { abemaSaved }
-        assertEquals(abemaSaved.map { it.id }, abemaStore.read().map { it.id }); assertEquals(1, abemaMemory.writes)
+        val abemaMemory = Memory()
+        val abemaStore = ConfiguredSourceStore(abemaMemory, abema.id, ProviderId("abema"),
+            legacy = LegacyMemory(legacyStreamList(abema.id, "abema", abemaSaved)))
+        assertEquals(abemaSaved, abemaStore.read()); assertEquals(1, abemaMemory.writes)
     }
 
     @Test fun deduplicationOrderingRefreshAndEmptyListsSurviveRestart() {
@@ -148,10 +152,9 @@ class ConfiguredSourceStoreTest {
         } }.toByteArray()
 
     @Test fun malformedAndOversizedRecordsNeverFallBackOrGetOverwritten() {
-        val memory = Memory(); store(memory).add(entry(), { emptyList() })
-        val valid = memory.bytes!!.copyOf()
+        val item = ConfiguredSource(UUID.randomUUID().toString(), instance.id, entry())
+        val valid = legacyStreamList(instance.id, "twitch", listOf(item))
         val badQualityMarker = valid.copyOf().apply { this[lastIndex] = 2 }
-        val item = store(memory).read { emptyList() }.single()
         val textFields = listOf(item.id, item.entry.resource.kind, item.entry.resource.identity,
             item.entry.resource.intent.name, item.entry.title, item.entry.availability.name)
         val startMarkerIndex = record(count = 1).size + textFields.sumOf { 2 + it.length }
@@ -161,19 +164,57 @@ class ConfiguredSourceStoreTest {
         val badReplayMarker = valid.copyOf().apply { this[startMarkerIndex + 2] = 2 }
         fun withLength(value: Int) = valid.copyOfRange(0, startMarkerIndex + 1) + byteArrayOf(1) +
             java.nio.ByteBuffer.allocate(4).putInt(value).array() + valid.copyOfRange(startMarkerIndex + 2, valid.size)
-        assertEquals(3_600L, Memory().apply { bytes = withLength(3_600) }.let { store(it).read().single().entry.durationSeconds })
-        val invalid = listOf(byteArrayOf(1), record(version = 0), record(version = ConfiguredSourceStore.RECORD_VERSION + 1),
+        fun migrating(bytes: ByteArray) = ConfiguredSourceStore(Memory(), instance.id, provider, legacy = LegacyMemory(bytes))
+        assertEquals(3_600L, migrating(withLength(3_600)).read().single().entry.durationSeconds)
+        // A legacy record that cannot be migrated stays untouched and is never replaced.
+        val invalid = listOf(byteArrayOf(1), record(version = 0), record(version = 3),
             record(owner = secondInstance.id),
             record(providerName = "abema"), record(count = -1), record(count = 33), record(count = 1),
             valid + byteArrayOf(0), valid.dropLast(1).toByteArray(), badQualityMarker, badStartMarker,
             badDurationMarker, badReplayMarker, withLength(0), withLength(-1), withLength(MAX_CATALOG_DURATION_SECONDS.toInt() + 1),
             ByteArray(PRIVATE_SECRET_LIMIT + 1))
         invalid.forEach { bytes ->
+            val legacy = LegacyMemory(bytes.copyOf()); val current = Memory()
+            val configured = ConfiguredSourceStore(current, instance.id, provider, legacy = legacy)
+            assertThrows(Exception::class.java) { configured.read { error("Must not fall back") } }
+            assertThrows(Exception::class.java) { configured.add(entry("another"), { error("Must not fall back") }) }
+            assertArrayEquals(bytes, legacy.bytes); assertEquals(0, legacy.deletes)
+            assertNull(current.bytes); assertEquals(0, current.writes)
+        }
+        // A stored document that does not parse is never replaced either.
+        val stored = Memory(); store(stored).add(entry(), { emptyList() })
+        val document = stored.bytes!!
+        listOf(byteArrayOf(1), document + byteArrayOf(' '.code.toByte(), '{'.code.toByte()), document.dropLast(1).toByteArray(),
+            String(document).replace(instance.id, secondInstance.id).toByteArray(),
+            String(document).replace("\"twitch\"", "\"abema\"").toByteArray()).forEach { bytes ->
             val broken = Memory().apply { this.bytes = bytes.copyOf() }; val configured = store(broken)
             assertThrows(Exception::class.java) { configured.read { error("Must not fall back") } }
             assertThrows(Exception::class.java) { configured.add(entry("another"), { error("Must not fall back") }) }
             assertArrayEquals(bytes, broken.bytes); assertEquals(0, broken.writes)
         }
+    }
+
+    // Any failure before the legacy record's deletion removes the new document
+    // and keeps the legacy record (core-data-model.md "Procedure").
+    @Test fun failedOrUnverifiedMigrationWritesKeepTheLegacyRecord() {
+        val item = ConfiguredSource(UUID.randomUUID().toString(), instance.id, entry())
+        val original = legacyStreamList(instance.id, "twitch", listOf(item))
+        val legacy = LegacyMemory(original.copyOf()); val memory = Memory().apply { failWrite = true }
+        val configured = ConfiguredSourceStore(memory, instance.id, provider, legacy = legacy)
+        assertThrows(Exception::class.java) { configured.read() }
+        assertArrayEquals(original, legacy.bytes); assertNull(memory.bytes)
+        // A document that does not read back as written is removed again.
+        var deletes = 0
+        val garbled = object : PrivateSecretStore {
+            var bytes: ByteArray? = null
+            override fun read() = bytes?.let { it.copyOf(it.size - 1) }
+            override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
+            override fun delete() { bytes = null; deletes++ }
+        }
+        assertThrows(Exception::class.java) { ConfiguredSourceStore(garbled, instance.id, provider, legacy = legacy).read() }
+        assertArrayEquals(original, legacy.bytes); assertNull(garbled.bytes); assertEquals(1, deletes)
+        memory.failWrite = false
+        assertEquals(listOf(item), configured.read()); assertNull(legacy.bytes); assertEquals(1, legacy.deletes)
     }
 
     @Test fun invalidLegacyOwnershipDuplicatesAndSizeLimitsNeverCommit() {
@@ -304,19 +345,21 @@ class ConfiguredSourceStoreTest {
         }
     }.toByteArray()
 
-    @Test fun versionOneRecordsStayReadableAndTheNextMutationWritesVersionTwo() {
+    @Test fun versionOneRecordsMigrateToTheModelDocument() {
         val day15 = ConfiguredSource(UUID.randomUUID().toString(), abema.id,
             slot("day15", listed = null).copy(scheduledStartEpochMs = 1_763_773_200_000L), NativeQualityPreferences(video = video))
         val digest = ConfiguredSource(UUID.randomUUID().toString(), abema.id, abemaVideo.copy(durationSeconds = null))
         val original = versionOneRecord(listOf(day15, digest))
-        val memory = Memory().apply { bytes = original.copyOf() }; val configured = abemaStore(memory)
+        val legacy = LegacyMemory(original.copyOf()); val memory = Memory()
+        val configured = ConfiguredSourceStore(memory, abema.id, ProviderId("abema"), legacy = legacy)
+        // The first read migrates the record to the model's document and deletes it.
         assertEquals(listOf(day15, digest), configured.read { error("No legacy read") })
-        // Reading does not rewrite the record.
-        assertArrayEquals(original, memory.bytes); assertEquals(0, memory.writes)
-        // A real length read later is saved with the item, as version 2.
+        assertNull(legacy.bytes); assertEquals(1, legacy.deletes); assertEquals(1, memory.writes)
+        assertTrue(String(memory.bytes!!).startsWith("{\"format\":\"tachiai-stream-list\""))
+        assertEquals(listOf(day15, digest), abemaStore(memory).read { error("No legacy read") })
+        // A real length read later is saved with the item.
         val updated = configured.recordReplayLengths(mapOf(day15.entry.resource to 12_240L), { error("No legacy read") })
         assertEquals(listOf(day15.copy(replayLengthSeconds = 12_240), digest), updated)
-        assertEquals(ConfiguredSourceStore.RECORD_VERSION, java.io.DataInputStream(memory.bytes!!.inputStream()).readInt())
         assertEquals(updated, abemaStore(memory).read { error("No legacy read") })
         // Other mutations keep every older field.
         val reordered = configured.reorder(listOf(digest.id, day15.id), { error("No legacy read") })
@@ -326,8 +369,10 @@ class ConfiguredSourceStoreTest {
 
     @Test fun catalogBindingsAcceptReservedInstancesAndRejectNoncanonicalIdsWithoutChangingLegacyBindings() {
         assertEquals("configured-provider-instance-${instance.id}", configuredProviderInstanceBindingName(instance.id))
+        assertEquals("model-stream-list-${instance.id}", modelStreamListBindingName(instance.id))
         listOf("../slot", secondInstance.id.uppercase(), "${instance.id} ").forEach { id ->
             assertThrows(Exception::class.java) { configuredProviderInstanceBindingName(id) }
+            assertThrows(Exception::class.java) { modelStreamListBindingName(id) }
         }
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         fun binding(id: String) = "net.fstab.tachiai:${configuredProviderInstanceBindingName(id)}:v1".toByteArray()

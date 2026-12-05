@@ -148,7 +148,7 @@ class AbemaLocalImportCatalogTest {
         val other = owner.copy(id = java.util.UUID.randomUUID().toString(), customName = "Other ABEMA")
         val otherStore = ConfiguredSourceStore(Memory(), other.id, ProviderId("abema"))
         assertTrue(otherStore.read { emptyList() }.isEmpty())
-        assertThrows(IllegalStateException::class.java) { ConfiguredSourceStore(memory, other.id, ProviderId("abema")).read { emptyList() } }
+        assertThrows(net.fstab.tachiai.model.DocumentException::class.java) { ConfiguredSourceStore(memory, other.id, ProviderId("abema")).read { emptyList() } }
         retained.forEach { reopened.remove(it.id); idle(reopened) }
         reopened.close()
         assertTrue(store.read { error("Empty saved list must not restore samples") }.isEmpty())

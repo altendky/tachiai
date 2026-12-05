@@ -3,7 +3,9 @@ package net.fstab.tachiai.provider.abema.account
 import java.security.MessageDigest
 import net.fstab.tachiai.platform.storage.PrivateAuthorizationSlot
 import net.fstab.tachiai.platform.storage.configuredProviderInstanceBindingName
+import net.fstab.tachiai.platform.storage.modelAbemaGrantBindingName
 import net.fstab.tachiai.platform.storage.modelStreamListBindingName
+import net.fstab.tachiai.platform.storage.modelTwitchGrantBindingName
 import net.fstab.tachiai.platform.storage.twitchCatalogInstanceBindingName
 import net.fstab.tachiai.platform.storage.twitchProviderInstanceBindingName
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -26,6 +28,14 @@ private fun dynamic(name: String, prefix: String, suffix: String, binding: (Stri
 }
 
 private fun account(name: String, suffix: String = ".enc") = dynamic(name, "abema-account-", suffix) { "abema-account-$it" }
+private fun modelAccount(name: String) = dynamic(name, "model-abema-grant-", ".enc", ::modelAbemaGrantBindingName)
+
+// The instance of an ABEMA account record, legacy or shared-model (#991).
+private fun accountInstance(name: String): String? = when {
+    account(name) -> name.removePrefix("abema-account-").removeSuffix(".enc")
+    modelAccount(name) -> name.removePrefix("model-abema-grant-").removeSuffix(".enc")
+    else -> null
+}
 
 private fun encryptedFamily(name: String): AbemaRenewalRecordFamily? {
     PrivateAuthorizationSlot.entries.singleOrNull { it.bindingName + ".enc" == name }?.let { slot ->
@@ -46,8 +56,9 @@ private fun encryptedFamily(name: String): AbemaRenewalRecordFamily? {
     return when {
         dynamic(name, "configured-provider-instance-", ".enc", ::configuredProviderInstanceBindingName) ||
             dynamic(name, "model-stream-list-", ".enc", ::modelStreamListBindingName) -> AbemaRenewalRecordFamily.CONFIGURED_SOURCE
-        account(name) -> AbemaRenewalRecordFamily.ABEMA_ACCOUNT
+        account(name) || modelAccount(name) -> AbemaRenewalRecordFamily.ABEMA_ACCOUNT
         dynamic(name, "twitch-provider-instance-", "-local-authorization.enc") { twitchProviderInstanceBindingName(it).removeSuffix("-local-authorization") } ||
+            dynamic(name, "model-twitch-grant-", ".enc", ::modelTwitchGrantBindingName) ||
             dynamic(name, "twitch-catalog-instance-", "-authorization.enc") { twitchCatalogInstanceBindingName(it).removeSuffix("-authorization") } ||
             name == "twitch-own-authorization.enc" -> AbemaRenewalRecordFamily.TWITCH_AUTHORIZATION
         else -> null
@@ -83,8 +94,10 @@ internal fun abemaRenewalRecordFamily(key: String, selected: String): AbemaRenew
     val family = encryptedFamily(base)
     if (pending || base != name && family != null) {
         val selectedName = selected.takeIf { it.startsWith("no_backup/") }?.removePrefix("no_backup/")
-        if (selectedName != null && account(selectedName) &&
-            (base == selectedName || base == selectedName.removeSuffix(".enc") + ".forget-pending"))
+        val selectedInstance = selectedName?.let(::accountInstance)
+        // The pending-Forget marker keeps its abema-account-<id> name.
+        if (selectedInstance != null &&
+            (base == selectedName || base == "abema-account-$selectedInstance.forget-pending"))
             return AbemaRenewalRecordFamily.SELECTED_ACCOUNT_AUXILIARY
         return if (pending || family == AbemaRenewalRecordFamily.ABEMA_ACCOUNT) AbemaRenewalRecordFamily.ACCOUNT_AUXILIARY
             else AbemaRenewalRecordFamily.PRIVATE_RECORD_AUXILIARY

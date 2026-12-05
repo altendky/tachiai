@@ -49,3 +49,17 @@ internal fun twitchCatalogInstanceBindingName(id: String): String {
     require(net.fstab.tachiai.presentation.validProviderInstanceId(id))
     return "twitch-catalog-instance-$id-authorization"
 }
+
+// One Twitch catalog instance's shared-model grant, replacing
+// twitch-catalog-instance-<id>-authorization once migrated (#991).
+internal fun modelTwitchGrantBindingName(id: String): String {
+    require(net.fstab.tachiai.presentation.validProviderInstanceId(id))
+    return "model-twitch-grant-$id"
+}
+
+// One ABEMA account instance's shared-model grant, replacing
+// abema-account-<id> once migrated (#991).
+internal fun modelAbemaGrantBindingName(id: String): String {
+    require(net.fstab.tachiai.presentation.validProviderInstanceId(id))
+    return "model-abema-grant-$id"
+}

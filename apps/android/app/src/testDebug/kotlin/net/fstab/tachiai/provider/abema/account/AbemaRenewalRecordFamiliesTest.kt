@@ -34,6 +34,7 @@ class AbemaRenewalRecordFamiliesTest {
             "twitch-provider-smart-tv-local-authorization.enc" to TWITCH_AUTHORIZATION,
             "twitch-provider-instance-$id-local-authorization.enc" to TWITCH_AUTHORIZATION,
             "twitch-catalog-instance-$id-authorization.enc" to TWITCH_AUTHORIZATION,
+            "model-abema-grant-$other.enc" to ABEMA_ACCOUNT, "model-twitch-grant-$id.enc" to TWITCH_AUTHORIZATION,
             "provider-instances.lock" to COORDINATION_LOCK, "configured-provider-instance-$id.lock" to COORDINATION_LOCK,
             "twitch-catalog-$id.lock" to COORDINATION_LOCK, "failure-diagnostics.tsv.lock" to COORDINATION_LOCK,
             "failure-diagnostics.tsv" to DIAGNOSTIC_JOURNAL, "abema-cdn-review.tsv" to CDN_REVIEW_JOURNAL,
@@ -61,6 +62,18 @@ class AbemaRenewalRecordFamiliesTest {
         val after = before + (selected to byteArrayOf(3)) + (auxiliary to byteArrayOf(4))
         assertEquals(listOf(AbemaRenewalFamilyMutation(SELECTED_ACCOUNT_AUXILIARY, 1, 0, 0)), abemaRenewalFamilyMutations(before, after, selected))
         assertEquals(AbemaRenewalOtherMutations.Kind.OTHER_PROTECTED_RECORD, abemaRenewalOtherMutations(before, after, selected).kind)
+    }
+
+    // The shared-model account record (#991) keeps the original pending-Forget marker name.
+    @Test fun sharedModelAccountRecordAuxiliariesBelongToTheSelectedAccount() {
+        val model = "no_backup/model-abema-grant-$id.enc"
+        fun family(name: String) = abemaRenewalRecordFamily("no_backup/$name", model)
+        for (name in listOf("model-abema-grant-$id.enc.bak", "model-abema-grant-$id.enc.new", "abema-account-$id.forget-pending",
+            "abema-account-$id.forget-pending.new")) assertEquals(name, SELECTED_ACCOUNT_AUXILIARY, family(name))
+        assertEquals(ACCOUNT_AUXILIARY, family("model-abema-grant-$other.enc.new"))
+        assertEquals(ACCOUNT_AUXILIARY, family("abema-account-$id.enc.new"))
+        for (name in listOf("model-abema-grant-${id.uppercase()}.enc", "model-abema-grant-invalid.enc", "model-twitch-grant-invalid.enc"))
+            assertEquals(name, UNKNOWN, family(name))
     }
 
     @Test fun twitchForgetPendingRecognizesOnlyItsActualCanonicalRandomAccessFileMarker() {

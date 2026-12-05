@@ -1,9 +1,5 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
@@ -12,14 +8,31 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
+import net.fstab.tachiai.model.DocumentException
+import net.fstab.tachiai.model.MigrationException
+import net.fstab.tachiai.model.TwitchGrantException
+import net.fstab.tachiai.model.TwitchGrantRecord
+import net.fstab.tachiai.model.TwitchGrantState
+import net.fstab.tachiai.model.TwitchValidation
+import net.fstab.tachiai.model.migrateFromAndroidTwitchGrant
+import net.fstab.tachiai.model.revealTwitchAccessToken
+import net.fstab.tachiai.model.revealTwitchRefreshToken
+import net.fstab.tachiai.model.twitchGrantBeginRefresh
+import net.fstab.tachiai.model.twitchGrantCleared
+import net.fstab.tachiai.model.twitchGrantCompleteConnection
+import net.fstab.tachiai.model.twitchGrantCompleteRefresh
+import net.fstab.tachiai.model.twitchGrantConnecting
+import net.fstab.tachiai.model.twitchGrantFromStorageBytes
+import net.fstab.tachiai.model.twitchGrantInfo
+import net.fstab.tachiai.model.twitchGrantTighten
+import net.fstab.tachiai.model.twitchGrantToStorageBytes
+import net.fstab.tachiai.model.twitchTokenGrant
+import net.fstab.tachiai.platform.storage.ModelDocumentSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import net.fstab.tachiai.presentation.validProviderInstanceId
-import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
-import net.fstab.tachiai.provider.twitch.validTwitchClientId
 
 internal enum class TwitchCatalogGrantState { READY, REFRESHING, RECONNECT, CLEARED }
 internal enum class TwitchCatalogStoreFailure { STORAGE, INVALID_RECORD, CLIENT_MISMATCH }
@@ -78,15 +91,30 @@ internal class TwitchCatalogReplacement(
 // The Android owner supplies a separate encrypted/noBackup binding and lock file
 // for this instance. Every read-modify-write, including the HTTP refresh, holds
 // the same process and OS lock. This is deliberately a blocking worker API.
+// The record is the shared model's Twitch grant (#991) and every change is one
+// of its transitions; a [legacy] Android record is migrated on the first read
+// with its generation kept exactly. Android does not revoke yet (decision Q4 is
+// Phase 3), so no transition here keeps a retiring access token.
 internal class TwitchCatalogGrantStore(
     private val storage: PrivateSecretStore,
     val instanceId: String,
     private val lockFile: File? = null,
     private val wallMs: () -> Long = System::currentTimeMillis,
+    legacy: PrivateSecretStore? = null,
 ) {
     init {
         require(validProviderInstanceId(instanceId))
         require(instanceId != defaultProviderInstanceId(PrototypeService.ABEMA))
+    }
+    // Every call holds the store lock. Decrypted plaintext is zero-filled once parsed.
+    private val slot = ModelDocumentSlot(storage, legacy,
+        { bytes -> try { twitchGrantFromStorageBytes(bytes, instanceId) } finally { bytes.fill(0) } },
+        ::twitchGrantToStorageBytes,
+        { bytes -> try { migrateFromAndroidTwitchGrant(bytes, instanceId) } finally { bytes.fill(0) } },
+        { stored, migrated -> sameCanonical(stored, migrated) })
+    private fun sameCanonical(a: TwitchGrantRecord, b: TwitchGrantRecord): Boolean {
+        val first = twitchGrantToStorageBytes(a); val second = twitchGrantToStorageBytes(b)
+        return try { first.contentEquals(second) } finally { first.fill(0); second.fill(0) }
     }
 
     // What a currency check needs from one exact stored record: its state,
@@ -143,12 +171,22 @@ internal class TwitchCatalogGrantStore(
         if (pendingClearFile?.exists() == true) throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE)
     }
 
-    private fun readUnlocked(ignorePendingClear: Boolean = false): TwitchCatalogStoredGrant? {
+    private fun readUnlocked(ignorePendingClear: Boolean = false): TwitchCatalogStoredGrant? =
+        readRecordUnlocked(ignorePendingClear)?.second
+
+    // The stored record and its projection. Reading migrates a legacy record.
+    private fun readRecordUnlocked(ignorePendingClear: Boolean = false): Pair<TwitchGrantRecord, TwitchCatalogStoredGrant>? {
         if (!ignorePendingClear) checkPendingClear()
-        val bytes = try { storage.read() }
-        catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
-        return parseUnlocked(bytes)
+        val record = openUnlocked { slot.read() } ?: return null
+        return record to project(record)
     }
+
+    // A record that fails the shared rules, or a legacy record that cannot be
+    // migrated, is an invalid record and is left untouched (#991 Q9).
+    private fun <T> openUnlocked(read: () -> T): T = try { read() }
+    catch (error: DocumentException) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
+    catch (error: MigrationException) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
+    catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
 
     // Admission checks the stored grant on every Twitch media request (#902).
     // Decrypting it costs keystore work each time (about 7 ms on a SHIELD), so
@@ -158,85 +196,51 @@ internal class TwitchCatalogGrantStore(
     // name revisions decrypts every time.
     private fun summaryUnlocked(): Summary? {
         checkPendingClear()
-        val revision = try { storage.revision() }
-        catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
+        val sealed = openUnlocked { slot.readSealed() }
+        val revision = sealed.revision
         shared.summary?.let { (known, summary) -> if (revision != null && known == revision) return summary }
-        val read = try { storage.readRevisioned() }
-        catch (error: Exception) { throwIfTwitchCatalogReadCancelled(error); throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
-        val summary = parseUnlocked(read.plaintext)?.let {
+        val summary = openUnlocked { sealed.open() }?.let(::project)?.let {
             Summary(it.state, it.generation, it.savedAtMs, it.expiresAtMs)
         }
-        shared.summary = read.revision?.let { it to summary }
+        shared.summary = revision?.let { it to summary }
         return summary
     }
 
-    private fun parseUnlocked(bytes: ByteArray?): TwitchCatalogStoredGrant? {
-        if (bytes == null) return null
+    // A record bound to another client needs explicit reconnection: nothing
+    // else in it is read, and it is never implicitly rewritten.
+    private fun project(record: TwitchGrantRecord): TwitchCatalogStoredGrant {
+        val info = twitchGrantInfo(record)
+        if (info.clientMismatch) throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.CLIENT_MISMATCH)
+        val generation = info.generation ?: throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD)
+        val state = when (info.state) {
+            TwitchGrantState.Ready -> TwitchCatalogGrantState.READY
+            TwitchGrantState.Refreshing -> TwitchCatalogGrantState.REFRESHING
+            TwitchGrantState.Reconnect -> TwitchCatalogGrantState.RECONNECT
+            TwitchGrantState.Cleared -> TwitchCatalogGrantState.CLEARED
+            // A state from a newer version is kept but not usable here.
+            else -> throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD)
+        }
+        if (state != TwitchCatalogGrantState.READY) return TwitchCatalogStoredGrant(generation, state, revision())
         try {
-            check(bytes.size in 1..PRIVATE_SECRET_LIMIT)
-            return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-                val version = input.readInt().also { check(it in 1..2) }
-                check(input.readUTF() == instanceId)
-                val client = input.readUTF().also { check(validTwitchClientId(it)) }
-                // A differently bound grant needs explicit reconnection. Never
-                // interpret its credentials or implicitly rewrite its record.
-                if (client != SMART_TV_TWITCH_CLIENT_ID)
-                    throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.CLIENT_MISMATCH)
-                check(input.readUTF() == TWITCH_CATALOG_SCOPE)
-                val generation = input.readUTF().also { check(validProviderInstanceId(it)) }
-                val state = TwitchCatalogGrantState.valueOf(input.readUTF())
-                val grant = if (state == TwitchCatalogGrantState.READY) {
-                    val user = input.readUTF().also { check(validCatalogUserId(it)) }
-                    val saved = input.readLong()
-                    val provider = if (version == 1 || input.readBoolean()) input.readLong() else null
-                    // Records written before 2026-12-02 may carry Tachiai's
-                    // former local retention deadline. It no longer bounds
-                    // access; only the provider-stated expiry does.
-                    if (version == 2 && input.readBoolean()) input.readLong()
-                    check(saved >= 0)
-                    check(provider == null || provider > saved)
-                    val duration = provider?.let { Math.subtractExact(it, saved) }
-                    val credentials = TwitchCatalogCredentials(input.readUTF(), input.readUTF(), duration)
-                    TwitchCatalogStoredGrant(generation, state, revision(), user, saved, provider, credentials)
-                } else TwitchCatalogStoredGrant(generation, state, revision())
-                check(input.read() == -1)
-                grant
-            }
-        } catch (error: TwitchCatalogStoreException) {
-            throw error
-        } catch (_: Exception) {
-            throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD)
-        } finally { bytes.fill(0) }
+            val saved = checkNotNull(info.savedAtMs)
+            val provider = info.providerExpiresAtMs
+            val credentials = TwitchCatalogCredentials(checkNotNull(revealTwitchAccessToken(record)),
+                checkNotNull(revealTwitchRefreshToken(record)), provider?.let { Math.subtractExact(it, saved) })
+            return TwitchCatalogStoredGrant(generation, state, revision(), info.userId, saved, provider, credentials)
+        } catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
     }
 
-    private fun writeUnlocked(grant: TwitchCatalogStoredGrant) {
-        val bytes = try {
-            ByteArrayOutputStream().also { buffer ->
-                DataOutputStream(buffer).use { output ->
-                    output.writeInt(2)
-                    output.writeUTF(instanceId)
-                    output.writeUTF(SMART_TV_TWITCH_CLIENT_ID)
-                    output.writeUTF(TWITCH_CATALOG_SCOPE)
-                    output.writeUTF(grant.generation)
-                    output.writeUTF(grant.state.name)
-                    if (grant.state == TwitchCatalogGrantState.READY) {
-                        val credentials = checkNotNull(grant.credentials)
-                        output.writeUTF(checkNotNull(grant.userId))
-                        output.writeLong(checkNotNull(grant.savedAtMs))
-                        output.writeBoolean(grant.expiresAtMs != null)
-                        grant.expiresAtMs?.let(output::writeLong)
-                        // Former local retention deadline: never written now.
-                        output.writeBoolean(false)
-                        output.writeUTF(credentials.accessToken)
-                        output.writeUTF(credentials.refreshToken)
-                    }
-                }
-            }.toByteArray().also { check(it.size <= PRIVATE_SECRET_LIMIT) }
-        } catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
+    private fun writeUnlocked(record: TwitchGrantRecord) {
+        val bytes = try { twitchGrantToStorageBytes(record) }
+        catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
         try { storage.write(bytes) }
         catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
         finally { bytes.fill(0) }
     }
+
+    // A credential-free marker: a connection attempt, or a pair that must reconnect.
+    private fun reconnectMarker(generation: String): TwitchGrantRecord = try { twitchGrantConnecting(instanceId, generation) }
+    catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
 
     fun beginConnection(): TwitchCatalogConnectionAttempt {
         // A pending failed clear can only be retried, never replaced by Connect.
@@ -245,7 +249,7 @@ internal class TwitchCatalogGrantStore(
         return locked {
             checkPendingClear()
             val generation = UUID.randomUUID().toString()
-            writeUnlocked(TwitchCatalogStoredGrant(generation, TwitchCatalogGrantState.RECONNECT, revision))
+            writeUnlocked(reconnectMarker(generation))
             allowRevision(revision)
             TwitchCatalogConnectionAttempt(generation, revision)
         }
@@ -283,7 +287,8 @@ internal class TwitchCatalogGrantStore(
             }
             // Explicit clearing may replace a corrupt record; implicit reads,
             // validation and refresh never overwrite corruption.
-            writeUnlocked(TwitchCatalogStoredGrant(UUID.randomUUID().toString(), TwitchCatalogGrantState.CLEARED, revision))
+            writeUnlocked(try { twitchGrantCleared(instanceId, UUID.randomUUID().toString()) }
+                catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) })
             if (marker != null) {
                 try {
                     check(marker.delete()); syncClearDirectory(marker)
@@ -299,11 +304,11 @@ internal class TwitchCatalogGrantStore(
         replacement: TwitchCatalogReplacement,
         canCommit: () -> Boolean = { true },
     ): TwitchCatalogStoredGrant? = locked {
-        val previous = readUnlocked() ?: return@locked null
+        val (marker, previous) = readRecordUnlocked() ?: return@locked null
         if (previous.generation != attempt.generation || previous.state != TwitchCatalogGrantState.RECONNECT ||
             !isRevisionCurrent(attempt.revision) || !canCommit()) return@locked null
-        val ready = ready(attempt.generation, attempt.revision, replacement)
-        writeUnlocked(ready)
+        val (record, ready) = ready(marker, null, attempt.revision, replacement)
+        writeUnlocked(record)
         if (!timeCurrent(ready)) expiredAfterWrite(ready, attempt.revision)
         if (!isRevisionCurrent(attempt.revision) || !canCommit()) {
             abandonUnlocked(ready, attempt.revision)
@@ -316,25 +321,35 @@ internal class TwitchCatalogGrantStore(
     private fun timeCurrent(grant: TwitchCatalogStoredGrant, now: Long = wallMs()): Boolean =
         now >= checkNotNull(grant.savedAtMs) && grant.expiresAtMs.let { it == null || now < it }
 
-    private fun ready(generation: String, revision: Long, replacement: TwitchCatalogReplacement): TwitchCatalogStoredGrant {
+    // The ready record completing [from], the connection marker (keeping its
+    // generation, [generation] null) or the refresh marker (a new [generation]).
+    // The core accepts the validated pair under the shared rules.
+    private fun ready(from: TwitchGrantRecord, generation: String?, revision: Long,
+        replacement: TwitchCatalogReplacement): Pair<TwitchGrantRecord, TwitchCatalogStoredGrant> {
         val now = wallMs()
         val saved = replacement.savedAtMs ?: now
         check(saved >= 0)
         val expires = replacement.providerExpiresAtMs ?: replacement.remainingMs?.let { Math.addExact(saved, it) }
         if (now < saved || expires != null && now >= expires) throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
-        return TwitchCatalogStoredGrant(generation, TwitchCatalogGrantState.READY, revision,
-            replacement.validation.userId, saved, expires,
-            TwitchCatalogCredentials(replacement.credentials.accessToken, replacement.credentials.refreshToken,
-                expires?.let { Math.subtractExact(it, saved) }))
+        val record = try {
+            val token = twitchTokenGrant(replacement.credentials.accessToken, replacement.credentials.refreshToken,
+                replacement.credentials.expiresInMs)
+            // Android keeps no login display cache.
+            val validation = TwitchValidation(replacement.validation.userId, null, replacement.validation.expiresInMs)
+            if (generation == null) twitchGrantCompleteConnection(from, token, validation, saved, expires)
+            else twitchGrantCompleteRefresh(from, token, validation, generation, saved, expires)
+        } catch (_: Exception) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE) }
+        val projected = project(record)
+        return record to TwitchCatalogStoredGrant(projected.generation, TwitchCatalogGrantState.READY, revision,
+            projected.userId, saved, expires, projected.credentials)
     }
 
     private fun abandonUnlocked(grant: TwitchCatalogStoredGrant, revision: Long): TwitchCatalogStoredGrant? {
         try {
             val current = readUnlocked()
             if (current?.generation != grant.generation || current.state != TwitchCatalogGrantState.READY) return null
-            val marker = TwitchCatalogStoredGrant(grant.generation, TwitchCatalogGrantState.RECONNECT, revision)
-            writeUnlocked(marker)
-            return marker
+            writeUnlocked(reconnectMarker(grant.generation))
+            return TwitchCatalogStoredGrant(grant.generation, TwitchCatalogGrantState.RECONNECT, revision)
         } catch (error: TwitchCatalogStoreException) {
             invalidate()
             throw error
@@ -352,10 +367,10 @@ internal class TwitchCatalogGrantStore(
         if (previous.generation != grant.generation || !isRevisionCurrent(grant.revision)) return@locked null
         invalidate()
         val revision = revision()
-        val marker = TwitchCatalogStoredGrant(UUID.randomUUID().toString(), TwitchCatalogGrantState.RECONNECT, revision)
-        writeUnlocked(marker)
+        val generation = UUID.randomUUID().toString()
+        writeUnlocked(reconnectMarker(generation))
         allowRevision(revision)
-        marker
+        TwitchCatalogStoredGrant(generation, TwitchCatalogGrantState.RECONNECT, revision)
     }
 
     fun isStoredCurrent(grant: TwitchCatalogStoredGrant): Boolean = locked {
@@ -380,11 +395,12 @@ internal class TwitchCatalogGrantStore(
     // deadline, which every worker admission rereads from durable storage.
     fun tightenProviderExpiry(grant: TwitchCatalogStoredGrant, expiresAtMs: Long,
         canCommit: () -> Boolean = { true }): TwitchCatalogStoredGrant? = locked {
-        val current = readUnlocked() ?: return@locked null
+        val (record, current) = readRecordUnlocked() ?: return@locked null
         if (current.state != TwitchCatalogGrantState.READY || current.generation != grant.generation ||
             !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
         val provider = minOf(current.expiresAtMs ?: Long.MAX_VALUE, expiresAtMs)
-        if (wallMs() < checkNotNull(current.savedAtMs) || wallMs() >= provider)
+        val now = wallMs()
+        if (now < checkNotNull(current.savedAtMs) || now >= provider)
             throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED)
         if (provider == current.expiresAtMs) return@locked current
         val saved = checkNotNull(current.savedAtMs)
@@ -392,7 +408,9 @@ internal class TwitchCatalogGrantStore(
         val tightened = TwitchCatalogStoredGrant(current.generation, current.state, current.revision,
             current.userId, saved, provider,
             TwitchCatalogCredentials(credentials.accessToken, credentials.refreshToken, provider - saved))
-        writeUnlocked(tightened)
+        writeUnlocked(try { twitchGrantTighten(record, expiresAtMs, now) }
+            catch (_: TwitchGrantException.Expiry) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.EXPIRED) }
+            catch (_: Exception) { throw TwitchCatalogAuthException(TwitchCatalogAuthFailure.INVALID_RESPONSE) })
         if (!timeCurrent(tightened)) expiredAfterWrite(tightened, grant.revision)
         if (!isRevisionCurrent(grant.revision) || !canCommit()) {
             abandonUnlocked(tightened, grant.revision)
@@ -408,17 +426,19 @@ internal class TwitchCatalogGrantStore(
         canCommit: () -> Boolean = { true },
         exchange: (TwitchCatalogCredentials) -> TwitchCatalogReplacement,
     ): TwitchCatalogStoredGrant? = locked {
-        val current = readUnlocked() ?: return@locked null
+        val (record, current) = readRecordUnlocked() ?: return@locked null
         if (current.generation != grant.generation || current.state != TwitchCatalogGrantState.READY ||
             !isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
         val credentials = checkNotNull(current.credentials)
-        writeUnlocked(TwitchCatalogStoredGrant(current.generation, TwitchCatalogGrantState.REFRESHING, grant.revision))
+        val marker = try { twitchGrantBeginRefresh(record) }
+        catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) }
+        writeUnlocked(marker)
         if (!isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
         val replacement = exchange(credentials)
         check(replacement.validation.userId == current.userId)
         if (!isRevisionCurrent(grant.revision) || !canCommit()) return@locked null
-        val ready = ready(UUID.randomUUID().toString(), grant.revision, replacement)
-        writeUnlocked(ready)
+        val (refreshed, ready) = ready(marker, UUID.randomUUID().toString(), grant.revision, replacement)
+        writeUnlocked(refreshed)
         if (!timeCurrent(ready)) expiredAfterWrite(ready, grant.revision)
         if (!isRevisionCurrent(grant.revision) || !canCommit()) {
             abandonUnlocked(ready, grant.revision)?.let { throw TwitchCatalogAbandonedGrantException(it) }

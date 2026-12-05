@@ -1,12 +1,17 @@
 package net.fstab.tachiai.provider.abema.account
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import net.fstab.tachiai.model.AbemaGrantRecord
+import net.fstab.tachiai.model.abemaGrantEmpty
+import net.fstab.tachiai.model.abemaGrantFromStorageBytes
+import net.fstab.tachiai.model.abemaGrantInfo
+import net.fstab.tachiai.model.abemaGrantReplace
+import net.fstab.tachiai.model.abemaGrantToStorageBytes
+import net.fstab.tachiai.model.migrateFromAndroidAbemaGrant
+import net.fstab.tachiai.model.revealAbemaBearer
+import net.fstab.tachiai.model.revealAbemaUserId
+import net.fstab.tachiai.platform.storage.ModelDocumentSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
-import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.presentation.validProviderInstanceId
 
 internal interface AbemaAccountStorage : PrivateSecretStore {
@@ -15,7 +20,10 @@ internal interface AbemaAccountStorage : PrivateSecretStore {
     fun finishForget()
 }
 
-internal class AbemaStoredAccount(val grant: AbemaAccountGrant, val acceptedWallMs: Long, val generation: Long) {
+// [model] is the shared-model record this account was read from or written
+// as (#991); a record built elsewhere has none and is never written.
+internal class AbemaStoredAccount(val grant: AbemaAccountGrant, val acceptedWallMs: Long, val generation: Long,
+    internal val model: AbemaGrantRecord? = null) {
     override fun toString() = "AbemaStoredAccount(redacted)"
 }
 internal class AbemaAccountSnapshot(val record: AbemaStoredAccount?, val revision: Long,
@@ -28,7 +36,10 @@ internal enum class AbemaAccountStoreChange { REPLACED, ROLLED_BACK, FORGET, FOR
 
 // One ordinary application process owns account storage. Shared revisions make
 // Forget invalidate all in-memory leases synchronously before worker I/O.
-internal class AbemaAccountGrantStore(private val instanceId: String, private val storage: AbemaAccountStorage) {
+// The record is the shared model's ABEMA grant (#991); a [legacy] Android
+// record is migrated on the first read, its generation kept exactly.
+internal class AbemaAccountGrantStore(private val instanceId: String, private val storage: AbemaAccountStorage,
+    legacy: PrivateSecretStore? = null) {
     // The state monitor protects only scalars. It must never cover storage or
     // owner checks: Forget revocation is available while a disk write is held.
     private class Shared {
@@ -41,6 +52,16 @@ internal class AbemaAccountGrantStore(private val instanceId: String, private va
     private class Rollback(val revision: Long, val forgetGeneration: Long, val mayUnblock: Boolean)
     private class Restoration(val confirmed: Boolean, val fatal: Boolean)
     init { require(validProviderInstanceId(instanceId)) }
+    // Every call holds shared.disk. Decrypted plaintext is zero-filled once parsed.
+    private val slot = ModelDocumentSlot(storage, legacy,
+        { bytes -> try { abemaGrantFromStorageBytes(bytes, instanceId) } finally { bytes.fill(0) } },
+        ::abemaGrantToStorageBytes,
+        { bytes -> try { migrateFromAndroidAbemaGrant(bytes, instanceId) } finally { bytes.fill(0) } },
+        { stored, migrated -> sameCanonical(stored, migrated) })
+    private fun sameCanonical(a: AbemaGrantRecord, b: AbemaGrantRecord): Boolean {
+        val first = abemaGrantToStorageBytes(a); val second = abemaGrantToStorageBytes(b)
+        return try { first.contentEquals(second) } finally { first.fill(0); second.fill(0) }
+    }
     fun revision(): Long = synchronized(shared) {
         if (shared.poisoned) throw AbemaAccountException(AbemaAccountFailure.STORAGE_FAILED)
         shared.revision
@@ -73,29 +94,30 @@ internal class AbemaAccountGrantStore(private val instanceId: String, private va
                 return null
             }
         } catch (error: Throwable) { storageFailed(error); }
-        val bytes = try { storage.read() } catch (error: Throwable) { storageFailed(error) } ?: return null
+        // An unreadable record or legacy record that cannot be migrated is a
+        // storage failure, as before; nothing is reset (#991 Q9).
         try {
-            if (bytes.size > PRIVATE_SECRET_LIMIT) accountRefused()
-            val input = DataInputStream(ByteArrayInputStream(bytes))
-            if (input.readInt() != 1 || input.readUTF() != instanceId) accountRefused()
-            val present = input.readBoolean()
-            val result = if (!present) null else {
-                val id = input.readUTF(); val token = input.readUTF(); val expiry = input.readLong()
-                val accepted = input.readLong(); val generation = input.readLong()
-                if (accepted < 0 || generation < 1) accountRefused()
-                AbemaStoredAccount(AbemaAccountGrant(id, token, expiry), accepted, generation)
-            }
-            if (input.read() != -1) accountRefused()
-            return result
+            val record = slot.read() ?: return null
+            val info = abemaGrantInfo(record)
+            if (!info.connected) return null
+            return AbemaStoredAccount(AbemaAccountGrant(checkNotNull(revealAbemaUserId(record)),
+                checkNotNull(revealAbemaBearer(record)), checkNotNull(info.expiresAtMs)),
+                checkNotNull(info.acceptedAtMs), checkNotNull(info.generation), record)
         } catch (error: Throwable) { storageFailed(error) }
-        finally { bytes.fill(0) }
     }
     fun replaceSnapshot(grant: AbemaAccountGrant, wallMs: Long, expectedRevision: Long,
         onRestored: (AbemaAccountSnapshot) -> Unit = {}, canCommit: () -> Boolean): AbemaAccountSnapshot = synchronized(shared.disk) {
         if (!usable(expectedRevision) || !canCommit() || wallMs < 0 || grant.expiresAtMs <= wallMs) accountRefused()
         val old = readDisk()
         if (!usable(expectedRevision) || (old != null && (wallMs < old.acceptedWallMs || old.generation == Long.MAX_VALUE))) accountRefused()
-        val record = AbemaStoredAccount(grant, wallMs, (old?.generation ?: 0) + 1)
+        // The core accepts the bearer again (its exp claim and subject) and
+        // numbers the generation; it must agree with the grant as decoded.
+        val generation = (old?.generation ?: 0) + 1
+        val model = try { abemaGrantReplace(old?.let { checkNotNull(it.model) } ?: abemaGrantEmpty(instanceId),
+            grant.userId, grant.bearer, wallMs) } catch (_: Exception) { accountRefused() }
+        val info = abemaGrantInfo(model)
+        if (info.expiresAtMs != grant.expiresAtMs || info.acceptedAtMs != wallMs || info.generation != generation) accountRefused()
+        val record = AbemaStoredAccount(grant, wallMs, generation, model)
         val bytes = encode(record)
         try {
             if (!canCommit() || !usable(expectedRevision)) accountRefused()
@@ -226,16 +248,9 @@ internal class AbemaAccountGrantStore(private val instanceId: String, private va
         }
         throw AbemaAccountException(AbemaAccountFailure.STORAGE_FAILED)
     }
-    private fun encode(record: AbemaStoredAccount?): ByteArray {
-        val bytes = ByteArrayOutputStream()
-        DataOutputStream(bytes).use { out ->
-            out.writeInt(1); out.writeUTF(instanceId); out.writeBoolean(record != null)
-            if (record != null) {
-                out.writeUTF(record.grant.userId); out.writeUTF(record.grant.bearer); out.writeLong(record.grant.expiresAtMs)
-                out.writeLong(record.acceptedWallMs); out.writeLong(record.generation)
-            }
-        }
-        return bytes.toByteArray().takeIf { it.size <= PRIVATE_SECRET_LIMIT } ?: accountRefused()
-    }
+    // The shared-model record's canonical plaintext; no account is the empty record.
+    private fun encode(record: AbemaStoredAccount?): ByteArray = try {
+        abemaGrantToStorageBytes(if (record == null) abemaGrantEmpty(instanceId) else checkNotNull(record.model))
+    } catch (_: Exception) { accountRefused() }
     override fun toString() = "AbemaAccountGrantStore(redacted)"
 }

@@ -195,7 +195,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
         fun regular(file: File, writable: Boolean = false): Boolean = file.isFile && file.canRead() &&
             (!writable || file.canWrite()) && !Files.isSymbolicLink(file.toPath())
         val grantLock = File(directory, "twitch-catalog-$instanceId.lock")
-        val grantFile = File(directory, "${twitchCatalogInstanceBindingName(instanceId)}.enc")
+        val grantFile = File(directory, "${modelTwitchGrantBindingName(instanceId)}.enc")
         // Idle-device observation only: refuse observed unfinished AtomicFile
         // state before every read; no claim of a global external-writer lock.
         fun stable() {
@@ -344,8 +344,8 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 feed.resource == source.entry.resource && checkNotNull(resolved.selection.b).resource == feed.resource &&
                 feed.service == PrototypeService.TWITCH && feed.kind ==
                     (if (mode == Mode.REPLAY) PrototypePlaybackKind.REPLAY else PrototypePlaybackKind.LIVE), Failure.SETUP)
-            val grantStore = TwitchCatalogGrantStore(readOnly(AndroidPrivateSecretStore.twitchCatalogInstance(context, instanceId),
-                twitchCatalogInstanceBindingName(instanceId)), instanceId, grantLock)
+            val grantStore = TwitchCatalogGrantStore(readOnly(AndroidPrivateSecretStore.modelTwitchGrant(context, instanceId),
+                modelTwitchGrantBindingName(instanceId), MODEL_DOCUMENT_LIMIT), instanceId, grantLock)
             val grant = grantStore.read() ?: throw Refusal()
             admit(grant.state == TwitchCatalogGrantState.READY && grantStore.isStoredCurrent(grant) &&
                 checkNotNull(grant.savedAtMs) <= beganWall && grant.expiresAtMs.let { it == null || it - beganWall > 90_000 }, Failure.ADMISSION)

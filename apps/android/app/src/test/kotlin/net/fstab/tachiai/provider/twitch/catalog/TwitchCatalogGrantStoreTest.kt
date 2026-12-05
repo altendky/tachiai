@@ -9,10 +9,14 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.model.migrateFromAndroidTwitchGrant
+import net.fstab.tachiai.model.twitchGrantCleared
+import net.fstab.tachiai.model.twitchGrantToStorageBytes
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.RevisionedPrivateSecret
+import net.fstab.tachiai.platform.storage.SealedPrivateSecret
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
@@ -32,36 +36,38 @@ class TwitchCatalogGrantStoreTest {
             if (failWrite) throw IOException("fixture storage failure")
             bytes = plaintext.copyOf(); writes++
         }
+        override fun delete() { bytes = null }
     }
-    // Names each record's revision, as the Android store does (#745), and
-    // counts the reads that would decrypt.
+    // Names each record's revision without decrypting it and decrypts only
+    // when opened, as the Android store does (#745, #771), counting decrypts.
     private class RevisionedMemory : PrivateSecretStore {
         @Volatile var bytes: ByteArray? = null
         @Volatile var failRevision = false
         var decrypts = 0
         override fun read() = readRevisioned().plaintext
-        override fun readRevisioned(): RevisionedPrivateSecret {
-            decrypts++; val value = bytes
-            return RevisionedPrivateSecret(value?.copyOf(), PrivateSecretRevision.of(value))
-        }
-        override fun revision(): PrivateSecretRevision {
+        override fun readRevisioned(): RevisionedPrivateSecret =
+            readSealed().let { RevisionedPrivateSecret(it.open(), it.revision) }
+        override fun readSealed(): SealedPrivateSecret {
             if (failRevision) throw IOException("fixture storage failure")
-            return PrivateSecretRevision.of(bytes)
+            val value = bytes
+            return SealedPrivateSecret(value == null, PrivateSecretRevision.of(value)) { decrypts++; value?.copyOf() }
         }
+        override fun revision(): PrivateSecretRevision = readSealed().revision!!
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
     }
-    private fun clearedRecord(id: String) = ByteArrayOutputStream().also { buffer ->
+    private fun clearedRecord(id: String) = twitchGrantToStorageBytes(twitchGrantCleared(id, UUID.randomUUID().toString()))
+    // A legacy record bound to another client: only its binding header.
+    private fun otherClientRecord(id: String) = ByteArrayOutputStream().also { buffer ->
         DataOutputStream(buffer).use { out ->
-            out.writeInt(2)
-            listOf(id, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE, UUID.randomUUID().toString(), "CLEARED").forEach(out::writeUTF)
+            out.writeInt(1); out.writeUTF(id); out.writeUTF("FixturePriorClient123456789")
         }
     }.toByteArray()
     private fun replacement(token: String = "fixture-access", refresh: String = "fixture-refresh", user: String = "123",
         lifetime: Long = 7_200_000L) = TwitchCatalogReplacement(
         TwitchCatalogCredentials(token, refresh, lifetime),
         TwitchCatalogValidation(user, setOf(TWITCH_CATALOG_SCOPE), lifetime), lifetime)
-    private fun store(memory: PrivateSecretStore, id: String = UUID.randomUUID().toString()) =
-        TwitchCatalogGrantStore(memory, id, wallMs = { 1_000_000L })
+    private fun store(memory: PrivateSecretStore, id: String = UUID.randomUUID().toString(), legacy: PrivateSecretStore? = null) =
+        TwitchCatalogGrantStore(memory, id, wallMs = { 1_000_000L }, legacy = legacy)
     private fun connect(store: TwitchCatalogGrantStore, replacement: TwitchCatalogReplacement = replacement()) =
         store.commitConnection(store.beginConnection(), replacement)!!
 
@@ -81,16 +87,11 @@ class TwitchCatalogGrantStoreTest {
     @Test fun exactInstanceClientScopeVersionAndCompleteCodecAreRequiredWithoutImplicitOverwrite() {
         val memory = Memory(); val id = UUID.randomUUID().toString(); val grantStore = store(memory, id)
         val ready = connect(grantStore); val original = memory.bytes!!.copyOf()
-        fun marker(version: Int = 1, instance: String = id, client: String = SMART_TV_TWITCH_CLIENT_ID,
-            scope: String = TWITCH_CATALOG_SCOPE, generation: String = ready.generation,
-            state: String = "CLEARED") = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(version); listOf(instance, client, scope, generation, state).forEach(out::writeUTF)
-            }
-        }.toByteArray()
+        val text = String(original, Charsets.UTF_8)
+        fun model(from: String, to: String) = text.replace(from, to).also { check(it != text) }.toByteArray()
         val malformed = listOf(byteArrayOf(), byteArrayOf(1), original + 0.toByte(), ByteArray(PRIVATE_SECRET_LIMIT + 1),
-            marker(version = 3), marker(instance = UUID.randomUUID().toString()), marker(client = "unrelated-client"),
-            marker(scope = ""), marker(generation = "../slot"), marker(state = "UNKNOWN"), marker(state = "READY"))
+            model(id, UUID.randomUUID().toString()), model(TWITCH_CATALOG_SCOPE, "other:scope"),
+            model(ready.generation, "../slot"), model("\"state\":\"ready\"", "\"state\":\"Ready\""))
         malformed.forEach { bytes ->
             memory.bytes = bytes.copyOf(); val writes = memory.writes
             val error = assertThrows(TwitchCatalogStoreException::class.java) { grantStore.read() }
@@ -99,6 +100,32 @@ class TwitchCatalogGrantStoreTest {
         }
         grantStore.forget() // Explicit user intent can clear an unreadable record.
         assertEquals(TwitchCatalogGrantState.CLEARED, grantStore.read()!!.state)
+    }
+
+    // A legacy record that cannot be migrated stays untouched and the read
+    // fails; nothing is written (#991 Q9).
+    @Test fun unmigratableLegacyRecordsAreInvalidAndUntouched() {
+        val id = UUID.randomUUID().toString()
+        fun marker(version: Int = 1, instance: String = id, client: String = SMART_TV_TWITCH_CLIENT_ID,
+            scope: String = TWITCH_CATALOG_SCOPE, generation: String = UUID.randomUUID().toString(),
+            state: String = "CLEARED") = ByteArrayOutputStream().also { buffer ->
+            DataOutputStream(buffer).use { out ->
+                out.writeInt(version); listOf(instance, client, scope, generation, state).forEach(out::writeUTF)
+            }
+        }.toByteArray()
+        val malformed = listOf(byteArrayOf(), byteArrayOf(1), marker() + 0.toByte(), ByteArray(PRIVATE_SECRET_LIMIT + 1),
+            marker(version = 3), marker(instance = UUID.randomUUID().toString()), marker(client = "unrelated-client"),
+            marker(scope = ""), marker(generation = "../slot"), marker(state = "UNKNOWN"), marker(state = "READY"))
+        malformed.forEach { bytes ->
+            val memory = Memory(); val legacy = Memory().apply { this.bytes = bytes.copyOf() }
+            val grantStore = store(memory, id, legacy)
+            val error = assertThrows(TwitchCatalogStoreException::class.java) { grantStore.read() }
+            assertEquals(TwitchCatalogStoreFailure.INVALID_RECORD, error.failure)
+            assertArrayEquals(bytes, legacy.bytes); assertNull(memory.bytes); assertEquals(0, memory.writes)
+            grantStore.forget() // Explicit user intent can clear an unreadable record.
+            assertEquals(TwitchCatalogGrantState.CLEARED, grantStore.read()!!.state)
+            assertNull(legacy.bytes)
+        }
     }
 
     @Test fun boundedMaximumPairRoundTripsWithoutPersistingTransientLogin() {
@@ -112,8 +139,8 @@ class TwitchCatalogGrantStoreTest {
         assertThrows(IllegalArgumentException::class.java) { TwitchCatalogCredentials("a".repeat(2049), "r", 1000L) }
     }
 
-    @Test fun versionOnePositiveRecordRemainsProviderBoundAndReadOnly() {
-        val memory = Memory(); val id = UUID.randomUUID().toString(); val generation = UUID.randomUUID().toString()
+    @Test fun versionOnePositiveRecordMigratesProviderBoundWithItsGeneration() {
+        val memory = Memory(); val legacy = Memory(); val id = UUID.randomUUID().toString(); val generation = UUID.randomUUID().toString()
         val original = ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { out ->
                 out.writeInt(1)
@@ -122,11 +149,15 @@ class TwitchCatalogGrantStoreTest {
                 out.writeUTF("legacy-access"); out.writeUTF("legacy-refresh")
             }
         }.toByteArray()
-        memory.bytes = original.copyOf()
-        val grant = store(memory, id).read()!!
+        legacy.bytes = original.copyOf()
+        val grant = store(memory, id, legacy).read()!!
         assertEquals(1_100_000L, grant.providerExpiresAtMs); assertEquals(grant.providerExpiresAtMs, grant.expiresAtMs)
         assertEquals(100_000L, grant.credentials!!.expiresInMs)
-        assertEquals(0, memory.writes); assertArrayEquals(original, memory.bytes)
+        assertEquals(generation, grant.generation); assertEquals("123", grant.userId)
+        assertEquals("legacy-access", grant.credentials.accessToken); assertEquals("legacy-refresh", grant.credentials.refreshToken)
+        assertEquals(1, memory.writes); assertNull(legacy.bytes)
+        val migrated = memory.bytes!!.copyOf()
+        assertEquals(generation, store(memory, id).read()!!.generation); assertArrayEquals(migrated, memory.bytes)
     }
 
     private fun unbounded(token: String = "fixture-access", refresh: String = "fixture-refresh", savedAtMs: Long? = null) =
@@ -187,13 +218,14 @@ class TwitchCatalogGrantStoreTest {
     }
 
     @Test fun versionTwoRejectsNonpositiveProviderBoundsWithoutImplicitWrite() {
-        val memory = Memory(); val id = UUID.randomUUID().toString(); val grantStore = store(memory, id)
+        val memory = Memory(); val legacy = Memory(); val id = UUID.randomUUID().toString()
+        val grantStore = store(memory, id, legacy)
         listOf(encodedVersionTwo(id, 0L, null), encodedVersionTwo(id, -1L, 1_100_000L),
             encodedVersionTwo(id, 1_000_000L, null)).forEach { original ->
-            memory.bytes = original.copyOf()
+            legacy.bytes = original.copyOf()
             val failure = assertThrows(TwitchCatalogStoreException::class.java) { grantStore.read() }
             assertEquals(TwitchCatalogStoreFailure.INVALID_RECORD, failure.failure)
-            assertArrayEquals(original, memory.bytes); assertEquals(0, memory.writes)
+            assertArrayEquals(original, legacy.bytes); assertEquals(0, memory.writes)
         }
     }
 
@@ -201,21 +233,23 @@ class TwitchCatalogGrantStoreTest {
     // deadline. It is ignored: such a grant stays usable long after it passes,
     // without any implicit rewrite, until Twitch itself rejects the pair.
     @Test fun formerLocalRetentionDeadlineNoLongerBoundsExistingRecords() {
-        val memory = Memory(); val id = UUID.randomUUID().toString(); val week = 7L * 24 * 60 * 60 * 1000
+        val id = UUID.randomUUID().toString(); val week = 7L * 24 * 60 * 60 * 1000
         var wall = 1_000_000L + 2 * week
-        val grantStore = TwitchCatalogGrantStore(memory, id, wallMs = { wall })
+        var grantStore: TwitchCatalogGrantStore? = null
         listOf(null to null, null to 1_000_000L + week, 1_000_000L + 2 * week + 60_000 to 1_000_000L + week).forEach { (provider, local) ->
-            val original = encodedVersionTwo(id, provider, local)
-            memory.bytes = original.copyOf(); val writes = memory.writes
-            val grant = grantStore.read()!!
+            val memory = Memory(); val legacy = Memory().apply { bytes = encodedVersionTwo(id, provider, local) }
+            val migrating = TwitchCatalogGrantStore(memory, id, wallMs = { wall }, legacy = legacy)
+            val grant = migrating.read()!!
             assertEquals(TwitchCatalogGrantState.READY, grant.state)
             assertEquals(provider, grant.expiresAtMs)
-            assertTrue(grantStore.isStoredCurrent(grant))
-            assertArrayEquals(original, memory.bytes); assertEquals(writes, memory.writes)
+            assertTrue(migrating.isStoredCurrent(grant))
+            assertNull(legacy.bytes); assertEquals(1, memory.writes)
+            assertFalse(String(memory.bytes!!, Charsets.UTF_8).contains((1_000_000L + week).toString()))
+            grantStore = migrating
         }
         wall += 60_000
-        val bounded = grantStore.read()!!
-        assertFalse(grantStore.isStoredCurrent(bounded)); assertTrue(grantStore.isStoredPairCurrent(bounded))
+        val bounded = grantStore!!.read()!!
+        assertFalse(grantStore!!.isStoredCurrent(bounded)); assertTrue(grantStore!!.isStoredPairCurrent(bounded))
     }
 
     private fun encodedVersionTwo(id: String, provider: Long?, local: Long?) = ByteArrayOutputStream().also { buffer ->
@@ -258,18 +292,20 @@ class TwitchCatalogGrantStoreTest {
     }
 
     @Test fun differentValidClientRequiresExplicitReconnectBeforeAnyCredentialsAreReadOrRecordIsChanged() {
-        val memory = Memory(); val id = UUID.randomUUID().toString(); val grantStore = store(memory, id)
+        val memory = Memory(); val legacy = Memory(); val id = UUID.randomUUID().toString()
+        val grantStore = store(memory, id, legacy)
         // Only the binding header is present: the different client's token
         // schema is never read or accepted as this connection's credentials.
-        val previous = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(1); out.writeUTF(id); out.writeUTF("FixturePriorClient123456789")
-            }
-        }.toByteArray()
-        memory.bytes = previous.copyOf()
+        // It migrates as its own outcome, still bound to that client.
+        legacy.bytes = otherClientRecord(id)
         val error = assertThrows(TwitchCatalogStoreException::class.java) { grantStore.read() }
         assertEquals(TwitchCatalogStoreFailure.CLIENT_MISMATCH, error.failure)
-        assertEquals(0, memory.writes); assertArrayEquals(previous, memory.bytes)
+        assertNull(legacy.bytes); assertEquals(1, memory.writes)
+        val migrated = memory.bytes!!.copyOf()
+        assertTrue(String(migrated, Charsets.UTF_8).contains("FixturePriorClient123456789"))
+        assertEquals(TwitchCatalogStoreFailure.CLIENT_MISMATCH,
+            assertThrows(TwitchCatalogStoreException::class.java) { grantStore.read() }.failure)
+        assertEquals(1, memory.writes); assertArrayEquals(migrated, memory.bytes)
         val connected = connect(grantStore)
         assertEquals(TwitchCatalogGrantState.READY, grantStore.read()!!.state)
         assertEquals(connected.generation, grantStore.read()!!.generation)
@@ -280,11 +316,7 @@ class TwitchCatalogGrantStoreTest {
     @Test fun explicitForgetCanReplaceDifferentClientEvenWithLastObservedGeneration() {
         val memory = Memory(); val id = UUID.randomUUID().toString(); val grantStore = store(memory, id)
         val old = connect(grantStore)
-        memory.bytes = ByteArrayOutputStream().also { buffer ->
-            DataOutputStream(buffer).use { out ->
-                out.writeInt(1); out.writeUTF(id); out.writeUTF("FixturePriorClient123456789")
-            }
-        }.toByteArray()
+        memory.bytes = twitchGrantToStorageBytes(migrateFromAndroidTwitchGrant(otherClientRecord(id), id))
         val revision = grantStore.invalidate()
         assertTrue(grantStore.forget(revision, old.generation))
         assertEquals(TwitchCatalogGrantState.CLEARED, grantStore.read()!!.state)

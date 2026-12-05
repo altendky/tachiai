@@ -812,6 +812,45 @@ test('Retry restores a failed feed\'s position after the replacement player\'s o
   expect(await page.evaluate(() => window.pair.observe().feeds.A!.positionMs!)).toBeGreaterThan(failedAtMs - 1000);
 });
 
+test('a Retry is not held by a Timing adjustment or a quality save, and replacing a held feed ends the adjustment', async ({ page }) => {
+  await watch(page);
+  await playing(page);
+  // The adjustment's seeks settle only when feed A's player is replaced.
+  const started = await page.evaluate(() => {
+    const a = window.pair.slots.A.current as any, b = window.pair.slots.B.current as any, dispose = a.dispose.bind(a);
+    const waiters: Array<() => void> = [];
+    a.seekRelative = () => new Promise(resolve => waiters.push(() => resolve('cancelled')));
+    b.seekRelative = () => new Promise(resolve => waiters.push(() => resolve('completed')));
+    a.dispose = () => { for (const wake of waiters) wake(); return dispose(); };
+    (window as any).advance = window.pair.advance('A', 1000);
+    return window.pair.observe().busy;
+  });
+  expect(started).toBe(true);
+  // Feed A fails while both feeds are held; its Retry runs at once.
+  await page.evaluate(() => (window.pair.slots.A.current as any).player.dispatchEvent({ type: 'error' }));
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.state)).toBe('failed');
+  await expect(page.locator('#retry-A')).toBeEnabled();
+  const result = await page.evaluate(async () => ({ retry: await window.pair.retry('A'), advance: await (window as any).advance }));
+  expect(result).toEqual({ retry: 'completed', advance: 'cancelled' });
+  // The adjustment's hold is released and the pair plays on as requested.
+  const after = await page.evaluate(() => window.pair.observe());
+  expect(after.busy).toBe(false);
+  expect(after.desiredPlaying).toBe(true);
+  expect(after.adjustmentValid).toBe(false);
+  await playing(page);
+  // A quality save in progress does not hold a Retry either.
+  await page.evaluate(() => {
+    const store = (window.pair as any).store;
+    store.save = () => new Promise(() => {});
+    void window.pair.saveQualityDefault('A', 'video');
+    (window.pair.slots.A.current as any).player.dispatchEvent({ type: 'error' });
+  });
+  await expect.poll(() => page.evaluate(() => window.pair.observe().feeds.A?.state)).toBe('failed');
+  expect(await page.evaluate(() => window.pair.observe().savingQuality)).toBe(true);
+  expect(await page.evaluate(() => window.pair.retry('A'))).toBe('completed');
+  await playing(page);
+});
+
 test('common Back order and idle visibility do not change playback', async ({ page }) => {
   await watch(page);
   await playing(page);

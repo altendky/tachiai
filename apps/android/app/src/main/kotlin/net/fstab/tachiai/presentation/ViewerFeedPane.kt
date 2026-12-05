@@ -59,7 +59,6 @@ internal fun viewerFeedPane(
         },
         canRetry = canRetry,
         retrying = retrying,
-        held = false,
         recovery = FeedPaneRecovery(
             attempt = recovery.attemptCount.takeIf { recovery.automaticAttemptActive },
             pending = recovery.pending != null,

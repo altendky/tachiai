@@ -47,9 +47,6 @@ pub struct FeedPaneInput {
     pub can_retry: bool,
     /// A retry of this feed runs.
     pub retrying: bool,
-    /// Another viewer action refuses retries for now, so a failure's action
-    /// shows disabled.
-    pub held: bool,
     pub recovery: FeedPaneRecovery,
     /// The feed's failure, while it stands.
     pub failure: Option<FeedFailure>,
@@ -244,7 +241,7 @@ fn pane_action(input: &FeedPaneInput) -> Option<FeedPaneAction> {
     if let Some(action) = recovery {
         return Some(FeedPaneAction {
             label: FeedPaneActionLabel::Recovery { action },
-            enabled: !input.retrying && !input.held,
+            enabled: !input.retrying,
         });
     }
     input.retrying.then_some(retrying)

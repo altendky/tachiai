@@ -16,8 +16,6 @@ export interface FeedPaneRoute { notice: RouteNotice | null; moving: boolean; re
 export interface FeedPaneInput {
   // The feed's media is ready, its attempt failed, or a fresh attempt runs.
   ready: boolean; failed: boolean; retrying: boolean;
-  // Another viewer action refuses retries for now.
-  busy: boolean;
   failure?: FeedFailure;
   waiting?: FeedPaneWaiting;
   notAiringCheckedAt?: number;
@@ -38,7 +36,7 @@ export function feedPane(core: FeedPaneCore, input: FeedPaneInput, nowEpochMs: n
     routeNotice: input.route?.notice ?? null, routeMoving: input.route?.moving ?? false, accountCheck: null,
     waiting: waiting ? core.feedWaitingMessage(waiting.kind, waiting.startEpochMs ?? null, waiting.lastCheckedEpochMs ?? null, nowEpochMs,
       program ? { startEpochMs: program.startEpochMs, endEpochMs: program.endEpochMs, now: program.now } : null, waiting.notOpen) : null,
-    canRetry: true, retrying: input.retrying, held: input.busy, recovery: input.route?.recovery ?? NO_RECOVERY,
+    canRetry: true, retrying: input.retrying, recovery: input.route?.recovery ?? NO_RECOVERY,
     // A retry replaces the failed attempt, whose failure Android clears as
     // the retry creates the feed.
     failure: input.failed && !input.retrying ? input.failure ?? feedFailure('playerFailed') : null,

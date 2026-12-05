@@ -330,8 +330,9 @@ export class RouteManager {
     const entry = [...this.saved.values()].find(value => value.key === key);
     if (!entry || !this.offered.includes(entry.kind) || this.closing) return undefined;
     const transport: Transport = { key, kind: entry.kind, configuration: entry.configuration, state: 'starting',
-      // Attempts still running count against the failed transport they used.
-      held: current?.held ?? false, attempts: 0, started: Promise.resolve(false) };
+      // Attempts still running count against the failed transport they used;
+      // a playback route stays playback's when its failed sidecar is replaced.
+      held: current?.held ?? false, playback: current?.playback, attempts: 0, started: Promise.resolve(false) };
     this.transports.set(key, transport);
     const previous = this.stops.get(key) ?? Promise.resolve();
     transport.started = previous.then(() => this.serial(() => this.launch(transport)));
@@ -853,7 +854,12 @@ export class RouteManager {
   // Runs on every route state change, until the returned function is called.
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
 
-  get active(): boolean { return !!this.dispatcher || [...this.transports.values()].some(transport => transport.process && !transport.process.exited); }
+  // Whether any route process runs, including a released sidecar still
+  // stopping, so quitting stops them all first.
+  get active(): boolean {
+    return !!this.dispatcher || [...this.transports.values(), ...this.stoppingTransports]
+      .some(transport => transport.process && !transport.process.exited);
+  }
 
   async stopAll(): Promise<void> {
     this.closing = true;

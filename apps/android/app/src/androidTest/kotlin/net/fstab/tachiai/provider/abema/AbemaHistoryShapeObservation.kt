@@ -47,7 +47,7 @@ internal class AbemaHistoryShapeObservation(context: Context, instanceId: String
     private fun proof(resource: AutoCloseable) = CloseProof(resource).also { proofs.add(it) }
 
     private val binding = AbemaCollectionAccountBinding(
-        store = AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(context, instanceId)),
+        store = androidAbemaAccountGrantStore(context, instanceId),
         instanceId = instanceId, ownerProof = owner.proof(), sameOwner = ::currentOwner,
         canRemainActive = ::locallyActive,
         prepareValidationFactory = { gate, foreground ->

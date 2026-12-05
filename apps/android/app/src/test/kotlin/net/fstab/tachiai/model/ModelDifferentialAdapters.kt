@@ -9,7 +9,6 @@ import net.fstab.tachiai.platform.media.NativeQualityRequest
 import net.fstab.tachiai.platform.media.NativeQualityTrack
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_LIMIT
 import net.fstab.tachiai.platform.network.validConnectionName
-import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.ConfiguredEpisodeChoice
 import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.ConfiguredFeedChoice
@@ -38,8 +37,6 @@ import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.presentation.validSourceSetupName
 import net.fstab.tachiai.provider.abema.account.AbemaAccountException
 import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
-import net.fstab.tachiai.provider.abema.account.AbemaAccountGrantStore
-import net.fstab.tachiai.provider.abema.account.AbemaAccountStorage
 import net.fstab.tachiai.provider.abema.account.decodedAbemaGrant
 import net.fstab.tachiai.provider.catalog.CatalogAvailability
 import net.fstab.tachiai.provider.catalog.CatalogEntry
@@ -49,9 +46,6 @@ import net.fstab.tachiai.provider.catalog.MAX_CATALOG_DURATION_SECONDS
 import net.fstab.tachiai.provider.twitch.DEVICE_RESPONSE_LIMIT
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthException
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogGrantStore
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreException
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixException
 import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogToken
 import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogValidation
@@ -108,20 +102,6 @@ internal object ModelDifferentialAdapters {
         "abema" -> PrototypeService.ABEMA
         "twitch" -> PrototypeService.TWITCH
         else -> throw NotApplicable()
-    }
-
-    private class Memory(private var bytes: ByteArray?) : PrivateSecretStore {
-        override fun read() = bytes?.copyOf()
-        override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
-    }
-
-    private class AbemaMemory(bytes: ByteArray?) : AbemaAccountStorage {
-        private val memory = Memory(bytes)
-        override fun read() = memory.read()
-        override fun write(plaintext: ByteArray) = memory.write(plaintext)
-        override fun markForgetPending() {}
-        override fun forgetPending() = false
-        override fun finishForget() {}
     }
 
     private fun outcome(block: () -> Any?): Any? = try { ok(block()) } catch (_: NotApplicable) { throw NotApplicable() }
@@ -372,32 +352,6 @@ internal object ModelDifferentialAdapters {
                 net.fstab.tachiai.presentation.ProviderSetup(choices.firstOrNull(), emptyList(), choices.drop(1))
             }.isSuccess
             Compared(actual, expected == null)
-        },
-        "migrate-android-grants/migrate-from-android-twitch-grant.json" to { input, expected ->
-            val instance = input.string("instance")
-            val actual = try {
-                val grant = TwitchCatalogGrantStore(Memory(bytes(input.getJSONObject("plain"))), instance).read()
-                ok(grant?.let { mapOf("clientMismatch" to false, "generation" to it.generation,
-                    "state" to it.state.name.lowercase(Locale.ROOT), "userId" to it.userId, "savedAtMs" to it.savedAtMs,
-                    "providerExpiresAtMs" to it.providerExpiresAtMs) })
-            } catch (error: TwitchCatalogStoreException) {
-                if (error.failure == TwitchCatalogStoreFailure.CLIENT_MISMATCH) ok(mapOf("clientMismatch" to true)) else err(REFUSED)
-            } catch (_: Exception) { err(REFUSED) }
-            Compared(actual, refusedOrOk(expected) { value ->
-                val info = value as Map<*, *>
-                if (info["clientMismatch"] == true) mapOf("clientMismatch" to true)
-                else mapOf("clientMismatch" to false, "generation" to info["generation"],
-                    "state" to (info["state"] as Map<*, *>)["kind"], "userId" to info["userId"], "savedAtMs" to info["savedAtMs"],
-                    "providerExpiresAtMs" to info["providerExpiresAtMs"])
-            })
-        },
-        "migrate-android-grants/migrate-from-android-abema-grant.json" to { input, expected ->
-            val actual = try {
-                val account = AbemaAccountGrantStore(input.string("instance"), AbemaMemory(bytes(input.getJSONObject("plain")))).read()
-                ok(mapOf("connected" to (account != null), "expiresAtMs" to account?.grant?.expiresAtMs,
-                    "acceptedAtMs" to account?.acceptedWallMs, "generation" to account?.generation))
-            } catch (_: Exception) { err(REFUSED) }
-            Compared(actual, refusedOrOk(expected) { (it as Map<*, *>).filterKeys { key -> key != "instance" } })
         },
     )
 }

@@ -12,7 +12,6 @@ migrate-android-keys/migrate-from-android-replay-positions.json	position beyond 
 migrate-android-keys/migrate-from-android-replay-positions.json	negative position	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
 migrate-android-keys/migrate-from-android-replay-positions.json	duplicate key	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
 migrate-android-keys/migrate-from-android-replay-positions.json	201 entries	Android reads an unreadable replay record as empty; the helper reports the error (design: replay positions)
-migrate-android-routes/migrate-from-android-route-inventory.json	lone surrogate in a name	Risk 'Text conversions'/drift 3: Java readUTF keeps a lone surrogate and Android's name rule allows it; the shared decoder refuses it, so the record stays legacy
 quality/quality-preference-problem.json	unsupported codec kept	M6: a well-formed unknown codec is kept as unsupported; Android has only its closed codec set (OTHER is refused)
 text-settings/source-language-from-tag.json	region subtag	Design (text settings): other well-formed BCP 47 tags are unsupported and preserved; Android stores only its offered languages
 text-settings/source-language-from-tag.json	three-letter	Design (text settings): other well-formed tags are unsupported and preserved; Android stores only its offered languages

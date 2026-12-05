@@ -19,7 +19,8 @@ internal class ConnectionProfile private constructor(
     internal val protocol: RouteProtocol,
     val endpoint: String,
     internal val configuration: String,
-    private val route: ParsedRoute?,
+    // The model's parsed route; null only for test fixtures.
+    internal val route: ParsedRoute?,
     private val info: ParsedRouteInfo?,
 ) {
     private constructor(protocol: RouteProtocol, route: ParsedRoute, info: ParsedRouteInfo) :

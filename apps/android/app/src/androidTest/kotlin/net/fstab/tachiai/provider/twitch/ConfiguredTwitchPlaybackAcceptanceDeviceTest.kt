@@ -238,7 +238,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
         fun readOwner(): TwitchCatalogRouteOwner {
             stable()
             return readTwitchCatalogRouteOwner(instanceId, ::instances) { id ->
-                ConnectionProfileStore(slot(PrivateAuthorizationSlot.CONNECTION_PROFILES), optionalLock("connection-profiles.lock")).selected(id)
+                ConnectionProfileStore(slot(PrivateAuthorizationSlot.MODEL_ROUTE_INVENTORY), optionalLock("connection-profiles.lock")).selected(id)
             }
         }
         fun sources(instance: ProviderInstance): List<ConfiguredSource> {

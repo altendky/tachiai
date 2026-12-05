@@ -175,7 +175,7 @@ class AbemaAccountProfileObservationDeviceTest {
                 ProviderInstanceStore(slot(PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY), existingLock("provider-instances.lock"))
                     .read { error("Observation requires an existing registry") }
             }, { id ->
-                ConnectionProfileStore(slot(PrivateAuthorizationSlot.CONNECTION_PROFILES), existingLock("connection-profiles.lock"))
+                ConnectionProfileStore(slot(PrivateAuthorizationSlot.MODEL_ROUTE_INVENTORY), existingLock("connection-profiles.lock"))
                     .selected(id)
             })
             fun sameOwner() = captured?.sameOwnership(readOwner()) == true

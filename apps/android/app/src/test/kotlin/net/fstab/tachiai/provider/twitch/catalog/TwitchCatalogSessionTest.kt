@@ -49,12 +49,15 @@ class TwitchCatalogSessionTest {
         val closes = AtomicInteger()
         var validate: (String) -> DeviceAuthResponse = { DeviceAuthResponse(500, emptyMap()) }
         var refresh: (String) -> DeviceAuthResponse = { error("Unexpected refresh") }
+        val revoked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var revoke: (String) -> DeviceAuthResponse = { DeviceAuthResponse(200, emptyMap()) }
         var onClose: () -> Unit = {}
         fun transport() = object : TwitchCatalogTransport {
             override fun device(): DeviceAuthResponse = error("Session must not request a device code")
             override fun poll(deviceCode: String): DeviceAuthResponse = error("Session must not poll a device code")
             override fun validate(accessToken: String): DeviceAuthResponse { validations.incrementAndGet(); return this@Requests.validate(accessToken) }
             override fun refresh(refreshToken: String): DeviceAuthResponse { refreshes.incrementAndGet(); return this@Requests.refresh(refreshToken) }
+            override fun revoke(accessToken: String): DeviceAuthResponse { revoked.add(accessToken); return this@Requests.revoke(accessToken) }
             override fun close() { closes.incrementAndGet(); onClose() }
         }
     }
@@ -1149,5 +1152,58 @@ class TwitchCatalogSessionTest {
                 assertEquals(TwitchCatalogSessionState.CONNECTED, session.validate(force = true).summary.state)
             }
         }
+    }
+
+    // Decision Q4: the stored record keeps no access token after its revoke attempt.
+    private fun Fixture.holds(token: String) = memory.bytes?.toString(Charsets.UTF_8)?.contains(token) == true
+
+    @Test fun successfulRefreshRevokesTheOldAccessTokenAndKeepsNoCopy() {
+        val fixture = Fixture(); fixture.connect(); val session = fixture.session()
+        fixture.requests.validate = { value -> if (value == "initial-access") DeviceAuthResponse(401, emptyMap()) else validation() }
+        fixture.requests.refresh = { value ->
+            // The marker written before the request keeps the old access token only for revocation.
+            assertTrue(fixture.holds("initial-access")); assertFalse(fixture.holds("initial-refresh")); token()
+        }
+        assertEquals(TwitchCatalogSessionState.CONNECTED, session.validate().summary.state)
+        assertEquals(listOf("initial-access"), fixture.requests.revoked.toList())
+        assertFalse(fixture.holds("initial-access")); assertTrue(fixture.holds("rotated-access"))
+    }
+
+    @Test fun reconnectRevokesTheReplacedAccessTokenAndForgetRevokesEvenWhenTwitchRefuses() {
+        val fixture = Fixture(); fixture.connect()
+        fixture.session().use { session ->
+            session.beginConnection()
+            assertEquals(listOf("initial-access"), fixture.requests.revoked.toList())
+            assertFalse(fixture.holds("initial-access"))
+        }
+        val other = Fixture(); other.connect()
+        other.requests.revoke = { throw IOException("fixture revoke failure") }
+        other.session().use { session ->
+            session.invalidate()
+            assertEquals(TwitchCatalogSessionState.MISSING, session.forget().summary.state)
+        }
+        assertEquals(listOf("initial-access"), other.requests.revoked.toList())
+        assertFalse(other.holds("initial-access")); assertEquals(TwitchCatalogGrantState.CLEARED, other.store.read()!!.state)
+    }
+
+    @Test fun lostRefreshKeepsTheOldAccessTokenOnlyUntilForgetRevokesIt() {
+        val fixture = Fixture(); fixture.connect(); val session = fixture.session()
+        fixture.requests.validate = { DeviceAuthResponse(401, emptyMap()) }
+        fixture.requests.refresh = { throw IOException("fixture lost consumed response") }
+        assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, session.validate().summary.state)
+        assertTrue(fixture.requests.revoked.isEmpty()); assertTrue(fixture.holds("initial-access"))
+        assertNull(fixture.session().validate().lease) // Kept only for revocation, never for requests.
+        session.invalidate()
+        assertEquals(TwitchCatalogSessionState.MISSING, session.forget().summary.state)
+        assertEquals(listOf("initial-access"), fixture.requests.revoked.toList())
+        assertFalse(fixture.holds("initial-access"))
+    }
+
+    @Test fun localClearingWithoutATransportStillDropsTheAccessToken() {
+        val fixture = Fixture(); fixture.connect()
+        TwitchCatalogSession(fixture.store, { error("Local clearing cannot open a transport") }).use { session ->
+            assertEquals(TwitchCatalogSessionState.MISSING, session.forget().summary.state)
+        }
+        assertFalse(fixture.holds("initial-access")); assertEquals(TwitchCatalogGrantState.CLEARED, fixture.store.read()!!.state)
     }
 }

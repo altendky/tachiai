@@ -216,13 +216,37 @@ internal class TwitchCatalogSession(
             TwitchCatalogGrantState.RECONNECT, TwitchCatalogGrantState.REFRESHING -> TwitchCatalogSessionState.RECONNECT_REQUIRED
         })
 
+    // Decision Q4: Twitch is asked to revoke the access token a transition
+    // left awaiting revocation, and the local copy is then cleared whether or
+    // not it confirmed. [bestEffort] does not fail the action on a record that
+    // cannot be read. Before Reconnect it attempts one an earlier transition
+    // left, which Reconnect would otherwise replace.
+    private fun revokeRetiring(canRequest: () -> Boolean, bestEffort: Boolean = false) {
+        try {
+            store.revokeRetiring { token ->
+                val transport = transportFactory(canRequest)
+                // Registered so ending the local lease also ends the request.
+                val registered = active.compareAndSet(null, transport)
+                try { transport.revoke(token) }
+                finally {
+                    if (registered) active.compareAndSet(transport, null)
+                    try { transport.close() } catch (error: Throwable) { retainUncertain(transport); throw error }
+                }
+            }
+        } catch (error: TwitchCatalogStoreException) { if (!bestEffort) throw error }
+    }
+
     fun beginConnection(): TwitchCatalogConnectionAttempt = synchronized(operationLock) {
         endLocalLease()
         try {
+            val canRequest = { !closed && foreground }
+            revokeRetiring(canRequest, bestEffort = true)
             store.beginConnection().also {
                 clearRevision = null; clearGeneration = null
                 observedGeneration = it.generation
                 lastSummary = TwitchCatalogSessionSummary(TwitchCatalogSessionState.RECONNECT_REQUIRED)
+                // Reconnect revokes the replaced access token (decision Q4).
+                revokeRetiring(canRequest)
             }
         } catch (error: TwitchCatalogStoreException) {
             storeFailure(error)
@@ -269,8 +293,12 @@ internal class TwitchCatalogSession(
     fun forget(): TwitchCatalogSessionResult {
         endLocalLease()
         return try {
+            // A superseded Forget leaves the newer record exactly as it is.
             if (!store.forget(clearRevision, clearGeneration)) stopped() else {
                 clearRevision = null; clearGeneration = null; observedGeneration = null
+                // Forget revokes the forgotten access token (decision Q4); a
+                // record still holding it has not been forgotten.
+                revokeRetiring({ !closed })
                 result(TwitchCatalogSessionState.MISSING)
             }
         } catch (error: TwitchCatalogStoreException) {
@@ -870,7 +898,13 @@ internal class TwitchCatalogSession(
                 else stopped()
             val connected = connected(replacement, local, validationDeadline, validationStarted,
                 admission = { inBudget() })
-            if (!inBudget()) return expired(replacement)
+            // A successful refresh revokes the old access token (decision Q4),
+            // outside the validation budget and before a reconnect marker
+            // could replace it. A token left by a failed store read awaits
+            // Reconnect or Forget.
+            val budgetMet = inBudget()
+            revokeRetiring({ !closed && foreground }, bestEffort = true)
+            if (!budgetMet) return expired(replacement)
             return connected
         } catch (error: TwitchCatalogStoreException) {
             return storeFailure(error)

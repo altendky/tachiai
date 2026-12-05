@@ -82,6 +82,11 @@ class TwitchCatalogGrantStoreTest {
         val ready = connect(first)
         assertEquals("123", ready.userId); assertTrue(first.isStoredCurrent(ready))
         first.forget()
+        // The forgotten access token stays only until its revoke attempt (Q4).
+        assertTrue(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
+        val attempted = mutableListOf<String>()
+        first.revokeRetiring { attempted += it; throw java.io.IOException("fixture revoke failure") }
+        assertEquals(listOf("fixture-access"), attempted)
         val tombstone = memory.bytes!!.copyOf()
         assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id).read()!!.state)
         assertArrayEquals(tombstone, memory.bytes); assertFalse(first.isStoredCurrent(ready))
@@ -269,9 +274,9 @@ class TwitchCatalogGrantStoreTest {
         }
     }.toByteArray()
 
-    // Forget and instance removal write the cleared record without reading,
-    // so they retire a legacy record no read has migrated since the upgrade,
-    // including one the model cannot migrate (#991).
+    // Forget and instance removal retire a legacy record no read has migrated
+    // since the upgrade, including one the model cannot migrate (#991). A
+    // migratable one is migrated first, so its access token is revoked (Q4).
     @Test fun forgetAndRemovalWithoutAnyReadDeleteTheLegacyRecord() {
         for (remove in listOf(false, true)) for (unmigratable in listOf(false, true)) {
             val memory = Memory(); val id = UUID.randomUUID().toString()
@@ -281,8 +286,9 @@ class TwitchCatalogGrantStoreTest {
                 val forgotten = mutableListOf<Boolean>(); val failures = mutableListOf<Throwable?>()
                 TwitchCatalogInstanceRemoval(id, grantStore, { it.run() }, {}, { forgotten += it }, { failures += it }).remove()
                 assertEquals(listOf(true), forgotten); assertTrue(failures.isEmpty())
-            } else assertTrue(grantStore.forget())
-            assertNull(legacy.bytes); assertEquals(1, memory.writes)
+            } else { assertTrue(grantStore.forget()); grantStore.revokeRetiring { } }
+            // Migration, the cleared record and, after the revoke attempt, the record without its token.
+            assertNull(legacy.bytes); assertEquals(if (unmigratable) 1 else 3, memory.writes)
             assertFalse(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
             assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id).read()!!.state)
         }
@@ -299,7 +305,8 @@ class TwitchCatalogGrantStoreTest {
         assertNotNull(legacy.bytes)
         legacy.failDelete = false
         assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id, legacy).read()!!.state)
-        assertNull(legacy.bytes); assertEquals(1, memory.writes)
+        // The migration and the cleared record; the read writes nothing.
+        assertNull(legacy.bytes); assertEquals(2, memory.writes)
     }
 
     // A document that fails to open (a Keystore or decrypt failure) is a
@@ -392,7 +399,7 @@ class TwitchCatalogGrantStoreTest {
         assertTrue(other.isStoredCurrent(otherReady))
     }
 
-    @Test fun refreshDurablyRemovesBothOldTokensBeforeOneExchangeAndRotatesPairTogether() {
+    @Test fun refreshDurablyRemovesTheOldPairBeforeOneExchangeAndRotatesPairTogether() {
         val memory = Memory(); val grantStore = store(memory); val old = connect(grantStore)
         var calls = 0
         val next = grantStore.refresh(old) { credentials ->
@@ -400,10 +407,16 @@ class TwitchCatalogGrantStoreTest {
             assertEquals("fixture-refresh", credentials.refreshToken)
             val marker = grantStore.read()!!
             assertEquals(TwitchCatalogGrantState.REFRESHING, marker.state); assertNull(marker.credentials)
+            // The old access token stays only for revocation (Q4).
             val encoded = String(memory.bytes!!, Charsets.ISO_8859_1)
-            assertFalse(encoded.contains("fixture-access")); assertFalse(encoded.contains("fixture-refresh"))
+            assertTrue(encoded.contains("fixture-access")); assertFalse(encoded.contains("fixture-refresh"))
             replacement("new-access", "new-refresh")
         }!!
+        val attempted = mutableListOf<String>()
+        grantStore.revokeRetiring { attempted += it }
+        assertEquals(listOf("fixture-access"), attempted)
+        assertFalse(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
+        grantStore.revokeRetiring { error("Nothing awaits revocation") }
         assertEquals(1, calls); assertNotEquals(old.generation, next.generation)
         assertEquals("new-access", next.credentials!!.accessToken); assertEquals("new-refresh", next.credentials.refreshToken)
         assertFalse(grantStore.isStoredCurrent(old)); assertTrue(grantStore.isStoredCurrent(next))

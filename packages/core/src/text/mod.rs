@@ -14,6 +14,7 @@
 
 use crate::export;
 
+mod accounts;
 mod catalog;
 mod feed;
 mod picker;
@@ -21,6 +22,7 @@ mod routes;
 mod timing;
 mod viewer;
 
+pub use accounts::*;
 pub use catalog::*;
 pub use feed::*;
 pub use picker::*;

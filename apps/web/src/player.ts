@@ -92,7 +92,7 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
   private disposal?: Promise<void>;
   private readonly lifetime = new AbortController();
   private formats: PlayheadFormats = { basis: 'last-sdk-buffered-playhead' };
-  private readonly quality = new PlayerQuality();
+  private readonly quality: PlayerQuality;
 
   constructor(
     readonly source: FixtureSource,
@@ -100,6 +100,7 @@ export class BrowserPlayer implements PlayerAdapter, PlayerSession {
     private readonly changed: () => void,
   ) {
     if (source.kind !== 'fixture') throw new Error('Controlled fixture required.');
+    this.quality = new PlayerQuality(core);
     this.video.playsInline = true;
     this.video.muted = true;
     this.video.setAttribute('aria-label', 'Controlled fixture playback');

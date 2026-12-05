@@ -4,15 +4,21 @@ import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.platform.media.NativeQualityRequest
+import net.fstab.tachiai.platform.media.toCore
+import net.fstab.tachiai.core.QualityMessage
+import net.fstab.tachiai.core.QualityReadback
+import net.fstab.tachiai.core.qualityReadback
 
+// A feed's request for one kind; the shared core decides which applies
+// (#991). message is the Quality panel's.
 internal data class ViewerQualityReadback(
     val streamDefault: NativeQualityRequest,
     val feedOverride: NativeQualityRequest?,
     val saving: Boolean = false,
-    val message: String? = null,
+    val message: QualityMessage? = null,
 ) {
+    fun core(kind: NativeQualityKind): QualityReadback = qualityReadback(kind.toCore(), streamDefault.toCore(), feedOverride?.toCore())
     val effective get() = feedOverride ?: streamDefault
-    val scope get() = if (feedOverride == null) "Stream default" else "Feed override (this session)"
 }
 
 // The Activity owns this object for one watch session. Duplicate source keys

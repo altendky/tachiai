@@ -408,7 +408,10 @@ The controlled pair now uses the common More → Quality labels, defaults and
 override/save/reset behavior. Its browser policy delegates to Shaka's configured
 ABR manager after SDK content/support filtering, retaining exact comparable audio
 while video adapts. Android uses Media3 track-selection overrides and bandwidth
-meters. Both distinguish numeric requests from observed formats; browser format
+meters. The shared core resolves the request on both (#991): Android
+passes the selected group's supported tracks within its track-selection
+limits; the browser passes the SDK's tracks that fit its limits, marking those
+outside its audio-first eligible variants as not selectable. Both distinguish numeric requests from observed formats; browser format
 events retain the buffered-playhead qualification above.
 
 Browser fixture defaults use a separate bounded/versioned IndexedDB record with

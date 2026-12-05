@@ -14,7 +14,9 @@
 //
 // Link parsing and route import/restore on web and desktop now call the model
 // itself (through the Node build here), so those adapters check the
-// TypeScript wrappers: their projections, refusals and error mapping.
+// TypeScript wrappers: their projections, refusals and error mapping. The
+// web's setup (registry, stream lists, quality, selection) is the model's
+// setup bundle, so its checks have no adapter here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire, register } from 'node:module';
@@ -31,11 +33,11 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, config, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
-  pairStore] = await Promise.all([web('app-public-links'), web('app-config'), web('quality'),
+const [links, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore, routeStore,
+  pairStore] = await Promise.all([web('app-public-links'), web('quality'),
   web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
   desktop('abema-account-policy'), desktop('abema-account-store'), desktop('route-store'), desktop('pair-offset-store')]);
-const [qualityStore, picker] = await Promise.all([web('app-quality-store'), web('app-picker')]);
+const picker = await web('app-picker');
 // The web's Twitch account and picker take their rules from the shared core
 // (#991); under Node they are given the core's Node module instead of
 // fetching the browser one.
@@ -79,8 +81,6 @@ const modelChoice = choice => choice ? { stream: choice.itemId, instance: choice
   collection: webResource(choice.episode.collection), episode: webResource(choice.episode.episode), title: choice.episode.title } : null } : null;
 const plainChoice = choice => choice ? { stream: choice.stream, instance: choice.instance, episode: choice.episode ? {
   collection: plainResource(choice.episode.collection), episode: plainResource(choice.episode.episode), title: choice.episode.title } : null } : null;
-const accepted = work => { try { work(); return true; } catch { return false; } };
-const validConfig = (providers, assignments = { A: null, B: null }) => accepted(() => config.validateAppConfig({ schema: 1, providers, assignments }));
 const sideOf = slot => (slot === 'a' ? 'A' : 'B');
 
 // The web's playback kind for a pair-offset feed (W/app-playback.ts:166):
@@ -94,36 +94,6 @@ const plainEncryption = { available: async () => true, encrypt: async value => B
 function withDirectory(work) {
   const directory = mkdtempSync(join(tmpdir(), 'tachiai-model-differential-'));
   return Promise.resolve().then(() => work(directory)).finally(() => rmSync(directory, { recursive: true, force: true }));
-}
-
-// Just enough IndexedDB for a store that reads one record in one
-// transaction; a BroadcastChannel would keep Node running, so the store's
-// optional channel is refused while it is constructed.
-async function withFakeIndexedDb(value, work) {
-  const later = callback => setImmediate(callback);
-  const database = {
-    objectStoreNames: { length: 1, contains: () => true },
-    close() {},
-    transaction() {
-      const transaction = {
-        abort() { transaction.aborted = true; later(() => transaction.onabort?.()); },
-        objectStore: () => ({
-          get() {
-            const request = {};
-            later(() => { request.result = structuredClone(value); request.onsuccess?.(); if (!transaction.aborted) later(() => transaction.oncomplete?.()); });
-            return request;
-          },
-          put() {},
-        }),
-      };
-      return transaction;
-    },
-  };
-  const saved = { indexedDB: globalThis.indexedDB, BroadcastChannel: globalThis.BroadcastChannel };
-  globalThis.indexedDB = { open() { const request = { result: database }; later(() => request.onsuccess?.()); return request; } };
-  globalThis.BroadcastChannel = class { constructor() { throw Error('not in tests'); } };
-  try { return await work(); }
-  finally { globalThis.indexedDB = saved.indexedDB; globalThis.BroadcastChannel = saved.BroadcastChannel; }
 }
 
 // A Twitch account controller over an in-memory store and a fake fetch that
@@ -186,16 +156,6 @@ const adapters = {
     },
     expected: expected => { const value = ok(expected); return value !== REFUSED && value.kind === 'videoId' ? { video: value.id } : REFUSED; },
   },
-  text_problem: {
-    legacy: async ({ value, max }) => config.validName(value, max),
-    expected: expected => expected === null,
-  },
-  resource_problem: {
-    legacy: async ({ resource: value }) => validConfig([{ id: '00000000-0000-0000-0000-000000000001', service: 'abema', defaultName: 'ABEMA',
-      customName: null, routes: ['system'], streams: [{ id: '3f9c2b7e-1d2a-4c5b-8e6f-0a1b2c3d4e5f', title: 'Stream', resource: resource(value),
-        availability: 'UNKNOWN' }] }]),
-    expected: expected => expected === null,
-  },
   quality_preference_problem: {
     legacy: async ({ quality: value }) => {
       const track = (kind, track) => track === null ? null : { kind, codec: track.codec.kind === 'unsupported' ? track.codec.token : track.codec.kind.toUpperCase(),
@@ -204,34 +164,6 @@ const adapters = {
       return quality.validRequest(track('video', value.video), 'video') && quality.validRequest(track('audio', value.audio), 'audio');
     },
     expected: expected => expected === null,
-  },
-  provider_registry_problem: {
-    legacy: async ({ registry }) => validConfig(registry.instances.map(instance => appProvider(instance))),
-    expected: expected => expected === null,
-  },
-  route_pool_problem: {
-    legacy: async ({ routes: pool }) => validConfig([appProvider({ id: '00000000-0000-0000-0000-000000000001', service: { kind: 'abema' },
-      defaultName: 'ABEMA', customName: null, routes: pool })]),
-    expected: expected => expected === null,
-  },
-  // Assignments alone: validateAppConfig checks them without the providers.
-  viewer_selection_problem: {
-    legacy: async ({ selection }) => validConfig([], { A: appChoice(selection.a), B: appChoice(selection.b) }),
-    expected: expected => expected === null,
-  },
-  stream_list_problem: {
-    legacy: async ({ list }) => validConfig([{ id: list.instance, service: service(list.provider), defaultName: list.provider.kind === 'twitch' ? 'Twitch' : 'ABEMA',
-      customName: null, routes: ['system'], streams: list.streams.map(appStream) }]),
-    expected: expected => expected === null,
-  },
-  provider_registry_next_default_name: {
-    legacy: async ({ registry, service: wanted }) => {
-      const name = await attempt(() => config.createProvider({ schema: 1, providers: registry.instances.map(instance => appProvider(instance)),
-        assignments: { A: null, B: null } }, service(wanted)).providers.at(-1).defaultName);
-      // The web's service type is closed: another service fails (a TypeError).
-      return name === REFUSED || name === 'TypeError' ? null : name;
-    },
-    expected: expected => expected,
   },
   viewer_selection_assign: {
     legacy: async ({ selection, slot, stream, instance, checked }) => {
@@ -265,19 +197,6 @@ const adapters = {
       return { a: modelChoice(next.assignments.A), b: modelChoice(next.assignments.B) };
     },
     expected: expected => ({ a: plainChoice(expected.a), b: plainChoice(expected.b) }),
-  },
-  // The public setup through validateAppConfig, and the quality record
-  // through AppQualityStore.read over a one-record fake IndexedDB.
-  migrate_from_web_app_config: {
-    legacy: async ({ config: json, quality: record }) => {
-      let parsed;
-      try { parsed = config.validateAppConfig(JSON.parse(json)); } catch { return false; }
-      if (record === null) return true;
-      const ids = parsed.providers.flatMap(provider => provider.streams.map(stream => qualityStore.appSourceId({ instanceId: provider.id, id: stream.id })));
-      try { return withFakeIndexedDb(JSON.parse(record), () => new qualityStore.AppQualityStore(ids).read()).then(() => true, () => false); }
-      catch { return false; }
-    },
-    expected: expected => !('error' in expected),
   },
   pair_offset_feeds_identity: {
     legacy: async ({ a, b }) => attempt(async () => {

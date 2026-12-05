@@ -1,6 +1,6 @@
 import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, PickerCapabilities, PickerEpisode, PickerSelection,
   PickerSelectionFailure, PickerSlot, PickerStatus, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
-import type { AppChoice, AppConfig, AppEpisodeChoice, AppProvider, AppResource, AppService, AppSide, AppStream } from './app-config';
+import type { AppChoice, AppConfig, AppEpisodeChoice, AppResource, AppService, AppSide } from './app-config';
 import { renderText } from './core-text';
 
 // The picker's rules come from the shared core (#991), as on Android
@@ -14,7 +14,7 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // status, route Status line and pane notices of a starting viewer; and
 // cleanup recovery's category, code and English.
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
-  'pickerLegacyTwitchLive' | 'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
+  'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
   'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText'>;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
 
@@ -78,10 +78,5 @@ export const pickerSelection = (core: PickerCore, config: AppConfig, capabilitie
 // Whether a saved collection offers episode choice (an ABEMA series or exact season).
 export const pickerCollectionEpisodes = (core: PickerCore, service: AppService, value: AppResource) =>
   core.pickerCollectionEpisodes(pickerKey(service, value));
-// Whether a saved stream is a former built-in Twitch live entry, which names
-// a login and cannot play: reading the setup drops it, as Android's
-// configured stream store does (legacyTwitchLiveSource).
-export const pickerLegacyTwitchLive = (core: PickerCore, provider: AppProvider, stream: AppStream) =>
-  core.pickerLegacyTwitchLive(provider.id, stream.id, pickerKey(provider.service, stream.resource));
 // Whether an identity selects a provider path this app plays.
 export const pickerPlayable = (core: PickerCore, service: AppService, value: AppResource) => core.pickerPlayback(pickerKey(service, value)) !== null;

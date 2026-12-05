@@ -1,6 +1,20 @@
 // Public setup only. Accounts, cookies, grants and route secrets have no fields
 // in this record. Missing records expose the native defaults without a write.
-import { loadPickerCore, pickerApply, pickerLegacyTwitchLive, pickerSetupRead, type PickerCore } from './app-picker';
+//
+// The setup is the shared model's setup bundle document (#991): the provider
+// registry, each instance's stream list (with its streams' quality
+// preferences), the A/B selection and the text settings, in one IndexedDB
+// record. Every change is one of the model's functions, as on Android; the
+// page shows `AppConfig`, a view of the instances and streams it can show,
+// and an entry it cannot show (an unsupported service, intent or codec)
+// stays in the document.
+import type { TachiaiModel } from './app-model';
+import { wellFormed } from './app-model';
+import { loadAppModel } from './app-model-loader';
+import type { QualityKind, QualityPreferences, QualityRequest, QualityTrack } from './quality';
+import type { QualityDefaults } from './quality-store';
+import type { AudioCodec, ConfiguredStream, EpisodeChoice, FeedChoice, QualityPreference, Resource, RouteRef, SetupBundle, StreamList,
+  VideoCodec } from '../../../build/core/node/tachiai_model_web.js';
 
 export type AppService = 'abema' | 'twitch';
 export type AppSide = 'A' | 'B';
@@ -10,10 +24,6 @@ export interface AppResource { kind: string; identity: string; intent: 'CHANNEL'
 // Android's CatalogAvailability, as the catalog last reported it when the
 // stream was added or refreshed (#970).
 export type AppAvailability = 'UNKNOWN' | 'UPCOMING' | 'LIVE' | 'OFFLINE' | 'AVAILABLE' | 'EXPIRED' | 'UNAVAILABLE';
-export const APP_AVAILABILITIES: readonly AppAvailability[] = ['UNKNOWN', 'UPCOMING', 'LIVE', 'OFFLINE', 'AVAILABLE', 'EXPIRED', 'UNAVAILABLE'];
-// Android's catalog entry bounds (the shared model's limits): a known
-// scheduled start in epoch milliseconds and a listed length in whole seconds.
-export const MAX_SCHEDULED_START_MS = 99_999_999_999_000, MAX_CATALOG_DURATION_SECONDS = 604_800;
 // A stream's known scheduled start and length are optional, display only, and
 // named as in the shared model's configured stream (#970).
 export interface AppStream { id: string; title: string; resource: AppResource; availability: AppAvailability; scheduledStartMs?: number; durationSeconds?: number }
@@ -34,12 +44,23 @@ export function providerNames(provider: AppProvider): { primary: string; type?: 
   const primary = providerName(provider), type = serviceTitle(provider.service);
   return { primary, ...(primary.toLowerCase().includes(type.toLowerCase()) ? {} : { type }) };
 }
-export const validName = (value: string, maximum = 64) => value === value.trim() && value.length >= 1 && value.length <= maximum && !/[\p{Cc}\p{Cf}]/u.test(value);
-const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const copy = <T>(value: T): T => structuredClone(value);
 const refused = () => Error('Public setup is unavailable.');
 const defaultIds = { abema: '00000000-0000-0000-0000-000000000001', twitch: '00000000-0000-0000-0000-000000000002' };
 export const isDefaultProvider = (provider: AppProvider) => provider.id === defaultIds[provider.service] && provider.customName === null;
+
+// The model, once a setup read has loaded it; the setup screens open only
+// after that read.
+let loaded: TachiaiModel | undefined;
+// The model's limits (instances, routes per instance, streams per list), or
+// Android's values before the model has loaded.
+export const appLimits = () => {
+  const limits = loaded?.modelLimits();
+  return { providers: limits?.maxProviderInstances ?? 16, routes: limits?.maxProviderRoutes ?? 8, streams: limits?.maxStreamsPerProvider ?? 32 };
+};
+// The shared text rule (a provider name up to 64, a title up to 160).
+export const validName = (value: string, maximum = 64) => !!loaded && wellFormed(value) && loaded.textProblem(value, maximum) === null;
+
 // The former built-in streams (Android's legacyConfiguredSources). New setups
 // and new instances start with none, as on Android; these only keep the short
 // display title of a saved stream that still has its built-in title
@@ -63,70 +84,10 @@ export function defaultAppConfig(): AppConfig {
     defaultName: serviceTitle(service), customName: null, routes: ['system'], streams: [] })),
   assignments: { A: null, B: null } };
 }
-function exact(value: unknown, keys: string[]): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
-    Reflect.ownKeys(value).every(key => typeof key === 'string') && Reflect.ownKeys(value).sort().join(',') === keys.sort().join(',') &&
-    Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
-}
-function array(value: unknown, maximum: number): value is unknown[] {
-  return Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype && value.length <= maximum &&
-    Reflect.ownKeys(value).length === value.length + 1 && Reflect.ownKeys(value).every(key => key === 'length' ||
-      typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < value.length) &&
-    Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
-}
 const resourceKey = (resource: AppResource) => [resource.kind, resource.identity, resource.intent].join('|');
-const validResource = (value: unknown, intents: readonly string[]): value is AppResource => exact(value, ['kind', 'identity', 'intent']) &&
-  typeof value.kind === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(value.kind) &&
-  typeof value.identity === 'string' && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/.test(value.identity) && intents.includes(value.intent as string);
-const validEpisodeChoice = (value: unknown): value is AppEpisodeChoice => exact(value, ['collection', 'episode', 'title']) &&
-  validResource(value.collection, ['COLLECTION']) && validResource(value.episode, ['VIDEO', 'BROADCAST']) &&
-  typeof value.title === 'string' && validName(value.title, 160);
 export const sameResource = (a: AppResource, b: AppResource) => resourceKey(a) === resourceKey(b);
 export const sameEpisode = (a: AppEpisodeChoice | undefined, b: AppEpisodeChoice | undefined) =>
   !!a && !!b && sameResource(a.collection, b.collection) && sameResource(a.episode, b.episode);
-export function validateAppConfig(raw: unknown): AppConfig {
-  if (!exact(raw, ['schema', 'providers', 'assignments']) || raw.schema !== 1 || !array(raw.providers, 16) ||
-    !exact(raw.assignments, ['A', 'B'])) throw refused();
-  const ids = new Set<string>();
-  for (const provider of raw.providers) {
-    if (!exact(provider, ['id', 'service', 'defaultName', 'customName', 'routes', 'streams']) || !uuid(provider.id) || ids.has(provider.id) ||
-      !['abema', 'twitch'].includes(provider.service as string) || typeof provider.defaultName !== 'string' || !validName(provider.defaultName) ||
-      provider.customName !== null && (typeof provider.customName !== 'string' || !validName(provider.customName)) ||
-      !array(provider.routes, 8) || provider.routes.some(route => route !== 'system' && !uuid(route)) || new Set(provider.routes).size !== provider.routes.length ||
-      !array(provider.streams, 32)) throw refused();
-    for (const service of ['abema', 'twitch'] as const) if (provider.id === defaultIds[service] && provider.service !== service) throw refused();
-    ids.add(provider.id);
-    const streamIds = new Set<string>(), resources = new Set<string>();
-    for (const stream of provider.streams) {
-      const optional = !!stream && typeof stream === 'object' ? ['scheduledStartMs', 'durationSeconds'].filter(key => Object.hasOwn(stream, key)) : [];
-      if (!exact(stream, ['id', 'title', 'resource', 'availability', ...optional]) || !uuid(stream.id) || streamIds.has(stream.id) ||
-        stream.scheduledStartMs !== undefined && !(Number.isSafeInteger(stream.scheduledStartMs) && (stream.scheduledStartMs as number) >= 0 &&
-          (stream.scheduledStartMs as number) <= MAX_SCHEDULED_START_MS) ||
-        stream.durationSeconds !== undefined && !(Number.isSafeInteger(stream.durationSeconds) && (stream.durationSeconds as number) >= 1 &&
-          (stream.durationSeconds as number) <= MAX_CATALOG_DURATION_SECONDS) ||
-        typeof stream.title !== 'string' || !validName(stream.title, 160) || !APP_AVAILABILITIES.includes(stream.availability as AppAvailability) ||
-        !exact(stream.resource, ['kind', 'identity', 'intent']) || typeof stream.resource.kind !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(stream.resource.kind) ||
-        typeof stream.resource.identity !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$/.test(stream.resource.identity) ||
-        !['CHANNEL', 'BROADCAST', 'VIDEO', 'COLLECTION'].includes(stream.resource.intent as string)) throw refused();
-      const key = resourceKey(stream.resource as unknown as AppResource);
-      if (resources.has(key)) throw refused();
-      streamIds.add(stream.id); resources.add(key);
-    }
-  }
-  const providers = raw.providers as unknown as AppProvider[];
-  for (const service of ['abema', 'twitch']) {
-    const names = providers.filter(provider => provider.service === service).map(provider => providerName(provider).toLowerCase());
-    if (new Set(names).size !== names.length) throw refused();
-  }
-  // A stale selection keeps its exact identity here; the picker empties it.
-  for (const side of ['A', 'B']) {
-    const choice = raw.assignments[side];
-    if (choice !== null && (!exact(choice, ['itemId', 'instanceId']) && !(exact(choice, ['itemId', 'instanceId', 'episode']) &&
-      validEpisodeChoice(choice.episode)) || !uuid(choice.itemId) || !uuid(choice.instanceId))) throw refused();
-  }
-  if (JSON.stringify(raw).length > 262144) throw refused();
-  return copy(raw) as unknown as AppConfig;
-}
 export function configuredSources(config: AppConfig): AppConfiguredSource[] {
   return config.providers.flatMap(provider => provider.streams.map(stream => ({ ...copy(stream), instanceId: provider.id,
     service: provider.service, providerName: providerName(provider), routes: [...provider.routes] })));
@@ -135,13 +96,208 @@ export function streamTitle(source: AppStream, service: AppService): string {
   const seed = legacy[service].find(seed => resourceKey(seed.resource) === resourceKey(source.resource));
   return seed?.title === source.title ? source.title.replace(serviceTitle(service) + ' · ', '') : source.title;
 }
-export function createProvider(config: AppConfig, service: AppService): AppConfig {
-  const next = copy(config); let ordinal = 1;
-  const name = () => serviceTitle(service) + (ordinal === 1 ? '' : ' ' + ordinal);
-  while (next.providers.some(provider => provider.service === service &&
-    (provider.defaultName === name() || providerName(provider).toLowerCase() === name().toLowerCase()))) ordinal++;
-  next.providers.push({ id: crypto.randomUUID(), service, defaultName: name(), customName: null, routes: ['system'], streams: [] });
-  return validateAppConfig(next);
+
+// --- The model's values and the page's view ---------------------------------
+
+const appResource = (value: Resource): AppResource | undefined => value.intent.kind === 'unsupported' ? undefined :
+  { kind: value.kind, identity: value.identity, intent: value.intent.kind.toUpperCase() as AppResource['intent'] };
+const modelResource = (value: AppResource): Resource =>
+  ({ kind: value.kind, identity: value.identity, intent: { kind: value.intent.toLowerCase() } as Resource['intent'] });
+const appCodec = (codec: VideoCodec | AudioCodec) => codec.kind === 'unsupported' ? undefined : codec.kind.toUpperCase() as QualityTrack['codec'];
+// Undefined when a requested codec is one this version does not know
+// (Android's QualityPreference.android()).
+function appQuality(value: QualityPreference): QualityPreferences | undefined {
+  const rate = (bitrate: number | null) => bitrate === null ? {} : { bitrateBps: bitrate };
+  let video: QualityRequest = null, audio: QualityRequest = null;
+  if (value.video) {
+    const codec = appCodec(value.video.codec); if (!codec) return undefined;
+    video = { kind: 'video', codec, ...rate(value.video.bitrateBps), width: value.video.width, height: value.video.height };
+  }
+  if (value.audio) {
+    const codec = appCodec(value.audio.codec); if (!codec) return undefined;
+    audio = { kind: 'audio', codec, ...rate(value.audio.bitrateBps), channelCount: value.audio.channelCount, sampleRateHz: value.audio.sampleRateHz };
+  }
+  return { video, audio };
+}
+function modelRequest(kind: QualityKind, request: QualityTrack): QualityPreference['video'] | QualityPreference['audio'] {
+  const bitrateBps = request.bitrateBps ?? null;
+  return kind === 'video' ? { codec: { kind: request.codec.toLowerCase() } as VideoCodec, bitrateBps, width: request.width!, height: request.height! } :
+    { codec: { kind: request.codec.toLowerCase() } as AudioCodec, bitrateBps, channelCount: request.channelCount!, sampleRateHz: request.sampleRateHz! };
+}
+// A stream this version can show (Android's ConfiguredStream.android()).
+function appStream(value: ConfiguredStream): AppStream | undefined {
+  const resource = appResource(value.resource);
+  if (!resource || !appQuality(value.quality)) return undefined;
+  return { id: value.id, title: value.title, resource, availability: value.availability.toUpperCase() as AppAvailability,
+    ...(value.scheduledStartMs === null ? {} : { scheduledStartMs: value.scheduledStartMs }),
+    ...(value.durationSeconds === null ? {} : { durationSeconds: value.durationSeconds }) };
+}
+// A new or refreshed stream; refresh keeps the stored quality and replay length.
+const configuredStream = (id: string, entry: Omit<AppStream, 'id'>): ConfiguredStream => ({ id, resource: modelResource(entry.resource), title: entry.title,
+  availability: entry.availability.toLowerCase() as ConfiguredStream['availability'], scheduledStartMs: entry.scheduledStartMs ?? null,
+  durationSeconds: entry.durationSeconds ?? null, replayLengthSeconds: null, quality: { video: null, audio: null }, extra: [] });
+function appChoice(value: FeedChoice | null): AppChoice | null {
+  if (!value) return null;
+  const collection = value.episode && appResource(value.episode.collection), episode = value.episode && appResource(value.episode.episode);
+  return { itemId: value.stream, instanceId: value.instance,
+    ...(value.episode && collection && episode ? { episode: { collection, episode, title: value.episode.title } } : {}) };
+}
+const supported = (service: { kind: string }): service is { kind: AppService } => service.kind === 'abema' || service.kind === 'twitch';
+// The view of a setup: the instances and streams this version can show.
+function view(bundle: SetupBundle): AppConfig {
+  return { schema: 1, providers: bundle.registry.instances.flatMap(instance => supported(instance.service) ? [{
+    id: instance.id, service: instance.service.kind, defaultName: instance.defaultName, customName: instance.customName,
+    routes: instance.routes.map(route => route.kind === 'system' ? 'system' : route.route),
+    streams: (bundle.streams.find(list => list.instance === instance.id)?.streams ?? []).flatMap(stream => appStream(stream) ?? []),
+  }] : []), assignments: { A: appChoice(bundle.selection.a), B: appChoice(bundle.selection.b) } };
+}
+// Every shown stream's quality preferences other than Auto, keyed `instance:stream`.
+function qualityView(bundle: SetupBundle): QualityDefaults {
+  const result: QualityDefaults = {};
+  for (const list of bundle.streams) for (const stream of list.streams) {
+    const quality = appStream(stream) && appQuality(stream.quality);
+    if (quality && (quality.video || quality.audio)) result[`${list.instance}:${stream.id}`] = quality;
+  }
+  return result;
+}
+
+// Changes to the setup, each one the model's function Android uses. A
+// refused change throws, and nothing is written.
+export interface AppSetupEdit {
+  // The setup as changed so far.
+  readonly current: AppConfig;
+  createProvider(service: AppService): void;
+  renameProvider(id: string, customName: string | null): void;
+  // Names every instance this version shows; any it cannot show keep their places at the end.
+  reorderProviders(order: readonly string[]): void;
+  removeProvider(id: string): void;
+  setRoutes(id: string, routes: readonly AppRouteRef[]): void;
+  // A stream already in the list is not added again (Android's add).
+  addStream(instanceId: string, entry: Omit<AppStream, 'id'>): void;
+  // Keeps the stream's identity, order, quality and choices.
+  refreshStream(instanceId: string, entry: AppStream): void;
+  removeStream(instanceId: string, id: string): void;
+  reorderStreams(instanceId: string, order: readonly string[]): void;
+  setAssignments(assignments: AppConfig['assignments']): void;
+  setQuality(instanceId: string, streamId: string, kind: QualityKind, request: QualityRequest): void;
+  // A whole setup in the page's view, through the model's web conversion
+  // (test fixtures): unknown fields, quality and text settings are not kept.
+  replace(config: AppConfig): void;
+}
+
+class SetupEdit implements AppSetupEdit {
+  constructor(private readonly model: TachiaiModel, public bundle: SetupBundle) {}
+  get current() { return view(this.bundle); }
+  private instance(id: string) {
+    const found = this.bundle.registry.instances.find(instance => instance.id === id);
+    if (!found || !supported(found.service)) throw refused();
+    return found;
+  }
+  private list(id: string): StreamList {
+    return this.bundle.streams.find(list => list.instance === id) ?? this.model.streamListNew(id, this.instance(id).service);
+  }
+  // Lists follow registry order, one per instance.
+  private setLists(lists: StreamList[]) {
+    const order = this.bundle.registry.instances.map(instance => instance.id);
+    this.bundle.streams = lists.sort((a, b) => order.indexOf(a.instance) - order.indexOf(b.instance));
+  }
+  private setList(next: StreamList) { this.setLists([...this.bundle.streams.filter(list => list.instance !== next.instance), next]); }
+  createProvider(service: AppService) {
+    this.bundle.registry = this.model.providerRegistryCreate(this.bundle.registry, { kind: service }, crypto.randomUUID());
+  }
+  renameProvider(id: string, customName: string | null) {
+    if (customName !== null && !wellFormed(customName)) throw refused();
+    this.instance(id); this.bundle.registry = this.model.providerRegistryRename(this.bundle.registry, id, customName);
+  }
+  reorderProviders(order: readonly string[]) {
+    const shown = new Set(this.current.providers.map(provider => provider.id));
+    if (order.length !== shown.size || order.some(id => !shown.has(id))) throw refused();
+    this.bundle.registry = this.model.providerRegistryReorder(this.bundle.registry,
+      [...order, ...this.bundle.registry.instances.map(instance => instance.id).filter(id => !shown.has(id))]);
+    this.setLists([...this.bundle.streams]);
+  }
+  removeProvider(id: string) {
+    this.instance(id);
+    const removal = this.model.providerRegistryRemove(this.bundle.registry, id);
+    this.bundle.registry = removal.registry;
+    if (removal.records.includes('streamList')) this.bundle.streams = this.bundle.streams.filter(list => list.instance !== id);
+    if (removal.records.includes('textSettings')) this.bundle.textSettings = this.model.textSettingsWithoutInstance(this.bundle.textSettings, id);
+  }
+  setRoutes(id: string, routes: readonly AppRouteRef[]) {
+    const previous = this.instance(id).routes;
+    // A saved route keeps the name snapshot it was stored with.
+    const refs = routes.map((route): RouteRef => route === 'system' ? { kind: 'system' } :
+      previous.find(ref => ref.kind === 'saved' && ref.route === route) ?? { kind: 'saved', route, nameSnapshot: null });
+    this.bundle.registry = this.model.providerRegistrySetRoutes(this.bundle.registry, id, refs);
+  }
+  addStream(instanceId: string, entry: Omit<AppStream, 'id'>) {
+    if (!wellFormed(entry.title)) throw refused();
+    this.setList(this.model.streamListAdd(this.list(instanceId), configuredStream(crypto.randomUUID(), entry)));
+  }
+  refreshStream(instanceId: string, entry: AppStream) {
+    if (!wellFormed(entry.title)) throw refused();
+    this.setList(this.model.streamListRefresh(this.list(instanceId), configuredStream(entry.id, entry)));
+  }
+  removeStream(instanceId: string, id: string) { this.setList(this.model.streamListRemove(this.list(instanceId), id)); }
+  reorderStreams(instanceId: string, order: readonly string[]) {
+    const list = this.list(instanceId), shown = new Set(this.current.providers.find(provider => provider.id === instanceId)?.streams.map(stream => stream.id));
+    if (order.length !== shown.size || order.some(id => !shown.has(id))) throw refused();
+    this.setList(this.model.streamListReorder(list, [...order, ...list.streams.map(stream => stream.id).filter(id => !shown.has(id))]));
+  }
+  setAssignments(assignments: AppConfig['assignments']) {
+    const previous = this.bundle.selection;
+    const choice = (slot: 'a' | 'b', value: AppChoice | null): FeedChoice | null => {
+      if (!value) return null;
+      const service = this.bundle.registry.instances.find(instance => instance.id === value.instanceId)?.service.kind ?? '';
+      const episode: EpisodeChoice | null = value.episode ? { provider: service, collection: modelResource(value.episode.collection),
+        episode: modelResource(value.episode.episode), title: value.episode.title } : null;
+      if (episode && !wellFormed(episode.title)) throw refused();
+      const next: FeedChoice = { stream: value.itemId, instance: value.instanceId, episode };
+      // A slot keeps its own unknown fields while it holds the same choice.
+      return JSON.stringify(previous[slot]) === JSON.stringify(next) ? previous[slot] : next;
+    };
+    const a = choice('a', assignments.A), b = choice('b', assignments.B);
+    const slotOf = (path: string) => /^[ab](\.|$)/.test(path) ? path[0] : undefined;
+    const kept = (path: string) => slotOf(path) === undefined || slotOf(path) === 'a' && a === previous.a || slotOf(path) === 'b' && b === previous.b;
+    this.bundle.selection = { ...previous, a, b, extra: previous.extra.filter(extra => kept(extra.path)) };
+  }
+  setQuality(instanceId: string, streamId: string, kind: QualityKind, request: QualityRequest) {
+    const list = this.list(instanceId), stream = list.streams.find(item => item.id === streamId);
+    if (!stream || request && request.kind !== kind) throw refused();
+    this.setList(this.model.streamListSetQuality(list, streamId, { ...stream.quality, [kind]: request && modelRequest(kind, request) }));
+  }
+  replace(config: AppConfig) { this.bundle = this.model.migrateFromWebAppConfig(JSON.stringify(config), null); }
+}
+
+// The model's canonical text of a valid bundle, checked to read back as itself.
+function encode(model: TachiaiModel, bundle: SetupBundle): string {
+  if (model.setupBundleProblem(bundle)) throw refused();
+  const bytes = model.setupBundleToJson(bundle), text = new TextDecoder().decode(bytes);
+  if (new TextDecoder().decode(model.setupBundleToJson(model.setupBundleFromJson(bytes))) !== text) throw refused();
+  return text;
+}
+
+// The former quality record (`tachiai-app-quality` / `defaults` / `record`),
+// read for the migration and deleted after it. Without that database there is
+// none, and none is created.
+function legacyQuality(remove = false): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('tachiai-app-quality', 1);
+    let absent = false;
+    open.onupgradeneeded = () => { absent = true; open.transaction?.abort(); };
+    open.onerror = () => { if (absent) resolve(undefined); else reject(refused()); };
+    open.onblocked = () => reject(refused());
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('defaults')) { db.close(); reject(refused()); return; }
+      const tx = db.transaction('defaults', remove ? 'readwrite' : 'readonly'), store = tx.objectStore('defaults');
+      let value: unknown;
+      tx.oncomplete = () => { db.close(); resolve(value); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(refused()); };
+      if (remove) store.delete('record');
+      else { const read = store.get('record'); read.onsuccess = () => { value = read.result; }; }
+    };
+  });
 }
 
 export class AppConfigStore {
@@ -162,46 +318,64 @@ export class AppConfigStore {
     void this.database.catch(() => {});
     try { this.channel = new BroadcastChannel('tachiai-app-public-v1'); } catch { /* Writes remain transactional. */ }
   }
-  // The setup read, and whether it held built-in Twitch live entries to drop.
-  private async transaction(picker: PickerCore, update?: (current: AppConfig) => AppConfig): Promise<{ config: AppConfig; legacy: boolean }> {
-    const db = await this.database;
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('setup', update ? 'readwrite' : 'readonly'), store = tx.objectStore('setup');
-      let result: AppConfig, legacy = false;
+  // Reads the stored bundle (key `bundle`), migrating the former web setup
+  // (key `config`) and quality record once (core-data-model.md "Migration"):
+  // the bundle is written and the former setup deleted in one transaction,
+  // and the former quality record is deleted after it commits. A former
+  // record the model cannot migrate stays untouched and the read fails.
+  // Without either, the uncommitted default is shown and not written.
+  private async transaction(update?: (edit: SetupEdit) => void): Promise<SetupBundle> {
+    const model = loaded = await loadAppModel(), db = await this.database;
+    const former = await new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction('setup', 'readonly'), store = tx.objectStore('setup');
+      const bundle = store.getKey('bundle'), config = store.getKey('config');
+      tx.onerror = tx.onabort = () => reject(refused()); tx.oncomplete = () => resolve(bundle.result === undefined && config.result !== undefined);
+    });
+    const quality = former ? await legacyQuality() : undefined;
+    const bundle = await new Promise<SetupBundle>((resolve, reject) => {
+      const tx = db.transaction('setup', update || former ? 'readwrite' : 'readonly'), store = tx.objectStore('setup');
+      let result: SetupBundle;
       tx.onerror = tx.onabort = () => reject(refused());
-      tx.oncomplete = () => resolve({ config: result, legacy });
-      const read = store.get('config');
-      read.onsuccess = () => {
+      tx.oncomplete = () => resolve(result);
+      const stored = store.get('bundle'), config = store.get('config');
+      config.onsuccess = () => {
         try {
-          result = read.result === undefined ? defaultAppConfig() : validateAppConfig(read.result);
-          // Unplayable built-in Twitch live entries are dropped, as Android's
-          // configured stream store drops them when read (the core's rule).
-          const kept = (provider: AppProvider) => provider.streams.filter(stream => !pickerLegacyTwitchLive(picker, provider, stream));
-          if (result.providers.some(provider => kept(provider).length !== provider.streams.length)) {
-            legacy = true; result = { ...result, providers: result.providers.map(provider => ({ ...provider, streams: kept(provider) })) };
-          }
-          // Every write leaves no stale A/B choice behind (the core's SetupRead).
+          let write = false;
+          if (typeof stored.result === 'string') result = model.setupBundleFromJson(new TextEncoder().encode(stored.result));
+          else if (stored.result !== undefined) throw refused();
+          else if (config.result !== undefined) {
+            result = model.migrateFromWebAppConfig(JSON.stringify(config.result), quality === undefined ? null : JSON.stringify(quality));
+            write = true;
+          } else result = model.setupBundleUncommittedDefault();
           if (update) {
-            const next = validateAppConfig(update(result));
-            result = pickerApply(picker, next, pickerSetupRead(next)).config; store.put(result, 'config');
+            const edit = new SetupEdit(model, copy(result)); update(edit);
+            // Every write leaves no stale A/B choice behind (Android's rule).
+            result = { ...edit.bundle, selection: model.viewerSelectionResolvedIn(edit.bundle.selection, edit.bundle.registry, edit.bundle.streams) };
+            write = true;
           }
+          if (write) { store.put(encode(model, result), 'bundle'); if (config.result !== undefined) store.delete('config'); }
         } catch { tx.abort(); }
       };
     });
+    if (former) await legacyQuality(true).catch(() => {});
+    return bundle;
   }
-  // A read that drops built-in Twitch live entries saves that once, as
-  // Android's does; the write also empties an A/B choice of one.
-  async read(): Promise<AppConfig> {
-    await this.pending; const { config, legacy } = await this.transaction(await loadPickerCore());
-    return legacy ? this.change(value => value) : config;
-  }
-  change(update: (current: AppConfig) => AppConfig): Promise<AppConfig> {
-    const work = this.pending.then(async () => (await this.transaction(await loadPickerCore(), update)).config);
+  async read(): Promise<AppConfig> { await this.pending; return view(await this.transaction()); }
+  // Every shown stream's quality preferences other than Auto, keyed `instance:stream`.
+  async quality(): Promise<QualityDefaults> { await this.pending; return qualityView(await this.transaction()); }
+  change(update: (edit: AppSetupEdit) => void): Promise<AppConfig> {
+    const work = this.pending.then(() => this.transaction(update));
     this.pending = work.then(() => {}, () => {});
-    return work.then(value => { try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ } return value; });
+    return work.then(bundle => { try { this.channel?.postMessage('committed'); } catch { /* Committed already. */ } return view(bundle); });
   }
-  subscribe(changed: () => void): void {
-    this.channel?.addEventListener('message', event => { if (event.data === 'committed') changed(); });
-    window.addEventListener('focus', changed);
+  // A whole setup in the page's view, for test fixtures (see replace).
+  changeConfig(update: (current: AppConfig) => AppConfig): Promise<AppConfig> {
+    return this.change(edit => edit.replace(update(edit.current)));
   }
+  subscribe(changed: () => void): () => void {
+    const listener = (event: MessageEvent) => { if (event.data === 'committed') changed(); };
+    this.channel?.addEventListener('message', listener); window.addEventListener('focus', changed);
+    return () => { this.channel?.removeEventListener('message', listener); window.removeEventListener('focus', changed); };
+  }
+  close() { this.channel?.close(); void this.database.then(db => db.close(), () => {}); }
 }

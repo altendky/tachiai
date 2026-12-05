@@ -1,5 +1,13 @@
 package net.fstab.tachiai.platform.network
 
+import net.fstab.tachiai.model.ParsedRoute
+import net.fstab.tachiai.model.RouteImportCategory
+import net.fstab.tachiai.model.RouteImportDetail
+import net.fstab.tachiai.model.RouteImportException
+import net.fstab.tachiai.model.RouteKind
+import net.fstab.tachiai.model.admitRouteImport
+import net.fstab.tachiai.model.restoreRoute
+
 // Only safe metadata belongs here. Configuration and runtime credentials stay
 // with the profile/backend, never in summaries or generated diagnostics.
 internal class ConnectionKind(val id: String, val title: String) {
@@ -24,20 +32,13 @@ internal class RouteProxySecurity(val username: String, val password: String, va
     override fun toString() = "RouteProxySecurity(secrets hidden)"
 }
 
+// The native side of one route kind: its labels and how its backend starts.
+// Recognizing, parsing, admitting and identifying configurations is the
+// shared model's (#991, core-data-model.md "Saved route profiles").
 internal interface RouteProtocol {
     val kind: ConnectionKind
     val formatLabel: String
     val importHint: String
-    fun recognizes(text: String): Boolean
-    fun parse(text: String): ConnectionProfile
-    fun configurationIdentity(profile: ConnectionProfile): String
-    fun conflictIdentity(profile: ConnectionProfile): String? = null
-    // A non-secret key the user can match against the provider's list, such
-    // as a WireGuard public key derived from the stored private key.
-    fun publicKey(profile: ConnectionProfile): String? = null
-    // New imports only. Stored profiles are re-read with parse alone, so an
-    // older record stays readable and removable after admission tightens.
-    fun admitImport(profile: ConnectionProfile) {}
     fun createBackend(profile: ConnectionProfile, security: RouteProxySecurity, preparation: RoutePreparation): RouteBackend
 }
 
@@ -53,20 +54,36 @@ internal class RouteProtocols(protocols: List<RouteProtocol>) {
     val formatLabel get() = protocols.joinToString(" or ") { it.formatLabel }
     val importHint get() = protocols.joinToString(" or ") { it.importHint }
     val titles get() = protocols.joinToString(" or ") { it.kind.title }
+    private val offered get() = protocols.map { routeKind(it.kind.id) }
 
-    fun parse(bytes: ByteArray): ConnectionProfile {
-        val text = decodeConnectionText(bytes)
-        // An ambiguous recognizer must fail closed instead of selecting by order.
-        val protocol = protocols.filter { it.recognizes(text) }.singleOrNull()
-            ?: failConnectionImport(ConnectionImportFailure.Category.FORMAT)
-        return protocol.parse(text)
+    // A new import, with the model's admit rules (WireGuard's routed DNS).
+    fun admit(bytes: ByteArray): ConnectionProfile = profile(routeImport { admitRouteImport(bytes, offered) })
+
+    // A stored configuration of a known kind, with parse rules only, so a
+    // profile saved before admission tightened stays readable and removable.
+    fun restore(id: String, bytes: ByteArray): ConnectionProfile {
+        checkNotNull(byId[id])
+        return profile(routeImport { restoreRoute(routeKind(id), bytes) })
     }
 
-    fun restore(id: String, bytes: ByteArray): ConnectionProfile {
-        val protocol = checkNotNull(byId[id])
-        val text = decodeConnectionText(bytes)
-        check(protocol.recognizes(text))
-        return protocol.parse(text).also { check(it.protocol === protocol) }
+    // Version 1 records stored no kind: the one kind whose recognizer accepts
+    // the text, without admit rules. The model's parsers never report FORMAT,
+    // so a FORMAT refusal from a kind means it did not recognize the text.
+    fun restoreUnlabelled(bytes: ByteArray): ConnectionProfile {
+        val attempts = protocols.map { protocol ->
+            runCatching { restore(protocol.kind.id, bytes) }
+        }
+        val recognized = attempts.filter {
+            (it.exceptionOrNull() as? ConnectionImportFailure)?.category != ConnectionImportFailure.Category.FORMAT
+        }
+        return (recognized.singleOrNull() ?: failConnectionImport(ConnectionImportFailure.Category.FORMAT)).getOrThrow()
+    }
+
+    // A route of `kind` the model restored from the inventory, or null for a
+    // kind this registry does not run.
+    fun stored(kind: RouteKind, route: () -> ParsedRoute): ConnectionProfile? {
+        val protocol = byId[routeKindId(kind)] ?: return null
+        return ConnectionProfile(route()) { protocol }
     }
 
     fun validate(profile: ConnectionProfile): ConnectionProfile {
@@ -75,18 +92,54 @@ internal class RouteProtocols(protocols: List<RouteProtocol>) {
         check(byId[profile.kind.id] === profile.protocol)
         return restore(profile.kind.id, profile.configuration.toByteArray(Charsets.UTF_8))
     }
+
+    private fun profile(route: ParsedRoute): ConnectionProfile = ConnectionProfile(route) { kind -> checkNotNull(byId[routeKindId(kind)]) }
 }
 
 internal val routeProtocols = RouteProtocols(listOf(WireGuardRouteProtocol, HttpProxyRouteProtocol, Socks5RouteProtocol, OpenVpnRouteProtocol, OpenConnectRouteProtocol))
 
-// Sharing/conflict keys are ephemeral digests, never persisted or logged.
-internal fun routeConfigurationKey(profile: ConnectionProfile): String = routeDigest(
-    profile.kind.id + ":" + profile.protocol.configurationIdentity(profile),
-)
-
-internal fun routeConflictKey(profile: ConnectionProfile): String? = profile.protocol.conflictIdentity(profile)?.let {
-    routeDigest(profile.kind.id + ":" + it)
+internal fun routeKind(id: String): RouteKind = when (id) {
+    "wireguard" -> RouteKind.Wireguard
+    "http-connect" -> RouteKind.HttpConnect
+    "socks5" -> RouteKind.Socks5
+    "openvpn" -> RouteKind.Openvpn
+    "openconnect" -> RouteKind.Openconnect
+    else -> RouteKind.Unsupported(id)
 }
+
+private fun routeKindId(kind: RouteKind): String = when (kind) {
+    RouteKind.Wireguard -> "wireguard"
+    RouteKind.HttpConnect -> "http-connect"
+    RouteKind.Socks5 -> "socks5"
+    RouteKind.Openvpn -> "openvpn"
+    RouteKind.Openconnect -> "openconnect"
+    is RouteKind.Unsupported -> kind.token
+}
+
+// The model's refusal as Android's import failure, with Android's wording.
+private inline fun routeImport(block: () -> ParsedRoute): ParsedRoute = try { block() } catch (error: RouteImportException) {
+    val refused = error as RouteImportException.Refused
+    val category = when (refused.category) {
+        RouteImportCategory.SIZE -> ConnectionImportFailure.Category.SIZE
+        RouteImportCategory.TEXT -> ConnectionImportFailure.Category.TEXT
+        RouteImportCategory.FORMAT, RouteImportCategory.KIND -> ConnectionImportFailure.Category.FORMAT
+        RouteImportCategory.OPTION -> ConnectionImportFailure.Category.OPTION
+        RouteImportCategory.PEERS -> ConnectionImportFailure.Category.PEERS
+        RouteImportCategory.VALUE -> ConnectionImportFailure.Category.VALUE
+    }
+    throw when (refused.detail) {
+        RouteImportDetail.GENERAL -> ConnectionImportFailure(category)
+        RouteImportDetail.WIRE_GUARD_ONE_PEER -> ConnectionImportFailure(category,
+            "This first importer supports exactly one WireGuard peer.")
+        RouteImportDetail.WIRE_GUARD_DNS_NOT_ROUTED -> ConnectionImportFailure(category,
+            "WireGuard needs DNS servers routed through the peer for its interface addresses. Nothing was saved.")
+    }
+}
+
+// Sharing/conflict keys are ephemeral digests, never persisted or logged.
+internal fun routeConfigurationKey(profile: ConnectionProfile): String = profile.configurationKey
+
+internal fun routeConflictKey(profile: ConnectionProfile): String? = profile.conflictKey
 
 // One registry per playback run. Failed initialization is shared too, and a
 // conflicting identity cannot create a second competing backend.

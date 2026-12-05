@@ -186,6 +186,30 @@ differ:
 Scrub previews (#673) remain Android-only: the web has no ABEMA timeline
 sprite or Twitch storyboard source, and no provider replay it can scrub.
 
+Android keeps its provider registry, each instance's stream list, the viewer
+selection, the provider text settings and the saved route profiles as the
+shared model's documents
+([#991](https://github.com/altendky/tachiai/issues/991),
+[core data model](core-data-model.md#canonical-serialization)) in new
+encrypted slots (`model-provider-registry`, `model-stream-list-<instance>`,
+`model-viewer-selection`, `model-text-settings`, `model-route-inventory`),
+under the stores' existing locks. The model's helpers migrate each former binary record once, on its
+first read, following the [migration procedure](core-data-model.md#procedure):
+the document is written, read back and compared, and only then is the binary
+record deleted. A binary record the model cannot migrate stays untouched and
+its store reports it as unreadable; this includes a record holding a value the
+shared rules refuse, such as a lone surrogate in a name. An undecodable
+selected episode is dropped and its picker slot kept
+([Q9](core-data-model.md#decisions-2026-12-03)). There is no path back to the
+binary records ([Q5](core-data-model.md#decisions-2026-12-03)): an older build
+installed afterwards starts without those settings. While no registry is
+stored, the model also builds its read-only view from the legacy
+`provider-setup` and `source-setup` records, which are never rewritten.
+The list, registry and selection rules and changes are the model's; Android
+converts to and from its own types, and an entry this version cannot show (an
+unsupported service, intent, codec or language) stays in the document. The web
+and desktop still keep their own storage formats.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.
@@ -632,7 +656,17 @@ mechanisms are each platform's own.
   an attempt uses it, and is keyed by its configuration, so one saved route
   that both providers use runs once; its sidecar admits both providers'
   hosts, and the dispatcher sends it only those of the providers it
-  carries. The browser has no transports.
+  carries. A released route's sidecar stops beside main's serial queue,
+  once the dispatcher's table no longer names it, so other routes' sidecars
+  start without waiting for it; a new sidecar for the same configuration
+  (the same tunnel identity) starts only after the old one has exited.
+  Until a playback route's sidecar has exited, main reports the route still
+  stopping and the picker keeps Watch unavailable with Android's "The
+  previous route is still stopping. Please wait." A route that only a walk
+  or a provider read used does not hold Watch back. Android gates on its
+  playback route sessions and cached viewer cleanup; the user-facing gate
+  is the same. The browser has no transports,
+  so only its viewer's own cleanup holds Watch back.
 - **Bindings.** Account and catalog operations are admitted over a binding
   to the instance's candidate for the provider's route (R4), refused for
   good once that instance's routes change; main's ABEMA sign-in and renewal
@@ -735,8 +769,8 @@ A saved WireGuard route's public key, shown beside it as on Android, is
 derived by the shared model in the main process and sent with the summary; its
 private key stays in main. The page derives the key for an import preview,
 whose configuration it already holds, with the model's browser module, as the
-browser's own route store does for its summaries. Android derives it with its
-Kotlin X25519 implementation until it switches to the model.
+browser's own route store does for its summaries. Android derives it with the
+same model through its Kotlin bindings.
 
 Public links (ABEMA and Twitch) and route import and restore on the web and
 desktop use the shared data model (`packages/model`) rather than TypeScript
@@ -747,10 +781,18 @@ main loads the module's Node build from its app archive when it first reads
 saved routes. Before a string reaches the model, the page refuses one that is
 not well-formed UTF-16, which the binding would otherwise alter, and it frees
 each parsed route's handle once it has read the summary and configuration.
-Android still runs its Kotlin parsers, which the model reproduces except for
-the decided rules ([core data model](core-data-model.md#decisions-2026-12-03)).
-The model's import errors map to the existing messages; WireGuard's DNS admit
-refusal uses Android's text.
+Android imports and restores routes with the same model through its Kotlin
+bindings; its Kotlin route parsers are gone. Each Android route kind keeps
+only its native backend start, and an OpenConnect backend takes its server,
+bootstrap address, certificates and key from the model's parts of the parsed
+route rather than reparsing the text. Android parses public links with the
+same model too; like the page, it refuses a string that is not well-formed
+UTF-16 before it reaches the binding, and its Kotlin link parsers are gone. It
+therefore now follows the decided rules
+([core data model](core-data-model.md#decisions-2026-12-03), Q2): surrounding
+Unicode white space, a trailing tab or line feed included, is trimmed, and
+both parsers accept an upper-case scheme. The model's import errors map to the
+existing messages; WireGuard's DNS admit refusal uses Android's text.
 
 Guest ABEMA live channels and broadcast slots
 ([#885](https://github.com/altendky/tachiai/issues/885)) follow Android's

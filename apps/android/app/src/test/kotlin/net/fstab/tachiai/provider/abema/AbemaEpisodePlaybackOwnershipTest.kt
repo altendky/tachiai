@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
 import net.fstab.tachiai.platform.diagnostics.FailureObservation
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
 import net.fstab.tachiai.platform.network.ProviderRouteOwnerReads
@@ -66,7 +67,7 @@ class AbemaEpisodePlaybackOwnershipTest {
         val instanceLock = temporary.newFile("instances.lock"); val profileLock = temporary.newFile("profiles.lock")
         val instances = ProviderInstanceStore(instanceSecrets, instanceLock)
         val profiles = ConnectionProfileStore(profileSecrets, profileLock)
-        fun defaults() = legacyProviderSetups(defaultSourceSetups())
+        fun defaults() = LegacySetups.ABSENT
         val abema = defaultProviderInstanceId(PrototypeService.ABEMA)
         val saved = profiles.add("Japan", profile()).single().id
         instances.saveRoutes(abema, null, listOf(SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, saved, "Japan")), ::defaults)

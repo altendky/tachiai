@@ -3,6 +3,7 @@ package net.fstab.tachiai.provider.abema.account
 import java.security.MessageDigest
 import net.fstab.tachiai.platform.storage.PrivateAuthorizationSlot
 import net.fstab.tachiai.platform.storage.configuredProviderInstanceBindingName
+import net.fstab.tachiai.platform.storage.modelStreamListBindingName
 import net.fstab.tachiai.platform.storage.twitchCatalogInstanceBindingName
 import net.fstab.tachiai.platform.storage.twitchProviderInstanceBindingName
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -29,20 +30,22 @@ private fun account(name: String, suffix: String = ".enc") = dynamic(name, "abem
 private fun encryptedFamily(name: String): AbemaRenewalRecordFamily? {
     PrivateAuthorizationSlot.entries.singleOrNull { it.bindingName + ".enc" == name }?.let { slot ->
         return when (slot) {
-            PrivateAuthorizationSlot.CONNECTION_PROFILES -> AbemaRenewalRecordFamily.ROUTE_PROFILES
+            PrivateAuthorizationSlot.CONNECTION_PROFILES, PrivateAuthorizationSlot.MODEL_ROUTE_INVENTORY -> AbemaRenewalRecordFamily.ROUTE_PROFILES
             PrivateAuthorizationSlot.SOURCE_SETUP, PrivateAuthorizationSlot.PROVIDER_SETUP,
-            PrivateAuthorizationSlot.VIEWER_SELECTION -> AbemaRenewalRecordFamily.LEGACY_SETUP
-            PrivateAuthorizationSlot.PROVIDER_INSTANCES -> AbemaRenewalRecordFamily.PROVIDER_REGISTRY
+            PrivateAuthorizationSlot.VIEWER_SELECTION, PrivateAuthorizationSlot.MODEL_VIEWER_SELECTION -> AbemaRenewalRecordFamily.LEGACY_SETUP
+            PrivateAuthorizationSlot.PROVIDER_INSTANCES, PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY -> AbemaRenewalRecordFamily.PROVIDER_REGISTRY
             PrivateAuthorizationSlot.STREAM_QUALITY -> AbemaRenewalRecordFamily.QUALITY
             PrivateAuthorizationSlot.PAIR_OFFSETS -> AbemaRenewalRecordFamily.PAIR_OFFSET
             PrivateAuthorizationSlot.REPLAY_POSITIONS -> AbemaRenewalRecordFamily.REPLAY_POSITION
-            PrivateAuthorizationSlot.PROVIDER_TEXT_TRANSLATION -> AbemaRenewalRecordFamily.TRANSLATION_SETTINGS
+            PrivateAuthorizationSlot.PROVIDER_TEXT_TRANSLATION, PrivateAuthorizationSlot.MODEL_TEXT_SETTINGS ->
+                AbemaRenewalRecordFamily.TRANSLATION_SETTINGS
             PrivateAuthorizationSlot.TWITCH_PROVIDER_PLAYBACK, PrivateAuthorizationSlot.TWITCH_PROVIDER_SMART_TV,
             PrivateAuthorizationSlot.TWITCH_PROVIDER_SMART_TV_LOCAL -> AbemaRenewalRecordFamily.TWITCH_AUTHORIZATION
         }
     }
     return when {
-        dynamic(name, "configured-provider-instance-", ".enc", ::configuredProviderInstanceBindingName) -> AbemaRenewalRecordFamily.CONFIGURED_SOURCE
+        dynamic(name, "configured-provider-instance-", ".enc", ::configuredProviderInstanceBindingName) ||
+            dynamic(name, "model-stream-list-", ".enc", ::modelStreamListBindingName) -> AbemaRenewalRecordFamily.CONFIGURED_SOURCE
         account(name) -> AbemaRenewalRecordFamily.ABEMA_ACCOUNT
         dynamic(name, "twitch-provider-instance-", "-local-authorization.enc") { twitchProviderInstanceBindingName(it).removeSuffix("-local-authorization") } ||
             dynamic(name, "twitch-catalog-instance-", "-authorization.enc") { twitchCatalogInstanceBindingName(it).removeSuffix("-authorization") } ||

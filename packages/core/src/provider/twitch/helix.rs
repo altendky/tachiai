@@ -11,6 +11,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::catalog::MAX_DURATION_SECONDS;
 use crate::export;
 use crate::provider::{json, text, time};
 
@@ -28,8 +29,6 @@ const MAX_CURSOR_UNITS: usize = 2048;
 const MAX_SCHEDULE_FIELD_UNITS: usize = 64;
 /// Segments on one schedule page.
 const MAX_SCHEDULE_SEGMENTS: usize = 25;
-/// The longest video length shown (seven days).
-const MAX_DURATION_SECONDS: i64 = 7 * 24 * 60 * 60;
 /// When Twitch states no reset, a rate-limited request retries after this.
 const RATE_LIMIT_FALLBACK_MS: i64 = 60_000;
 /// A rate-limit reset is believed at most this far ahead.

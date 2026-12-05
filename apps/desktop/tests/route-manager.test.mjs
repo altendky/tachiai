@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { loadCore } from '../dist/core.js';
 import { ROUTE_FIXTURE_HOSTS } from '../dist/policy.js';
 import { RouteManager } from '../dist/route-manager.js';
+import { RouteProcess } from '../dist/route-process.js';
 import { childPids, executable } from './child-processes.mjs';
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '..', 'build');
@@ -510,6 +511,146 @@ test('a removed System network stops carrying its provider at once, even while a
   } finally {
     await manager.stopAll();
     route.close();
+  }
+});
+
+// A route the engine stops (here the one a settings change moved playback
+// off) is reported stopping until its sidecar has exited, so the picker
+// keeps Watch back as Android's does ("The previous route is still
+// stopping"), and pages hear when that starts and ends.
+test('a stopped route is reported stopping until its sidecar exits', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const route = await upstream(), other = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port), saved(OTHER, 'Tokyo 2', other.port)]);
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [ROUTE, OTHER] }]);
+    await manager.startup('7/w', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    const { log, sink, event } = viewer(manager);
+    const run = manager.play('7/', '7/w', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
+    event(run, { kind: 'feedReady', feed: 0 });
+    assert.equal(await manager.ready('twitch'), true);
+    assert.equal(manager.routesStopping(), false);
+    const seen = [false];
+    manager.subscribe(() => { if (seen.at(-1) !== manager.routesStopping()) seen.push(manager.routesStopping()); });
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [OTHER] }]);
+    await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
+    event(run, { kind: 'feedsRetired', switch: log.effects.find(effect => effect.kind === 'retireFeeds').switch, confirmed: true });
+    await until(() => log.effects.some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched'));
+    await until(() => !manager.routesStopping());
+    assert.deepEqual(seen, [false, true, false]);
+    assert.equal(children('route-sidecar').length, 1);
+    manager.stopPlayback('7/', run);
+  } finally {
+    await manager.stopAll();
+    route.close(); other.close();
+  }
+});
+
+// A playback route whose sidecar died and was started again by a walk is
+// still playback's: its stop holds Watch back.
+test('a playback route started again after its sidecar died still holds Watch back while it stops', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const route = await upstream(), other = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port), saved(OTHER, 'Tokyo 2', other.port)]);
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [ROUTE, OTHER] }]);
+    await manager.startup('7/w', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    const { log, sink, event } = viewer(manager);
+    const run = manager.play('7/', '7/w', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
+    event(run, { kind: 'feedReady', feed: 0 });
+    assert.equal(await manager.ready('twitch'), true);
+    const first = children('route-sidecar')[0];
+    process.kill(first, 'SIGKILL');
+    const [key] = [...manager.transports.keys()];
+    await until(() => manager.transports.get(key).state === 'failed');
+    // A walk's attempt on the same route (here a recovery walk's, called
+    // directly) replaces the failed transport and starts its sidecar again.
+    assert.equal(await manager.transport(key).started, true);
+    assert.notEqual(children('route-sidecar')[0], first);
+    let stopping = false;
+    manager.subscribe(() => { stopping ||= manager.routesStopping(); });
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [OTHER] }]);
+    await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
+    event(run, { kind: 'feedsRetired', switch: log.effects.find(effect => effect.kind === 'retireFeeds').switch, confirmed: true });
+    await until(() => log.effects.some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched'));
+    await until(() => !manager.routesStopping());
+    assert.equal(stopping, true);
+    manager.stopPlayback('7/', run);
+  } finally {
+    await manager.stopAll();
+    route.close(); other.close();
+  }
+});
+
+// A route only a walk used is not playback's: its stop does not hold Watch
+// back, as on Android, and another route's start does not wait for it.
+test('a route a walk passed over stops without holding Watch or the next route back', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const dead = await upstream(502), route = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(DEAD, 'Tokyo 1', dead.port), saved(ROUTE, 'Tokyo 2', route.port)]);
+  // The first sidecar stop (the refused route's) waits until the test lets it finish.
+  const stop = RouteProcess.prototype.stop;
+  let held = false, release;
+  RouteProcess.prototype.stop = function () {
+    if (held) return stop.call(this);
+    held = true;
+    return new Promise(resolve => { release = () => stop.call(this).then(resolve); });
+  };
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [DEAD, ROUTE] }]);
+    let stopping = false;
+    manager.subscribe(() => { stopping ||= manager.routesStopping(); });
+    const scopes = await manager.startup('7/watch', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    assert.equal(scopes.length, 1);
+    assert.equal(await manager.ready('twitch'), true);
+    assert.ok(release, 'the refused route is still stopping');
+    assert.equal(stopping, false);
+    assert.equal(manager.routesStopping(), false);
+    release(); release = undefined;
+    await until(() => children('route-sidecar').length === 1);
+  } finally {
+    RouteProcess.prototype.stop = stop;
+    release?.();
+    await manager.stopAll();
+    dead.close(); route.close();
+  }
+});
+
+// A released sidecar still stopping keeps the manager active, so quitting
+// stops it rather than leaving it to be killed at exit.
+test('a sidecar still stopping keeps the manager active', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const dead = await upstream(502), route = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  // No dispatcher, so only route sidecars can keep the manager active.
+  const { manager } = managed(session, [saved(DEAD, 'Tokyo 1', dead.port), saved(ROUTE, 'Tokyo 2', route.port)],
+    { paths: { dispatcher: () => join(build, 'missing-dispatcher'), sidecar: paths.sidecar } });
+  const stop = RouteProcess.prototype.stop;
+  let held = false, release;
+  RouteProcess.prototype.stop = function () {
+    if (held) return stop.call(this);
+    held = true;
+    return new Promise(resolve => { release = () => stop.call(this).then(resolve); });
+  };
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [DEAD, ROUTE] }]);
+    await manager.startup('7/watch', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    // The window goes away and the provider's routes are removed, so its
+    // route stops too; the refused route is still stopping.
+    manager.release('7/');
+    await manager.settings([]);
+    await until(() => release && children('route-sidecar').length === 1 && manager.transports.size === 0);
+    assert.equal(manager.active, true);
+    release(); release = undefined;
+    await until(() => !manager.active);
+  } finally {
+    RouteProcess.prototype.stop = stop;
+    release?.();
+    await manager.stopAll();
+    dead.close(); route.close();
   }
 });
 

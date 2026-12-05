@@ -16,9 +16,11 @@ internal fun providerSetupStore(context: Context): ProviderSetupStore = Provider
 )
 
 internal fun providerInstanceStore(context: Context, reuseReadKey: Boolean = false): ProviderInstanceStore = ProviderInstanceStore(
-    AndroidPrivateSecretStore(context, PrivateAuthorizationSlot.PROVIDER_INSTANCES, reuseReadKey),
+    AndroidPrivateSecretStore(context, PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY, reuseReadKey),
     File(context.noBackupFilesDir, "provider-instances.lock"),
     mutated = { net.fstab.tachiai.provider.abema.account.AndroidAbemaRenewalJobs.changed(context.applicationContext) },
+    legacyRecord = AndroidPrivateSecretStore(context, PrivateAuthorizationSlot.PROVIDER_INSTANCES),
 )
 
-internal fun legacyProviderSettings(context: Context) = providerSetupStore(context).read(sourceSetupStore(context).read())
+internal fun legacyProviderSettings(context: Context) =
+    LegacySetups(providerSetupStore(context).record(), sourceSetupStore(context).record())

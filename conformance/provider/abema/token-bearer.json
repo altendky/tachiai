@@ -1,0 +1,52 @@
+{
+  "function": "reveal_abema_token_bearer",
+  "description": "A granted answer's bearer.",
+  "cases": [
+    {
+      "name": "granted",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJpbnRlbmRlZC1hY2NvdW50IiwiZXhwIjoyMDAwfQ.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"discarded\",\"user_id\":\"intended-account\"}",
+        "guestId": "guest"
+      },
+      "expected": {
+        "ok": "CANARY-header.eyJzdWIiOiJpbnRlbmRlZC1hY2NvdW50IiwiZXhwIjoyMDAwfQ.CANARY-signature"
+      }
+    },
+    {
+      "name": "the guest itself",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJndWVzdCIsImV4cCI6MjAwMH0.CANARY-signature\",\"token_type\":\"Bearer\",\"refresh_token\":\"discarded\",\"user_id\":\"guest\"}",
+        "guestId": "guest"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "another token type",
+      "input": {
+        "body": "{\"access_token\":\"CANARY-header.eyJzdWIiOiJpbnRlbmRlZC1hY2NvdW50IiwiZXhwIjoyMDAwfQ.CANARY-signature\",\"token_type\":\"Basic\",\"refresh_token\":\"discarded\",\"user_id\":\"intended-account\"}",
+        "guestId": "guest"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a pending answer",
+      "input": {
+        "body": "{\"code\":16,\"message\":\"x\"}",
+        "guestId": "guest"
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

@@ -904,6 +904,8 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
+| ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
+| ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
 | ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
 
@@ -997,6 +999,34 @@ with their tests turned into vectors under `conformance/provider`:
   format characters, else inconclusive. The email is never returned. Hosts
   pass bearers and bodies in; only the expiry, device ID, user ID and
   registration come out, as plain values the hosts already keep.
+- **ABEMA device authorization.** Account JSON as above. The runtime's
+  challenge (24 KiB) has exactly `guestId` (equal to `clientId`, an account
+  ID), `guestBearer` (1 to 8192 printable ASCII characters), `deviceCode` (1
+  to 2048), `tokenBody`, `verificationUri` and an integer `expiresIn` of 1 to
+  3600 seconds; it is expired at its deadline. Its token body (8 KiB) has
+  exactly this `client_id` and `device_code`, the device-code `grant_type`
+  and `device_type` 3. The verification page is `https://abema.tv` (no port)
+  with a path and optional query in Java's URI character classes, no
+  repeated `/` or dot segment (also decoded), and decodes to UTF-8 without
+  control or format characters, `\` or U+FFFD. A validation context has
+  exactly `guestId` and `guestBearer` and is expired unless its deadline is
+  at most 45 seconds ahead. A poll's 400 answer of exactly a string `message`
+  and `code` 16 or `"AUTHORIZATION_PENDING"` is pending; its 200 answer of
+  exactly `access_token`, a `Bearer` `token_type`, a `refresh_token` of at
+  most 8192 units and a non-guest `user_id` is granted when the bearer's
+  claims give an expiry; anything else is refused.
+- **ABEMA subscription profile.** For the expected account and clock, from
+  a 64 KiB account JSON profile: premium is the latest unexpired
+  subscription with an `isPremium: true` viewing authority; Chase claims are
+  unexpired subscriptions' feature authorities of type 2 or
+  `FEATURE_AUTHORITY_TYPE_CHASE_PLAY` with IDs of 1 to 256 units, unverified
+  when an authority is malformed or there are more than 1000 IDs or 65,536
+  units of them. A malformed subscription, expiry or viewing authority is
+  inconclusive.
+- **Secrets.** Functions whose results are secrets (bearers, device codes,
+  token bodies, user IDs, Chase authority IDs) are named `reveal_*` and
+  return one plain value per call, never a record; each call checks the
+  whole input again.
 - **ABEMA runtime projections.** The app-owned JSON Android's isolated
   metadata runtime returns over IPC, read in its exact shape: only space,
   tab, CR and LF between tokens, escapes that pair their surrogates, each key

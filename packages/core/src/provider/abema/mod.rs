@@ -10,12 +10,16 @@
 //! continuation is returned for the host to keep privately.
 
 mod account;
+mod authorization;
 mod manifest;
 mod projection;
+mod subscription;
 
 pub use account::*;
+pub use authorization::*;
 pub use manifest::*;
 pub use projection::*;
+pub use subscription::*;
 
 use crate::export;
 use crate::provider::strict::{self, Strict, StrictRefusal};

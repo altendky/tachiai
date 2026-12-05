@@ -1,16 +1,23 @@
 package net.fstab.tachiai.provider.abema.account
 
-import java.net.URI
-import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import net.fstab.tachiai.core.AbemaAccountException as CoreAccountException
+import net.fstab.tachiai.core.AbemaChallengeField
 import net.fstab.tachiai.core.AbemaEmailRegistration
+import net.fstab.tachiai.core.AbemaTokenAnswer
+import net.fstab.tachiai.core.abemaAccountChallengeDeadline
+import net.fstab.tachiai.core.revealAbemaAccountChallengeValue
 import net.fstab.tachiai.core.abemaBearerDeviceId
 import net.fstab.tachiai.core.abemaBearerExpiryMs
 import net.fstab.tachiai.core.abemaEmailRegistration
 import net.fstab.tachiai.core.abemaProfileUserId
+import net.fstab.tachiai.core.abemaTokenAnswer
+import net.fstab.tachiai.core.revealAbemaTokenBearer
+import net.fstab.tachiai.core.abemaTokenBodyValid
+import net.fstab.tachiai.core.revealAbemaTokenUserId
+import net.fstab.tachiai.core.abemaVerificationUriValid
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 
@@ -51,60 +58,37 @@ internal sealed interface AbemaAccountTokenResult {
     class Failed(val category: AbemaAccountFailure) : AbemaAccountTokenResult
 }
 
-internal fun validAbemaVerificationUri(text: String): Boolean = runCatching {
-    if (text.length !in 1..2048 || text.any { it.code !in 33..126 } || '\\' in text || '#' in text) return false
-    val decoded = URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
-    if (decoded.codePoints().anyMatch { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() || it == '\\'.code || it == 0xfffd }) return false
-    val uri = URI(text)
-    uri.scheme == "https" && uri.host == "abema.tv" && uri.port == -1 && uri.rawUserInfo == null &&
-        uri.rawFragment == null && uri.normalize() == uri && uri.toASCIIString() == text && uri.rawPath.startsWith("/") &&
-        uri.path.split('/').none { it == "." || it == ".." }
-}.getOrDefault(false)
+// The shared core checks the page and the request body (#991); a string it
+// cannot receive (an unpaired surrogate) is invalid.
+internal fun validAbemaVerificationUri(text: String): Boolean =
+    try { abemaVerificationUriValid(text) } catch (_: CharacterCodingException) { false }
 
-internal fun validAbemaTokenBody(body: String, client: String, code: String): Boolean = runCatching {
-    val value = AbemaAccountJson.objectValue(body, 8192)
-    value.keys == setOf("client_id", "device_code", "grant_type", "device_type") &&
-        value["client_id"] == client && value["device_code"] == code &&
-        value["grant_type"] == "urn:ietf:params:oauth:grant-type:device_code" && value["device_type"] == 3L
-}.getOrDefault(false)
+internal fun validAbemaTokenBody(body: String, client: String, code: String): Boolean =
+    try { abemaTokenBodyValid(body, client, code) } catch (_: CharacterCodingException) { false }
 
 internal fun decodeAbemaAccountChallenge(text: String, beganElapsedMs: Long, nowElapsedMs: Long): AbemaAccountChallenge {
-    val value = AbemaAccountJson.objectValue(text, 24576)
-    if (value.keys != setOf("guestId", "guestBearer", "clientId", "deviceCode", "tokenBody", "verificationUri", "expiresIn")) accountRefused()
-    val expiry = value["expiresIn"] as? Long ?: accountRefused()
-    if (expiry !in 1..3600 || beganElapsedMs < 0 || nowElapsedMs < beganElapsedMs || beganElapsedMs > Long.MAX_VALUE - expiry * 1000) accountRefused()
-    val deadline = beganElapsedMs + expiry * 1000
-    if (nowElapsedMs >= deadline) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-    fun field(key: String) = value[key] as? String ?: accountRefused()
-    try { return AbemaAccountChallenge(field("guestId"), field("guestBearer"), field("clientId"), field("deviceCode"),
-        field("tokenBody"), field("verificationUri"), deadline) }
+    val deadline = coreAccount { abemaAccountChallengeDeadline(text, beganElapsedMs, nowElapsedMs) }
+    fun field(field: AbemaChallengeField) = coreAccount { revealAbemaAccountChallengeValue(text, beganElapsedMs, nowElapsedMs, field) }
+    val guest = field(AbemaChallengeField.GUEST_ID); val bearer = field(AbemaChallengeField.GUEST_BEARER)
+    val client = field(AbemaChallengeField.CLIENT_ID); val code = field(AbemaChallengeField.DEVICE_CODE)
+    val body = field(AbemaChallengeField.TOKEN_BODY); val uri = field(AbemaChallengeField.VERIFICATION_URI)
+    try { return AbemaAccountChallenge(guest, bearer, client, code, body, uri, deadline) }
     catch (_: Exception) { accountRefused() }
 }
 
 // Only the observed flat HTTP400 pending response admits another request.
 // Message text is type-checked, discarded and never interpreted or reported.
-internal fun parseAbemaAccountToken(status: Int, body: String?, guestId: String, nowMs: Long): AbemaAccountTokenResult {
-    try {
-        if (!accountId(guestId)) accountRefused()
-        if (status == 400) {
-            val value = AbemaAccountJson.objectValue(body ?: accountRefused(), 65536)
-            if (value.keys == setOf("code", "message") && value["message"] is String &&
-                (value["code"] == 16L || value["code"] == "AUTHORIZATION_PENDING")) return AbemaAccountTokenResult.Pending
-            return AbemaAccountTokenResult.Failed(AbemaAccountFailure.REFUSED)
+internal fun parseAbemaAccountToken(status: Int, body: String?, guestId: String, nowMs: Long): AbemaAccountTokenResult = try {
+    when (coreAccount { abemaTokenAnswer(status, body, guestId, nowMs) }) {
+        AbemaTokenAnswer.PENDING -> AbemaAccountTokenResult.Pending
+        AbemaTokenAnswer.GRANTED -> {
+            val text = checkNotNull(body)
+            AbemaAccountTokenResult.Granted(decodedAbemaGrant(coreAccount { revealAbemaTokenBearer(text, guestId) },
+                coreAccount { revealAbemaTokenUserId(text, guestId) }, nowMs))
         }
-        if (status != 200) return AbemaAccountTokenResult.Failed(AbemaAccountFailure.REFUSED)
-        val value = AbemaAccountJson.objectValue(body ?: accountRefused(), 65536)
-        if (value.keys != setOf("access_token", "token_type", "refresh_token", "user_id")) accountRefused()
-        val token = value["access_token"] as? String ?: accountRefused()
-        val id = value["user_id"] as? String ?: accountRefused()
-        if (!accountToken(token) || !accountId(id) || id == guestId ||
-            (value["token_type"] as? String)?.equals("Bearer", true) != true ||
-            value["refresh_token"] !is String || (value["refresh_token"] as String).length > 8192) accountRefused()
-        val grant = decodedAbemaGrant(token, id, nowMs)
-        return AbemaAccountTokenResult.Granted(grant)
-    } catch (error: AbemaAccountException) { return AbemaAccountTokenResult.Failed(error.category) }
-    catch (_: Exception) { return AbemaAccountTokenResult.Failed(AbemaAccountFailure.REFUSED) }
-}
+    }
+} catch (error: AbemaAccountException) { AbemaAccountTokenResult.Failed(error.category) }
+catch (_: Exception) { AbemaAccountTokenResult.Failed(AbemaAccountFailure.REFUSED) }
 
 // TLS token issuance and authenticated profile agreement establish acceptance;
 // JWT decoding supplies only bounded consistency and expiry data, never a
@@ -124,7 +108,7 @@ internal fun parseAbemaAccountProfile(body: String): String = coreAccount { abem
 
 // The core's refusals are this flow's; a string the core cannot receive (an
 // unpaired surrogate) is refused. Nothing from the values is carried.
-private inline fun <T> coreAccount(read: () -> T): T = try { read() }
+internal inline fun <T> coreAccount(read: () -> T): T = try { read() }
     catch (error: CoreAccountException) {
         throw AbemaAccountException(if (error is CoreAccountException.Expired) AbemaAccountFailure.EXPIRED else AbemaAccountFailure.REFUSED)
     }
@@ -165,82 +149,3 @@ internal fun abemaAccountEmailResult(status: Int, body: String?): AbemaAccountEm
 internal fun strictAccountUtf8(bytes: ByteArray): String = Charsets.UTF_8.newDecoder()
     .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
     .decode(ByteBuffer.wrap(bytes)).toString()
-
-// Provider JSON is fully checked before projection, including ignored fields.
-// Duplicate keys, relaxed syntax, invalid Unicode and trailing input are refused.
-internal object AbemaAccountJson {
-    fun objectValue(text: String, limit: Int): Map<String, Any?> {
-        if (text.length > limit || text.toByteArray(Charsets.UTF_8).size > limit) accountRefused()
-        val parser = Parser(text)
-        val value = parser.value(0)
-        parser.space()
-        if (!parser.done() || value !is Map<*, *>) accountRefused()
-        @Suppress("UNCHECKED_CAST") return value as Map<String, Any?>
-    }
-    private class Parser(private val text: String) {
-        private var at = 0
-        private var nodes = 0
-        fun done() = at == text.length
-        fun space() { while (text.getOrNull(at) in listOf(' ', '\t', '\r', '\n')) at++ }
-        private fun take(c: Char) = (text.getOrNull(at) == c).also { if (it) at++ }
-        fun value(depth: Int): Any? {
-            if (depth > 16 || ++nodes > 4096) accountRefused()
-            space()
-            return when (text.getOrNull(at)) {
-                '{' -> {
-                    at++; space(); val result = linkedMapOf<String, Any?>()
-                    if (!take('}')) while (true) {
-                        space(); val key = string(); if (result.containsKey(key)) accountRefused()
-                        space(); if (!take(':')) accountRefused(); result[key] = value(depth + 1); space()
-                        if (take('}')) break; if (!take(',')) accountRefused()
-                    }; result
-                }
-                '[' -> {
-                    at++; space(); val result = arrayListOf<Any?>()
-                    if (!take(']')) while (true) {
-                        if (result.size >= 1000) accountRefused(); result.add(value(depth + 1)); space()
-                        if (take(']')) break; if (!take(',')) accountRefused()
-                    }; result
-                }
-                '"' -> string()
-                't' -> literal("true", true)
-                'f' -> literal("false", false)
-                'n' -> literal("null", null)
-                '-', in '0'..'9' -> {
-                    val start = at; take('-')
-                    if (!take('0')) { if (text.getOrNull(at) !in '1'..'9') accountRefused(); while (text.getOrNull(at) in '0'..'9') at++ }
-                    if (take('.')) digits()
-                    if (take('e') || take('E')) { if (!take('+')) take('-'); digits() }
-                    val number = text.substring(start, at)
-                    number.toLongOrNull() ?: number.toDoubleOrNull()?.takeIf { it.isFinite() } ?: accountRefused()
-                }
-                else -> accountRefused()
-            }
-        }
-        private fun digits() { if (text.getOrNull(at) !in '0'..'9') accountRefused(); while (text.getOrNull(at) in '0'..'9') at++ }
-        private fun literal(word: String, value: Any?): Any? { if (!text.startsWith(word, at)) accountRefused(); at += word.length; return value }
-        private fun string(): String {
-            if (!take('"')) accountRefused()
-            val out = StringBuilder()
-            while (at < text.length) {
-                val c = text[at++]
-                if (c == '"') {
-                    var i = 0
-                    while (i < out.length) {
-                        val current = out[i++]
-                        if (Character.isHighSurrogate(current)) { if (i == out.length || !Character.isLowSurrogate(out[i++])) accountRefused() }
-                        else if (Character.isLowSurrogate(current)) accountRefused()
-                    }; return out.toString()
-                }
-                if (c.code < 32) accountRefused()
-                if (c != '\\') { out.append(c); continue }
-                when (val escape = text.getOrNull(at++)) {
-                    '"', '\\', '/' -> out.append(escape)
-                    'b' -> out.append('\b'); 'f' -> out.append('\u000c'); 'n' -> out.append('\n'); 'r' -> out.append('\r'); 't' -> out.append('\t')
-                    'u' -> { val hex = text.substring(at, minOf(at + 4, text.length)); if (hex.length != 4 || !hex.matches(Regex("[0-9A-Fa-f]{4}"))) accountRefused(); out.append(hex.toInt(16).toChar()); at += 4 }
-                    else -> accountRefused()
-                }
-            }; accountRefused()
-        }
-    }
-}

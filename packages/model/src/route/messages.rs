@@ -1,7 +1,8 @@
 //! The English for route import (#991, core-data-model.md drift 28): the
 //! kinds' titles, the import field's label, the Routes help and the refused
 //! import messages, with Android's wording (`A/platform/network/
-//! ConnectionProfile.kt`, `RouteProtocol.kt` and the five protocol handlers).
+//! ConnectionProfile.kt`, `RouteProtocol.kt`, the five protocol handlers and
+//! `A/feature/connections/ConnectionProfilesActivity.kt`).
 //!
 //! `offered` is the host's kinds; each list names the known ones among them
 //! once, in Android's registry order, so every host words them alike.
@@ -120,4 +121,13 @@ pub fn route_import_failure_text(
             }
         },
     })
+}
+
+/// The message for a configuration that could not be read at all, such as a
+/// shared file that could not be opened (Android's `ConnectionProfilesActivity`).
+#[export]
+pub fn route_import_unreadable_text() -> Text {
+    Text::from(
+        "Could not read the configuration. Try sharing the downloaded file again, or use Import file.",
+    )
 }

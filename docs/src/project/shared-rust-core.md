@@ -347,8 +347,10 @@ English, so a wording change shows in the cases where it appears. The mixed
 straight and typographic apostrophes are kept as they were.
 
 The model words route import the same way (`packages/model/src/route/messages.rs`,
-drift 28): a route kind's title, the import field's label, the Routes help and a
-refused import's message, for the kinds the host offers, each a `Text`. Their
+drift 28): a route kind's title, the import field's label, the Routes help, a
+refused import's message, for the kinds the host offers, and the line for a
+configuration that could not be read at all, each a `Text`. The web keeps a copy
+of that last line, which a test compares, so it shows without the model. Their
 suites under `conformance/model/route-text` pin the `Text` itself as
 `expected`. Android's message for a file source it cannot read (`SOURCE`), the
 desktop's for a kind its build does not run (UX-016) and the web store's own

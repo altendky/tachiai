@@ -277,8 +277,9 @@ selecting exact bitrate identities. The wrapper therefore operates on admitted
 variants and retains their private runtime stream references; those references,
 SDK IDs, labels, languages, roles, URLs and raw objects never enter preferences
 or the new quality readback. Quality shows readable observed numeric summaries,
-with unknown properties left as "?" and the label "buffered at playhead"; the
-explicit SDK basis and position remain in Playback status. The older single-player diagnostic Track-ID control
+with unknown properties left as "?", under Android's label "Actual Video" or
+"Actual Audio" (the format buffered at the playhead); the explicit SDK basis
+and position remain in Playback status. The older single-player diagnostic Track-ID control
 remains a separate whole-variant diagnostic interface.
 
 `prepare-quality-fixture.mjs` derives a separate 24-second DASH ladder from the

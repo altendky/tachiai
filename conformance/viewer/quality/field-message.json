@@ -1,0 +1,1406 @@
+{
+  "function": "quality_field",
+  "text": "quality_message_text",
+  "textOf": "message",
+  "description": "One kind's field in the Quality panel (Android's NativePairViewer refreshControls). `text` is the panel's message.",
+  "cases": [
+    {
+      "name": "before the viewer has a quality session",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "video",
+          "message": null,
+          "readback": null
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": null,
+        "actual": null,
+        "control": null,
+        "message": null,
+        "enabled": false
+      },
+      "text": null
+    },
+    {
+      "name": "the stream default before the player has a control",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": null,
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "Auto with alternatives",
+      "input": {
+        "input": {
+          "actual": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          },
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 0,
+            "options": [
+              {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              },
+              {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            ],
+            "outcome": "auto",
+            "requested": {
+              "track": null
+            }
+          },
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": {
+          "kind": "video",
+          "codec": "avc",
+          "bitrateBps": 6000000,
+          "width": 1920,
+          "height": 1080,
+          "channelCount": null,
+          "sampleRateHz": null
+        },
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "a single alternative may be coupled",
+      "input": {
+        "input": {
+          "actual": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          },
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 0,
+            "options": [
+              {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            ],
+            "outcome": "auto",
+            "requested": {
+              "track": null
+            }
+          },
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": {
+          "kind": "video",
+          "codec": "avc",
+          "bitrateBps": 6000000,
+          "width": 1920,
+          "height": 1080,
+          "channelCount": null,
+          "sampleRateHz": null
+        },
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "an override requested",
+      "input": {
+        "input": {
+          "actual": {
+            "bitrateBps": 3000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 720,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1280
+          },
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 0,
+            "options": [
+              {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              },
+              {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            ],
+            "outcome": "requested",
+            "requested": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            }
+          },
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            "feedOverride": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            "kind": "video",
+            "scope": "feedOverride",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "effective": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "scope": "feedOverride"
+        },
+        "actual": {
+          "kind": "video",
+          "codec": "avc",
+          "bitrateBps": 3000000,
+          "width": 1280,
+          "height": 720,
+          "channelCount": null,
+          "sampleRateHz": null
+        },
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "requested",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "a pending request",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 0,
+            "options": [],
+            "outcome": "pending",
+            "requested": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            }
+          },
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "pending",
+          "options": [],
+          "omitted": 0
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "an unavailable request",
+      "input": {
+        "input": {
+          "actual": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          },
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 0,
+            "options": [
+              {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              },
+              {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            ],
+            "outcome": "unavailable",
+            "requested": {
+              "track": {
+                "bitrateBps": 800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 360,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 640
+              }
+            }
+          },
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": {
+                "bitrateBps": 800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 360,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 640
+              }
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": {
+                "bitrateBps": 800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 360,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 640
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 800000,
+              "width": 640,
+              "height": 360,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 800000,
+              "width": 640,
+              "height": 360,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "scope": "streamDefault"
+        },
+        "actual": {
+          "kind": "video",
+          "codec": "avc",
+          "bitrateBps": 6000000,
+          "width": 1920,
+          "height": 1080,
+          "channelCount": null,
+          "sampleRateHz": null
+        },
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 800000,
+              "width": 640,
+              "height": 360,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "unavailable",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "omitted alternatives are counted",
+      "input": {
+        "input": {
+          "actual": {
+            "bitrateBps": 6000000,
+            "channelCount": null,
+            "codec": "avc",
+            "height": 1080,
+            "kind": "video",
+            "sampleRateHz": null,
+            "width": 1920
+          },
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 2,
+            "options": [
+              {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              },
+              {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            ],
+            "outcome": "auto",
+            "requested": {
+              "track": null
+            }
+          },
+          "kind": "video",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": {
+          "kind": "video",
+          "codec": "avc",
+          "bitrateBps": 6000000,
+          "width": 1920,
+          "height": 1080,
+          "channelCount": null,
+          "sampleRateHz": null
+        },
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 2
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "an audio field with an unstated property",
+      "input": {
+        "input": {
+          "actual": {
+            "bitrateBps": null,
+            "channelCount": 2,
+            "codec": "aac",
+            "height": null,
+            "kind": "audio",
+            "sampleRateHz": null,
+            "width": null
+          },
+          "busy": false,
+          "control": {
+            "kind": "audio",
+            "omitted": 0,
+            "options": [
+              {
+                "bitrateBps": 128000,
+                "channelCount": 2,
+                "codec": "aac",
+                "height": null,
+                "kind": "audio",
+                "sampleRateHz": 48000,
+                "width": null
+              }
+            ],
+            "outcome": "auto",
+            "requested": {
+              "track": null
+            }
+          },
+          "kind": "audio",
+          "message": null,
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "audio",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "readback": {
+          "kind": "audio",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": {
+          "kind": "audio",
+          "codec": "aac",
+          "bitrateBps": null,
+          "width": null,
+          "height": null,
+          "channelCount": 2,
+          "sampleRateHz": null
+        },
+        "control": {
+          "kind": "audio",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [
+            {
+              "kind": "audio",
+              "codec": "aac",
+              "bitrateBps": 128000,
+              "width": null,
+              "height": null,
+              "channelCount": 2,
+              "sampleRateHz": 48000
+            }
+          ],
+          "omitted": 0
+        },
+        "message": null,
+        "enabled": true
+      },
+      "text": null
+    },
+    {
+      "name": "saving disables the field",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": true,
+          "control": null,
+          "kind": "video",
+          "message": {
+            "kind": "saving"
+          },
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": null,
+        "message": {
+          "kind": "saving"
+        },
+        "enabled": false
+      },
+      "text": "Saving stream quality…"
+    },
+    {
+      "name": "a saved default",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": {
+            "kind": "video",
+            "omitted": 0,
+            "options": [
+              {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              },
+              {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            ],
+            "outcome": "auto",
+            "requested": {
+              "track": null
+            }
+          },
+          "kind": "video",
+          "message": {
+            "kind": "saved",
+            "media": "video",
+            "refused": false
+          },
+          "readback": {
+            "effective": {
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "message": {
+          "kind": "saved",
+          "media": "video",
+          "refused": false
+        },
+        "enabled": true
+      },
+      "text": "Stream video default saved. Feed overrides stay in this session."
+    },
+    {
+      "name": "a saved default the player refused",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "audio",
+          "message": {
+            "kind": "saved",
+            "media": "audio",
+            "refused": true
+          },
+          "readback": {
+            "effective": {
+              "track": {
+                "bitrateBps": 128000,
+                "channelCount": 2,
+                "codec": "aac",
+                "height": null,
+                "kind": "audio",
+                "sampleRateHz": 48000,
+                "width": null
+              }
+            },
+            "feedOverride": null,
+            "kind": "audio",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": {
+                "bitrateBps": 128000,
+                "channelCount": 2,
+                "codec": "aac",
+                "height": null,
+                "kind": "audio",
+                "sampleRateHz": 48000,
+                "width": null
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "audio",
+        "readback": {
+          "kind": "audio",
+          "streamDefault": {
+            "track": {
+              "kind": "audio",
+              "codec": "aac",
+              "bitrateBps": 128000,
+              "width": null,
+              "height": null,
+              "channelCount": 2,
+              "sampleRateHz": 48000
+            }
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": {
+              "kind": "audio",
+              "codec": "aac",
+              "bitrateBps": 128000,
+              "width": null,
+              "height": null,
+              "channelCount": 2,
+              "sampleRateHz": 48000
+            }
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": null,
+        "message": {
+          "kind": "saved",
+          "media": "audio",
+          "refused": true
+        },
+        "enabled": true
+      },
+      "text": "Stream audio default saved. Feed overrides stay in this session.\nQuality request refused; actual playback is shown separately."
+    },
+    {
+      "name": "a reset default",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "video",
+          "message": {
+            "kind": "reset",
+            "media": "video",
+            "refused": false
+          },
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": null,
+        "message": {
+          "kind": "reset",
+          "media": "video",
+          "refused": false
+        },
+        "enabled": true
+      },
+      "text": "Stream video default reset to Auto. Feed overrides stay in this session."
+    },
+    {
+      "name": "a reset default the player refused",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "video",
+          "message": {
+            "kind": "reset",
+            "media": "audio",
+            "refused": true
+          },
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": null,
+        "message": {
+          "kind": "reset",
+          "media": "audio",
+          "refused": true
+        },
+        "enabled": true
+      },
+      "text": "Stream audio default reset to Auto. Feed overrides stay in this session.\nQuality request refused; actual playback is shown separately."
+    },
+    {
+      "name": "a failed save",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "video",
+          "message": {
+            "kind": "saveFailed"
+          },
+          "readback": {
+            "effective": {
+              "track": null
+            },
+            "feedOverride": null,
+            "kind": "video",
+            "scope": "streamDefault",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": null,
+          "effective": {
+            "track": null
+          },
+          "scope": "streamDefault"
+        },
+        "actual": null,
+        "control": null,
+        "message": {
+          "kind": "saveFailed"
+        },
+        "enabled": true
+      },
+      "text": "Stream quality could not be saved. Saved preferences were not replaced."
+    },
+    {
+      "name": "a refused request",
+      "input": {
+        "input": {
+          "actual": null,
+          "busy": false,
+          "control": null,
+          "kind": "video",
+          "message": {
+            "kind": "refused"
+          },
+          "readback": {
+            "effective": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            "feedOverride": {
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            "kind": "video",
+            "scope": "feedOverride",
+            "streamDefault": {
+              "track": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "kind": "video",
+        "readback": {
+          "kind": "video",
+          "streamDefault": {
+            "track": null
+          },
+          "feedOverride": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "effective": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "scope": "feedOverride"
+        },
+        "actual": null,
+        "control": null,
+        "message": {
+          "kind": "refused"
+        },
+        "enabled": true
+      },
+      "text": "Quality request refused; actual playback is shown separately."
+    }
+  ]
+}

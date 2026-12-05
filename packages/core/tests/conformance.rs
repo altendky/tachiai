@@ -323,6 +323,12 @@ functions! {
     // The viewer's panes and controls (#991).
     feed_pane(input);
     pair_offset_readback_view(readback);
+    quality_request_valid(kind, request);
+    quality_resolve(input);
+    quality_readback(kind, stream_default, feed_override);
+    quality_choices(readback, control);
+    quality_field(input);
+    quality_details(input);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -395,6 +401,15 @@ texts! {
     pair_offset_readback_text(Vec<PairOffsetReadbackLine>, host);
     pair_offset_toggle_state_text(PairOffsetToggleState);
     pair_offset_toggle_text(PairOffsetToggle);
+    quality_track_text(QualityTrack);
+    quality_request_text(QualityRequest);
+    quality_scope_text(QualityScope);
+    quality_choices_text(Vec<QualityChoice>);
+    quality_field_choose_text(QualityField);
+    quality_field_readback_text(QualityField);
+    quality_field_capability_text(QualityField);
+    quality_message_text(QualityMessage);
+    quality_details_text(QualityDetails);
 }
 
 const DAY_MS: i64 = 86_400_000;

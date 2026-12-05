@@ -161,6 +161,8 @@ import net.fstab.tachiai.core.RouteEvent
 import net.fstab.tachiai.core.RouteFeedFailureInput
 import net.fstab.tachiai.core.RouteFeedSlot
 import net.fstab.tachiai.core.PairOffsetReadbackMessage
+import net.fstab.tachiai.core.QualityMessage
+import net.fstab.tachiai.platform.media.toCore
 import net.fstab.tachiai.core.RouteNotice
 import net.fstab.tachiai.core.TimelineConsistency
 import net.fstab.tachiai.core.RouteSwitchEnd
@@ -332,7 +334,7 @@ open class PrototypeActivity : ComponentActivity() {
     private var qualityDefaults = emptyMap<ConfiguredFeedChoice, NativeQualityPreferences>()
     private var qualitySession: ViewerQualityState<ConfiguredFeedChoice>? = null
     private var savingQuality = false
-    private var qualityMessage: String? = null
+    private var qualityMessage: QualityMessage? = null
     private var pairOffsetIdentity: PairOffsetIdentity? = null
     private var pairOffsetSession: PairOffsetSession? = null
     private var pairOffsetOwner: NativeMixedPair? = null
@@ -2091,7 +2093,7 @@ open class PrototypeActivity : ComponentActivity() {
         val preferences = qualitySession?.effective(side) ?: return true
         val member = playback?.member(side) ?: return true
         val accepted = runCatching { member.setQualityPreferences(preferences) }.getOrDefault(false)
-        qualityMessage = if (accepted) null else "Quality request refused; actual playback is shown separately."
+        qualityMessage = if (accepted) null else QualityMessage.Refused
         return accepted
     }
 
@@ -2103,7 +2105,7 @@ open class PrototypeActivity : ComponentActivity() {
         val request = if (reset) NativeQualityRequest.auto else state.read(side, kind).effective
         val run = epoch.get()
         val reporter = diagnostics
-        savingQuality = true; qualityMessage = "Saving stream quality…"; viewer?.refresh()
+        savingQuality = true; qualityMessage = QualityMessage.Saving; viewer?.refresh()
         worker.execute {
             val result = runCatching { configuredSourceStore(this, instance).saveQuality(source.id, kind, request) }
                 .onFailure { reporter.report(FailureStage.QUALITY_SETTINGS_SAVE, it) }
@@ -2115,11 +2117,10 @@ open class PrototypeActivity : ComponentActivity() {
                         values.associate { it.choice to it.quality }
                     state.replaceDefaults(qualityDefaults)
                     val applied = NativeMixedSide.entries.map(::applyQuality).all { it }
-                    qualityMessage = if (reset) "Stream ${kind.name.lowercase()} default reset to Auto. Feed overrides stay in this session."
-                        else "Stream ${kind.name.lowercase()} default saved. Feed overrides stay in this session."
-                    if (!applied) qualityMessage += "\nQuality request refused; actual playback is shown separately."
+                    qualityMessage = if (reset) QualityMessage.Reset(kind.toCore(), !applied)
+                        else QualityMessage.Saved(kind.toCore(), !applied)
                 }, onFailure = {
-                    qualityMessage = "Stream quality could not be saved. Saved preferences were not replaced."
+                    qualityMessage = QualityMessage.SaveFailed
                 })
                 viewer?.refresh()
             }

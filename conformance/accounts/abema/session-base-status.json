@@ -1,0 +1,38 @@
+{
+  "function": "abema_account_base_status",
+  "description": "The status with nothing validated (AbemaAccountSession load, setForeground and invalidateValidation).",
+  "cases": [
+    {
+      "name": "foreground, saved",
+      "input": {
+        "foreground": true,
+        "saved": true
+      },
+      "expected": "unverified"
+    },
+    {
+      "name": "foreground, nothing saved",
+      "input": {
+        "foreground": true,
+        "saved": false
+      },
+      "expected": "missing"
+    },
+    {
+      "name": "background, saved",
+      "input": {
+        "foreground": false,
+        "saved": true
+      },
+      "expected": "paused"
+    },
+    {
+      "name": "background, nothing saved",
+      "input": {
+        "foreground": false,
+        "saved": false
+      },
+      "expected": "paused"
+    }
+  ]
+}

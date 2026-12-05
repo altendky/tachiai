@@ -24,6 +24,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.delay
 import net.fstab.tachiai.provider.abema.account.*
+import net.fstab.tachiai.core.abemaAccountCompact
+import net.fstab.tachiai.core.abemaAccountCompactText
+import net.fstab.tachiai.core.abemaAccountDetailText
+import net.fstab.tachiai.core.abemaAccountHelpText
+import net.fstab.tachiai.core.render
 
 @Composable
 internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, onConnect: () -> Unit,
@@ -41,12 +46,7 @@ internal fun AbemaAccountConnectionScreen(state: AbemaAccountConnectionState, on
     var menuOpen by remember { mutableStateOf(false) }
     var confirmingForget by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, ready) { if (!enabled || !ready) { menuOpen = false; confirmingForget = false } }
-    val help = "Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\n" +
-        "ABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\n" +
-        "Open account uses the same provider-controlled browser and verifies the account when you return.\n\n" +
-        "Sign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\n" +
-        "Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\n" +
-        accountStatusMessage(state.status) + "\n" + accountProgressMessage(state.progress)
+    val help = abemaAccountHelpText(state.status.core(), state.progress.core()).render()
     val actions: @Composable RowScope.() -> Unit = {
         Box {
             IconButton(onClick = { menuOpen = true }, enabled = enabled && ready,
@@ -118,7 +118,7 @@ internal fun AbemaAccountConnectionFlow(state: AbemaAccountConnectionState, onCo
     val canCancel = enabled && ready && state.progress != AbemaAccountProgress.FORGETTING
     AlertDialog(onDismissRequest = { if (canCancel) onCancel() }, title = { Text("ABEMA sign-in") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(accountProgressMessage(state.progress).ifEmpty { accountStatusMessage(state.status) })
+            Text(abemaAccountDetailText(state.status.core(), state.progress.core()).render())
             Text("Enter your email address and code only on ABEMA’s page. Tachiai checks the account when you return.")
         } },
         confirmButton = { TextButton(onContinue, enabled = enabled && ready && state.canContinue) { Text("Finish connection") } },
@@ -126,45 +126,8 @@ internal fun AbemaAccountConnectionFlow(state: AbemaAccountConnectionState, onCo
         properties = DialogProperties(dismissOnClickOutside = false))
 }
 
-private fun compactAccountStatus(state: AbemaAccountConnectionState, ready: Boolean): String = when {
-    !ready && state.progress != AbemaAccountProgress.READING -> "Unavailable"
-    state.progress == AbemaAccountProgress.READING -> "Reading…"
-    state.progress == AbemaAccountProgress.PREPARING -> "Opening sign-in…"
-    state.progress == AbemaAccountProgress.CHECKING || state.progress == AbemaAccountProgress.POLLING -> "Checking…"
-    state.progress == AbemaAccountProgress.FORGETTING -> "Forgetting…"
-    state.progress == AbemaAccountProgress.WAITING_APPROVAL || state.progress == AbemaAccountProgress.APPROVAL_READY -> "Sign-in in progress"
-    state.busy -> "Working…"
-    else -> when (state.status) {
-        AbemaAccountStatus.MISSING -> "Not connected"
-        AbemaAccountStatus.UNVERIFIED -> "Check connection"
-        AbemaAccountStatus.PAUSED -> "Paused"
-        AbemaAccountStatus.CONNECTED -> "Connected"
-        AbemaAccountStatus.RECONNECT_REQUIRED -> "Reconnect needed"
-        AbemaAccountStatus.NOT_VERIFIED -> "Not verified"
-        AbemaAccountStatus.TEMPORARY -> "Connection unavailable"
-        AbemaAccountStatus.STORAGE_FAILED -> "Storage unavailable"
-    }
-}
-
-private fun accountStatusMessage(status: AbemaAccountStatus) = when (status) {
-    AbemaAccountStatus.MISSING -> "No ABEMA account is connected."
-    AbemaAccountStatus.UNVERIFIED -> "Saved ABEMA account needs fresh validation."
-    AbemaAccountStatus.PAUSED -> "ABEMA requests are paused."
-    AbemaAccountStatus.CONNECTED -> "ABEMA account validated for this instance."
-    AbemaAccountStatus.RECONNECT_REQUIRED -> "ABEMA account needs reconnection."
-    AbemaAccountStatus.NOT_VERIFIED -> "ABEMA authorization could not be verified. No new account was saved."
-    AbemaAccountStatus.TEMPORARY -> "ABEMA could not be reached or the action was cancelled."
-    AbemaAccountStatus.STORAGE_FAILED -> "ABEMA account storage could not be confirmed. Retry validation or Forget."
-}
-private fun accountProgressMessage(progress: AbemaAccountProgress) = when (progress) {
-    AbemaAccountProgress.READING -> "Reading protected account setup…"
-    AbemaAccountProgress.PREPARING -> "Opening ABEMA email sign-in…"
-    AbemaAccountProgress.CHECKING -> "Checking ABEMA authorization…"
-    AbemaAccountProgress.APPROVAL_READY -> "Ready to open ABEMA approval."
-    AbemaAccountProgress.WAITING_APPROVAL -> "Complete email sign-in in ABEMA, then return here."
-    AbemaAccountProgress.POLLING -> "Checking approval…"
-    AbemaAccountProgress.FORGETTING -> "Forgetting ABEMA account…"
-    AbemaAccountProgress.ENFORCEMENT_PROVEN -> "ABEMA authorization check passed."
-    AbemaAccountProgress.ENFORCEMENT_NOT_PROVEN -> "ABEMA authorization could not be confirmed."
-    AbemaAccountProgress.IDLE -> ""
-}
+// The account's one-line status, help and sign-in line come from the shared
+// core (#991), which writes their English once for every platform.
+private fun compactAccountStatus(state: AbemaAccountConnectionState, ready: Boolean): String =
+    abemaAccountCompactText(abemaAccountCompact(state.status.core(), state.progress.core(), state.busy, ready)).render()
+private fun AbemaAccountProgress.core() = net.fstab.tachiai.core.AbemaAccountProgress.valueOf(name)

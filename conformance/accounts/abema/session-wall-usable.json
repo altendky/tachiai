@@ -1,0 +1,126 @@
+{
+  "function": "abema_account_wall_usable",
+  "description": "Whether a saved grant may be used now: from its acceptance and the session's latest usable time (a rolled-back clock is refused) until it expires (AbemaAccountSession).",
+  "cases": [
+    {
+      "name": "at acceptance",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 0,
+        "nowWallMs": 1000
+      },
+      "expected": true
+    },
+    {
+      "name": "before acceptance",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 0,
+        "nowWallMs": 999
+      },
+      "expected": false
+    },
+    {
+      "name": "just before expiry",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 0,
+        "nowWallMs": 4999
+      },
+      "expected": true
+    },
+    {
+      "name": "at expiry",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 0,
+        "nowWallMs": 5000
+      },
+      "expected": false
+    },
+    {
+      "name": "at the latest usable time",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 3000,
+        "nowWallMs": 3000
+      },
+      "expected": true
+    },
+    {
+      "name": "a clock rolled back before the latest usable time",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 3000,
+        "nowWallMs": 2999
+      },
+      "expected": false
+    },
+    {
+      "name": "rolled back yet after acceptance",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 4000,
+        "nowWallMs": 1500
+      },
+      "expected": false
+    },
+    {
+      "name": "latest usable time before acceptance",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 500,
+        "nowWallMs": 900
+      },
+      "expected": false
+    },
+    {
+      "name": "latest usable time past expiry",
+      "input": {
+        "acceptedWallMs": 1000,
+        "expiresWallMs": 5000,
+        "lastWallMs": 6000,
+        "nowWallMs": 5500
+      },
+      "expected": false
+    },
+    {
+      "name": "expiry before acceptance",
+      "input": {
+        "acceptedWallMs": 5000,
+        "expiresWallMs": 1000,
+        "lastWallMs": 0,
+        "nowWallMs": 3000
+      },
+      "expected": false
+    },
+    {
+      "name": "negative clock",
+      "input": {
+        "acceptedWallMs": 0,
+        "expiresWallMs": 5000,
+        "lastWallMs": 0,
+        "nowWallMs": -1
+      },
+      "expected": false
+    },
+    {
+      "name": "extremes",
+      "input": {
+        "acceptedWallMs": -9007199254740991,
+        "expiresWallMs": 9007199254740991,
+        "lastWallMs": -9007199254740991,
+        "nowWallMs": 9007199254740990
+      },
+      "expected": true
+    }
+  ]
+}

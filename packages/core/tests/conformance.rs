@@ -245,6 +245,22 @@ functions! {
     viewer_scrub_step_ms(held_ms, duration_ms);
     viewer_tap_apply(state, events);
     // Account schedules (#991 phase 3).
+    abema_account_base_status(foreground, saved);
+    abema_account_checking_text();
+    abema_account_compact(status, progress, busy, ready);
+    abema_account_detail_text(status, progress);
+    abema_account_failure_status(failure);
+    abema_account_help_text(status, progress);
+    abema_account_observed_status(status, usable);
+    abema_account_progress_text(progress);
+    abema_account_readiness_text(readiness);
+    abema_account_status_text(status);
+    abema_account_wall_usable(accepted_wall_ms, expires_wall_ms, last_wall_ms, now_wall_ms);
+    abema_approval_text(line);
+    abema_readiness_apply(config, memo, events);
+    abema_readiness_config();
+    abema_readiness_cooldown_ms(config, temporary, cleanup_refused);
+    abema_readiness_evidence(memo, instance, matching);
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
     abema_renewal_due_times(generation);
@@ -392,6 +408,8 @@ macro_rules! texts {
 }
 
 texts! {
+    abema_account_compact_text(AbemaAccountCompact);
+    abema_account_status_text(AbemaAccountStatus);
     catalog_duration_text(CatalogDuration);
     catalog_failure_text(CatalogFailureNotice);
     collection_episodes_failure_text(CollectionEpisodesFailure);

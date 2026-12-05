@@ -1,0 +1,111 @@
+{
+  "function": "abema_account_detail_text",
+  "description": "The sign-in dialog's line: the progress, or the status when idle (AbemaAccountConnectionScreen).",
+  "cases": [
+    {
+      "name": "missing, idle",
+      "input": {
+        "status": "missing",
+        "progress": "idle"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No ABEMA account is connected."
+          }
+        ]
+      }
+    },
+    {
+      "name": "connected, idle",
+      "input": {
+        "status": "connected",
+        "progress": "idle"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account validated for this instance."
+          }
+        ]
+      }
+    },
+    {
+      "name": "unverified, checking",
+      "input": {
+        "status": "unverified",
+        "progress": "checking"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking ABEMA authorization…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reconnect required, renewing",
+      "input": {
+        "status": "reconnectRequired",
+        "progress": "renewing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Renewing the remembered ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "temporary, waiting approval",
+      "input": {
+        "status": "temporary",
+        "progress": "waitingApproval"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Complete email sign-in in ABEMA, then return here."
+          }
+        ]
+      }
+    },
+    {
+      "name": "storage failed, forgetting",
+      "input": {
+        "status": "storageFailed",
+        "progress": "forgetting"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forgetting ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "paused, enforcement not proven",
+      "input": {
+        "status": "paused",
+        "progress": "enforcementNotProven"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA authorization could not be confirmed."
+          }
+        ]
+      }
+    }
+  ]
+}

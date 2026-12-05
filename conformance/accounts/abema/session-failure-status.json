@@ -1,0 +1,71 @@
+{
+  "function": "abema_account_failure_status",
+  "text": "abema_account_status_text",
+  "description": "What a failed action leaves (AbemaAccountSession.failed), and its sentence.",
+  "cases": [
+    {
+      "name": "refused",
+      "input": {
+        "failure": "refused"
+      },
+      "expected": "notVerified",
+      "text": "ABEMA authorization could not be verified. No new account was saved."
+    },
+    {
+      "name": "not verified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": "notVerified",
+      "text": "ABEMA authorization could not be verified. No new account was saved."
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": "temporary",
+      "text": "ABEMA could not be reached or the action was cancelled."
+    },
+    {
+      "name": "time limit reached",
+      "input": {
+        "failure": "timeLimitReached"
+      },
+      "expected": "temporary",
+      "text": "ABEMA could not be reached or the action was cancelled."
+    },
+    {
+      "name": "expired",
+      "input": {
+        "failure": "expired"
+      },
+      "expected": "reconnectRequired",
+      "text": "ABEMA account needs reconnection."
+    },
+    {
+      "name": "cancelled",
+      "input": {
+        "failure": "cancelled"
+      },
+      "expected": "temporary",
+      "text": "ABEMA could not be reached or the action was cancelled."
+    },
+    {
+      "name": "cleanup failed",
+      "input": {
+        "failure": "cleanupFailed"
+      },
+      "expected": "temporary",
+      "text": "ABEMA could not be reached or the action was cancelled."
+    },
+    {
+      "name": "storage failed",
+      "input": {
+        "failure": "storageFailed"
+      },
+      "expected": "storageFailed",
+      "text": "ABEMA account storage could not be confirmed. Retry validation or Forget."
+    }
+  ]
+}

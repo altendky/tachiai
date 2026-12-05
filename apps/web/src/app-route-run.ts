@@ -44,6 +44,10 @@ export interface AppRoutes {
   // Whether a route a previous playback run released is still stopping, so
   // Watch waits, as Android's picker does (desktop main's route sidecars).
   stopping?(): boolean;
+  // Whether a released route's stop was unconfirmed (desktop main's cleanup
+  // timeout), which blocks playback until the app restarts, as Android's
+  // ROUTE_CLEANUP_UNCONFIRMED does.
+  cleanupUnconfirmed?(): boolean;
   subscribe(changed: () => void): () => void;
 }
 export interface AppRouteAdmission { admit(signal?: AbortSignal): Promise<boolean>; close(): void }

@@ -5,14 +5,12 @@
 # ///
 """Retain registry license/notice texts from the locked core dependency graph.
 
-    collect-licenses.py --target <triple>... --package <crate>...
-
 Collects the crates the given workspace packages depend on when built for the
-given targets: the Android native library (tachiai-core-ffi for the Android
-ABIs) or the WebAssembly modules the web interface and the desktop app ship
-(tachiai-core-web and tachiai-model-web for wasm32-unknown-unknown). Fails on
-a crate without a license text, or whose license the policy in
-scripts/license-policy.json does not allow (#879).
+given platforms: the Android native library (tachiai-core-ffi for the Android
+ABIs), the Apple slices, or the WebAssembly modules the web interface and the
+desktop app ship (tachiai-core-web and tachiai-model-web for
+wasm32-unknown-unknown). Fails on a crate without a license text, or whose
+license the policy in scripts/license-policy.json does not allow (#879).
 """
 
 import argparse
@@ -81,56 +79,63 @@ def license_allowed(expression: str | None, allowed: set[str]) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--target", action="append", required=True, help="a target triple the packages ship for")
-    parser.add_argument("--package", action="append", required=True, help="a shipped workspace package")
-    arguments = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(description=__doc__)
+    # The defaults are the Android and web packaging, which share one tree.
+    parser.add_argument(
+        "--platform", action="append",
+        help="Rust target triple whose dependencies ship (repeatable; default aarch64-linux-android)",
+    )
+    parser.add_argument(
+        "--package", action="append",
+        help="Workspace package the application links (repeatable; default the FFI and web packages)",
+    )
+    parser.add_argument(
+        "--output", type=Path, default=root / "build/core/licenses",
+        help="Directory to hold tachiai-core-licenses/ (default build/core/licenses)",
+    )
+    arguments = parser.parse_args()
     policy = json.loads((root / "scripts/license-policy.json").read_text())
     allowed = set(policy["anywhere"])
-    packages = {}
-    selected = set()
-    for target in arguments.target:
-        metadata = json.loads(
-            subprocess.check_output(
-                [
-                    "cargo", "metadata", "--locked", "--format-version", "1",
-                    "--filter-platform", target,
-                ],
-                cwd=root,
-                text=True,
-            )
+    platforms = arguments.platform or ["aarch64-linux-android"]
+    roots = set(arguments.package or ["tachiai-core-ffi", "tachiai-core-web", "tachiai-model-web"])
+    metadata = json.loads(
+        subprocess.check_output(
+            [
+                "cargo", "metadata", "--locked", "--format-version", "1",
+                *(argument for platform in platforms for argument in ("--filter-platform", platform)),
+            ],
+            cwd=root,
+            text=True,
         )
-        packages.update({package["id"]: package for package in metadata["packages"]})
-        nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-        pending = [
-            package["id"] for package in metadata["packages"]
-            if package["name"] in arguments.package and package["source"] is None
-        ]
-        if len(pending) != len(set(arguments.package)):
-            raise RuntimeError(f"Unknown workspace package among {arguments.package}")
-        visited = set()
-        while pending:
-            identity = pending.pop()
-            if identity in visited:
-                continue
-            visited.add(identity)
-            package = packages[identity]
-            if any("proc-macro" in target["kind"] for target in package["targets"]):
-                continue
-            selected.add(identity)
-            for dependency in nodes[identity]["deps"]:
-                if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
-                    pending.append(dependency["pkg"])
+    )
+    packages = {package["id"]: package for package in metadata["packages"]}
+    nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+    pending = [package["id"] for package in packages.values() if package["name"] in roots]
+    missing = roots - {packages[identity]["name"] for identity in pending}
+    if missing:
+        raise RuntimeError(f"Unknown packages: {', '.join(sorted(missing))}")
+    selected = set()
+    while pending:
+        identity = pending.pop()
+        if identity in selected:
+            continue
+        package = packages[identity]
+        if any("proc-macro" in target["kind"] for target in package["targets"]):
+            continue
+        selected.add(identity)
+        for dependency in nodes[identity]["deps"]:
+            if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
+                pending.append(dependency["pkg"])
 
-    output = root / "build/core/licenses/tachiai-core-licenses/rust"
+    output = arguments.output.resolve() / "tachiai-core-licenses/rust"
     # Replace only this generator's directory, never another component's assets.
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     notices = [
         "Tachiai Rust core dependency notices", "",
-        f"Shipped packages: {', '.join(sorted(set(arguments.package)))}, built for {', '.join(sorted(set(arguments.target)))}.",
+        f"Shipped packages: {', '.join(sorted(roots))}, built for {', '.join(sorted(set(platforms)))}.",
         "Versions come from Cargo.lock. Upstream dependency sources are unmodified.",
         "The conservative dependency set may include build-tool code eliminated",
         "from a final native binary. The listed upstream sources and retained",

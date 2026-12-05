@@ -33,5 +33,5 @@ done
   --swift tachiai_core=build/core/bindings/swift/TachiaiCore.swift \
   --swift tachiai_model=build/core/bindings/swift/TachiaiModel.swift
 # The Rust crates in the native library, for the ABIs the Android app ships.
-uv run packages/core-ffi/collect-licenses.py --target aarch64-linux-android --target x86_64-linux-android \
+uv run packages/core-ffi/collect-licenses.py --platform aarch64-linux-android --platform x86_64-linux-android \
   --package tachiai-core-ffi

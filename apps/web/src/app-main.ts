@@ -59,10 +59,6 @@ const CATALOG_NOTICE: Record<AppService, string> = {
 };
 // Android's stream_link drawable.
 const LINK = 'M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7a5,5 0,0 0,0 10h4v-1.9H7A3.1,3.1 0,0 1,3.9 12zM8,13h8v-2H8v2zM17,7h-4v1.9h4a3.1,3.1 0,0 1,0 6.2h-4V17h4a5,5 0,0 0,0 -10z';
-// Android's PrototypeRecoveryKind messages, by category.
-const RECOVERY: Record<string, string> = {
-  PLAYBACK_CLEANUP_UNCONFIRMED: 'Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept.',
-};
 // episodes/<instance>/<item>: a saved collection's Episodes page, within the picker (#550).
 type Screen = 'sources' | 'providers' | 'routes' | `provider/${string}` | 'licenses' | `licenses/${string}` | `episodes/${string}`;
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -182,7 +178,20 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     return pickerApply(picker, shown, pickerSetupRead(shown)).config;
   };
   const selection = (setup: AppConfig): PickerSelection => pickerSelection(picker!, setup, capabilities());
-  const recovery = () => { try { return playback?.recovery?.(); } catch { return undefined; } };
+  // Android's recovery incident, by the core's rules: an unconfirmed route
+  // stop (desktop main) or playback cleanup raises its category, and the
+  // first one raised stays until the app restarts. Its code and English are
+  // the core's.
+  let incident: { code: string; message: string } | undefined;
+  const recovery = () => {
+    if (incident || !picker) return incident;
+    let playbackUnconfirmed = false, routeUnconfirmed = false;
+    try { playbackUnconfirmed = !!playback?.recovery?.(); } catch {}
+    try { routeUnconfirmed = appRoutes?.cleanupUnconfirmed?.() === true; } catch {}
+    const raised = picker.cleanupRecovery(routeUnconfirmed, playbackUnconfirmed);
+    if (raised) incident = { code: picker.cleanupRecoveryCode(raised), message: renderText(picker.cleanupRecoveryText(raised)) };
+    return incident;
+  };
   // Desktop: a route the previous run released is still stopping in main.
   const routesStopping = () => { try { return appRoutes?.stopping?.() === true; } catch { return false; } };
   // Applies a choice through the core (none: saves the shown choices).
@@ -833,15 +842,15 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   // Android's "Playback recovery required" (showRecoveryDialog): Ignore keeps
   // playback blocked; Restart starts the app again with its saved setup.
   const showRecovery = (explicit: boolean) => {
-    const code = recovery();
-    if (!code || restarting || !explicit && recoveryAcknowledged || recoveryDialog || dialog.open) return;
+    const raised = recovery();
+    if (!raised || restarting || !explicit && recoveryAcknowledged || recoveryDialog || dialog.open) return;
     const flow = {}; recoveryDialog = flow;
     const closed = () => {
       if (dialog.open) return; dialog.removeEventListener('close', closed);
       if (recoveryDialog === flow) { recoveryDialog = undefined; if (!restarting) recoveryAcknowledged = true; render(); }
     };
     dialog.addEventListener('close', closed);
-    openDialog('Playback recovery required', `${RECOVERY[code] ?? ''}\n\nIgnore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: ${code}.` +
+    openDialog('Playback recovery required', `${raised.message}\n\nIgnore dismisses this dialog; playback stays blocked. Restart returns to the main menu and preserves your saved setup and picker choices.\n\nRecovery category: ${raised.code}.` +
       (restartMessage ? '\n\n' + restartMessage : ''));
     const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Ignore', () => dialog.close()), button('Restart', () => {
@@ -898,7 +907,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list.
-    const shown = pickerSetup(), code = recovery(), resolved = shown && selection(shown), closing = stopping || routesStopping();
+    const shown = pickerSetup(), raised = recovery(), code = raised?.code, resolved = shown && selection(shown), closing = stopping || routesStopping();
     const status = element('app-picker-status');
     status.textContent = [setupFailed ? SETUP_UNREADABLE : playMessage, assignmentsUnsaved ? AB_UNSAVED : ''].filter(Boolean).join('\n'); status.hidden = !status.textContent;
     const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren(); recoveryLine.hidden = !code && !closing;

@@ -45,6 +45,18 @@ internal class AndroidPrivateSecretStore private constructor(context: Context, b
         fun twitchCatalogInstance(context: Context, id: String, reuseReadKey: Boolean = false): AndroidPrivateSecretStore {
             return AndroidPrivateSecretStore(context, twitchCatalogInstanceBindingName(id), reuseReadKey)
         }
+        fun modelTwitchGrant(context: Context, id: String, reuseReadKey: Boolean = false): AndroidPrivateSecretStore {
+            return AndroidPrivateSecretStore(context, modelTwitchGrantBindingName(id), reuseReadKey, MODEL_DOCUMENT_LIMIT)
+        }
+        fun modelAbemaGrant(context: Context, id: String): AndroidPrivateSecretStore {
+            return AndroidPrivateSecretStore(context, modelAbemaGrantBindingName(id), limit = MODEL_DOCUMENT_LIMIT)
+        }
+        // The legacy ABEMA account record (AndroidAbemaAccountStorage's former
+        // file, key and binding), read once for migration and then deleted.
+        fun legacyAbemaAccount(context: Context, id: String): AndroidPrivateSecretStore {
+            require(net.fstab.tachiai.presentation.validProviderInstanceId(id))
+            return AndroidPrivateSecretStore(context, "abema-account-$id")
+        }
     }
     private val file = AtomicFile(File(context.noBackupFilesDir, "$bindingName.enc"))
     private val alias = "tachiai.$bindingName.v1"

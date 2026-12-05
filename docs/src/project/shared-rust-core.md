@@ -108,7 +108,10 @@ provider response bodies. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
-build retains their notices (`packages/core-ffi/collect-licenses.py`).
+build retains their notices (`packages/core-ffi/collect-licenses.py`). The
+Apple build collects them again for the Apple targets and the FFI library
+alone, and both apps bundle the tree as `tachiai-core-licenses/`, Android's
+asset path; nothing presents it in the Apple apps yet.
 
 The core's release build is optimized for size in one codegen unit
 (`[profile.release.package.tachiai-core]`): its exported types'
@@ -748,7 +751,14 @@ ported from Android's selection with its tests turned into vectors under
 | Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
+| Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 
+- **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
+  restarts. `cleanup_recovery` raises a route's category before playback's;
+  the host keeps the first category raised. A cleanup still running
+  `cleanup_recovery_policy().timeout_ms` (20 s) after it began is
+  unconfirmed. Android's other recovery category, a picker restore failure,
+  stays Kotlin, as does "Playback recovery required"'s surrounding text.
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,
@@ -1196,8 +1206,13 @@ for other Android applications. Its native binaries and generated bindings must
 be consumed together, along with the declared JNA dependency and license assets.
 This does not publish an external package or establish an artifact registry.
 
-Swift source/header/module-map generation can run on Linux, but actual Apple
-target compilation, framework packaging and iOS execution need macOS/Xcode.
+Swift source/header/module-map generation runs on Linux; Apple target
+compilation and packaging need macOS/Xcode. There, `scripts/build-core-apple.sh`
+builds iOS and tvOS device and Simulator static libraries into an XCFramework
+with matching bindings. The `apps/apple` seed calls both the core and model
+namespaces; on 2026-12-05 CI checked their results on iPhone 17 and Apple TV 4K
+Simulators (Xcode 26.6, iOS/tvOS 26.5) and compiled and linked unsigned device
+apps. No physical Apple device has run the library.
 Wasm/JavaScript checks do not establish provider playback in a browser. The
 library adds no new ABEMA/Twitch account, DRM, origin or route capability.
 

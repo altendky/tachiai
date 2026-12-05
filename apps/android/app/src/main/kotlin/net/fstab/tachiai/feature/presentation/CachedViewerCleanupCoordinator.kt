@@ -2,6 +2,7 @@ package net.fstab.tachiai.feature.presentation
 
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
+import net.fstab.tachiai.core.cleanupRecoveryPolicy
 import net.fstab.tachiai.platform.diagnostics.FailureCategory
 import net.fstab.tachiai.platform.diagnostics.FailureReporter
 import net.fstab.tachiai.platform.diagnostics.FailureStage
@@ -181,7 +182,8 @@ internal class CachedViewerCleanupCoordinator(
         if (owned !== run || run.phase != Run.Phase.ACTIVE) return
         run.phase = Run.Phase.ENDING
         changed()
-        delay(20_000) { if (owned === run && run.phase !in setOf(Run.Phase.FINISHED, Run.Phase.POISONED))
+        // The shared core's cleanup timeout, which desktop main also gives a route's stop.
+        delay(cleanupRecoveryPolicy().timeoutMs) { if (owned === run && run.phase !in setOf(Run.Phase.FINISHED, Run.Phase.POISONED))
             poison(run, FailureStage.ROUTE_CLEAR_TIMEOUT, ViewerCleanupCause.TIMEOUT) }
         if (!runCatching { run.cancelPreparation?.invoke() ?: true }.getOrDefault(false))
             failed(run, ViewerCleanupCause.CANCEL_PREPARATION)

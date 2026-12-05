@@ -175,7 +175,7 @@ internal fun androidAbemaChannelCatalog(context: Context, instanceId: String,
     fun accountActive() = !accountPoisoned.get() && canRemainActive()
     fun accountBinding(kind: AbemaCollectionKind) = captured?.let { owner ->
         AbemaCollectionAccountBinding(
-            store = AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(application, instanceId)),
+            store = androidAbemaAccountGrantStore(application, instanceId),
             instanceId = instanceId,
             ownerProof = owner.proof(),
             sameOwner = ::accountCurrent,

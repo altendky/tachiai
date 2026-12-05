@@ -1,0 +1,104 @@
+{
+  "function": "collection_episodes_failure_text",
+  "description": "A collection's episodes that could not be listed (Android's collectionEpisodesFailureMessage).",
+  "cases": [
+    {
+      "name": "notFound",
+      "input": {
+        "failure": "notFound"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This collection was not found."
+          }
+        ]
+      }
+    },
+    {
+      "name": "rateLimited",
+      "input": {
+        "failure": "rateLimited"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The provider is limiting requests. Try again shortly."
+          }
+        ]
+      }
+    },
+    {
+      "name": "unsupported",
+      "input": {
+        "failure": "unsupported"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes are not available for this collection now. Check its route in Providers."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notVerified",
+      "input": {
+        "failure": "notVerified"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes are not available for this collection now. Check its route in Providers."
+          }
+        ]
+      }
+    },
+    {
+      "name": "accessRequired",
+      "input": {
+        "failure": "accessRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes could not be loaded."
+          }
+        ]
+      }
+    },
+    {
+      "name": "temporary",
+      "input": {
+        "failure": "temporary"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes could not be loaded."
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalidInput",
+      "input": {
+        "failure": "invalidInput"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Episodes could not be loaded."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import net.fstab.tachiai.core.CatalogShownListing
 import net.fstab.tachiai.core.catalogLimits
 import net.fstab.tachiai.core.catalogNavigationApply
 import net.fstab.tachiai.core.catalogPageApply
+import net.fstab.tachiai.provider.catalog.CatalogAccess
 import net.fstab.tachiai.provider.catalog.CatalogEntry
 import net.fstab.tachiai.provider.catalog.CatalogFailure
 import net.fstab.tachiai.provider.catalog.CatalogQuery
@@ -42,6 +43,15 @@ internal fun List<CatalogEntrySource>.resolve(previous: List<CatalogEntry>, page
         is CatalogEntrySource.Previous -> previous[it.index]
         is CatalogEntrySource.Page -> page[it.index]
     }
+}
+
+internal fun CatalogAccess.core() = when (this) {
+    CatalogAccess.AVAILABLE -> net.fstab.tachiai.core.CatalogAccess.AVAILABLE
+    CatalogAccess.AUTHORIZATION_REQUIRED -> net.fstab.tachiai.core.CatalogAccess.AUTHORIZATION_REQUIRED
+    CatalogAccess.RECONNECT_REQUIRED -> net.fstab.tachiai.core.CatalogAccess.RECONNECT_REQUIRED
+    CatalogAccess.SCOPE_REQUIRED -> net.fstab.tachiai.core.CatalogAccess.SCOPE_REQUIRED
+    CatalogAccess.UNSUPPORTED -> net.fstab.tachiai.core.CatalogAccess.UNSUPPORTED
+    CatalogAccess.NOT_VERIFIED -> net.fstab.tachiai.core.CatalogAccess.NOT_VERIFIED
 }
 
 internal fun CatalogFailure.page() = when (this) {

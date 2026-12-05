@@ -7,10 +7,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.fstab.tachiai.core.CatalogNavigationEvent
+import net.fstab.tachiai.core.CatalogNotice
 import net.fstab.tachiai.core.CatalogNavigationOutcome
 import net.fstab.tachiai.core.CatalogPageEvent
 import net.fstab.tachiai.core.CatalogPageOutcome
 import net.fstab.tachiai.core.CatalogPageState
+import net.fstab.tachiai.core.catalogNoticeText
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.platform.diagnostics.*
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
@@ -328,7 +331,7 @@ internal class StreamManagementController(
                     diagnostics.report(stage, error)
                     publishBrowse(revision) { it.copy(storageFailed = storage, failure = if (storage) null else
                         CatalogResult.Failure(CatalogFailure.TEMPORARY),
-                        message = if (storage) "Configured streams could not be read. Nothing was replaced. Retry to continue." else null) }
+                        message = if (storage) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE).render() else null) }
                 }
             } finally { publishBrowse(revision) { it.copy(loading = false) }; fetchLengths() }
         }
@@ -668,9 +671,9 @@ internal class StreamManagementController(
         val entry = dialog.entry ?: return@synchronized
         if (closed || snapshot.loading || snapshot.saving || dialog.loading || dialog.saving || snapshot.storageFailed || snapshot.configured == null) return@synchronized
         val message = when {
-            snapshot.configured.any { it.entry.resource == entry.resource } -> "This stream is already configured."
-            snapshot.configured.size >= MAX_CONFIGURED_SOURCES -> "Stream limit reached. Remove a stream before adding another."
-            entry.resource.providerId != catalog.providerId -> "This stream belongs to another provider."
+            snapshot.configured.any { it.entry.resource == entry.resource } -> catalogNoticeText(CatalogNotice.ALREADY_CONFIGURED).render()
+            snapshot.configured.size >= MAX_CONFIGURED_SOURCES -> catalogNoticeText(CatalogNotice.STREAM_LIMIT_REACHED).render()
+            entry.resource.providerId != catalog.providerId -> catalogNoticeText(CatalogNotice.OTHER_PROVIDER).render()
             else -> null
         }
         if (message != null) { publish { it.copy(link = dialog.copy(message = message)) }; return@synchronized }
@@ -783,9 +786,9 @@ internal class StreamManagementController(
                     diagnostics.report(FailureStage.CONFIGURED_SOURCES_WRITE, error)
                     if (!closed && mutationRevision.get() == revision)
                         publish { it.copy(failure = if (refreshId != null) CatalogResult.Failure(CatalogFailure.TEMPORARY) else it.failure,
-                            message = if (expectedLinkRevision == null) "Configured streams could not be saved. Retry; the list was not replaced." else it.message,
+                            message = if (expectedLinkRevision == null) catalogNoticeText(CatalogNotice.STREAMS_SAVE_FAILED).render() else it.message,
                             link = if (expectedLinkRevision != null && currentLink(expectedLinkRevision))
-                                it.link?.copy(saving = false, message = "This stream could not be saved. Try Add again.") else it.link) }
+                                it.link?.copy(saving = false, message = catalogNoticeText(CatalogNotice.STREAM_SAVE_FAILED).render()) else it.link) }
                 } finally {
                     if (!closed && mutationRevision.get() == revision) publish { it.copy(saving = false) }
                     if (closed) writes.cancel()

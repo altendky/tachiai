@@ -67,6 +67,10 @@ for (const [name, modules] of [['browser modules', web], ['Node modules', node]]
 
   test(`${name}: the web's lines before the core loads are the core's`, () => {
     assert.equal(renderText(core.routeStartupStatusText({ kind: 'waitingForRoute' })), BEFORE_CORE.waitingForRoute);
+    assert.equal(renderText(core.playbackNoticeText({ kind: 'setupUnreadable' })), BEFORE_CORE.setupUnreadable);
+    assert.equal(renderText(core.playbackNoticeText({ kind: 'routeStoppingWait' })), BEFORE_CORE.routeStoppingWait);
+    assert.equal(renderText(core.catalogFailureText('temporary', null)), BEFORE_CORE.catalogUnavailable);
+    assert.equal(renderText(core.catalogNoticeText('streamsSaveFailed')), BEFORE_CORE.streamsSaveFailed);
     assert.deepEqual(core.pickerStatusLines(core.pickerStatus(null, true, false, false)).map(line => renderText(line)),
       [BEFORE_CORE.setupUnread]);
   });

@@ -130,7 +130,7 @@ export class BrowserAppPlayback implements AppPlayback {
   recovery(): string | undefined {
     return this.failedCleanup || this.viewer?.blocked ? 'PLAYBACK_CLEANUP_UNCONFIRMED' : undefined;
   }
-  async watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<void> {
+  async watch(selection: Record<AppSide, AppChoice | null>, sources: readonly AppConfiguredSource[], startup?: AppWatchStartup): Promise<string | void> {
     // The picker's rules decide what plays (the shared core's, #991); each
     // feed is checked again here. Accounts, routes and the ABEMA runtime are
     // checked in the feeds' startup, as on Android.
@@ -342,13 +342,16 @@ export class BrowserAppPlayback implements AppPlayback {
     try {
       if (startup?.signal.aborted) throw Error('Playback stopped.');
       // The engine may stop the viewer as its run starts.
-      if (run.stopRequested) throw Error('Selected stream unavailable.');
-      await viewer.watch({ A: a?.id, B: b?.id });
+      if (!run.stopRequested) await viewer.watch({ A: a?.id, B: b?.id });
     }
     finally {
       await retire(); for (const release of releases) release?.(); this.failedCleanup ||= viewer.blocked;
       if (entered) header.hidden = false;
       await store.close().catch(() => {}); this.active = false; this.changed();
     }
+    // Android's viewerStopMessage: why the engine stopped the viewer. Feed
+    // retirement is confirmed as it happens here, so a cleanup names the route.
+    const reason = run.stopReason;
+    return reason && renderText(core.playbackStoppedText(core.viewerStopNotice(reason, false), viewer.blocked));
   }
 }

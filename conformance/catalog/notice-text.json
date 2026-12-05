@@ -1,0 +1,146 @@
+{
+  "function": "catalog_notice_text",
+  "description": "Find streams and Episodes lines (Android's StreamManagementScreen, StreamManagementController and source picker).",
+  "cases": [
+    {
+      "name": "noItems",
+      "input": {
+        "notice": "noItems"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "No catalog items found."
+          }
+        ]
+      }
+    },
+    {
+      "name": "noEpisodes",
+      "input": {
+        "notice": "noEpisodes"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This collection has no episodes."
+          }
+        ]
+      }
+    },
+    {
+      "name": "alreadyConfigured",
+      "input": {
+        "notice": "alreadyConfigured"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This stream is already configured."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamLimit",
+      "input": {
+        "notice": "streamLimit"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Remove a configured stream before adding another."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamLimitReached",
+      "input": {
+        "notice": "streamLimitReached"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Stream limit reached. Remove a stream before adding another."
+          }
+        ]
+      }
+    },
+    {
+      "name": "otherProvider",
+      "input": {
+        "notice": "otherProvider"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This stream belongs to another provider."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamSaveFailed",
+      "input": {
+        "notice": "streamSaveFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This stream could not be saved. Try Add again."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamsSaveFailed",
+      "input": {
+        "notice": "streamsSaveFailed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Configured streams could not be saved. Retry; the list was not replaced."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamsUnreadable",
+      "input": {
+        "notice": "streamsUnreadable"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Configured streams could not be read. Nothing was replaced. Retry to continue."
+          }
+        ]
+      }
+    },
+    {
+      "name": "streamsUnreadableRetry",
+      "input": {
+        "notice": "streamsUnreadableRetry"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Configured streams could not be read. Retry to continue."
+          }
+        ]
+      }
+    }
+  ]
+}

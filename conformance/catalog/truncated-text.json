@@ -1,0 +1,20 @@
+{
+  "function": "catalog_truncated_text",
+  "description": "A listing that withheld results (Android's StreamManagementScreen feedback).",
+  "cases": [
+    {
+      "name": "the shared limit",
+      "input": {
+        "maxResults": 500
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Showing the first 500 results. More results were withheld; narrow your search or choose another collection."
+          }
+        ]
+      }
+    }
+  ]
+}

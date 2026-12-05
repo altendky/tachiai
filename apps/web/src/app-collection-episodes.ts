@@ -1,4 +1,5 @@
 import type { AppConfiguredSource } from './app-config';
+import { pageFailure, type CatalogCore } from './app-catalog-paging';
 import { renderText } from './core-text';
 import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage, type AppEpisodesFailure } from './app-services';
 
@@ -12,22 +13,16 @@ export interface CollectionEpisodesState {
   loading: boolean;
   loaded: boolean;
   more: boolean;
-  failure?: string;
+  failure?: AppEpisodesFailure;
   groups: { id: string; title: string }[];
   group?: string;
 }
 const empty = (): CollectionEpisodesState => ({ entries: [], loading: false, loaded: false, more: false, groups: [] });
 
-// Android's collectionEpisodesFailureMessage.
-export function collectionEpisodesFailureMessage(reason: AppEpisodesFailure): string {
-  switch (reason) {
-    case 'NOT_FOUND': return 'This collection was not found.';
-    case 'RATE_LIMITED': return 'The provider is limiting requests. Try again shortly.';
-    case 'UNSUPPORTED': case 'NOT_VERIFIED': return 'Episodes are not available for this collection now. Check its route in Providers.';
-    // Includes a load interrupted by leaving the app.
-    case 'ACCESS_REQUIRED': case 'TEMPORARY': case 'INVALID_INPUT': return 'Episodes could not be loaded.';
-  }
-}
+// Android's collectionEpisodesFailureMessage, in the core's English (#991).
+// ACCESS_REQUIRED includes a load interrupted by leaving the app.
+export const collectionEpisodesFailureMessage = (core: Pick<CatalogCore, 'collectionEpisodesFailureText'>, reason: AppEpisodesFailure) =>
+  renderText(core.collectionEpisodesFailureText(pageFailure(reason)));
 
 // A listed length in the shared core's English (#991), as on Android:
 // `1h 58m`, `45m`, or `40s` under a minute; minutes round to the nearest
@@ -92,7 +87,7 @@ export class PickerCollectionEpisodes {
       if (!latest()) return;
       const previous = this.states.get(key) ?? empty();
       this.states.set(key, { ...previous, loading: false, loaded: true, more: false,
-        failure: collectionEpisodesFailureMessage(error instanceof AppEpisodesError ? error.failure : 'TEMPORARY') });
+        failure: error instanceof AppEpisodesError ? error.failure : 'TEMPORARY' });
       this.changed();
     });
   }

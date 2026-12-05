@@ -63,6 +63,13 @@ import kotlinx.coroutines.flow.collect
 import net.fstab.tachiai.R
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
+import net.fstab.tachiai.core.CatalogNotice
+import net.fstab.tachiai.core.catalogAccessText
+import net.fstab.tachiai.core.catalogFailureText
+import net.fstab.tachiai.core.catalogMetadataRefreshText
+import net.fstab.tachiai.core.catalogNoticeText
+import net.fstab.tachiai.core.catalogTruncatedText
+import net.fstab.tachiai.core.render
 
 private const val DISCOVERY_CONTROLS_KEY = "discovery-controls"
 private const val DISCOVERY_CONTEXT_KEY = "discovery-context"
@@ -96,33 +103,11 @@ private class DiscoveryTabTransition(val tab: String, val epoch: Long, val ancho
     }
 }
 
-internal fun catalogAccessExplanation(access: CatalogAccess): String = when (access) {
-    CatalogAccess.AVAILABLE -> "Available"
-    CatalogAccess.AUTHORIZATION_REQUIRED -> "Connect a catalog account to access this list."
-    CatalogAccess.RECONNECT_REQUIRED -> "Reconnect the catalog account to access this list."
-    CatalogAccess.SCOPE_REQUIRED -> "Additional catalog permission is required for this list."
-    CatalogAccess.UNSUPPORTED -> "This list is not supported."
-    CatalogAccess.NOT_VERIFIED -> "Access to this list has not been verified."
-}
-internal fun catalogFailureExplanation(failure: CatalogResult.Failure): String = when (failure.reason) {
-    CatalogFailure.ACCESS_REQUIRED -> "Catalog account access is required. Your configured streams are retained."
-    CatalogFailure.UNSUPPORTED -> "This catalog operation is not supported."
-    CatalogFailure.NOT_VERIFIED -> "Provider catalog access has not been verified."
-    CatalogFailure.NOT_FOUND -> "No matching item was found. Your configured streams are retained."
-    CatalogFailure.INVALID_INPUT -> "The input or catalog selection is invalid."
-    CatalogFailure.RATE_LIMITED -> "The provider asked us to wait." + (failure.retryAtEpochMs?.let {
-        " Retry after ${DateFormat.getDateTimeInstance().format(Date(it))}." } ?: " Try again later.")
-    CatalogFailure.TEMPORARY -> "The catalog could not be loaded. Retry; your configured streams are retained."
-}
-private fun metadataRefreshExplanation(access: CatalogAccess?): String? = when (access) {
-    CatalogAccess.AVAILABLE -> null
-    CatalogAccess.AUTHORIZATION_REQUIRED -> "Refresh metadata: Connect a catalog account."
-    CatalogAccess.RECONNECT_REQUIRED -> "Refresh metadata: Reconnect the catalog account."
-    CatalogAccess.SCOPE_REQUIRED -> "Refresh metadata: Additional catalog permission is required."
-    CatalogAccess.UNSUPPORTED -> "Refresh metadata is not supported by this provider."
-    CatalogAccess.NOT_VERIFIED -> "Refresh metadata access is not verified."
-    null -> "Refresh metadata is unavailable until provider access is checked."
-}
+// The core's English (#991).
+internal fun catalogAccessExplanation(access: CatalogAccess): String = catalogAccessText(access.core()).render()
+internal fun catalogFailureExplanation(failure: CatalogResult.Failure): String =
+    catalogFailureText(failure.reason.page(), failure.retryAtEpochMs).render()
+private fun metadataRefreshExplanation(access: CatalogAccess?): String? = catalogMetadataRefreshText(access?.core())?.render()
 private fun entryDetails(entry: CatalogEntry, actionLabel: String? = null): String {
     val intent = actionLabel?.let { "$it ›" } ?: when (entry.resource.intent) {
         CatalogIntent.CHANNEL -> "Ongoing channel"
@@ -276,8 +261,8 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     TextButton(onClick = onEditLink, enabled = !busy) { Text("Edit link") }
                 }
                 val error = link.message ?: link.failure?.let(::catalogFailureExplanation)
-                    ?: if (duplicate) "This stream is already configured." else if (sources.size >= MAX_CONFIGURED_SOURCES)
-                        "Remove a configured stream before adding another." else null
+                    ?: if (duplicate) catalogNoticeText(CatalogNotice.ALREADY_CONFIGURED).render() else if (sources.size >= MAX_CONFIGURED_SOURCES)
+                        catalogNoticeText(CatalogNotice.STREAM_LIMIT).render() else null
                 error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             } },
             confirmButton = { TextButton(onClick = submit, enabled = canSubmit) { Text("Add") } },
@@ -301,9 +286,9 @@ internal fun StreamManagementScreen(state: StreamManagementState,
             }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } })
     } }
-    val feedback = state.message ?: if (state.storageFailed) "Configured streams could not be read. Retry to continue."
+    val feedback = state.message ?: if (state.storageFailed) catalogNoticeText(CatalogNotice.STREAMS_UNREADABLE_RETRY).render()
         else state.failure?.let(::catalogFailureExplanation) ?: if (state.resultsTruncated)
-            "Showing the first $MAX_DISCOVERY_RESULTS results. More results were withheld; narrow your search or choose another collection." else null
+            catalogTruncatedText(MAX_DISCOVERY_RESULTS).render() else null
     val retryLabel = when {
         state.storageFailed -> "Retry"
         state.failure?.let { it.reason in setOf(CatalogFailure.TEMPORARY, CatalogFailure.RATE_LIMITED, CatalogFailure.ACCESS_REQUIRED) ||
@@ -509,7 +494,7 @@ internal fun StreamManagementScreen(state: StreamManagementState,
                     }
                 }
             }
-            if (!state.loading && state.failure == null && state.configured != null && state.entries.isEmpty()) Text("No catalog items found.")
+            if (!state.loading && state.failure == null && state.configured != null && state.entries.isEmpty()) Text(catalogNoticeText(CatalogNotice.NO_ITEMS).render())
         } }
         items(state.entries, key = { "catalog:${it.resource.providerId.value}:${it.resource.kind}:${it.resource.identity}:${it.resource.intent}" }) { entry ->
             Column(Modifier.testTag("Discovery row ${entry.resource.kind}:${entry.resource.identity}")) {

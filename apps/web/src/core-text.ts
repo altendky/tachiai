@@ -13,6 +13,14 @@ export const BEFORE_CORE = Object.freeze({
   waitingForRoute: 'Waiting for route',
   // picker_status_lines of a setup that could not be read.
   setupUnread: 'Provider setup must be read successfully before playback.',
+  // playback_notice_text of SetupUnreadable.
+  setupUnreadable: 'Provider, stream setup or quality preferences could not be read. Nothing was replaced or routed through a fallback. Close and reopen to retry.',
+  // playback_notice_text of RouteStoppingWait.
+  routeStoppingWait: 'The previous route is still stopping. Please wait.',
+  // catalog_failure_text of Temporary, when the core itself could not load.
+  catalogUnavailable: 'The catalog could not be loaded. Retry; your configured streams are retained.',
+  // catalog_notice_text of StreamsSaveFailed, which a write may report first.
+  streamsSaveFailed: 'Configured streams could not be saved. Retry; the list was not replaced.',
 });
 
 export interface TextFormats {
@@ -22,6 +30,8 @@ export interface TextFormats {
   timeWithSeconds(epochMs: number): string;
   // A short weekday, e.g. "Sat".
   weekday(epochMs: number): string;
+  // A medium local date and time, e.g. "Dec 5, 2026, 9:30:00 PM".
+  dateTime(epochMs: number): string;
   // Whether both fall on the same local day.
   sameDay(epochMs: number, nowEpochMs: number): boolean;
   // A nonnegative number of tenths with one fraction digit, e.g. "1.3" or "1,3".
@@ -35,6 +45,8 @@ export function localTextFormats({ timeZone, locale }: TextFormatOptions = {}): 
   const short = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone });
   const medium = new Intl.DateTimeFormat(locale, { timeStyle: 'medium', timeZone });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone });
+  // As Android's DateFormat.getDateTimeInstance(): medium date and time.
+  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone });
   const day = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone });
   // As Android's "%.1f": the locale's decimal separator and no digit grouping.
   const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
@@ -42,6 +54,7 @@ export function localTextFormats({ timeZone, locale }: TextFormatOptions = {}): 
     time: epochMs => short.format(epochMs),
     timeWithSeconds: epochMs => medium.format(epochMs),
     weekday: epochMs => weekday.format(epochMs),
+    dateTime: epochMs => dateTime.format(epochMs),
     sameDay: (epochMs, nowEpochMs) => day.format(epochMs) === day.format(nowEpochMs),
     tenths: tenths => decimal.format(tenths / 10),
   };
@@ -60,6 +73,7 @@ export function renderText(text: Text, formats?: TextFormats): string {
       case 'time': return use().time(part.epochMs);
       case 'timeWithSeconds': return use().timeWithSeconds(part.epochMs);
       case 'weekday': return use().weekday(part.epochMs);
+      case 'dateTime': return use().dateTime(part.epochMs);
       case 'tenths': return use().tenths(part.tenths);
       case 'localDay': return (use().sameDay(part.epochMs, part.nowEpochMs) ? part.sameDay : part.otherDay).map(day).join('');
     }

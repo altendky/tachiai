@@ -237,6 +237,74 @@ pub fn abema_renewal_reconcile(
     }
 }
 
+/// Whether a stored plan is one the rules could have produced (Android's
+/// `AbemaRenewalJobEntry` checks): a positive generation accepted at or
+/// after the epoch and expiring after it, due no earlier than the lead
+/// before expiry, attempt counts within their limits, a waiting first
+/// attempt with no attempts, a running or retrying plan with at least one,
+/// and a retry with an expired attempt left.
+#[export]
+pub fn abema_renewal_plan_valid(plan: AbemaRenewalPlan) -> bool {
+    use AbemaRenewalDisposition as D;
+    let AbemaRenewalPlan {
+        generation,
+        due_wall_ms,
+        attempts,
+        early_attempts,
+        disposition,
+    } = plan;
+    let used = attempts.saturating_add(early_attempts);
+    generation.generation > 0
+        && generation.accepted_wall_ms >= 0
+        && generation.expires_wall_ms > generation.accepted_wall_ms
+        && due_wall_ms >= generation.expires_wall_ms - LEAD_MS
+        && (0..=EXPIRED_ATTEMPTS).contains(&attempts)
+        && (0..=EARLY_ATTEMPTS).contains(&early_attempts)
+        && (disposition != D::Due || used == 0)
+        && (disposition != D::Running || used > 0)
+        && (disposition != D::Retry || attempts < EXPIRED_ATTEMPTS && used > 0)
+}
+
+/// A stored plan as a new process finds it: an attempt that was running when
+/// the last one stopped was interrupted.
+#[export]
+pub fn abema_renewal_recovered(plan: AbemaRenewalPlan) -> AbemaRenewalPlan {
+    if plan.disposition == AbemaRenewalDisposition::Running {
+        AbemaRenewalPlan {
+            disposition: AbemaRenewalDisposition::DeferredInterrupted,
+            ..plan
+        }
+    } else {
+        plan
+    }
+}
+
+/// Defer a waiting or running plan that can no longer run (for example its
+/// attempt was refused), or `None`: the plan is settled, or `disposition`
+/// is not a deferral.
+#[export]
+pub fn abema_renewal_defer(
+    plan: AbemaRenewalPlan,
+    disposition: AbemaRenewalDisposition,
+) -> Option<AbemaRenewalPlan> {
+    use AbemaRenewalDisposition as D;
+    let deferral = matches!(
+        disposition,
+        D::DeferredInterrupted
+            | D::DeferredStop
+            | D::DeferredInteraction
+            | D::DeferredStorage
+            | D::DeferredFailure
+            | D::DeferredCleanup
+    );
+    (deferral && (plan.disposition.pending() || plan.disposition == D::Running)).then_some(
+        AbemaRenewalPlan {
+            disposition,
+            ..plan
+        },
+    )
+}
+
 /// A provider attempt a plan admitted: its number among the plan's early or
 /// expired attempts.
 #[export]

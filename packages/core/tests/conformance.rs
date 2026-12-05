@@ -245,10 +245,13 @@ functions! {
     // Account schedules (#991 phase 3).
     abema_joined_renewal_outcome(completion);
     abema_renewal_consume(plan, generation, wall_ms);
+    abema_renewal_defer(plan, disposition);
     abema_renewal_due_times(generation);
     abema_renewal_due_wall_ms(generation);
     abema_renewal_lead_reached(expires_wall_ms, now_wall_ms, lead_ms);
+    abema_renewal_plan_valid(plan);
     abema_renewal_policy();
+    abema_renewal_recovered(plan);
     abema_renewal_reconcile(plan, generation);
     abema_renewal_retry_apply(config, state, events);
     abema_renewal_retry_reason(outcome, owner_cancelled, clock_refused, admission_refused);

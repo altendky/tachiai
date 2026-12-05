@@ -21,7 +21,7 @@ class TwitchProviderCatalogTest {
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
     }
-    private fun page(rows: List<Map<String, Any?>> = emptyList(), cursor: String? = null) = TwitchHelixResponse(200,
+    private fun page(rows: List<Map<String, Any?>> = emptyList(), cursor: String? = null) = helixResponse(200,
         mapOf("data" to rows, "pagination" to if (cursor == null) emptyMap<String, Any?>() else mapOf("cursor" to cursor)))
     private fun followed(id: String, login: String = "channel$id", name: String = "Channel $id") =
         mapOf<String, Any?>("broadcaster_id" to id, "broadcaster_login" to login, "broadcaster_name" to name)
@@ -37,7 +37,7 @@ class TwitchProviderCatalogTest {
         mapOf<String, Any?>("start_time" to Instant.ofEpochMilli(start).toString(),
             "end_time" to Instant.ofEpochMilli(end).toString(), "canceled_until" to canceledUntil)
     private fun schedule(owner: String = "123", segments: List<Map<String, Any?>> = emptyList(),
-        vacation: Map<String, Any?>? = null) = TwitchHelixResponse(200, mapOf("data" to
+        vacation: Map<String, Any?>? = null) = helixResponse(200, mapOf("data" to
         mapOf("broadcaster_id" to owner, "segments" to segments, "vacation" to vacation),
         "pagination" to emptyMap<String, Any?>()))
     private fun broadcaster(id: String) = CatalogResource(ProviderId("twitch"), "broadcaster", id, CatalogIntent.CHANNEL)
@@ -309,7 +309,7 @@ class TwitchProviderCatalogTest {
     @Test fun malformedOrWrongOwnerScheduleFailsAndOnlyScheduleTreats404AsAbsent() {
         listOf(schedule(owner = "456", segments = listOf(segment(1_060_000L))),
             schedule(segments = listOf(segment(1_060_000L) + ("start_time" to "not-a-time"))),
-            TwitchHelixResponse(200, mapOf("data" to emptyList<Any>()))).forEach { response ->
+            helixResponse(200, mapOf("data" to emptyList<Any>()))).forEach { response ->
             val fixture = Fixture()
             fixture.execute = { request -> when (request.operation) {
                 TwitchHelixOperation.USERS -> page(listOf(user("123")))
@@ -558,7 +558,7 @@ class TwitchProviderCatalogTest {
         failure(fixture.catalog.browse(CatalogQuery(parent = broadcaster("123"))), CatalogFailure.TEMPORARY)
         fixture.execute = { page(listOf(found("123", true) + ("display_name" to "unsafe\ntext"))) }
         failure(fixture.catalog.browse(CatalogQuery(search = "sumo")), CatalogFailure.TEMPORARY)
-        fixture.execute = { TwitchHelixResponse(200, mapOf("data" to "not-a-list")) }
+        fixture.execute = { helixResponse(200, mapOf("data" to "not-a-list")) }
         failure(fixture.catalog.browse(CatalogQuery()), CatalogFailure.TEMPORARY)
     }
 

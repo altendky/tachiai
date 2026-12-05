@@ -342,7 +342,7 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
         const url = new URL(raw); own.requests.push(url.pathname);
         if (url.pathname === '/gql') return Response.json({ data: { streamPlaybackAccessToken: {
           signature: 'ownedsignature', value: 'ownedopaquevalue', authorization: { isForbidden: false, forbiddenReasonCode: 'NONE' } } } });
-        if (url.pathname === '/helix/streams') return Response.json({ data: own.live ? [{ user_id: '123', user_login: 'virtualjapan', type: 'live' }] : [], pagination: {} });
+        if (url.pathname === '/helix/streams') return Response.json({ data: own.live ? [{ id: '9123', user_id: '123', user_login: 'virtualjapan', user_name: 'Live channel', type: 'live' }] : [], pagination: {} });
         return Response.json({ data: own.users ? [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] : [] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };

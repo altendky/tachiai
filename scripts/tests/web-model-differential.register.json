@@ -224,6 +224,14 @@
    "reason": "The canonical route inventory; the web's IndexedDB store needs WebCrypto origin keys, and desktop's store is run through migrate-web-routes. parsed-route-info is run through admit."
   },
   {
+   "suites": "route-openconnect/openconnect-route-parts.json",
+   "reason": "The OpenConnect parts for Android's native route process; the web and desktop pass the canonical configuration on, so there is no TypeScript equivalent."
+  },
+  {
+   "suites": "route-openconnect/reveal-openconnect-key.json",
+   "reason": "Reveal function of the opaque route for Android's native route process; no TypeScript equivalent."
+  },
+  {
    "suites": "stream-list/stream-",
    "reason": "Stream-list edits are inline UI code on the web; validation is run through stream-list-problem."
   },

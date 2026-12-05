@@ -382,6 +382,52 @@ pub fn reveal_route_configuration(route: &ParsedRoute) -> String {
     route.configuration.reveal().to_owned()
 }
 
+/// An OpenConnect route's public parts, for the native route process: the
+/// canonical server URL, the bootstrap address and the CA and client
+/// certificate PEM blocks (each line followed by a line feed). The private
+/// key is [`reveal_openconnect_key`]'s.
+#[export]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenConnectRouteParts {
+    pub server: String,
+    pub bootstrap: String,
+    pub ca: String,
+    pub cert: String,
+}
+
+fn openconnect_fields(route: &ParsedRoute) -> Option<openconnect::Fields> {
+    match route.kind {
+        // The configuration is the parser's own canonical output.
+        KnownKind::Openconnect => openconnect::fields(route.configuration.reveal()).ok(),
+        _ => None,
+    }
+}
+
+/// An OpenConnect route's server, bootstrap address and certificates;
+/// `None` for another kind.
+#[export]
+pub fn openconnect_route_parts(route: &ParsedRoute) -> Option<OpenConnectRouteParts> {
+    openconnect_fields(route).map(|fields| {
+        let [ca, cert, _] = fields.pem;
+        OpenConnectRouteParts {
+            server: fields.server,
+            bootstrap: fields.bootstrap,
+            ca,
+            cert,
+        }
+    })
+}
+
+/// An OpenConnect route's private key PEM block (each line followed by a
+/// line feed), for the native route process only; `None` for another kind.
+#[export]
+pub fn reveal_openconnect_key(route: &ParsedRoute) -> Option<String> {
+    openconnect_fields(route).map(|fields| {
+        let [_, _, key] = fields.pem;
+        key
+    })
+}
+
 /// Every kind this version parses, for hosts that offer all of them.
 #[export]
 pub fn route_kinds() -> Vec<RouteKind> {

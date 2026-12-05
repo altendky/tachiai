@@ -1,44 +1,60 @@
 package net.fstab.tachiai.feature.connections
 
 import android.content.Context
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.UUID
+import net.fstab.tachiai.model.Service
+import net.fstab.tachiai.model.StreamList
+import net.fstab.tachiai.model.migrateFromAndroidStreamList
+import net.fstab.tachiai.model.serviceFromToken
+import net.fstab.tachiai.model.streamListAdd
+import net.fstab.tachiai.model.streamListFromJson
+import net.fstab.tachiai.model.streamListMove
+import net.fstab.tachiai.model.streamListProblem
+import net.fstab.tachiai.model.streamListRefresh
+import net.fstab.tachiai.model.streamListRemove
+import net.fstab.tachiai.model.streamListReorder
+import net.fstab.tachiai.model.streamListSetQuality
+import net.fstab.tachiai.model.streamListToJson
 import net.fstab.tachiai.platform.media.*
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
-import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
+import net.fstab.tachiai.platform.storage.ModelDocumentSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.configuredProviderInstanceBindingName
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
 
 internal fun configuredSourceStore(context: Context, instance: ProviderInstance) = ConfiguredSourceStore(
-    AndroidPrivateSecretStore.configuredProviderInstance(context, instance.id), instance.id,
+    AndroidPrivateSecretStore.modelStreamList(context, instance.id), instance.id,
     ProviderId(instance.service.name.lowercase(java.util.Locale.ROOT)),
     File(context.noBackupFilesDir, "${configuredProviderInstanceBindingName(instance.id)}.lock"),
+    AndroidPrivateSecretStore.configuredProviderInstance(context, instance.id),
 )
 
 // A missing record is an empty list; built-ins are never seeded. The fallback
 // parameter remains only for older fixtures until plumbing cleanup. An explicit
 // mutation commits only this instance's catalog; routes, grants and legacy slots are untouched.
+// The record is the shared model's stream list document (#991); Android's
+// binary `configured-provider-instance-<id>` record is migrated to it once and
+// deleted. The list's rules (limits, distinct IDs and resources, lengths) and
+// its changes are the model's; a stream this version cannot show stays in the
+// document and out of the returned list.
 internal class ConfiguredSourceStore(
-    private val store: PrivateSecretStore,
+    store: PrivateSecretStore,
     private val instanceId: String,
     private val providerId: ProviderId,
     private val lockFile: File? = null,
+    legacy: PrivateSecretStore? = null,
 ) {
+    private val service: Service = checkNotNull(serviceFromToken(providerId.value))
     init {
         require(validProviderInstanceId(instanceId))
         require(providerId.value.matches(Regex("[a-z][a-z0-9_-]{0,31}")))
     }
-    // Version 2 (#713) adds each item's listed length and a broadcast's real
-    // replay length; version 1 records stay readable and are rewritten as
-    // version 2 only by the next mutation.
-    companion object { private val lock = Any(); const val RECORD_VERSION = 2 }
+    private val slot = ModelDocumentSlot(store, legacy, { streamListFromJson(it, instanceId, service) }, ::streamListToJson,
+        { migrateFromAndroidStreamList(it, instanceId, service) })
+    companion object { private val lock = Any() }
     private fun <T> locked(action: () -> T): T = synchronized(lock) {
         val file = lockFile
         if (file == null) action() else RandomAccessFile(file, "rw").use { handle ->
@@ -46,135 +62,77 @@ internal class ConfiguredSourceStore(
         }
     }
 
-    fun read(legacy: () -> List<ConfiguredSource> = { emptyList() }): List<ConfiguredSource> = locked { readUnlocked(legacy) }
+    fun read(legacy: () -> List<ConfiguredSource> = { emptyList() }): List<ConfiguredSource> = locked { readUnlocked(legacy).shown() }
 
-    private fun readUnlocked(legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> {
-        val bytes = store.read() ?: return validate(legacy().toList()).also { encode(it) }
-        check(bytes.size <= PRIVATE_SECRET_LIMIT)
-        val saved = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            val version = input.readInt(); check(version in 1..RECORD_VERSION)
-            check(input.readUTF() == instanceId && input.readUTF() == providerId.value)
-            val count = input.readInt(); check(count in 0..MAX_CONFIGURED_SOURCES)
-            fun marker() = input.readUnsignedByte().also { check(it in 0..1) } == 1
-            fun request(kind: NativeQualityKind): NativeQualityRequest {
-                if (!marker()) return NativeQualityRequest.auto
-                val codec = NativeQualityCodec.valueOf(input.readUTF())
-                fun number() = input.readInt().let { if (it == -1) null else it }
-                val bitrate = number(); val first = number(); val second = number()
-                return NativeQualityRequest(if (kind == NativeQualityKind.VIDEO)
-                    NativeQualityTrack(kind, codec, bitrate, first, second)
-                else NativeQualityTrack(kind, codec, bitrate, channelCount = first, sampleRateHz = second))
-            }
-            val entries = List(count) {
-                val id = input.readUTF()
-                val resource = CatalogResource(providerId, input.readUTF(), input.readUTF(), CatalogIntent.valueOf(input.readUTF()))
-                val title = input.readUTF(); val availability = CatalogAvailability.valueOf(input.readUTF())
-                val start = if (marker()) input.readLong() else null
-                // Version 1 records hold no lengths.
-                fun length() = if (version >= 2 && marker()) input.readInt().toLong() else null
-                val duration = length(); val replay = length()
-                val quality = NativeQualityPreferences(request(NativeQualityKind.VIDEO), request(NativeQualityKind.AUDIO))
-                ConfiguredSource(id, instanceId, CatalogEntry(resource, title, availability, start, duration), quality, replay)
-            }
-            check(input.read() == -1)
-            validate(entries)
+    // The stored list, or the fixtures' list, which is not written until a mutation.
+    private fun readUnlocked(legacy: () -> List<ConfiguredSource>): StreamList = slot.read() ?: run {
+        val fixtures = legacy().toList()
+        check(fixtures.all { it.instanceId == instanceId && it.entry.resource.providerId == providerId })
+        StreamList(instanceId, service, fixtures.map { it.model() }, 0u, emptyList()).also { list ->
+            streamListProblem(list)?.let { error("Invalid fixture list") }
         }
-        // Callers hold the lock, so dropping unplayable built-in Twitch live entries commits once.
-        val kept = saved.filterNot(::legacyTwitchLiveSource)
-        if (kept.size != saved.size) store.write(encode(kept))
-        return kept
     }
 
-    private fun validate(entries: List<ConfiguredSource>): List<ConfiguredSource> {
-        check(entries.size <= MAX_CONFIGURED_SOURCES)
-        check(entries.all { it.instanceId == instanceId && it.entry.resource.providerId == providerId })
-        check(entries.map { it.id }.distinct().size == entries.size)
-        check(entries.map { it.entry.resource }.distinct().size == entries.size)
-        return entries
-    }
+    private fun StreamList.shown(): List<ConfiguredSource> = streams.mapNotNull { it.android(instanceId, providerId) }
 
     fun add(entry: CatalogEntry, legacy: () -> List<ConfiguredSource>) = add(entry, null, legacy)
-    fun add(entry: CatalogEntry, replayLengthSeconds: Long?, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { entries ->
+    fun add(entry: CatalogEntry, replayLengthSeconds: Long?, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
         require(entry.resource.providerId == providerId)
-        if (entries.any { it.entry.resource == entry.resource }) entries
-        else entries + ConfiguredSource(UUID.randomUUID().toString(), instanceId, entry, replayLengthSeconds = replayLengthSeconds)
+        streamListAdd(list, configuredStream(UUID.randomUUID().toString(), entry, NativeQualityPreferences(), replayLengthSeconds))
     }
 
-    fun remove(id: String, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { entries ->
-        check(entries.any { it.id == id })
-        entries.filterNot { it.id == id }
+    fun remove(id: String, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
+        streamListRemove(list, id)
     }
 
-    fun reorder(ids: List<String>, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { entries ->
-        check(ids.size == entries.size && ids.toSet() == entries.map { it.id }.toSet())
-        ids.map { id -> entries.single { it.id == id } }
+    // Names every stream this version shows; any it cannot show keep their places at the end.
+    fun reorder(ids: List<String>, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
+        val shown = list.shown().map { it.id }
+        check(ids.size == shown.size && ids.toSet() == shown.toSet())
+        streamListReorder(list, ids + list.streams.map { it.id }.filterNot { it in shown })
     }
 
-    fun move(id: String, delta: Int, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { entries ->
-        val index = entries.indexOfFirst { it.id == id }
-        check(index >= 0 && delta in setOf(-1, 1) && index + delta in entries.indices)
-        entries.toMutableList().apply { val moved = removeAt(index); add(index + delta, moved) }
+    fun move(id: String, delta: Int, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
+        check(delta in setOf(-1, 1))
+        streamListMove(list, id, delta.toLong())
     }
 
     fun refresh(id: String, entry: CatalogEntry, legacy: () -> List<ConfiguredSource>) = refresh(id, entry, null, legacy)
     // A known real replay length is kept unless a newer one is given.
     fun refresh(id: String, entry: CatalogEntry, replayLengthSeconds: Long?,
-        legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { entries ->
-        val existing = entries.single { it.id == id }
-        check(existing.entry.resource == entry.resource)
-        entries.map { if (it.id == id) it.copy(entry = entry, replayLengthSeconds = replayLengthSeconds ?: it.replayLengthSeconds) else it }
+        legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = mutate(legacy) { list ->
+        val existing = list.streams.single { it.id == id }
+        streamListRefresh(list, existing.copy(resource = entry.resource.model(), title = entry.title,
+            availability = entry.availability.model(),
+            scheduledStartMs = entry.scheduledStartEpochMs, durationSeconds = entry.durationSeconds,
+            replayLengthSeconds = replayLengthSeconds))
     }
 
     // Saves real replay lengths read for configured broadcasts lacking one.
     // Writes only when a length is new; removed items are not recreated.
     fun recordReplayLengths(lengths: Map<CatalogResource, Long>, legacy: () -> List<ConfiguredSource>): List<ConfiguredSource> = locked {
-        val entries = readUnlocked(legacy)
-        val updated = entries.map { source ->
-            lengths[source.entry.resource]?.takeIf { source.replayLengthSeconds == null &&
-                source.entry.resource.intent == CatalogIntent.BROADCAST && it in 1..MAX_CATALOG_DURATION_SECONDS }
-                ?.let { source.copy(replayLengthSeconds = it) } ?: source
+        val list = readUnlocked(legacy)
+        var changed = false
+        val streams = list.streams.map { stream ->
+            val resource = stream.resource.catalog(providerId)
+            val length = resource?.let(lengths::get)?.takeIf { stream.replayLengthSeconds == null &&
+                resource.intent == CatalogIntent.BROADCAST && it in 1..MAX_CATALOG_DURATION_SECONDS }
+            if (length == null) stream else { changed = true; stream.copy(replayLengthSeconds = length) }
         }
-        if (updated != entries) store.write(encode(validate(updated)))
-        updated
+        val updated = list.copy(streams = streams)
+        if (changed) slot.write(updated)
+        updated.shown()
     }
 
     fun saveQuality(id: String, kind: NativeQualityKind, request: NativeQualityRequest,
-        legacy: () -> List<ConfiguredSource> = { emptyList() }): List<ConfiguredSource> = mutate(legacy) { entries ->
-        check(entries.any { it.id == id })
-        entries.map { if (it.id == id) it.copy(quality = it.quality.with(kind, request)) else it }
+        legacy: () -> List<ConfiguredSource> = { emptyList() }): List<ConfiguredSource> = mutate(legacy) { list ->
+        val existing = checkNotNull(list.shown().singleOrNull { it.id == id })
+        streamListSetQuality(list, id, existing.quality.with(kind, request).model())
     }
 
-    private fun mutate(legacy: () -> List<ConfiguredSource>, update: (List<ConfiguredSource>) -> List<ConfiguredSource>): List<ConfiguredSource> = locked {
-        val entries = validate(update(readUnlocked(legacy)))
-        store.write(encode(entries))
-        entries
-    }
-
-    private fun encode(entries: List<ConfiguredSource>): ByteArray {
-        val bytes = ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
-            data.writeInt(RECORD_VERSION); data.writeUTF(instanceId); data.writeUTF(providerId.value); data.writeInt(entries.size)
-            fun request(value: NativeQualityRequest) {
-                val track = value.track
-                data.writeBoolean(track != null)
-                if (track != null) {
-                    data.writeUTF(track.codec.name); data.writeInt(track.bitrateBps ?: -1)
-                    data.writeInt((if (track.kind == NativeQualityKind.VIDEO) track.width else track.channelCount) ?: -1)
-                    data.writeInt((if (track.kind == NativeQualityKind.VIDEO) track.height else track.sampleRateHz) ?: -1)
-                }
-            }
-            entries.forEach { source ->
-                val entry = source.entry; val resource = entry.resource
-                data.writeUTF(source.id); data.writeUTF(resource.kind); data.writeUTF(resource.identity); data.writeUTF(resource.intent.name)
-                data.writeUTF(entry.title); data.writeUTF(entry.availability.name)
-                data.writeBoolean(entry.scheduledStartEpochMs != null); entry.scheduledStartEpochMs?.let(data::writeLong)
-                // Lengths are bounded by MAX_CATALOG_DURATION_SECONDS, so an Int holds them.
-                for (length in listOf(entry.durationSeconds, source.replayLengthSeconds)) {
-                    data.writeBoolean(length != null); length?.let { data.writeInt(it.toInt()) }
-                }
-                request(source.quality.video); request(source.quality.audio)
-            }
-        } }.toByteArray()
-        check(bytes.size <= PRIVATE_SECRET_LIMIT)
-        return bytes
+    private fun mutate(legacy: () -> List<ConfiguredSource>, update: (StreamList) -> StreamList): List<ConfiguredSource> = locked {
+        val updated = update(readUnlocked(legacy))
+        slot.write(updated)
+        updated.shown()
     }
 }

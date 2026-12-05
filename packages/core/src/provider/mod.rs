@@ -1,0 +1,16 @@
+//! Provider responses: what a provider's answer says, as neutral records
+//! (#991). Ported from Android's provider adapters.
+//!
+//! Parsing only. Hosts make the request, own its route, credentials, budget
+//! and cancellation, and pass the answer's status and body (and, where a
+//! rule needs one, a header or the clock). Each provider's knowledge stays in
+//! its own module; nothing here is used by the generic engines. Results carry
+//! only public metadata: no token, cookie or account secret is read from a
+//! body, and errors never carry a value from it.
+
+mod json;
+mod text;
+mod time;
+mod twitch;
+
+pub use twitch::*;

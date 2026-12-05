@@ -1,7 +1,8 @@
-import { MAX_CATALOG_DURATION_SECONDS, type AppAvailability, type AppResource, type AppStream } from './app-config';
+import type { AppResource, AppStream } from './app-config';
 import { loadAppModel } from './app-model-loader';
 import { twitchPublicInput } from './app-public-links';
 import { AppCatalogError } from './app-services';
+import type { TwitchHelixBroadcaster, TwitchHelixVideo } from '../../../build/core/web/tachiai_core_web.js';
 
 export interface TwitchAccountRequests {
   request(url: string, options?: { method?: 'GET' | 'POST'; body?: string; signal?: AbortSignal }): Promise<Response>;
@@ -19,40 +20,57 @@ export class TwitchLiveUnavailable extends Error {
 const id = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]{0,31}$/.test(value);
 const login = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value);
 const text = (value: unknown, maximum = 160): value is string => typeof value === 'string' && value === value.trim() && value.length > 0 && value.length <= maximum && !/[\p{Cc}\p{Cf}]/u.test(value);
+// Android's cursor rule: 1 to 2,048 units without a control or format unit
+// (surrogate pairs are checked as units, so a supplementary Cf passes).
+const cursorText = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 2048 &&
+  !/[\p{Cc}\p{Cf}]/u.test(value.replace(/[\uD800-\uDFFF]/g, ''));
 const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
 };
 
-// Helix reports a video's length as text such as `1h2m3s` or `45s` (#608),
-// as Android's twitchVideoDurationSeconds: display metadata only, so an
-// absent or unexpected value stays unknown.
-export function twitchVideoDurationSeconds(value: unknown): number | undefined {
-  if (typeof value !== 'string' || !value || value.length > 12) return undefined;
-  const match = /^(?:([0-9]{1,3})h)?(?:([0-9]{1,2})m)?(?:([0-9]{1,2})s)?$/.exec(value);
-  if (!match) return undefined;
-  const [hours, minutes, seconds] = match.slice(1).map(part => part === undefined ? 0 : Number(part));
-  if (minutes > 59 || seconds > 59) return undefined;
-  const total = hours * 3600 + minutes * 60 + seconds;
-  return total >= 1 && total <= MAX_CATALOG_DURATION_SECONDS ? total : undefined;
+// Helix answers are read by the shared core (#991), as on Android
+// (TwitchCatalogMetadata.kt): which fields are read and how, the page and
+// cursor rules and the rate-limit reset. This adapter makes the requests
+// and keeps Android's checks of a page against what was asked.
+type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
+export type TwitchHelixCore = Pick<Core, 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
+  'twitchHelixStreams' | 'twitchHelixUsers' | 'twitchHelixVideos'>;
+let loadingCore: Promise<TwitchHelixCore> | undefined;
+export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
+  const loading = loadingCore ??= (async () => {
+    const core: Core = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}core/tachiai_core_web.js`);
+    await core.default(); return core;
+  })();
+  // A failed load is tried again by the next operation.
+  loading.catch(() => { if (loadingCore === loading) loadingCore = undefined; });
+  return loading;
 }
+type HelixPage<T> = { items: T[]; nextCursor: string | null };
+// A refused answer carries nothing from the body.
+const parsed = <T>(parse: () => T): T => { try { return parse(); } catch { throw refused(); } };
+
 // Tachiai's own title when Twitch no longer returns the item (Android's twitchUnavailableTitle).
 export const twitchUnavailableTitle = (resource: AppResource) => `Unavailable Twitch ${resource.kind === 'video' ? 'video' : 'channel'} ${resource.identity}`;
 
-export async function twitchAppJson(response: Response): Promise<Record<string, unknown>> {
-  if (!response.ok || !response.body) { await response.body?.cancel(); throw refused(); }
+// A bounded, strictly decoded body; any other status is refused unread.
+async function twitchAppText(response: Response, status: (code: number) => boolean, maximumBytes: number): Promise<string> {
+  if (!status(response.status) || !response.body) { await response.body?.cancel(); throw refused(); }
   const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
   try {
-    for (;;) { const next = await reader.read(); if (next.done) break; size += next.value.length; if (size > 131072) throw refused(); chunks.push(next.value); }
+    for (;;) { const next = await reader.read(); if (next.done) break; size += next.value.length; if (size > maximumBytes) throw refused(); chunks.push(next.value); }
     const data = new Uint8Array(size); let offset = 0;
     for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
-    return record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)));
+    return new TextDecoder('utf-8', { fatal: true }).decode(data);
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
+// A successful JSON object of at most 128 KiB (GQL playback access).
+export async function twitchAppJson(response: Response): Promise<Record<string, unknown>> {
+  const body = await twitchAppText(response, () => response.ok, 131072);
+  try { return record(JSON.parse(body)); } catch { throw refused(); }
+}
 
-const videoEntry = (identity: string, title: string, duration: unknown): Entry => {
-  const seconds = twitchVideoDurationSeconds(duration);
-  return { resource: { kind: 'video', identity, intent: 'VIDEO' }, title, availability: 'AVAILABLE', ...(seconds !== undefined ? { durationSeconds: seconds } : {}) };
-};
+const videoEntry = (video: TwitchHelixVideo): Entry => ({ resource: { kind: 'video', identity: video.id, intent: 'VIDEO' }, title: video.title,
+  availability: 'AVAILABLE', ...(video.durationSeconds !== null ? { durationSeconds: video.durationSeconds } : {}) });
 
 export class TwitchAppCatalog {
   constructor(private readonly account: TwitchAccountRequests) {}
@@ -60,39 +78,38 @@ export class TwitchAppCatalog {
     const url = new URL(`https://api.twitch.tv/helix/${path}`); for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
     return this.getUrl(url, signal);
   }
-  private async getUrl(url: URL, signal?: AbortSignal) {
+  private async getUrl(url: URL, signal?: AbortSignal): Promise<{ core: TwitchHelixCore; status: number; body: string }> {
+    const core = await loadTwitchHelixCore();
     const response = await this.account.request(url.href, { signal });
     // Android's typed failures: a refusal needs account access, and a rate
-    // limit names when to retry (Ratelimit-Reset, else in a minute, at most a day).
+    // limit names when to retry.
     if (response.status === 401 || response.status === 403) { await response.body?.cancel(); throw new AppCatalogError('ACCESS_REQUIRED'); }
     if (response.status === 429) {
       await response.body?.cancel();
-      const now = Date.now(), reset = Number(response.headers.get('Ratelimit-Reset')) * 1000;
-      throw new AppCatalogError('RATE_LIMITED', Number.isSafeInteger(reset) && reset > 0 ? Math.min(Math.max(reset, now), now + 86_400_000) : now + 60_000);
+      throw new AppCatalogError('RATE_LIMITED', core.twitchHelixRetryAtMs(response.headers.get('Ratelimit-Reset'), Date.now()));
     }
-    const body = await twitchAppJson(response);
-    if (!Array.isArray(body.data) || body.data.length > 100) throw refused();
-    return { rows: body.data.map(record), pagination: body.pagination };
+    return { core, status: response.status, body: await twitchAppText(response, code => code === 200, core.twitchHelixLimits().responseBytes) };
   }
   async user(kind: 'login' | 'broadcaster', identity: string, signal?: AbortSignal): Promise<{ id: string; login: string; title: string }> {
     if (!(kind === 'login' ? login(identity) : id(identity))) throw refused();
-    const { rows } = await this.get('users', { [kind === 'login' ? 'login' : 'id']: identity }, signal);
-    const user = rows[0];
-    // An exact lookup with no user row: the broadcaster doesn't exist.
-    if (!rows.length) throw new TwitchLiveUnavailable('missing');
-    if (rows.length !== 1 || !id(user.id) || !login(user.login) || !text(user.display_name) ||
-        (kind === 'login' ? user.login !== identity : user.id !== identity)) throw refused();
-    return { id: user.id, login: user.login, title: user.display_name };
+    const { core, status, body } = await this.get('users', { [kind === 'login' ? 'login' : 'id']: identity }, signal);
+    const users = parsed(() => core.twitchHelixUsers(status, body)), user = users.items[0];
+    // An exact lookup with no user row and no further page: the broadcaster
+    // doesn't exist (Android's exactUser).
+    if (users.nextCursor !== null || users.items.length > 1) throw refused();
+    if (!user) throw new TwitchLiveUnavailable('missing');
+    if (kind === 'login' ? user.login !== identity : user.id !== identity) throw refused();
+    return { id: user.id, login: user.login, title: user.name };
   }
   async lookup(input: string, signal?: AbortSignal): Promise<Entry> {
     // The model's parser (Android's): a broadcaster ID, a login, or a channel or video link.
-    const parsed = twitchPublicInput(await loadAppModel(), input);
-    if (!parsed) throw refused();
-    if (parsed.kind !== 'video') {
-      const user = await this.user(parsed.kind, parsed.identity, signal);
+    const parsedInput = twitchPublicInput(await loadAppModel(), input);
+    if (!parsedInput) throw refused();
+    if (parsedInput.kind !== 'video') {
+      const user = await this.user(parsedInput.kind, parsedInput.identity, signal);
       return this.broadcaster(user, signal);
     }
-    const video = await this.video(parsed.identity, signal);
+    const video = await this.video(parsedInput.identity, signal);
     if (!video) throw refused();
     return video;
   }
@@ -102,11 +119,12 @@ export class TwitchAppCatalog {
     const live = await this.liveIds([user.id], signal);
     return { resource: { kind: 'broadcaster', identity: user.id, intent: 'CHANNEL' }, title: user.title, availability: live.has(user.id) ? 'LIVE' : 'OFFLINE' };
   }
+  // Android's exactVideo: one matching video on a single page, or none.
   private async video(identity: string, signal?: AbortSignal): Promise<Entry | undefined> {
-    const { rows } = await this.get('videos', { id: identity }, signal), video = rows[0];
-    if (!rows.length) return undefined;
-    if (rows.length !== 1 || video.id !== identity || !id(video.user_id) || !text(video.title) || !['archive', 'highlight', 'upload'].includes(video.type as string)) throw refused();
-    return videoEntry(identity, video.title, video.duration);
+    const { core, status, body } = await this.get('videos', { id: identity }, signal);
+    const videos = parsed(() => core.twitchHelixVideos(status, body));
+    if (videos.nextCursor !== null || videos.items.length > 1 || videos.items.some(video => video.id !== identity)) throw refused();
+    return videos.items[0] && videoEntry(videos.items[0]);
   }
   // Which of these broadcasters are live now (Android's liveIds): one stream
   // read for all of them, following its pages while some are unaccounted for.
@@ -118,62 +136,58 @@ export class TwitchAppCatalog {
       const url = new URL('https://api.twitch.tv/helix/streams');
       for (const user of ids) url.searchParams.append('user_id', user);
       url.searchParams.set('first', '20'); if (after) url.searchParams.set('after', after);
-      const { rows, pagination } = await this.getUrl(url, signal);
-      for (const row of rows) {
-        if (!id(row.user_id) || !ids.includes(row.user_id) || row.type !== 'live') throw refused();
-        found.add(row.user_id);
-      }
-      const next = pagination === undefined ? undefined : record(pagination).cursor;
-      if (next !== undefined && !text(next, 2048)) throw refused();
-      if (found.size === ids.length || next === undefined) return found;
-      if (seen.has(next as string)) throw refused();
-      seen.add(next as string); after = next as string;
+      const { core, status, body } = await this.getUrl(url, signal);
+      const streams = parsed(() => core.twitchHelixStreams(status, body));
+      if (streams.items.some(stream => !ids.includes(stream.broadcaster.id))) throw refused();
+      for (const stream of streams.items) found.add(stream.broadcaster.id);
+      const next = streams.nextCursor;
+      if (found.size === ids.length || next === null) return found;
+      if (seen.has(next)) throw refused();
+      seen.add(next); after = next;
     }
     throw refused();
   }
   async browse(query: TwitchAppQuery, ownUserId: string | undefined, cursor?: string, signal?: AbortSignal): Promise<TwitchAppPage> {
-    if (cursor !== undefined && (!text(cursor, 2048))) throw refused();
-    let path: string, fields: Record<string, string>, shape: 'streams' | 'following' | 'search' | 'videos';
-    if ('search' in query) {
-      if (!text(query.search)) throw refused();
-      path = 'search/channels'; shape = 'search'; fields = { query: query.search, live_only: 'false', first: '20' };
-    } else if ('parent' in query) {
-      if (query.parent.kind !== 'broadcaster' || query.parent.intent !== 'CHANNEL' || !id(query.parent.identity)) throw refused();
-      path = 'videos'; shape = 'videos'; fields = { user_id: query.parent.identity, type: 'all', sort: 'time', first: '20' };
-    } else if (query.collection === 'following') {
-      if (!id(ownUserId)) throw refused();
-      path = 'channels/followed'; shape = 'following'; fields = { user_id: ownUserId, first: '20' };
-    } else if (query.collection === 'live') {
-      path = 'streams'; shape = 'streams'; fields = { first: '20' };
-    } else throw refused();
-    if (cursor) fields.after = cursor;
-    const { rows, pagination } = await this.get(path, fields, signal);
-    if (rows.length > 20) throw refused();
+    if (cursor !== undefined && !cursorText(cursor)) throw refused();
+    let path: string, fields: Record<string, string>;
+    let read: (core: TwitchHelixCore, status: number, body: string) => Promise<HelixPage<Entry>>;
+    const channel = (broadcaster: TwitchHelixBroadcaster, availability: Entry['availability']): Entry =>
+      ({ resource: { kind: 'broadcaster', identity: broadcaster.id, intent: 'CHANNEL' }, title: broadcaster.name, availability });
     // Android's availability: a live listing is Live, a search row says
     // whether it is live, followed channels are checked in one stream read,
     // and a listed video is Available with its length.
-    const entries: Entry[] = rows.map(row => {
-      if (shape === 'videos') {
-        if (!id(row.id) || row.user_id !== ('parent' in query ? query.parent.identity : undefined) || !text(row.title) || !['archive', 'highlight', 'upload'].includes(row.type as string)) throw refused();
-        return videoEntry(row.id, row.title, row.duration);
-      }
-      const userId = row[shape === 'streams' ? 'user_id' : shape === 'following' ? 'broadcaster_id' : 'id'];
-      const userLogin = row[shape === 'streams' ? 'user_login' : 'broadcaster_login'];
-      const title = row[shape === 'streams' ? 'user_name' : shape === 'following' ? 'broadcaster_name' : 'display_name'];
-      if (!id(userId) || !login(userLogin) || !text(title) || shape === 'streams' && row.type !== 'live' ||
-        shape === 'search' && row.is_live !== undefined && typeof row.is_live !== 'boolean') throw refused();
-      const availability: AppAvailability = shape === 'streams' ? 'LIVE' : shape === 'search' && typeof row.is_live === 'boolean' ? row.is_live ? 'LIVE' : 'OFFLINE' : 'UNKNOWN';
-      return { resource: { kind: 'broadcaster', identity: userId, intent: 'CHANNEL' as const }, title, availability };
-    });
-    const identities = entries.map(entry => entry.resource.kind + ':' + entry.resource.identity);
-    if (new Set(identities).size !== identities.length) throw refused();
-    const page = pagination === undefined ? {} : record(pagination), next = page.cursor;
-    if (Object.keys(page).some(key => key !== 'cursor') || next !== undefined && !text(next, 2048) || next === cursor && next !== undefined) throw refused();
-    if (shape === 'following') {
-      const live = await this.liveIds([...new Set(entries.map(entry => entry.resource.identity))], signal);
-      for (const entry of entries) entry.availability = live.has(entry.resource.identity) ? 'LIVE' : 'OFFLINE';
-    }
-    return { entries, ...(typeof next === 'string' ? { cursor: next } : {}) };
+    if ('search' in query) {
+      if (!text(query.search)) throw refused();
+      path = 'search/channels'; fields = { query: query.search, live_only: 'false', first: '20' };
+      read = async (core, status, body) => { const page = parsed(() => core.twitchHelixSearch(status, body));
+        return { items: page.items.map(item => channel(item, item.live ? 'LIVE' : 'OFFLINE')), nextCursor: page.nextCursor }; };
+    } else if ('parent' in query) {
+      const parent = query.parent;
+      if (parent.kind !== 'broadcaster' || parent.intent !== 'CHANNEL' || !id(parent.identity)) throw refused();
+      path = 'videos'; fields = { user_id: parent.identity, type: 'all', sort: 'time', first: '20' };
+      read = async (core, status, body) => { const page = parsed(() => core.twitchHelixVideos(status, body));
+        if (page.items.some(video => video.broadcasterId !== parent.identity)) throw refused();
+        return { items: page.items.map(videoEntry), nextCursor: page.nextCursor }; };
+    } else if (query.collection === 'following') {
+      if (!id(ownUserId)) throw refused();
+      path = 'channels/followed'; fields = { user_id: ownUserId, first: '20' };
+      read = async (core, status, body) => { const page = parsed(() => core.twitchHelixFollowing(status, body));
+        const live = await this.liveIds([...new Set(page.items.map(item => item.id))], signal);
+        return { items: page.items.map(item => channel(item, live.has(item.id) ? 'LIVE' : 'OFFLINE')), nextCursor: page.nextCursor }; };
+    } else if (query.collection === 'live') {
+      path = 'streams'; fields = { first: '20' };
+      read = async (core, status, body) => { const page = parsed(() => core.twitchHelixStreams(status, body));
+        return { items: page.items.map(stream => channel(stream.broadcaster, 'LIVE')), nextCursor: page.nextCursor }; };
+    } else throw refused();
+    if (cursor) fields.after = cursor;
+    const { core, status, body } = await this.get(path, fields, signal);
+    const page = await read(core, status, body), next = page.nextCursor ?? undefined;
+    if (next !== undefined && next === cursor) throw refused();
+    // A repeated row is listed once, as on Android.
+    const identities = new Set<string>();
+    const entries = page.items.filter(entry => { const key = entry.resource.kind + ':' + entry.resource.identity;
+      if (identities.has(key)) return false; identities.add(key); return true; });
+    return { entries, ...(next !== undefined ? { cursor: next } : {}) };
   }
   // The same resource's title, availability and length. One Twitch no longer
   // returns stays saved as Unavailable, under Tachiai's own title, as on Android.
@@ -193,15 +207,13 @@ export class TwitchAppCatalog {
   async liveIdentity(resource: AppResource, signal?: AbortSignal): Promise<{ id: string; login: string }> {
     if (resource.intent !== 'CHANNEL' || !['channel', 'broadcaster'].includes(resource.kind)) throw refused();
     const user = await this.user(resource.kind === 'channel' ? 'login' : 'broadcaster', resource.identity, signal);
-    const { rows, pagination } = await this.get('streams', { user_id: user.id, first: '20' }, signal), stream = rows[0];
+    const { core, status, body } = await this.get('streams', { user_id: user.id, first: '20' }, signal);
     // Helix may return a next-page cursor even when this filter's only page
-    // holds the one stream (#887); Android accepts it too. The page shape is
-    // still checked, and exactly one live stream for this user is required.
-    const page = pagination === undefined ? {} : record(pagination);
-    if (Object.keys(page).some(key => key !== 'cursor') || page.cursor !== undefined && !text(page.cursor, 2048)) throw refused();
+    // holds the one stream (#887); Android accepts it too.
+    const streams = parsed(() => core.twitchHelixStreams(status, body)), stream = streams.items[0];
     // An empty page proves the channel offline only without a further page.
-    if (!rows.length && page.cursor === undefined) throw new TwitchLiveUnavailable('offline');
-    if (rows.length !== 1 || stream.user_id !== user.id || stream.user_login !== user.login || stream.type !== 'live') throw refused();
+    if (!stream && streams.nextCursor === null) throw new TwitchLiveUnavailable('offline');
+    if (streams.items.length !== 1 || stream.broadcaster.id !== user.id || stream.broadcaster.login !== user.login) throw refused();
     return user;
   }
 }

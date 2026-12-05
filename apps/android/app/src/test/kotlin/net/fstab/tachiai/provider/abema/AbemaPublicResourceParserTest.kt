@@ -94,9 +94,13 @@ class AbemaPublicResourceParserTest {
 
     @Test fun controlsAndUnicodeFormattingAreRejectedEvenAtInputBoundaries() {
         val valid = "https://abema.tv/channels/sumo"
-        listOf("\n$valid", "$valid\t", "$valid\u0000", "$valid\u007f", "$valid\u200b", "$valid\u202e",
+        listOf("$valid\u0000", "$valid\u007f", "$valid\u200b", "$valid\u202e", "\u200b$valid",
             "https://abema.tv/channels/su\nmo", "https://abema.tv/channels/su\u200bmo").forEach {
             assertNull(parseAbemaPublicResource(it))
+        }
+        // Surrounding Unicode white space, line breaks included, is trimmed first (core data model Q2).
+        listOf("\n$valid", "$valid\t", "$valid\r\n", "\u00a0$valid\u00a0", "\u3000$valid\u3000").forEach {
+            assertEquals(it, "sumo", parseAbemaPublicResource(it)?.resource?.identity)
         }
     }
 

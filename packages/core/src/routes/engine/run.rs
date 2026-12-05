@@ -4,7 +4,7 @@
 
 use crate::feed::{FeedFailure, FeedProvider, feed_recovery_action, provider_startup_feed_failure};
 
-use super::super::pool::{RouteCandidate, RouteChoice, RouteService, resolve, route_pool};
+use super::super::pool::{RouteCandidate, RouteChoice, RouteService, repin, resolve, route_pool};
 use super::super::recovery::route_switch_wanted;
 use super::core::Context;
 use super::query::{agreement, selection_held, shared_configurations};
@@ -694,10 +694,11 @@ impl Context<'_> {
             || self
                 .shared_configurations(service)
                 .contains(&entry.candidate.configuration);
-        let same = pool.candidates.iter().find(|candidate| {
-            candidate.choice == entry.candidate.choice
-                && candidate.configuration == entry.candidate.configuration
-        });
+        let same = repin(
+            &pool,
+            &entry.candidate.choice,
+            &entry.candidate.configuration,
+        );
         if let (true, Some(candidate)) = (shared, same) {
             let candidate = candidate.clone();
             let entry = &mut self.state.runs[run].owners[owner];

@@ -18,7 +18,7 @@ class AndroidTwitchLiveIdentityResolverTest {
         override fun read(): ByteArray? { check(!forbidden); return bytes?.copyOf() }
         override fun write(plaintext: ByteArray) { check(!forbidden); bytes = plaintext.copyOf() }
     }
-    private fun page(rows: List<Map<String, Any?>>) = TwitchHelixResponse(200,
+    private fun page(rows: List<Map<String, Any?>>) = helixResponse(200,
         mapOf("data" to rows, "pagination" to emptyMap<String, Any?>()))
     private val resource = CatalogResource(ProviderId("twitch"), "broadcaster", "123", CatalogIntent.CHANNEL)
     private inner class Fixture {

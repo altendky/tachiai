@@ -35,6 +35,11 @@ internal class AbemaCatalogRouteOwner private constructor(val instance: Provider
     private val fingerprint = "${instance.id}|${instance.service.name}|${choice.mode.name}|${choice.connectionId ?: ""}|" +
         (profile?.let(::routeConfigurationKey) ?: "SYSTEM")
     fun sameOwnership(other: AbemaCatalogRouteOwner) = proof() == other.proof() && fingerprint == other.fingerprint
+    // The route as the shared core's engine compares owners (R12): its choice
+    // and opaque configuration, never the profile itself.
+    val routeChoice get() = choice
+    val routeConfiguration: String get() = profile?.let(::routeConfigurationKey)
+        ?: if (choice.mode == SourceRouteMode.SYSTEM) SYSTEM_ROUTE_CONFIGURATION else MISSING_ROUTE_CONFIGURATION
     fun proof(): String = candidateProof ?: MessageDigest.getInstance("SHA-256").digest(fingerprint.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 255) }
     // Account-level route identity (#635 step 2): every candidate captured from
@@ -67,6 +72,18 @@ internal fun abemaCatalogRouteOwnerRead(reads: ProviderRouteOwnerReads, captured
         captureAbemaCatalogRouteOwner(instanceId, instances, profiles, expectedProof).also { observed = it }
             .takeIf(captured::sameOwnership)
     } ?: checkNotNull(observed)
+}
+
+// R12: whether the route settings still configure the captured owner's route,
+// the same choice and configuration, after any other change to its instance's
+// routes (the shared core's route_pool_repin). A failed or cancelled read, a
+// removed instance or an edited or removed route keeps nothing.
+internal fun abemaCatalogRouteKept(read: () -> net.fstab.tachiai.core.OwnerRead, captured: AbemaCatalogRouteOwner): Boolean {
+    val settings = (read() as? net.fstab.tachiai.core.OwnerRead.Snapshot)?.settings ?: return false
+    val routes = settings.instances.singleOrNull {
+        it.instanceId == captured.instance.id && it.service == net.fstab.tachiai.core.RouteService.ABEMA
+    } ?: return false
+    return net.fstab.tachiai.core.routePoolRepin(routes, captured.routeChoice.toCore(), captured.routeConfiguration) != null
 }
 
 // The captured owner's proof while the stores still resolve to it, or null

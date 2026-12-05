@@ -1,28 +1,16 @@
 package net.fstab.tachiai.model
 
-import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 import java.util.Locale
-import net.fstab.tachiai.feature.connections.ConfiguredSourceStore
 import net.fstab.tachiai.feature.connections.MAX_PAIR_OFFSET_RECORDS
 import net.fstab.tachiai.feature.connections.PairOffsetStore
-import net.fstab.tachiai.feature.connections.ProviderInstanceStore
-import net.fstab.tachiai.feature.connections.ProviderTextTranslationStore
 import net.fstab.tachiai.feature.connections.ReplayPositionStore
-import net.fstab.tachiai.feature.connections.ViewerSelectionStore
 import net.fstab.tachiai.platform.media.NativeQualityCodec
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
 import net.fstab.tachiai.platform.media.NativeQualityRequest
 import net.fstab.tachiai.platform.media.NativeQualityTrack
 import net.fstab.tachiai.platform.network.CONNECTION_IMPORT_LIMIT
-import net.fstab.tachiai.platform.network.ConnectionImportFailure
-import net.fstab.tachiai.platform.network.ConnectionProfile
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
-import net.fstab.tachiai.platform.network.parseConnectionProfile
-import net.fstab.tachiai.platform.network.routeConfigurationKey
-import net.fstab.tachiai.platform.network.routeConflictKey
-import net.fstab.tachiai.platform.network.routeProtocols
 import net.fstab.tachiai.platform.network.validConnectionName
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.ConfiguredEpisodeChoice
@@ -44,7 +32,6 @@ import net.fstab.tachiai.presentation.PrototypePlaybackKind
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.PrototypeSlot
 import net.fstab.tachiai.presentation.ProviderId
-import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ProviderSourceLanguage
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
 import net.fstab.tachiai.presentation.SourceRouteChoice
@@ -52,13 +39,11 @@ import net.fstab.tachiai.presentation.SourceRouteMode
 import net.fstab.tachiai.presentation.replayPositionKey
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.presentation.validSourceSetupName
-import net.fstab.tachiai.provider.abema.abemaPublicResourceTitle
 import net.fstab.tachiai.provider.abema.account.AbemaAccountException
 import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
 import net.fstab.tachiai.provider.abema.account.AbemaAccountGrantStore
 import net.fstab.tachiai.provider.abema.account.AbemaAccountStorage
 import net.fstab.tachiai.provider.abema.account.decodedAbemaGrant
-import net.fstab.tachiai.provider.abema.parseAbemaPublicResource
 import net.fstab.tachiai.provider.catalog.CatalogAvailability
 import net.fstab.tachiai.provider.catalog.CatalogEntry
 import net.fstab.tachiai.provider.catalog.CatalogIntent
@@ -68,11 +53,9 @@ import net.fstab.tachiai.provider.twitch.DEVICE_RESPONSE_LIMIT
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogGrantStore
-import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogPublicInput
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogStoreFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchHelixException
-import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogPublicInput
 import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogToken
 import net.fstab.tachiai.provider.twitch.catalog.parseTwitchCatalogValidation
 import org.json.JSONArray
@@ -158,33 +141,6 @@ internal object ModelDifferentialAdapters {
     }
 
     private fun kindTag(id: String) = if (id == "http-connect") "httpConnect" else id
-    private fun kindId(tag: String) = when (tag) {
-        "wireguard", "socks5", "openvpn", "openconnect" -> tag
-        "httpConnect" -> "http-connect"
-        else -> throw NotApplicable()
-    }
-
-    private fun routeInfo(profile: ConnectionProfile) = mapOf("kind" to mapOf("kind" to kindTag(profile.kind.id)),
-        "endpoint" to profile.endpoint, "publicKey" to profile.protocol.publicKey(profile),
-        "configurationKey" to routeConfigurationKey(profile), "conflictKey" to routeConflictKey(profile))
-
-    private fun routeOutcome(block: () -> ConnectionProfile): Any? = try { ok(routeInfo(block())) }
-        catch (failure: ConnectionImportFailure) { err(failure.category.name.lowercase(Locale.ROOT)) }
-        catch (_: IllegalStateException) { err("format") } // restore(): the stored kind's recognizer refused the text.
-
-    /** `{"error": {"kind": "refused", "category": c, …}}` becomes `{"error": c}`: Android has no detail enum. */
-    private fun routeExpected(expected: Any?): Any? {
-        val map = expected as Map<*, *>
-        val error = map["error"] as Map<*, *>? ?: return expected
-        return err(if (error["kind"] == "refused") error["category"] else error)
-    }
-
-    private fun admit(input: JSONObject): ConnectionProfile {
-        // Android offers every kind; the offered set is the desktop capability flag (UX-016).
-        if (input.getJSONArray("offered").length() != 5) throw NotApplicable()
-        return parseConnectionProfile(bytes(input.getJSONObject("bytes")))
-    }
-
     private fun playbackKind(intent: CatalogIntent) = when (intent) {
         CatalogIntent.CHANNEL -> PrototypePlaybackKind.LIVE
         CatalogIntent.BROADCAST, CatalogIntent.VIDEO -> PrototypePlaybackKind.REPLAY
@@ -216,13 +172,6 @@ internal object ModelDifferentialAdapters {
         } ?: NativeQualityRequest.auto
         return NativeQualityPreferences(video, audio)
     }
-
-    private fun qualityJson(quality: NativeQualityPreferences) = mapOf(
-        "video" to quality.video.track?.let { mapOf("codec" to mapOf("kind" to it.codec.name.lowercase(Locale.ROOT)),
-            "bitrateBps" to it.bitrateBps?.toLong(), "width" to it.width?.toLong(), "height" to it.height?.toLong()) },
-        "audio" to quality.audio.track?.let { mapOf("codec" to mapOf("kind" to it.codec.name.lowercase(Locale.ROOT)),
-            "bitrateBps" to it.bitrateBps?.toLong(), "channelCount" to it.channelCount?.toLong(),
-            "sampleRateHz" to it.sampleRateHz?.toLong()) })
 
     private fun episode(value: JSONObject): ConfiguredEpisodeChoice {
         val provider = value.string("provider")
@@ -256,106 +205,6 @@ internal object ModelDifferentialAdapters {
         "system" -> SourceRouteChoice.system
         else -> SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, value.string("route"), value.optionalString("nameSnapshot"))
     }
-
-    private fun routeChoiceJson(value: SourceRouteChoice): Map<String, Any?> = when (value.mode) {
-        SourceRouteMode.SAVED_CONNECTION -> mapOf("kind" to "saved", "route" to value.connectionId, "nameSnapshot" to value.connectionName)
-        SourceRouteMode.SYSTEM -> mapOf("kind" to "system")
-        SourceRouteMode.SOURCE_DEFAULT -> mapOf("kind" to "sourceDefault")
-    }
-
-    /** Unknown fields (`extra`) have no Android form. */
-    private fun requireNoExtra(value: JSONObject) { if (value.getJSONArray("extra").length() != 0) throw NotApplicable() }
-
-    /** Encodes a registry document as Android's `provider-instances` version 3 record. */
-    private fun encodeRegistry(registry: JSONObject): ByteArray = ByteArrayOutputStream().also { buffer ->
-        DataOutputStream(buffer).use { out ->
-            requireNoExtra(registry)
-            val instances = registry.getJSONArray("instances")
-            out.writeInt(3); out.writeInt(instances.length())
-            fun route(value: JSONObject) {
-                if (value.getString("kind") == "system") out.writeUTF("SYSTEM") else {
-                    out.writeUTF("SAVED_CONNECTION"); out.writeUTF(value.string("route"))
-                    // Android requires a name snapshot; a reference without one cannot be written.
-                    out.writeUTF(value.optionalString("nameSnapshot") ?: throw IllegalArgumentException("no snapshot"))
-                }
-            }
-            for (index in 0 until instances.length()) {
-                val instance = instances.getJSONObject(index)
-                requireNoExtra(instance)
-                out.writeUTF(instance.string("id"))
-                val token = tag(instance.getJSONObject("service"))
-                out.writeUTF(if (token == "unsupported") throw NotApplicable() else token.uppercase(Locale.ROOT))
-                out.writeUTF(instance.string("defaultName"))
-                val custom = instance.optionalString("customName")
-                out.writeBoolean(custom != null); custom?.let(out::writeUTF)
-                val routes = instance.getJSONArray("routes")
-                out.writeInt(routes.length()); for (r in 0 until routes.length()) route(routes.getJSONObject(r))
-                val previous = instance.getJSONArray("previousRoutes")
-                out.writeInt(previous.length()); for (r in 0 until previous.length()) route(previous.getJSONObject(r))
-            }
-        }
-    }.toByteArray()
-
-    private fun registryJson(instances: List<ProviderInstance>) = instances.map {
-        mapOf("id" to it.id, "service" to mapOf("kind" to it.service.name.lowercase(Locale.ROOT)), "defaultName" to it.defaultName,
-            "customName" to it.customName, "routes" to it.setup.routes.map(::routeChoiceJson),
-            "previousRoutes" to it.setup.previousRoutes.map(::routeChoiceJson))
-    }
-
-    private fun registryExpected(value: Any?): Any? = ((value as Map<*, *>)["instances"] as List<*>).map { instance ->
-        (instance as Map<*, *>).filterKeys { it != "extra" }.mapValues { (key, item) ->
-            if (key == "routes" || key == "previousRoutes") (item as List<*>).map { route ->
-                (route as Map<*, *>).let { if (it["kind"] == "saved" && "nameSnapshot" !in it) it + ("nameSnapshot" to null) else it }
-            } else item
-        }
-    }
-
-    /** Encodes a stream list document as Android's `configured-provider-instance-<id>` version 2 record. */
-    private fun encodeStreamList(list: JSONObject): ByteArray = ByteArrayOutputStream().also { buffer ->
-        DataOutputStream(buffer).use { out ->
-            requireNoExtra(list)
-            val streams = list.getJSONArray("streams")
-            out.writeInt(2); out.writeUTF(list.string("instance"))
-            val provider = tag(list.getJSONObject("provider")).also { if (it == "unsupported") throw NotApplicable() }
-            out.writeUTF(provider); out.writeInt(streams.length())
-            fun marker(present: Boolean) = out.writeByte(if (present) 1 else 0)
-            fun track(value: JSONObject?, first: String, second: String) {
-                marker(value != null); if (value == null) return
-                val codec = tag(value.getJSONObject("codec"))
-                out.writeUTF(if (codec == "unsupported") "OTHER" else codec.uppercase(Locale.ROOT))
-                listOf("bitrateBps", first, second).forEach { out.writeInt(number(value, it) ?: -1) }
-            }
-            for (index in 0 until streams.length()) {
-                val stream = streams.getJSONObject(index)
-                requireNoExtra(stream)
-                out.writeUTF(stream.string("id"))
-                val resource = stream.getJSONObject("resource")
-                out.writeUTF(resource.string("kind")); out.writeUTF(resource.string("identity"))
-                out.writeUTF(intent(resource.getJSONObject("intent")).name)
-                out.writeUTF(stream.string("title")); out.writeUTF(stream.string("availability").uppercase(Locale.ROOT))
-                stream.optionalLong("scheduledStartMs").let { marker(it != null); it?.let(out::writeLong) }
-                listOf("durationSeconds", "replayLengthSeconds").forEach { name ->
-                    stream.optionalLong(name).let { marker(it != null); it?.let { length -> out.writeInt(Math.toIntExact(length)) } }
-                }
-                val quality = stream.getJSONObject("quality")
-                track(quality.optionalObject("video"), "width", "height")
-                track(quality.optionalObject("audio"), "channelCount", "sampleRateHz")
-            }
-        }
-    }.toByteArray()
-
-    private fun streamsJson(sources: List<ConfiguredSource>) = sources.map {
-        mapOf("id" to it.id, "resource" to resourceJson(it.entry.resource), "title" to it.entry.title,
-            "availability" to it.entry.availability.name.lowercase(Locale.ROOT), "scheduledStartMs" to it.entry.scheduledStartEpochMs,
-            "durationSeconds" to it.entry.durationSeconds, "replayLengthSeconds" to it.replayLengthSeconds,
-            "quality" to qualityJson(it.quality))
-    }
-
-    private fun streamsExpected(value: Any?): Any? =
-        ((value as Map<*, *>)["streams"] as List<*>).map { (it as Map<*, *>).filterKeys { key -> key != "extra" } }
-
-    private fun readStreams(bytes: ByteArray, instance: String, provider: String) =
-        ConfiguredSourceStore(Memory(bytes), instance, ProviderId(provider)).read { error("absent") }
 
     // TwitchCatalogAuthTransport's response handling: a status other than 200
     // or 400 carries no fields, a body above DEVICE_RESPONSE_LIMIT is refused,
@@ -393,27 +242,8 @@ internal object ModelDifferentialAdapters {
     }
 
     val all: Map<String, (JSONObject, Any?) -> Compared> = mapOf(
-        // Public links: exact result shape (resource, title) or invalidInput.
-        "links-abema/parse-abema-link.json" to { input, expected ->
-            val entry = parseAbemaPublicResource(input.string("input"))
-            Compared(entry?.let { ok(mapOf("resource" to resourceJson(it.resource), "title" to it.title)) }
-                ?: err(mapOf("kind" to "invalidInput")), expected)
-        },
-        "links-abema/abema-link-title.json" to { input, expected ->
-            val resource = runCatching { resource("abema", input.getJSONObject("resource")) }
-                .getOrElse { if (it is NotApplicable) throw it else null }
-            Compared(resource?.let(::abemaPublicResourceTitle), expected)
-        },
-        "links-twitch/parse-twitch-input.json" to { input, expected ->
-            val actual = try {
-                ok(when (val parsed = parseTwitchCatalogPublicInput(input.string("input"))) {
-                    is TwitchCatalogPublicInput.BroadcasterId -> mapOf("kind" to "broadcasterId", "id" to parsed.id)
-                    is TwitchCatalogPublicInput.Login -> mapOf("kind" to "login", "login" to parsed.login)
-                    is TwitchCatalogPublicInput.VideoId -> mapOf("kind" to "videoId", "id" to parsed.id)
-                })
-            } catch (_: TwitchHelixException) { err(mapOf("kind" to "invalidInput")) }
-            Compared(actual, expected)
-        },
+        // Public links are the shared model's parsers on Android (#991):
+        // there is no separate Kotlin parser left to compare.
         // Text: valid/invalid under the Android rule for that limit.
         "text/text-problem.json" to { input, expected ->
             Compared(textValid(input.string("value"), input.getLong("max")), expected == null)
@@ -436,26 +266,8 @@ internal object ModelDifferentialAdapters {
                 "maxCatalogDurationSeconds" to MAX_CATALOG_DURATION_SECONDS)
             Compared(android, (expected as Map<*, *>).filterKeys { it in android })
         },
-        // Route import: the full public info, or the error category (Android has no detail enum).
-        "route-wireguard/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-http-connect/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-socks5/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-openvpn/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-openconnect/admit-route-import.json" to { input, expected -> Compared(routeOutcome { admit(input) }, routeExpected(expected)) },
-        "route-wireguard/restore-route.json" to { input, expected ->
-            Compared(routeOutcome { routeProtocols.restore(kindId(tag(input.getJSONObject("kind"))), bytes(input.getJSONObject("configuration"))) },
-                routeExpected(expected))
-        },
-        "route-openconnect/restore-route.json" to { input, expected ->
-            Compared(routeOutcome { routeProtocols.restore(kindId(tag(input.getJSONObject("kind"))), bytes(input.getJSONObject("configuration"))) },
-                routeExpected(expected))
-        },
-        // Canonical configuration text: ConnectionProfile.configuration of the admitted import.
-        "route-wireguard/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-http-connect/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-socks5/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-openvpn/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
-        "route-openconnect/reveal-route-configuration.json" to { input, expected -> Compared(admit(input.getJSONObject("route").getJSONObject("input")).configuration, expected) },
+        // Route import, restore and canonical text are the shared model's on
+        // Android (#991): there is no separate Kotlin parser left to compare.
         // Pair-offset key: Android's PairOffsetIdentity.forSelection over configured playback feeds
         // (playback kind by Android's rule); `reversed` observed through toCanonical. Errors collapse to refused.
         "pair-offset-key/pair-offset-feeds-identity.json" to { input, expected ->
@@ -551,19 +363,6 @@ internal object ModelDifferentialAdapters {
             }
             Compared(assignmentsJson(assignments(input.getJSONObject("selection")).resolvedIn(sources)), selectionExpected(expected))
         },
-        // Registry and stream-list rules: the document encoded as Android's record and read by its store.
-        "provider-registry/provider-registry-problem.json" to { input, expected ->
-            val actual = runCatching { ProviderInstanceStore(Memory(encodeRegistry(input.getJSONObject("registry")))).read { error("absent") } }
-                .onFailure { if (it is NotApplicable) throw it }.isSuccess
-            Compared(actual, expected == null)
-        },
-        // The next default name: Android's ProviderInstanceStore.create on the encoded registry.
-        "provider-registry/provider-registry-next-default-name.json" to { input, expected ->
-            val token = tag(input.getJSONObject("service"))
-            val store = ProviderInstanceStore(Memory(encodeRegistry(input.getJSONObject("registry"))))
-            Compared(if (token == "unsupported") throw NotApplicable() else store.create(service(token)) { error("absent") }.last().defaultName,
-                expected)
-        },
         // Route pools: valid/invalid through ProviderSetup. Android requires a name snapshot on every saved
         // reference (the shared shape makes it optional, drift 6), so an absent snapshot is filled with a
         // valid placeholder to test the pool rules themselves.
@@ -577,33 +376,6 @@ internal object ModelDifferentialAdapters {
                 net.fstab.tachiai.presentation.ProviderSetup(choices.firstOrNull(), emptyList(), choices.drop(1))
             }.isSuccess
             Compared(actual, expected == null)
-        },
-        "stream-list/stream-list-problem.json" to { input, expected ->
-            val list = input.getJSONObject("list")
-            val actual = runCatching { readStreams(encodeStreamList(list), list.string("instance"), tag(list.getJSONObject("provider"))) }
-                .onFailure { if (it is NotApplicable) throw it }.isSuccess
-            Compared(actual, expected == null)
-        },
-        // Legacy binary records read by Android's own stores: refused, or the fields both sides hold.
-        "migrate-android-setup/migrate-from-android-provider-instances.json" to { input, expected ->
-            Compared(outcome { registryJson(ProviderInstanceStore(Memory(bytes(input.getJSONObject("plain")))).read { error("absent") }) },
-                refusedOrOk(expected, ::registryExpected))
-        },
-        "migrate-android-setup/migrate-from-android-stream-list.json" to { input, expected ->
-            Compared(outcome { streamsJson(readStreams(bytes(input.getJSONObject("plain")), input.string("instance"),
-                tag(input.getJSONObject("provider")))) }, refusedOrOk(expected, ::streamsExpected))
-        },
-        "migrate-android-setup/migrate-from-android-viewer-selection.json" to { input, expected ->
-            Compared(outcome { assignmentsJson(checkNotNull(ViewerSelectionStore(Memory(bytes(input.getJSONObject("plain")))).read())) },
-                refusedOrOk(expected, ::selectionExpected))
-        },
-        "migrate-android-setup/migrate-from-android-text-settings.json" to { input, expected ->
-            Compared(outcome {
-                val settings = ProviderTextTranslationStore(Memory(bytes(input.getJSONObject("plain")))).read()
-                mapOf("languages" to settings.sourceLanguages.entries.sortedBy { it.key }.map {
-                    mapOf("instance" to it.key, "language" to mapOf("kind" to it.value.tag)) },
-                    "frameText" to settings.frameTextInstances.sorted(), "providerText" to settings.providerTextInstances.sorted())
-            }, refusedOrOk(expected) { (it as Map<*, *>).filterKeys { key -> key in setOf("languages", "frameText", "providerText") } })
         },
         "migrate-android-keys/migrate-from-android-pair-offsets.json" to { input, expected ->
             Compared(outcome {

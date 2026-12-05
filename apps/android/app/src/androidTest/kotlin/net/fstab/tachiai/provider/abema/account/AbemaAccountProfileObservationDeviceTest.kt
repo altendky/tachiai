@@ -32,6 +32,7 @@ import net.fstab.tachiai.MainActivity
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
+import net.fstab.tachiai.platform.storage.MODEL_DOCUMENT_LIMIT
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateAuthorizationSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
@@ -163,14 +164,15 @@ class AbemaAccountProfileObservationDeviceTest {
                     override fun read(): ByteArray? {
                         stable()
                         val file = File(directory, "${value.bindingName}.enc")
-                        check(regular(file) && file.length() in 1..(PRIVATE_SECRET_LIMIT + 29).toLong())
+                        check(regular(file) && file.length() in 1..(value.limit + 29).toLong())
                         return secret.read().also { stable() }
                     }
                     override fun write(plaintext: ByteArray): Unit = refuseWrite()
                 }
             }
             fun readOwner(): AbemaCatalogRouteOwner = readAbemaCatalogRouteOwner(instanceId, {
-                ProviderInstanceStore(slot(PrivateAuthorizationSlot.PROVIDER_INSTANCES), existingLock("provider-instances.lock"))
+                // Read-only: the app has already migrated its records to the model's documents (#991).
+                ProviderInstanceStore(slot(PrivateAuthorizationSlot.MODEL_PROVIDER_REGISTRY), existingLock("provider-instances.lock"))
                     .read { error("Observation requires an existing registry") }
             }, { id ->
                 ConnectionProfileStore(slot(PrivateAuthorizationSlot.CONNECTION_PROFILES), existingLock("connection-profiles.lock"))
@@ -402,7 +404,7 @@ class AbemaAccountProfileObservationDeviceTest {
             for (file in protected) {
                 bounded()
                 check(file.isFile && file.canRead() && !Files.isSymbolicLink(file.toPath()) &&
-                    file.length() in 0..(PRIVATE_SECRET_LIMIT + 29).toLong())
+                    file.length() in 0..(MODEL_DOCUMENT_LIMIT + 29).toLong())
                 val digest = MessageDigest.getInstance("SHA-256")
                 file.inputStream().use { input ->
                     val buffer = ByteArray(8192)
@@ -410,7 +412,7 @@ class AbemaAccountProfileObservationDeviceTest {
                         var total = 0
                         while (true) {
                             bounded(); val count = input.read(buffer); if (count < 0) break
-                            total += count; check(total <= PRIVATE_SECRET_LIMIT + 29)
+                            total += count; check(total <= MODEL_DOCUMENT_LIMIT + 29)
                             digest.update(buffer, 0, count)
                         }
                     } finally { buffer.fill(0) }

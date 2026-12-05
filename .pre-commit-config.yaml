@@ -87,6 +87,13 @@ repos:
         files: '^scripts/(android-abema-renewal-check\.py|android-dev-device\.py|tests/android-abema-renewal-check\.test\.py)$'
         pass_filenames: false
 
+      - id: prune-actions-caches-tests
+        name: Actions cache pruning rule tests
+        entry: uv run scripts/tests/prune-actions-caches.test.py
+        language: system
+        files: '^scripts/(prune-actions-caches\.py|tests/prune-actions-caches\.test\.py)$'
+        pass_filenames: false
+
       - id: release-isolation-tests
         name: Release manifest/assets isolation fixture tests
         entry: uv run scripts/verify-release-isolation.py --self-test

@@ -115,7 +115,7 @@ class AbemaAutomaticRenewalDeviceTest {
         var returnedToOriginalHost = false
         try {
             val instance = defaultProviderInstanceId(PrototypeService.ABEMA)
-            accountFile = "no_backup/abema-account-$instance.enc"
+            accountFile = "no_backup/model-abema-grant-$instance.enc"
             val baseline = protectedRecords(context.noBackupFilesDir, File(context.applicationInfo.dataDir, "shared_prefs"))
             before = baseline
             evidence.phase = AbemaRenewalProbeEvidence.Phase.OWNER

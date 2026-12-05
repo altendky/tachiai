@@ -23,7 +23,7 @@ import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
-import net.fstab.tachiai.platform.storage.twitchCatalogInstanceBindingName
+import net.fstab.tachiai.platform.storage.modelTwitchGrantBindingName
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.catalog.*
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
@@ -80,7 +80,7 @@ class TwitchContinueWatchingDeviceTest {
         val context = instrumentation.targetContext
         val directory = context.noBackupFilesDir
         val lockFile = File(directory, "twitch-catalog-$instanceId.lock")
-        val grantFile = File(directory, "${twitchCatalogInstanceBindingName(instanceId)}.enc")
+        val grantFile = File(directory, "${modelTwitchGrantBindingName(instanceId)}.enc")
         // A normal AtomicFile read may recover a backup. Refuse known unfinished
         // state instead. These checks assume an idle device, not a global lock
         // against another process starting a write between filesystem checks.
@@ -149,7 +149,7 @@ class TwitchContinueWatchingDeviceTest {
             requireStableRead()
             before = encryptedRecords(directory)
             val owner = readOwner().also { captured = it }
-            val secret = AndroidPrivateSecretStore.twitchCatalogInstance(context, instanceId)
+            val secret = AndroidPrivateSecretStore.modelTwitchGrant(context, instanceId)
             val readOnly = object : PrivateSecretStore {
                 override fun read(): ByteArray? { requireStableRead(); return secret.read() }
                 override fun write(plaintext: ByteArray): Unit {

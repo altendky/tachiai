@@ -228,13 +228,16 @@ test('Twitch video links are accepted up to 32 digits, as on Android', async ({ 
   })).toEqual([{ kind: 'video', identity: '9'.repeat(32), intent: 'VIDEO' }, null, { kind: 'video', identity: '9'.repeat(32) }, null]);
 });
 
+// Android's import field label, the core's route_import_label_text of all five kinds.
+const ANDROID_ROUTE_LABEL = 'WireGuard configuration or http:// proxy URL or socks5:// proxy URL or certificate-only OpenVPN configuration or ' +
+  'certificate-only OpenConnect configuration';
 test('a WireGuard import whose DNS server is not routed through the peer is refused with Android\'s text', async ({ page }) => {
   await page.getByRole('button', { name: 'Routes', exact: true }).click();
   await page.getByRole('button', { name: 'Paste / enter manually', exact: true }).click();
   const key = (byte: number) => Buffer.from(Array(32).fill(byte)).toString('base64');
   const config = (dns: string) => `[Interface]\nPrivateKey = ${key(1)}\nAddress = 10.0.0.2/32\nDNS = ${dns}\n\n[Peer]\nPublicKey = ${key(2)}\n` +
     'AllowedIPs = 10.0.0.0/8\nEndpoint = 192.0.2.1:51820\n';
-  const paste = (text: string) => page.getByLabel('Route configuration', { exact: true }).evaluate((element, text) => {
+  const paste = (text: string) => page.getByLabel(ANDROID_ROUTE_LABEL, { exact: true }).evaluate((element, text) => {
     const data = new DataTransfer(); data.setData('text', text);
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   }, text);

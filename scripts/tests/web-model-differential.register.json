@@ -168,6 +168,10 @@
    "reason": "Reveal function of the opaque route for Android's native route process; no TypeScript equivalent."
   },
   {
+   "suites": "route-text/",
+   "reason": "Route import text: the web and desktop render the model's route_import_failure_text, label, help and titles (#991, drift 28)."
+  },
+  {
    "suites": "stream-list/stream-",
    "reason": "Stream-list edits and validation: the web's setup calls the model for these (#991)."
   },

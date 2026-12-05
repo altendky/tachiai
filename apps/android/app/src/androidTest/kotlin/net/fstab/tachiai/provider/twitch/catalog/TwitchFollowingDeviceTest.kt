@@ -31,10 +31,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-// Opt-in retained-account acceptance only. One positive validation, one first
-// Following page and, if populated, a returned-ID Streams batch with at most
-// one provider-cursor continuation for that exact batch. No factory retirement,
-// capability sweep, refresh, Following continuation, Add, history or playback.
+// Opt-in retained-account acceptance only. One positive validation, the
+// Following listing's followed-channel pages (each continuing the previous
+// page's cursor, at most six) and, if any channel is followed, its followed
+// live streams with at most one provider-cursor continuation (#1178). No
+// factory retirement, capability sweep, refresh, Add, history or playback.
 class TwitchFollowingDeviceTest {
     private enum class ProbeStage { SETUP, VALIDATION_HTTP, VALIDATION_PARSE, VALIDATION_READY,
         FOLLOWING_ADMISSION, FOLLOWING_HTTP, FOLLOWING_PARSE, FOLLOWING_READY,
@@ -44,11 +45,13 @@ class TwitchFollowingDeviceTest {
         HELIX_TRANSPORT, HELIX_HTTP, HELIX_PARSE, FOLLOWING_SHAPE }
     companion object {
         private const val BUDGET_MS = 70_000L
-        private const val PAGE_LIMIT = 20
+        private const val PAGE_LIMIT = 100
+        private const val FOLLOWING_PAGE_LIMIT = 6
+        private const val LISTING_LIMIT = 501
         private val retained = mutableListOf<List<Any>>()
     }
 
-    @Test fun optInMaintainedAccountReadsOneFollowingPage() {
+    @Test fun optInMaintainedAccountReadsTheFollowingListing() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("tachiaiReadOnlyTwitchFollowing") == "true")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -118,6 +121,7 @@ class TwitchFollowingDeviceTest {
         var followingRequests = 0
         var streamsRequests = 0
         var followedIds: List<String>? = null
+        var followingNext: String? = null
         var stage = ProbeStage.SETUP
         var probeFailure = ProbeFailure.NONE
         var authFailure: TwitchCatalogAuthFailure? = null
@@ -239,21 +243,24 @@ class TwitchFollowingDeviceTest {
                         when (request.operation) {
                             TwitchHelixOperation.FOLLOWED -> {
                                 stage = ProbeStage.FOLLOWING_ADMISSION
-                                admitted(followingRequests == 0 && request.url.toExternalForm() ==
-                                    TwitchHelixRequest.following(checkNotNull(grant.userId)).url.toExternalForm(), ProbeFailure.FOLLOWING_SCOPE)
+                                admitted(followingRequests < FOLLOWING_PAGE_LIMIT && (followingRequests == 0) == (followingNext == null) &&
+                                    streamsRequests == 0 && request.url.toExternalForm() ==
+                                    TwitchHelixRequest.following(checkNotNull(grant.userId), followingNext).url.toExternalForm(), ProbeFailure.FOLLOWING_SCOPE)
                                 followingRequests++
                                 stage = ProbeStage.FOLLOWING_HTTP
                             }
-                            TwitchHelixOperation.STREAMS -> {
+                            TwitchHelixOperation.FOLLOWED_STREAMS -> {
                                 stage = ProbeStage.STREAMS_ADMISSION
                                 val ids = checkNotNull(followedIds)
-                                admitted(ids.isNotEmpty() && streamsRequests < 2, ProbeFailure.STREAMS_SCOPE)
+                                admitted(ids.isNotEmpty() && streamsRequests < 2 && (followingNext == null || ids.size >= LISTING_LIMIT),
+                                    ProbeFailure.STREAMS_SCOPE)
                                 val cursor = if (streamsRequests == 0) null else {
                                     val next = streamsNext
                                     admitted(next != null && !streamsCompleted, ProbeFailure.STREAMS_SCOPE)
                                     checkNotNull(next)
                                 }
-                                admitted(request.url.toExternalForm() == TwitchHelixRequest.streams(ids, cursor).url.toExternalForm(),
+                                admitted(request.url.toExternalForm() ==
+                                    TwitchHelixRequest.followedStreams(checkNotNull(grant.userId), cursor).url.toExternalForm(),
                                     ProbeFailure.STREAMS_SCOPE)
                                 if (cursor != null) admitted(consumedStreamsCursors.add(cursor), ProbeFailure.STREAMS_CYCLE)
                                 streamsRequests++
@@ -284,10 +291,12 @@ class TwitchFollowingDeviceTest {
                             if (request.operation == TwitchHelixOperation.FOLLOWED) {
                                 stage = ProbeStage.FOLLOWING_PARSE
                                 val page = parseTwitchFollowing(response)
-                                followedCount = page.items.size
+                                followedCount = (if (followedCount < 0) 0 else followedCount) + page.items.size
                                 admitted(page.items.size <= PAGE_LIMIT && page.items.map { it.id }.distinct().size == page.items.size,
                                     ProbeFailure.FOLLOWING_SHAPE)
-                                followedIds = page.items.map { it.id }
+                                admitted(page.nextCursor == null || page.nextCursor != followingNext, ProbeFailure.FOLLOWING_SHAPE)
+                                followedIds = (followedIds.orEmpty() + page.items.map { it.id }).distinct()
+                                followingNext = page.nextCursor
                                 stage = ProbeStage.FOLLOWING_READY
                             } else {
                                 stage = ProbeStage.STREAMS_PARSE
@@ -296,12 +305,14 @@ class TwitchFollowingDeviceTest {
                                 admitted(page.items.size <= PAGE_LIMIT, ProbeFailure.STREAMS_SHAPE)
                                 streamsAggregateRows += page.items.size
                                 streamsHasNext = page.nextCursor != null
-                                streamsSubset = streamsSubset && page.items.all { it.broadcaster.id in checkNotNull(followedIds) }
-                                admitted(streamsSubset, ProbeFailure.STREAMS_SHAPE)
+                                // A followed live channel outside the read listing is
+                                // ignored by the plan; the subset is diagnostic only.
+                                val listed = checkNotNull(followedIds).take(LISTING_LIMIT)
+                                streamsSubset = streamsSubset && page.items.all { it.broadcaster.id in listed }
                                 admitted(page.nextCursor == null || page.nextCursor !in consumedStreamsCursors, ProbeFailure.STREAMS_CYCLE)
-                                streamsIds.addAll(page.items.map { it.broadcaster.id })
+                                streamsIds.addAll(page.items.map { it.broadcaster.id }.filter { it in listed })
                                 streamsNext = page.nextCursor
-                                streamsCompleted = page.nextCursor == null || streamsIds.size == checkNotNull(followedIds).size
+                                streamsCompleted = page.nextCursor == null || streamsIds.size == listed.size
                                 stage = ProbeStage.STREAMS_READY
                             }
                         } catch (error: TwitchHelixException) {
@@ -356,8 +367,12 @@ class TwitchFollowingDeviceTest {
             }
         }
         val page = (result as? CatalogResult.Value)?.value
-        val exact = page != null && page.entries.size <= PAGE_LIMIT &&
-            page.entries.map { it.resource.identity } == followedIds &&
+        val listed = followedIds.orEmpty().take(LISTING_LIMIT)
+        // Read whole and sorted: live channels first, then offline ones (#1178).
+        val exact = page != null && page.nextCursor == null && page.entries.size <= LISTING_LIMIT &&
+            page.entries.map { it.resource.identity }.toSet() == listed.toSet() &&
+            page.entries.take(minOf(page.entries.size, LISTING_LIMIT - 1)).let { shown ->
+                shown.dropWhile { it.availability == CatalogAvailability.LIVE }.none { it.availability == CatalogAvailability.LIVE } } &&
             page.entries.map { it.resource }.distinct().size == page.entries.size && page.entries.all {
                 it.resource.providerId == ProviderId("twitch") && it.resource.kind == "broadcaster" &&
                     it.resource.intent == CatalogIntent.CHANNEL && validTwitchCatalogId(it.resource.identity) &&
@@ -366,12 +381,13 @@ class TwitchFollowingDeviceTest {
             }
         val failure = result as? CatalogResult.Failure
         val withinBudget = SystemClock.elapsedRealtime() - started in 0 until BUDGET_MS
-        val requestScope = validationRequests == 1 && followingRequests == 1 &&
+        val requestScope = validationRequests == 1 && followingRequests in 1..FOLLOWING_PAGE_LIMIT &&
+            (followingNext == null || followedIds.orEmpty().size >= LISTING_LIMIT) &&
             (if (followedIds?.isEmpty() == false) streamsRequests in 1..2 && streamsCompleted else streamsRequests == 0)
         val accepted = exact && withinBudget && closeReturned && !mutationRefused.get() && requestScope
         // Provider diagnostics leave the fixture only after record/owner checks
         // and definite cleanup. An acceptance marker also includes its budget.
-        if (closeReturned) Log.i("TachiaiTwitchFollowingProbe", "outcome=${if (accepted) "FOLLOWING_PAGE_ACCEPTED" else failure?.reason?.name ?: "INVALID_RESPONSE"} " +
+        if (closeReturned) Log.i("TachiaiTwitchFollowingProbe", "outcome=${if (accepted) "FOLLOWING_LISTING_ACCEPTED" else failure?.reason?.name ?: "INVALID_RESPONSE"} " +
             "sdk=${Build.VERSION.SDK_INT} routeMode=${captured?.instance?.setup?.route?.mode?.name ?: "UNAVAILABLE"} " +
             "entryCount=${page?.entries?.size ?: 0} hasNext=${page?.nextCursor != null} " +
             "validationRequests=$validationRequests followingRequests=$followingRequests streamsRequests=$streamsRequests " +

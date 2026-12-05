@@ -527,15 +527,19 @@ test('catalogue query grammar is closed and followed channels are bound to the c
   const result = await page.evaluate(async () => {
     const f = (window as any).accountTest, { admittedTwitchAppApi } = await import('/harness/src/twitch-app-account.ts');
     const good = ['/helix/search/channels?query=sumo&live_only=false&first=20', '/helix/search/channels?query=sumo&live_only=false&first=20&after=owned',
-      '/helix/channels/followed?user_id=12345&first=20', '/helix/streams?first=20', '/helix/streams?user_id=12345&first=20&after=owned',
+      '/helix/channels/followed?user_id=12345&first=100', '/helix/channels/followed?user_id=12345&first=100&after=owned',
+      '/helix/streams/followed?user_id=12345&first=100', '/helix/streams/followed?user_id=12345&first=100&after=owned', '/helix/streams?first=20', '/helix/streams?user_id=12345&first=20&after=owned',
       '/helix/videos?user_id=12345&type=all&sort=time&first=20&after=owned'];
-    const bad = ['/helix/search/channels?query=sumo&live_only=true&first=20', '/helix/channels/followed?first=20',
+    const bad = ['/helix/search/channels?query=sumo&live_only=true&first=20', '/helix/channels/followed?first=100',
+      '/helix/channels/followed?user_id=12345&first=20', '/helix/streams/followed?first=100', '/helix/streams/followed?user_id=12345&first=20',
       '/helix/streams?first=20&first=20', '/helix/videos?user_id=12345&type=all&sort=views&first=20'];
-    let wrongUser = false; try { await f.account.request('https://api.twitch.tv/helix/channels/followed?user_id=999&first=20'); } catch { wrongUser = true; }
+    let wrongUser = 0;
+    for (const path of ['channels/followed', 'streams/followed'])
+      try { await f.account.request(`https://api.twitch.tv/helix/${path}?user_id=999&first=100`); } catch { wrongUser++; }
     return { good: good.every(path => admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')),
       bad: bad.every(path => !admittedTwitchAppApi(new URL('https://api.twitch.tv' + path), 'GET')), wrongUser, api: f.counts.api, saved: !!(await f.store.read(f.id)).grant };
   });
-  expect(result).toEqual({ good: true, bad: true, wrongUser: true, api: 0, saved: true });
+  expect(result).toEqual({ good: true, bad: true, wrongUser: 2, api: 0, saved: true });
 });
 
 test('a canceled queued request performs neither validation nor API work after its partner settles', async ({ page }) => {

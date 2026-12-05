@@ -9,7 +9,36 @@ channel videos share the provider-neutral catalog interface and management scree
 Adding, removing or reordering changes Tachiai's local configured list only.
 
 Following is the initial collection. **Live channels** is the unfiltered live
-listing; it does not represent every offline account. Text search includes offline
+listing; it does not represent every offline account.
+
+### Following order
+
+Following lists live channels first, then offline channels; within each group
+channels sort by their displayed name (user decision, 2026-12-05: "sort by
+live/offline, then alphanumeric", for every implementation, #1178). Names
+compare without case and without locale: each character is upper-cased and
+then lower-cased with Unicode's full case mappings (so `ß` matches `ss` and
+`ς` matches `σ`) and the results compare by code point, with no normalization.
+Equal names fall back to the login, then the broadcaster ID. So digits sort
+before letters, Latin before Greek and Cyrillic, and Japanese names after them:
+hiragana, then katakana, then kanji, each by code point rather than by reading,
+which Twitch does not supply. The rule is the shared core's
+`twitch_following_order`, identical on Android, web and desktop.
+
+To sort the whole list, Following is read whole before it is shown: every
+[followed-channels](https://dev.twitch.tv/docs/api/reference/#get-followed-channels)
+page, 100 rows at a time, in Twitch's newest-follow-first order, until more
+than 500 channels are known or none remain; then the
+[followed live streams](https://dev.twitch.tv/docs/api/reference/#get-followed-streams)
+(the same `user:read:follows` scope) until every read channel is found live or
+none remain. A live stream of a channel not read is ignored. The first 500
+followed channels are shown in this order; when the account follows more, the
+listing says further results were withheld, as for the 500-result rule below.
+Following therefore has no **More items**; search, live channels and channel
+videos keep their pages. A repeated cursor, more than 32 followed-channel pages
+or more than 16 live-stream pages fail the listing as temporary. The shared
+core's sans-IO `twitch_following_start` and `twitch_following_step` plan these
+reads. Text search includes offline
 channels recently active on Twitch. Exact user ID, login or public channel URL
 lookup supplements search for accounts that are absent from those results. A
 published video URL selects that exact replay, highlight or uploaded video.
@@ -126,7 +155,8 @@ one maintained-grant refresh and operation retry; a 503 has one bounded retry.
 credentials, private grant records or raw cursors.
 
 The shared manager retains at most 500 unique discovery items per query and
-explains when further results were withheld. Access loss or an invalidated
+explains when further results were withheld. Following is read whole and shows
+no continuation ([Following order](#following-order)). Access loss or an invalidated
 continuation clears old discovery before a retry; configured items remain.
 Search and lookup drafts stay in memory and clear on reload, access loss and
 closure. Account changes are detected at the next request or lifecycle boundary;
@@ -347,6 +377,13 @@ lookup, published-video discovery, schedules, imported routes, refresh/revocatio
 broader native playback and history behavior remain separate acceptance work under
 issues #99 and #102. The later replay check below establishes one configured source.
 Physical-device and TV acceptance are not established.
+
+Since #1178 Following is read whole ([Following order](#following-order)), so
+the opt-in fixture now admits the listing's followed-channel pages (at most six,
+each continuing the previous cursor) and the followed live streams (at most one
+continuation) instead of one page and an ID batch. The observation above used
+the earlier single-page reads; the whole-listing reads have not been observed
+on a real account.
 
 ## Bounded configured replay observation — 2026-10-12
 

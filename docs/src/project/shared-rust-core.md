@@ -964,6 +964,7 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
 | Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
+| Twitch Following listing | `twitch_following_start`, `twitch_following_step`, `twitch_following_order` | `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
 | ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
@@ -994,6 +995,17 @@ with their tests turned into vectors under `conformance/provider`:
   rows must be `live` and carry their broadcast ID; videos are `archive`,
   `highlight` or `upload`, with a length such as `1h2m3s` of 1 second to 7
   days when well formed. Duplicate rows are kept for the adapter.
+- **Following.** Read whole, then ordered (#1178): followed-channel pages
+  until more than 500 channels are known or none remain (a repeated channel
+  keeps its first place), then, unless none is followed, the followed live
+  streams until every read channel is live or none remain; streams of
+  channels not read are ignored. A cursor an endpoint gave before, more than
+  32 followed-channel or 16 live-stream pages refuse it. The result is the
+  first 500 channels in Following's order and, when more are followed, the
+  next followed channel, which `catalog_page_apply` withholds as truncated.
+  The order is live first, then by name upper- then lower-cased with
+  Unicode's full case mappings and compared by code point, then login, then
+  ID: no locale collation or normalization, so it is the same everywhere.
 - **Schedule.** 404 is no schedule. The earliest segment start after now that
   has no cancellation and does not overlap the vacation; every segment is
   checked. Timestamps are RFC 3339 with seconds, an offset of at most 18
@@ -1004,7 +1016,8 @@ with their tests turned into vectors under `conformance/provider`:
 - **Twitch catalog requests.** Each request is a fixed `GET
   https://api.twitch.tv/helix/…` URL with its fields form-encoded (as Java's
   `URLEncoder` and `URLSearchParams` write them) in a fixed order: listed
-  pages ask for 20 rows after Twitch's cursor; users and streams name 1 to
+  pages ask for 20 rows after Twitch's cursor, and Following's followed
+  channels and followed live streams for 100; users and streams name 1 to
   100 IDs, each once; a search is 1 to 160 units without surrounding white
   space, a cursor 1 to 2,048, both without control or BMP format units; a
   schedule starts at a millisecond instant of years 1970 to 9999, written as
@@ -1017,7 +1030,8 @@ with their tests turned into vectors under `conformance/provider`:
 - **Twitch paging and page checks.** A listing refuses a cursor it has
   followed before (kept as SHA-256 keys) or a 257th page. Live status reads
   the listed broadcasters' streams together, at most 16 pages, refusing
-  another broadcaster's stream or a repeated cursor. An exact user or video
+  another broadcaster's stream or a repeated cursor (Following reads its
+  followed live streams instead, below). An exact user or video
   lookup is one matching row or none on a single page; a channel's own
   streams page is live with one exact row and offline only when empty
   without a next page. Both hosts keep each continuation once, for the

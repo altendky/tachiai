@@ -24,6 +24,9 @@ use super::oauth::form_encoded;
 const HELIX: &str = "https://api.twitch.tv/helix/";
 /// Rows asked for on every listed page.
 const PAGE_SIZE: &str = "20";
+/// Rows asked for on a Following page: it is read whole (#1178), so a full
+/// Helix page at a time.
+const FOLLOWING_PAGE_SIZE: &str = "100";
 /// IDs in one users or streams request.
 const MAX_IDS: usize = 100;
 /// Searches, in UTF-16 units.
@@ -47,6 +50,8 @@ const SERVICE_RETRY_MS: i64 = 250;
 pub enum TwitchHelixOperation {
     /// `channels/followed`.
     Followed,
+    /// `streams/followed`.
+    FollowedStreams,
     /// `search/channels`.
     Search,
     /// `users`.
@@ -59,13 +64,18 @@ pub enum TwitchHelixOperation {
     Schedule,
 }
 
-/// One of the catalog's Helix requests. Listed pages ask for 20 rows and
-/// continue after `after`, Twitch's cursor.
+/// One of the catalog's Helix requests. Listed pages ask for 20 rows (100
+/// for Following's reads) and continue after `after`, Twitch's cursor.
 #[export]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TwitchHelixQuery {
     /// The channels `user_id` follows.
     Following {
+        user_id: String,
+        after: Option<String>,
+    },
+    /// The live streams of the channels `user_id` follows.
+    FollowedStreams {
         user_id: String,
         after: Option<String>,
     },
@@ -135,7 +145,12 @@ fn ids(values: &[String]) -> Option<Vec<&str>> {
 
 /// A listed page's fields: 20 rows, after the cursor.
 fn page(after: &Option<String>) -> Option<Vec<(&'static str, String)>> {
-    let mut fields = vec![("first", PAGE_SIZE.to_owned())];
+    page_of(PAGE_SIZE, after)
+}
+
+/// A page's fields: `size` rows, after the cursor.
+fn page_of(size: &str, after: &Option<String>) -> Option<Vec<(&'static str, String)>> {
+    let mut fields = vec![("first", size.to_owned())];
     if let Some(after) = after {
         if !valid_cursor(after) {
             return None;
@@ -178,6 +193,7 @@ fn instant_text(epoch_ms: i64) -> String {
 fn operation_path(operation: TwitchHelixOperation) -> &'static str {
     match operation {
         TwitchHelixOperation::Followed => "channels/followed",
+        TwitchHelixOperation::FollowedStreams => "streams/followed",
         TwitchHelixOperation::Search => "search/channels",
         TwitchHelixOperation::Users => "users",
         TwitchHelixOperation::Streams => "streams",
@@ -195,6 +211,7 @@ pub fn twitch_helix_operation(query: TwitchHelixQuery) -> TwitchHelixOperation {
 fn operation(query: &TwitchHelixQuery) -> TwitchHelixOperation {
     match query {
         TwitchHelixQuery::Following { .. } => TwitchHelixOperation::Followed,
+        TwitchHelixQuery::FollowedStreams { .. } => TwitchHelixOperation::FollowedStreams,
         TwitchHelixQuery::Search { .. } => TwitchHelixOperation::Search,
         TwitchHelixQuery::UsersById { .. } | TwitchHelixQuery::UserByLogin { .. } => {
             TwitchHelixOperation::Users
@@ -210,9 +227,10 @@ fn operation(query: &TwitchHelixQuery) -> TwitchHelixOperation {
 fn fields(query: &TwitchHelixQuery) -> Option<Vec<(&'static str, String)>> {
     let id = |value: &String| valid_id(value).then(|| value.clone());
     Some(match query {
-        TwitchHelixQuery::Following { user_id, after } => {
+        TwitchHelixQuery::Following { user_id, after }
+        | TwitchHelixQuery::FollowedStreams { user_id, after } => {
             let mut fields = vec![("user_id", id(user_id)?)];
-            fields.extend(page(after)?);
+            fields.extend(page_of(FOLLOWING_PAGE_SIZE, after)?);
             fields
         }
         TwitchHelixQuery::Search { query, after } => {
@@ -345,6 +363,10 @@ fn parsed_query(url: &str) -> Option<TwitchHelixQuery> {
     let after = one("after");
     Some(match path {
         "channels/followed" => TwitchHelixQuery::Following {
+            user_id: one("user_id")?,
+            after,
+        },
+        "streams/followed" => TwitchHelixQuery::FollowedStreams {
             user_id: one("user_id")?,
             after,
         },

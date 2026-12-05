@@ -113,6 +113,7 @@ functions! {
     catalog_limits();
     catalog_navigation_apply(state, events);
     catalog_page_apply(state, events);
+    catalog_page_tail(state);
     feed_airing_apply(state, events);
     feed_auto_recovery_apply(state, events);
     feed_configuration_change(change);
@@ -437,6 +438,7 @@ texts! {
     abema_account_status_text(AbemaAccountStatus);
     catalog_duration_text(CatalogDuration);
     catalog_failure_text(CatalogFailureNotice);
+    catalog_page_end_text(CatalogPageEnd);
     collection_episodes_failure_text(CollectionEpisodesFailure);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);

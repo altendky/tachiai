@@ -2,7 +2,8 @@
 
 use super::{Text, TextPart};
 use crate::{
-    CatalogDuration, CatalogFailureNotice, CatalogPageFailure, CollectionEpisodesFailure, export,
+    CatalogDuration, CatalogFailureNotice, CatalogLimits, CatalogPageEnd, CatalogPageFailure,
+    CollectionEpisodesFailure, catalog_limits, export,
 };
 
 /// "1h 58m", "45m", "2h", or "40s" under a minute.
@@ -48,6 +49,20 @@ pub fn catalog_failure_text(notice: CatalogFailureNotice) -> Text {
         F::Temporary => Text::from(
             "The catalog could not be loaded. Retry; your configured streams are retained.",
         ),
+    }
+}
+
+/// The end of a Find streams listing that reads no further pages (#1179).
+#[export]
+pub fn catalog_page_end_text(end: CatalogPageEnd) -> Text {
+    match end {
+        CatalogPageEnd::Complete => Text::from("No more items."),
+        CatalogPageEnd::Truncated => {
+            let CatalogLimits { max_results, .. } = catalog_limits();
+            Text::from(format!(
+                "Showing the first {max_results} results. More results were withheld; narrow your search or choose another collection."
+            ))
+        }
     }
 }
 

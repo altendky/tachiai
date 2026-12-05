@@ -39,7 +39,7 @@ class TwitchScheduleManagementControllerTest {
         fun reopen() = ConfiguredSourceStore(memory, instance.id, metadata.providerId).read { error("No legacy fallback") }
     }
     private suspend fun idle(controller: StreamManagementController) = withTimeout(5_000) {
-        controller.state.first { !it.loading && !it.saving }
+        controller.state.first { !it.loading && !it.saving && it.pageRequest == null }
     }
 
     @Test fun previewWritesNothingAndExplicitAddRetainsScheduleWithIndependentlyObservedLiveOrOfflineState() = runBlocking {

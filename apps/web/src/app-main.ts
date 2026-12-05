@@ -869,6 +869,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     // Account changes rebuild their actions; keep keyboard focus on the same one.
     const active = document.activeElement, accountFocus = active instanceof HTMLButtonElement && active.closest('#app-settings .account-actions') ?
       active.getAttribute('aria-label') : null;
+    // Find streams keeps keyboard focus on the same control as its rows change (#1179).
+    const discoveryFocus = active instanceof HTMLElement && active.closest('#app-settings') && active.dataset.focus?.startsWith('discovery-') ?
+      active.dataset.focus : undefined;
     const settings = element('app-settings'); settings.replaceChildren();
     if (screen === 'providers') renderProviders(settings);
     if (screen === 'routes') {
@@ -885,6 +888,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     if (screen.startsWith('provider/')) { if (detail) renderProvider(settings, detail); else { discovery?.leave(); settings.append(node('p', 'Selected provider instance is unavailable. Choose an existing instance.')); } }
     if (accountFocus) [...settings.querySelectorAll<HTMLButtonElement>('.account-actions button')]
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
+    if (discoveryFocus) discovery?.restoreFocus(settings, discoveryFocus);
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list.
     const shown = pickerSetup(), raised = recovery(), code = raised?.code, resolved = shown && selection(shown), closing = stopping || routesStopping();

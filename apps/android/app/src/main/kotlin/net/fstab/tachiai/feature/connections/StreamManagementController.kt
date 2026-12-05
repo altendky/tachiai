@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import net.fstab.tachiai.core.CatalogNavigationEvent
 import net.fstab.tachiai.core.CatalogNavigationOutcome
 import net.fstab.tachiai.core.CatalogPageEvent
+import net.fstab.tachiai.core.CatalogPageFailure
 import net.fstab.tachiai.core.CatalogPageOutcome
 import net.fstab.tachiai.core.CatalogPageState
 import net.fstab.tachiai.platform.diagnostics.*
@@ -32,6 +33,10 @@ internal data class StreamManagementState(
     val query: CatalogQuery = CatalogQuery(),
     val entries: List<CatalogEntry> = emptyList(),
     val nextCursor: String? = null,
+    // The next page being read as the user nears the end (#1179), and why the
+    // last one failed: the shared core's paging. Rows stay usable meanwhile.
+    val pageRequest: String? = null,
+    val pageFailure: CatalogPageFailure? = null,
     val loading: Boolean = false,
     val saving: Boolean = false,
     val storageFailed: Boolean = false,
@@ -108,7 +113,7 @@ internal class StreamManagementController(
     private var initialQueryChosen = false
     private data class DiscoveryFrame(val id: Long, val query: CatalogQuery, val entries: List<CatalogEntry>,
         val nextCursor: String?, val resultsTruncated: Boolean, val heading: String?, val title: String?, val backLabel: String?,
-        val failure: CatalogResult.Failure?, val lookup: String?,
+        val failure: CatalogResult.Failure?, val pageFailure: CatalogPageFailure?, val lookup: String?,
         val childGroups: List<CatalogChildGroup>, val childGroup: String?)
     private val parents = ArrayDeque<DiscoveryFrame>()
     private val roots = linkedMapOf<String, DiscoveryFrame>()
@@ -141,7 +146,7 @@ internal class StreamManagementController(
         (roots.values.map { it.id } + parents.map { it.id }).distinct().filterNot { it == currentId }
     private fun frame(snapshot: StreamManagementState) = DiscoveryFrame(snapshot.discoveryContextId,
         snapshot.query, snapshot.entries.toList(), snapshot.nextCursor, snapshot.resultsTruncated,
-        snapshot.childHeading, snapshot.childTitle, snapshot.navigationBackLabel, snapshot.failure, lastLookup,
+        snapshot.childHeading, snapshot.childTitle, snapshot.navigationBackLabel, snapshot.failure, snapshot.pageFailure, lastLookup,
         snapshot.childGroups, snapshot.childGroup)
     private fun shownListing(snapshot: StreamManagementState) = catalogShownListing(snapshot.selectedTabId, snapshot.query,
         lastLookup, snapshot.loading, snapshot.entries.isNotEmpty(), parents.firstOrNull()?.let { catalogListingKind(it.query, it.lookup) })
@@ -273,8 +278,8 @@ internal class StreamManagementController(
         lastRefreshId = null
         if (!keepLink) cancelLink()
         resetNavigation()
-        publish { it.copy(entries = emptyList(), nextCursor = null, query = CatalogQuery(collectionId = it.query.collectionId),
-            capabilities = if (keepCapabilities) it.capabilities else null,
+        publish { it.copy(entries = emptyList(), nextCursor = null, pageRequest = null, pageFailure = null,
+            query = CatalogQuery(collectionId = it.query.collectionId), capabilities = if (keepCapabilities) it.capabilities else null,
             failure = failure, loading = false, resultsTruncated = false, privacyRevision = privacyRevisions.incrementAndGet(),
             link = if (keepLink) it.link else null) }
     }
@@ -283,6 +288,16 @@ internal class StreamManagementController(
         if (revision != null && !current(revision)) return@synchronized
         if (catalogFailureClears(result.reason, cursor, paging)) clearDiscovery(result, keepCapabilities)
         else publish { it.copy(failure = result) }
+    }
+    // The next page failed, directly or while its listing was rebuilt
+    // (`paging`): the core keeps the shown entries and waits for a retry,
+    // unless the failure clears discovery.
+    private fun pageFailed(result: CatalogResult.Failure, keepCapabilities: Boolean, revision: Long, cursor: String?,
+        paging: CatalogPageState? = null) = synchronized(stateLock) {
+        if (!current(revision)) return@synchronized
+        val (applied, outcome) = catalogPage(paging ?: state.value.paging(), CatalogPageEvent.Failed(result.reason.page(), cursor))
+        if (outcome == CatalogPageOutcome.Cleared) clearDiscovery(result, keepCapabilities)
+        else publish { it.copy(failure = result, pageRequest = applied.requested, pageFailure = applied.failed) }
     }
 
     fun load() {
@@ -302,7 +317,8 @@ internal class StreamManagementController(
         lastLookup = null
         lastRefreshId = null
         publish { it.copy(loading = true, storageFailed = false, capabilities = null, message = null, failure = null,
-            entries = emptyList(), nextCursor = null, query = CatalogQuery(collectionId = it.query.collectionId),
+            entries = emptyList(), nextCursor = null, pageRequest = null, pageFailure = null,
+            query = CatalogQuery(collectionId = it.query.collectionId),
             resultsTruncated = false, privacyRevision = privacyRevisions.incrementAndGet(), link = null) }
         browseJob = scope.launch {
             var stage = FailureStage.CONFIGURED_SOURCES_READ
@@ -318,7 +334,7 @@ internal class StreamManagementController(
                     else CatalogQuery(collectionId = capabilities.initialCollectionId)
                 initialQueryChosen = true
                 publishBrowse(revision) { it.copy(capabilities = capabilities, query = query, entries = emptyList(), nextCursor = null,
-                    resultsTruncated = false, selectedTabId = if (query.search != null) null else query.collectionId ?: DISCOVERY_ALL_TAB) }
+                    pageRequest = null, pageFailure = null, resultsTruncated = false, selectedTabId = if (query.search != null) null else query.collectionId ?: DISCOVERY_ALL_TAB) }
                 browseCurrent(revision, query, false)
             } catch (_: CancellationException) {
                 // Query cancellation never changes persisted configured entries.
@@ -360,44 +376,48 @@ internal class StreamManagementController(
                 var repeated = false
                 publishBrowse(revision) {
                     val shown = if (append) it.entries else emptyList()
-                    val (paging, outcome) = catalogPage(catalogPageState(shown, it.nextCursor, it.resultsTruncated),
+                    val (paging, outcome) = catalogPage(if (append) it.paging() else catalogPageState(shown, null, false),
                         CatalogPageEvent.Page(cursor, entries.pageKeys(), result.value.nextCursor))
-                    if (outcome !is CatalogPageOutcome.Listed) { repeated = true; return@publishBrowse it }
+                    if (outcome !is CatalogPageOutcome.Listed) {
+                        repeated = true
+                        // The core failed the next page as temporary; its rows stay.
+                        return@publishBrowse if (append) it.withPaging(paging)
+                            .copy(failure = CatalogResult.Failure(CatalogFailure.TEMPORARY)) else it
+                    }
                     staleContinuations.remove(it.discoveryContextId)
-                    it.copy(entries = outcome.entries.resolve(shown, entries), resultsTruncated = paging.truncated,
-                        nextCursor = paging.nextCursor, failure = null,
+                    it.withPaging(paging).copy(entries = outcome.entries.resolve(shown, entries),
+                        failure = if (append) it.failure else null,
                         childGroups = if (query.parent != null) result.value.groups else emptyList(),
                         childGroup = if (query.parent != null) result.value.group else null)
                 }
                 // The provider repeated the continuation it was sent.
-                check(!repeated)
+                check(append || !repeated)
             }
-            is CatalogResult.Failure ->
-                failed(result, keepCapabilities = permission != CatalogAccess.AVAILABLE, revision = revision, cursor = cursor)
+            is CatalogResult.Failure -> if (append) pageFailed(result, permission != CatalogAccess.AVAILABLE, revision, cursor)
+                else failed(result, keepCapabilities = permission != CatalogAccess.AVAILABLE, revision = revision, cursor = cursor)
         }
     }
 
-    private fun browse(query: CatalogQuery, append: Boolean = false, preserveContext: Boolean = false) {
+    private fun browse(query: CatalogQuery, preserveContext: Boolean = false) {
         if (closed || state.value.saving || state.value.configured == null || state.value.storageFailed || state.value.link != null) return
         lastLookup = null
         lastRefreshId = null
         initialQueryChosen = true
         cancelBrowse()
-        if (!append) synchronized(stateLock) { lengths.reset() }
-        if (!append && !preserveContext) {
+        synchronized(stateLock) { lengths.reset() }
+        if (!preserveContext) {
             retainRoot()
             resetNavigation(clearRoots = false)
         }
         val revision = browseRevision.get()
         publish { it.copy(query = query.copy(cursor = null), loading = true, failure = null, message = null,
-            entries = if (append) it.entries else emptyList(), nextCursor = if (append) it.nextCursor else null,
-            resultsTruncated = if (append) it.resultsTruncated else false,
-            selectedTabId = if (!append && !preserveContext && query.search != null) null else it.selectedTabId,
+            entries = emptyList(), nextCursor = null, pageRequest = null, pageFailure = null, resultsTruncated = false,
+            selectedTabId = if (!preserveContext && query.search != null) null else it.selectedTabId,
             // A group switch keeps the parent's tabs with the requested one selected.
-            childGroups = if (append || query.parent != null && query.group != null) it.childGroups else emptyList(),
-            childGroup = if (append) it.childGroup else query.group) }
+            childGroups = if (query.parent != null && query.group != null) it.childGroups else emptyList(),
+            childGroup = query.group) }
         browseJob = scope.launch {
-            try { browseCurrent(revision, query, append) }
+            try { browseCurrent(revision, query, false) }
             catch (_: CancellationException) { }
             catch (error: Exception) {
                 if (current(revision)) { diagnostics.report(FailureStage.CATALOG_LOAD, error)
@@ -427,6 +447,7 @@ internal class StreamManagementController(
         if (cached != null) {
             publish { it.copy(selectedTabId = id, query = cached.query, entries = cached.entries,
                 nextCursor = cached.nextCursor, resultsTruncated = cached.resultsTruncated,
+                pageRequest = null, pageFailure = cached.pageFailure,
                 discoveryContextId = cached.id, retainedDiscoveryContextIds = retainedIds(cached.id),
                 childHeading = null, childTitle = null, navigationBackLabel = null, failure = cached.failure, loading = false, message = null,
                 childGroups = emptyList(), childGroup = null) }
@@ -488,73 +509,89 @@ internal class StreamManagementController(
         lastLookup = frame.lookup
         lastRefreshId = null
         publish { it.copy(query = frame.query, entries = frame.entries, nextCursor = frame.nextCursor,
-            resultsTruncated = frame.resultsTruncated, childHeading = frame.heading, childTitle = frame.title, navigationBackLabel = frame.backLabel,
+            pageRequest = null, pageFailure = frame.pageFailure, resultsTruncated = frame.resultsTruncated, childHeading = frame.heading, childTitle = frame.title, navigationBackLabel = frame.backLabel,
             discoveryContextId = frame.id, retainedDiscoveryContextIds = retainedIds(frame.id), failure = frame.failure, loading = false,
             childGroups = frame.childGroups, childGroup = frame.childGroup) }
         fetchLengths()
         true
     }
-    fun more() = synchronized(stateLock) {
+    // The user is near the end of the listing (#1179): the shared core decides
+    // whether to read the next page now; it reads each page once.
+    fun more() = nextPage(CatalogPageEvent.NearEnd)
+    // Retries the failed next page in place.
+    fun retryPage() = nextPage(CatalogPageEvent.RetryPage)
+    private fun nextPage(event: CatalogPageEvent) = synchronized(stateLock) {
         val snapshot = state.value
-        val cursor = snapshot.nextCursor ?: return@synchronized
-        if (closed || snapshot.loading || snapshot.saving || snapshot.link != null || snapshot.storageFailed) return@synchronized
-        if (snapshot.discoveryContextId !in staleContinuations) {
-            browse(snapshot.query.copy(cursor = cursor), true)
-            return@synchronized
-        }
+        if (closed || snapshot.loading || snapshot.saving || snapshot.link != null || snapshot.storageFailed ||
+            snapshot.configured == null) return@synchronized
+        if (event == CatalogPageEvent.RetryPage) snapshot.failure?.retryAtEpochMs?.let { if (clockMs() < it) return@synchronized }
+        val (paging, outcome) = catalogPage(snapshot.paging(), event)
+        if (outcome !is CatalogPageOutcome.Request) return@synchronized
+        val stale = snapshot.discoveryContextId in staleContinuations
         cancelBrowse()
         val revision = browseRevision.get()
-        publish { it.copy(loading = true, failure = null, message = null) }
+        // Rows stay usable while the page is read; another listing or action
+        // cancels it. A retry replaces the failure it shows.
+        publish { it.withPaging(paging).copy(failure = if (event == CatalogPageEvent.RetryPage) null else it.failure) }
         browseJob = scope.launch {
             try {
-                // The shown rows stay while the core rebuilds the listing from its first page.
-                var query = snapshot.query.copy(cursor = null)
-                var paging = catalogPageState(snapshot.entries, snapshot.nextCursor, snapshot.resultsTruncated)
-                var rebuilt = emptyList<CatalogEntry>()
-                while (current(revision)) {
-                    val permission = access(query)
-                    val result = if (permission == CatalogAccess.AVAILABLE) catalogCall { catalog.browse(query) } else unavailable(permission)
-                    if (!current(revision)) return@launch
-                    when (result) {
-                        is CatalogResult.Failure -> {
-                            failed(result, keepCapabilities = permission != CatalogAccess.AVAILABLE, revision = revision,
-                                cursor = query.cursor, paging = paging)
-                            return@launch
-                        }
-                        is CatalogResult.Value -> {
-                            val entries = valid(result.value.entries)
-                            val (applied, outcome) = catalogPage(paging,
-                                CatalogPageEvent.RebuildPage(query.cursor, entries.pageKeys(), result.value.nextCursor))
-                            paging = applied
-                            when (outcome) {
-                                is CatalogPageOutcome.RebuildNext -> {
-                                    rebuilt = outcome.entries.resolve(rebuilt, entries)
-                                    query = query.copy(cursor = outcome.cursor)
-                                }
-                                is CatalogPageOutcome.Listed -> {
-                                    val listed = outcome.entries.resolve(rebuilt, entries)
-                                    publishBrowse(revision) {
-                                        staleContinuations.remove(it.discoveryContextId)
-                                        it.copy(entries = listed, nextCursor = applied.nextCursor,
-                                            resultsTruncated = applied.truncated, failure = null,
-                                            childGroups = if (query.parent != null) result.value.groups else emptyList(),
-                                            childGroup = if (query.parent != null) result.value.group else null)
-                                    }
-                                    return@launch
-                                }
-                                // A repeated continuation or the page limit.
-                                else -> error("Catalog continuation refused")
-                            }
-                        }
-                    }
-                }
+                if (stale) rebuild(revision, snapshot.query, paging)
+                else browseCurrent(revision, snapshot.query.copy(cursor = outcome.cursor), true)
             } catch (_: CancellationException) { }
             catch (error: Exception) {
                 if (current(revision)) {
                     diagnostics.report(FailureStage.CATALOG_LOAD, error)
-                    failed(CatalogResult.Failure(CatalogFailure.TEMPORARY), revision = revision)
+                    pageFailed(CatalogResult.Failure(CatalogFailure.TEMPORARY), false, revision, null)
                 }
-            } finally { publishBrowse(revision) { it.copy(loading = false) }; fetchLengths() }
+            } finally { fetchLengths() }
+        }
+    }
+    // Reads a listing whose continuation may be discarded from its first page
+    // again; the shown rows stay until the core lists more of them.
+    private suspend fun rebuild(revision: Long, shownQuery: CatalogQuery, requested: CatalogPageState) {
+        var query = shownQuery.copy(cursor = null)
+        var paging = requested
+        var rebuilt = emptyList<CatalogEntry>()
+        while (current(revision)) {
+            val permission = access(query)
+            val result = if (permission == CatalogAccess.AVAILABLE) catalogCall { catalog.browse(query) } else unavailable(permission)
+            if (!current(revision)) return
+            when (result) {
+                is CatalogResult.Failure -> {
+                    pageFailed(result, permission != CatalogAccess.AVAILABLE, revision, query.cursor, paging)
+                    return
+                }
+                is CatalogResult.Value -> {
+                    val entries = valid(result.value.entries)
+                    val (applied, outcome) = catalogPage(paging,
+                        CatalogPageEvent.RebuildPage(query.cursor, entries.pageKeys(), result.value.nextCursor))
+                    paging = applied
+                    when (outcome) {
+                        is CatalogPageOutcome.RebuildNext -> {
+                            rebuilt = outcome.entries.resolve(rebuilt, entries)
+                            query = query.copy(cursor = outcome.cursor)
+                        }
+                        is CatalogPageOutcome.Listed -> {
+                            val listed = outcome.entries.resolve(rebuilt, entries)
+                            publishBrowse(revision) {
+                                staleContinuations.remove(it.discoveryContextId)
+                                it.withPaging(applied).copy(entries = listed,
+                                    childGroups = if (query.parent != null) result.value.groups else emptyList(),
+                                    childGroup = if (query.parent != null) result.value.group else null)
+                            }
+                            return
+                        }
+                        // A repeated continuation or the page limit: the core
+                        // failed the next page as temporary.
+                        else -> {
+                            publishBrowse(revision) {
+                                it.withPaging(applied).copy(failure = CatalogResult.Failure(CatalogFailure.TEMPORARY))
+                            }
+                            return
+                        }
+                    }
+                }
+            }
         }
     }
     fun retry() {
@@ -562,7 +599,8 @@ internal class StreamManagementController(
         state.value.failure?.retryAtEpochMs?.let { if (clockMs() < it) return }
         if (state.value.storageFailed || state.value.configured == null) load()
         else lastRefreshId?.let(::refresh) ?: if (state.value.capabilities == null) load()
-        else lastLookup?.let(::lookup) ?: if (synchronized(stateLock) {
+        else lastLookup?.let(::lookup) ?: if (state.value.pageFailure != null) retryPage()
+        else if (synchronized(stateLock) {
             state.value.nextCursor != null && state.value.discoveryContextId in staleContinuations
         }) more() else browse(state.value.query, preserveContext = true)
     }
@@ -576,7 +614,7 @@ internal class StreamManagementController(
         cancelBrowse(); val revision = browseRevision.get()
         resetNavigation()
         lastLookup = input
-        publish { it.copy(query = CatalogQuery(collectionId = it.query.collectionId), loading = true, failure = null, entries = emptyList(), nextCursor = null, message = null,
+        publish { it.copy(query = CatalogQuery(collectionId = it.query.collectionId), loading = true, failure = null, entries = emptyList(), nextCursor = null, pageRequest = null, pageFailure = null, message = null,
             resultsTruncated = false, selectedTabId = null) }
         browseJob = scope.launch {
             try {
@@ -694,7 +732,7 @@ internal class StreamManagementController(
         var previewed = false
         publish {
             previewed = true
-            it.copy(query = CatalogQuery(), entries = listOf(entry), nextCursor = null,
+            it.copy(query = CatalogQuery(), entries = listOf(entry), nextCursor = null, pageRequest = null, pageFailure = null,
                 failure = null, message = null, resultsTruncated = false, privacyRevision = it.privacyRevision + 1,
                 selectedTabId = null)
         }
@@ -721,7 +759,7 @@ internal class StreamManagementController(
         resetNavigation()
         lastLookup = null
         lastRefreshId = id
-        publish { it.copy(loading = true, failure = null, message = null, entries = emptyList(), nextCursor = null,
+        publish { it.copy(loading = true, failure = null, message = null, entries = emptyList(), nextCursor = null, pageRequest = null, pageFailure = null,
             query = CatalogQuery(collectionId = it.query.collectionId), resultsTruncated = false,
             privacyRevision = privacyRevisions.incrementAndGet()) }
         browseJob = scope.launch {
@@ -816,7 +854,7 @@ internal class StreamManagementController(
             parents.clear()
             roots.clear()
             staleContinuations.clear()
-            mutableState.value = mutableState.value.let { it.copy(entries = emptyList(), nextCursor = null,
+            mutableState.value = mutableState.value.let { it.copy(entries = emptyList(), nextCursor = null, pageRequest = null, pageFailure = null,
                 capabilities = null, query = CatalogQuery(), failure = null, loading = false,
                 resultsTruncated = false, privacyRevision = privacyRevisions.incrementAndGet(), retainedDiscoveryContextIds = emptyList(),
                 childHeading = null, childTitle = null, navigationBackLabel = null, selectedTabId = null, link = null,

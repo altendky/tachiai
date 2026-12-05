@@ -10,12 +10,14 @@
 //! continuation is returned for the host to keep privately.
 
 mod account;
+mod approval;
 mod authorization;
 mod manifest;
 mod projection;
 mod subscription;
 
 pub use account::*;
+pub use approval::*;
 pub use authorization::*;
 pub use manifest::*;
 pub use projection::*;

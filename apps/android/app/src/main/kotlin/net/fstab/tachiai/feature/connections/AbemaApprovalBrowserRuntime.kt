@@ -11,6 +11,8 @@ import android.webkit.*
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import net.fstab.tachiai.BuildConfig
+import net.fstab.tachiai.core.abemaApprovalRegionRequestAllowed
+import net.fstab.tachiai.core.abemaEmailRequestOriginsAllowed
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.web.configureSecureSettings
 import net.fstab.tachiai.presentation.SourceRouteMode
@@ -397,9 +399,7 @@ internal class AbemaApprovalBrowserRuntime(
             Log.i(LOG_TAG, "PAGE_STARTED"); observed(AbemaApprovalObservation.PAGE_STARTED)
             stall.page(AbemaRenewalStallRecord.Page.STARTED)
             watchCommit()
-            trustedEmailPage = request.emailNonce != null && url?.let {
-                runCatching { java.net.URI(it).host == "abema.tv" && AbemaApprovalBrowserPolicy.allowedNavigation(it) }.getOrDefault(false)
-            } == true
+            trustedEmailPage = request.emailNonce != null && url?.let(AbemaApprovalBrowserPolicy::trustedEmailPage) == true
             if (!current() || url == null || !AbemaApprovalBrowserPolicy.allowedNavigation(url)) refuse(Phase.PAGE, Reason.NAVIGATION_REFUSED)
         }
         override fun onPageCommitVisible(browser: WebView, url: String?) {
@@ -488,8 +488,8 @@ internal class AbemaApprovalBrowserRuntime(
             Log.i(LOG_TAG, "GATEWAY_RESOURCE_ADMITTED")
         if (resource.isForMainFrame) Log.i(LOG_TAG, "MAIN_FRAME_REQUEST_ADMITTED")
         if (request.emailNonce != null && trustedEmailPage && abemaEmailRegistrationId(resource.url.toString()) != null) {
-            val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values
-            if (origins.size <= 1 && origins.all { it == "https://abema.tv" }) {
+            val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values.toList()
+            if (coreUrl { abemaEmailRequestOriginsAllowed(origins) }) {
                 val candidate = parseAbemaEmailCandidate(resource.url.toString(), resource.method,
                     resource.requestHeaders, System.currentTimeMillis())
                 val admitted = currentOnWorker()
@@ -519,10 +519,13 @@ internal class AbemaApprovalBrowserRuntime(
             }
         }
         if (resource.url.host !in AbemaApprovalBrowserPolicy.REGION_HOSTS) return null
-        val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values
-        if (origins.size > 1 || resource.requestHeaders.keys.any {
-            it.equals("Cookie", true) || it.equals("Authorization", true) || it.equals("Proxy-Authorization", true)
-        }) {
+        val origins = resource.requestHeaders.filterKeys { it.equals("Origin", true) }.values.toList()
+        // Credentials or several origins end the approval here; one origin
+        // other than an account page is the check's own refusal.
+        val credentialFree = coreUrl {
+            abemaApprovalRegionRequestAllowed(resource.url.toString(), resource.requestHeaders.keys.toList(), emptyList())
+        }
+        if (origins.size > 1 || !credentialFree) {
             diagnostics.refuse(Phase.REGION, Reason.REFUSED)
             main.post { close(false) }
             return blocked()

@@ -906,6 +906,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
+| ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
@@ -1025,6 +1026,32 @@ with their tests turned into vectors under `conformance/provider`:
   when an authority is malformed or there are more than 1000 IDs or 65,536
   units of them. A malformed subscription, expiry or viewing authority is
   inconclusive.
+- **ABEMA account approval browser.** URLs are read as Android's
+  `java.net.URI` reads them, from the raw text, so every platform gets the
+  same answer: 1 to 8192 printable ASCII characters without `\`, `https://`,
+  a host with no user info and at most an explicit `:443`, then a path,
+  query and fragment in Java's URI character classes with valid escapes; no
+  repeated `/` and no `.` or `..` segment, also once the path is decoded;
+  decoded (a `+` stays a `+`), UTF-8 without control or format characters,
+  `\` or U+FFFD. Hosts compare exactly (no case folding, trailing dot or
+  IDN). Pages stay on `abema.tv` and `auth.abema.tv`; resources may also be
+  provider-owned `*.abema-tv.com` hosts (lowercase DNS labels, at most 253
+  characters) with any method, and the two region resources exactly, with
+  `GET`. The email request is
+  `https://api.p-c3-e.abema-tv.com/v1/users/{id}/email` exactly, captured from
+  an `abema.tv` page with at most one `Origin`, `https://abema.tv`, and
+  exactly one `Authorization` of 8 to 6151 UTF-16 units starting with
+  `Bearer` (in any case) and a space. The region request carries no credential header and at most
+  one account-page `Origin`; its answer is refused on a redirect, a status
+  outside 100 to 599 or an `Access-Control-Allow-Origin` other than one `*`
+  or account page. An automatic renewal fails when its main frame or the
+  captured account's email `GET` fails, or when its page has not committed
+  within 30 seconds (never past its deadline). Desktop previously refused
+  an explicit `:443` and a pathless URL that Android accepts (WHATWG
+  parsing, which Electron's URLs come from, never yields either) and
+  accepted some URLs Android refuses, such as `|`, `^` or `{}` in a path or
+  query, a repeated `/`, or `..` hidden behind an escaped `/`; it now
+  refuses them as Android does.
 - **Secrets.** Functions whose results are secrets (bearers, device codes,
   token bodies, user IDs, Chase authority IDs) are named `reveal_*` and
   return one plain value per call, never a record; each call checks the

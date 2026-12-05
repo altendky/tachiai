@@ -7,6 +7,10 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.AbemaApprovalRegionReply
+import net.fstab.tachiai.core.abemaApprovalPolicy
+import net.fstab.tachiai.core.abemaApprovalRegionReply
+import net.fstab.tachiai.core.abemaApprovalRegionRequestAllowed
 import net.fstab.tachiai.platform.network.RouteSession
 
 internal enum class AbemaApprovalRegionFailure {
@@ -40,8 +44,8 @@ internal class AbemaApprovalRegionCheck(
     }
 
     companion object {
-        const val URI = "https://ds-glb-linear-abematv.akamaized.net/region"
-        private val origins = setOf("https://abema.tv", "https://auth.abema.tv")
+        val URI = AbemaApprovalBrowserPolicy.REGION_HOST.let { "https://$it/region" }
+        private val budgetMs = abemaApprovalPolicy().regionCheckMs
         private val retained = ConcurrentLinkedQueue<Handle>()
         private val deadlines = ScheduledThreadPoolExecutor(1) { task ->
             Thread(task, "abema-approval-region-deadline").apply { isDaemon = true }
@@ -89,7 +93,7 @@ internal class AbemaApprovalRegionCheck(
     // Called on the interception worker. Only a canonical first-party Origin
     // may be copied; no cookie, bearer, referrer or arbitrary browser header is.
     fun check(origin: String? = null, uri: String = URI): AbemaApprovalRegionResult {
-        if (uri !in AbemaApprovalBrowserPolicy.REGION_URIS || origin != null && origin !in origins)
+        if (!coreUrl { abemaApprovalRegionRequestAllowed(uri, emptyList(), listOfNotNull(origin)) })
             return AbemaApprovalRegionResult.Failure(AbemaApprovalRegionFailure.REFUSED_REQUEST)
         val done = CountDownLatch(1)
         synchronized(lock) {
@@ -108,7 +112,7 @@ internal class AbemaApprovalRegionCheck(
             if (began < 0 || began >= deadlineElapsedMs) throw Refusal(AbemaApprovalRegionFailure.EXPIRED)
             // No operation extends the original challenge; an individual public
             // check also has a finite 15-second budget and no retries.
-            end = minOf(deadlineElapsedMs, if (began > Long.MAX_VALUE - 15_000) Long.MAX_VALUE else began + 15_000)
+            end = minOf(deadlineElapsedMs, if (began > Long.MAX_VALUE - budgetMs) Long.MAX_VALUE else began + budgetMs)
             checkCurrent()
             watchdog = deadlines.schedule({
                 val pending = synchronized(lock) {
@@ -132,14 +136,17 @@ internal class AbemaApprovalRegionCheck(
             val status = connection.responseCode
             checkCurrent()
             if (connection.url.toExternalForm() != uri) throw Refusal(AbemaApprovalRegionFailure.REFUSED_REQUEST)
-            if (status in 300..399) throw Refusal(AbemaApprovalRegionFailure.REDIRECT_REFUSED)
-            if (status !in 100..599) throw Refusal(AbemaApprovalRegionFailure.INVALID_RESPONSE)
-            val allowOrigin = connection.getHeaderField("Access-Control-Allow-Origin")
-            val headers = when {
-                allowOrigin == null -> emptyMap()
-                allowOrigin == "*" || allowOrigin in origins -> mapOf("Access-Control-Allow-Origin" to allowOrigin)
-                else -> throw Refusal(AbemaApprovalRegionFailure.INVALID_RESPONSE)
+            fun refuseReply(allowOrigins: List<String>) = when (abemaApprovalRegionReply(status, allowOrigins)) {
+                AbemaApprovalRegionReply.REDIRECT_REFUSED -> throw Refusal(AbemaApprovalRegionFailure.REDIRECT_REFUSED)
+                AbemaApprovalRegionReply.INVALID -> throw Refusal(AbemaApprovalRegionFailure.INVALID_RESPONSE)
+                else -> Unit
             }
+            // The status first, so a redirect's headers are never read; then
+            // only this one header.
+            refuseReply(emptyList())
+            val allowOrigins = listOfNotNull(connection.getHeaderField("Access-Control-Allow-Origin"))
+            refuseReply(allowOrigins)
+            val headers = allowOrigins.singleOrNull()?.let { mapOf("Access-Control-Allow-Origin" to it) } ?: emptyMap()
             checkCurrent()
             result = AbemaApprovalRegionResult.Reply(status, headers)
         } catch (error: Refusal) {

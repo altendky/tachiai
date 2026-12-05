@@ -292,6 +292,18 @@ functions! {
     abema_slot_binding_uri(text, channel_id, slot_id, allow_linear);
     abema_source_binding_uri(text, owner, expected_id);
     abema_account_content_type(value);
+    abema_approval_navigation_allowed(url);
+    abema_approval_policy();
+    abema_approval_region_reply(status, allow_origins);
+    abema_approval_region_request_allowed(url, header_names, origins);
+    abema_approval_request_allowed(url, method, main_frame);
+    abema_approval_resource_allowed(url, method);
+    abema_approval_trusted_email_page(url);
+    abema_automatic_commit_delay_ms(automatic, now_elapsed_ms, deadline_elapsed_ms);
+    abema_automatic_return_fatal_resource(main_frame, url, method, trusted, captured_user_id);
+    abema_email_registration_id(url);
+    abema_email_request_origins_allowed(origins);
+    reveal_abema_email_candidate_bearer(url, method, authorizations);
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
     abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;
     abema_email_registration(status, body) -> Result;

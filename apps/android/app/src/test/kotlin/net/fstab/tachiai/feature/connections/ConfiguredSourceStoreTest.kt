@@ -38,6 +38,24 @@ class ConfiguredSourceStoreTest {
     private fun legacy(owner: ProviderInstance = instance) =
         legacyConfiguredSources(owner, defaultSourceSetups(), emptyMap()).filterNot(::legacyTwitchLiveSource)
 
+    // Removing a provider instance deletes its list: the document and any
+    // binary record not yet migrated (#991). Other instances are untouched.
+    @Test fun deleteRemovesTheListAndItsLegacyRecord() {
+        val memory = Memory(); val other = Memory()
+        store(memory).add(entry(), { emptyList() }); store(other, secondInstance).add(entry(), { emptyList() })
+        val otherBytes = other.bytes!!.copyOf()
+        val legacyRecord = LegacyMemory(legacyStreamList(instance.id, "twitch",
+            listOf(ConfiguredSource(UUID.randomUUID().toString(), instance.id, entry("legacychannel")))))
+        ConfiguredSourceStore(memory, instance.id, provider, legacy = legacyRecord).delete()
+        assertNull(memory.bytes); assertNull(legacyRecord.bytes); assertArrayEquals(otherBytes, other.bytes)
+        assertTrue(store(memory).read().isEmpty())
+        // An instance whose list was never read: only its binary record exists.
+        val unread = LegacyMemory(legacyStreamList(instance.id, "twitch",
+            listOf(ConfiguredSource(UUID.randomUUID().toString(), instance.id, entry()))))
+        ConfiguredSourceStore(Memory(), instance.id, provider, legacy = unread).delete()
+        assertNull(unread.bytes)
+    }
+
     @Test fun absentListIsEmptyWithoutSeedingBuiltInsOrTouchingLegacySlots() {
         val sourceMemory = Memory(); val sourceStore = SourceSetupStore(sourceMemory)
         sourceStore.save(PrototypeSource.TWITCH_REPLAY, SourceSetup("My replay"))

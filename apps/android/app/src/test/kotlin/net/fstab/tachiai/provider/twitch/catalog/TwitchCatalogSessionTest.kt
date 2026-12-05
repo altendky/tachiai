@@ -35,6 +35,7 @@ class TwitchCatalogSessionTest {
             writes++
             onWrite()
         }
+        override fun delete() { bytes = null }
     }
     private fun validation(user: String = "123", client: String = SMART_TV_TWITCH_CLIENT_ID,
         scopes: List<String> = listOf(TWITCH_CATALOG_SCOPE), seconds: Int = 7200) = DeviceAuthResponse(200,
@@ -60,8 +61,9 @@ class TwitchCatalogSessionTest {
     private inner class Fixture {
         val clock = Clock()
         val memory = Memory()
+        val legacy = Memory()
         val instance = UUID.randomUUID().toString()
-        val store = TwitchCatalogGrantStore(memory, instance, wallMs = { clock.wall })
+        val store = TwitchCatalogGrantStore(memory, instance, wallMs = { clock.wall }, legacy = legacy)
         val requests = Requests()
         var ownerMatches = true
         fun session() = TwitchCatalogSession(store, { requests.transport() }, { clock.wall }, { clock.mono }, { ownerMatches })
@@ -286,20 +288,23 @@ class TwitchCatalogSessionTest {
 
     @Test fun differentClientRecordNeedsReconnectWithoutNetworkOrImplicitWriteAndAcceptsExplicitReplacement() {
         val fixture = Fixture()
-        fixture.memory.bytes = ByteArrayOutputStream().also { buffer ->
+        fixture.legacy.bytes = ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { out ->
                 out.writeInt(1); out.writeUTF(fixture.instance); out.writeUTF("FixturePriorClient123456789")
             }
         }.toByteArray()
-        val previous = fixture.memory.bytes!!.copyOf(); val session = fixture.session()
+        val session = fixture.session()
         val summary = session.readSummary()
+        // The legacy record migrated as its own outcome, still bound to that client.
+        assertNull(fixture.legacy.bytes); assertEquals(1, fixture.memory.writes)
+        val previous = fixture.memory.bytes!!.copyOf()
         assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, summary.state)
         assertEquals(TwitchCatalogAuthFailure.CLIENT_MISMATCH, summary.failure)
         val rejected = session.validate(force = true)
         assertEquals(TwitchCatalogSessionState.RECONNECT_REQUIRED, rejected.summary.state)
         assertEquals(TwitchCatalogAuthFailure.CLIENT_MISMATCH, rejected.summary.failure)
         assertNull(rejected.lease); assertEquals(0, fixture.requests.validations.get())
-        assertEquals(0, fixture.requests.refreshes.get()); assertEquals(0, fixture.memory.writes)
+        assertEquals(0, fixture.requests.refreshes.get()); assertEquals(1, fixture.memory.writes)
         assertArrayEquals(previous, fixture.memory.bytes)
         val attempt = session.beginConnection()
         val approved = TwitchCatalogAuthorizationResult.Approved(
@@ -899,7 +904,7 @@ class TwitchCatalogSessionTest {
 
     @Test fun versionOnePositiveGrantKeepsItsProviderBoundUnderZeroValidation() {
         val fixture = Fixture(); val generation = UUID.randomUUID().toString()
-        fixture.memory.bytes = ByteArrayOutputStream().also { buffer ->
+        fixture.legacy.bytes = ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { out ->
                 out.writeInt(1)
                 listOf(fixture.instance, SMART_TV_TWITCH_CLIENT_ID, TWITCH_CATALOG_SCOPE,
@@ -908,17 +913,20 @@ class TwitchCatalogSessionTest {
                 out.writeUTF("initial-access"); out.writeUTF("initial-refresh")
             }
         }.toByteArray()
-        val bytes = fixture.memory.bytes!!.copyOf(); val session = fixture.session()
+        val session = fixture.session()
         fixture.requests.validate = { validation() }
         assertNotNull(session.validate().lease)
-        assertEquals(0, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
+        // Migrated once, generation kept; validation writes nothing.
+        assertNull(fixture.legacy.bytes); assertEquals(1, fixture.memory.writes)
+        assertEquals(generation, fixture.store.read()!!.generation)
+        val bytes = fixture.memory.bytes!!.copyOf()
         assertEquals(fixture.clock.wall + 7_200_000, fixture.store.read()!!.expiresAtMs)
         fixture.requests.validate = { validation(seconds = 0) }
         val zero = session.validate(force = true)
         assertEquals(TwitchCatalogSessionState.CONNECTED, zero.summary.state)
         assertEquals(fixture.clock.wall + 7_200_000, zero.summary.expiresAtMs)
         assertEquals(0, fixture.requests.refreshes.get())
-        assertEquals(0, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
+        assertEquals(1, fixture.memory.writes); assertArrayEquals(bytes, fixture.memory.bytes)
     }
 
     private fun assertPairedPositiveValidationTightening(providerMs: Long?) {

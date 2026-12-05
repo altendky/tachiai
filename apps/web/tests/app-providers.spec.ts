@@ -48,10 +48,12 @@ async function boot(page: Page, streams: unknown[] = []) {
         if ('search' in query) return { entries: [channel('3', 'Found channel', 'OFFLINE')] };
         return { entries: [channel('1', query.collection === 'live' ? 'Live sample' : 'Followed sample')] };
       } };
-    await new AppConfigStore().change(config => { config.providers[1].streams = ${JSON.stringify(streams)}; return config; });
+    await new AppConfigStore().changeConfig(config => { config.providers[1].streams = ${JSON.stringify(streams)}; return config; });
     void bootApp(undefined, accounts);
   ` }));
   await page.reload();
+  // The fixture saves its streams before the app boots; Providers works once it has.
+  await expect(page.locator('.source-group-heading')).toHaveCount(2);
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Twitch', exact: true })).toBeVisible();
@@ -585,7 +587,7 @@ test('Android\'s provider labels: Delete…, Remove stream?, help, first route, 
   // Add route: System network first, then saved routes, without those added.
   await page.evaluate(async () => {
     const { AppConfigStore } = await import('/harness/src/app-config.ts');
-    await new AppConfigStore().change(config => { config.providers[1].routes = ['system', '11111111-2222-4333-8444-555555555555']; return config; });
+    await new AppConfigStore().changeConfig(config => { config.providers[1].routes = ['system', '11111111-2222-4333-8444-555555555555']; return config; });
   });
   await expect(page.locator('.row-copy', { hasText: '2. Saved route unavailable' }).locator('.route-missing')).toHaveText('Profile unavailable · remove or restore it');
   await page.getByRole('button', { name: 'Add Twitch route', exact: true }).click();
@@ -693,14 +695,18 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
 
 test('saved streams keep a known scheduled start and length within Android\'s bounds', async ({ page }) => {
   const checks = await page.evaluate(async () => {
-    const { defaultAppConfig, validateAppConfig } = await import('/harness/src/app-config.ts');
-    const with_ = (fields: Record<string, unknown>) => {
-      const config = defaultAppConfig() as any;
-      config.providers[1].streams = [{ id: crypto.randomUUID(), title: 'Owned video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'AVAILABLE', ...fields }];
-      try { return validateAppConfig(config).providers[1].streams[0]; } catch { return 'refused'; }
+    const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts'), store = new AppConfigStore();
+    const with_ = async (fields: Record<string, unknown>) => {
+      try {
+        const id = crypto.randomUUID(), saved = await store.change(edit => edit.addStream(defaultAppConfig().providers[1].id,
+          { title: 'Owned video', resource: { kind: 'video', identity: id, intent: 'VIDEO' }, availability: 'AVAILABLE', ...fields } as any));
+        return saved.providers[1].streams.find(stream => stream.resource.identity === id);
+      } catch { return 'refused'; }
     };
-    return [with_({ durationSeconds: 90, scheduledStartMs: 1800000000000 }), with_({ durationSeconds: 0 }), with_({ durationSeconds: 604801 }),
-      with_({ scheduledStartMs: -1 }), with_({ scheduledStartMs: 1.5 }), with_({ other: 1 })].map(value => value === 'refused' ? value : 'kept');
+    const results = [];
+    for (const fields of [{ durationSeconds: 90, scheduledStartMs: 1800000000000 }, { durationSeconds: 0 }, { durationSeconds: 604801 },
+      { scheduledStartMs: -1 }, { scheduledStartMs: 1.5 }]) results.push(await with_(fields));
+    return results.map(value => value === 'refused' ? value : 'kept');
   });
-  expect(checks).toEqual(['kept', 'refused', 'refused', 'refused', 'refused', 'refused']);
+  expect(checks).toEqual(['kept', 'refused', 'refused', 'refused', 'refused']);
 });

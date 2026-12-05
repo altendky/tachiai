@@ -4,7 +4,14 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.URL
+import java.nio.charset.CharacterCodingException
 import javax.net.ssl.HttpsURLConnection
+import net.fstab.tachiai.core.TwitchOauthEndpoint
+import net.fstab.tachiai.core.revealTwitchDeviceTokenForm
+import net.fstab.tachiai.core.revealTwitchRefreshForm
+import net.fstab.tachiai.core.revealTwitchValidateAuthorization
+import net.fstab.tachiai.core.twitchDeviceForm
+import net.fstab.tachiai.core.twitchOauthUrl
 import net.fstab.tachiai.provider.twitch.*
 import net.fstab.tachiai.platform.network.*
 import org.json.JSONArray
@@ -45,29 +52,20 @@ internal class TwitchCatalogAuthTransport(
     private var reserved = false
     private var pauseRevision = 0L
 
-    override fun device() = exchange(TwitchCatalogAuthEndpoint.DEVICE,
-        mapOf("client_id" to SMART_TV_TWITCH_CLIENT_ID, "scopes" to TWITCH_CATALOG_SCOPE))
+    // The shared core's endpoints and form bodies (#991).
+    override fun device() = exchange(TwitchCatalogAuthEndpoint.DEVICE, twitchDeviceForm())
 
-    override fun poll(deviceCode: String): DeviceAuthResponse {
-        require(validCatalogRefreshToken(deviceCode))
-        return exchange(TwitchCatalogAuthEndpoint.POLL, mapOf("client_id" to SMART_TV_TWITCH_CLIENT_ID,
-            "scopes" to TWITCH_CATALOG_SCOPE, "device_code" to deviceCode,
-            "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"))
-    }
+    override fun poll(deviceCode: String): DeviceAuthResponse =
+        exchange(TwitchCatalogAuthEndpoint.POLL, requireNotNull(secretOrNull { revealTwitchDeviceTokenForm(deviceCode) }))
 
-    override fun validate(accessToken: String): DeviceAuthResponse {
-        require(validCatalogAccessToken(accessToken))
-        return exchange(TwitchCatalogAuthEndpoint.VALIDATE, token = accessToken)
-    }
+    override fun validate(accessToken: String): DeviceAuthResponse = exchange(TwitchCatalogAuthEndpoint.VALIDATE,
+        authorization = requireNotNull(secretOrNull { revealTwitchValidateAuthorization(accessToken) }))
 
-    override fun refresh(refreshToken: String): DeviceAuthResponse {
-        require(validCatalogRefreshToken(refreshToken))
-        return exchange(TwitchCatalogAuthEndpoint.REFRESH, mapOf("client_id" to SMART_TV_TWITCH_CLIENT_ID,
-            "grant_type" to "refresh_token", "refresh_token" to refreshToken))
-    }
+    override fun refresh(refreshToken: String): DeviceAuthResponse =
+        exchange(TwitchCatalogAuthEndpoint.REFRESH, requireNotNull(secretOrNull { revealTwitchRefreshForm(refreshToken) }))
 
-    private fun exchange(endpoint: TwitchCatalogAuthEndpoint, form: Map<String, String>? = null,
-        token: String? = null): DeviceAuthResponse {
+    private fun exchange(endpoint: TwitchCatalogAuthEndpoint, form: String? = null,
+        authorization: String? = null): DeviceAuthResponse {
         val started = clockMs()
         var connection: HttpsURLConnection? = null
         var ownsReservation = false
@@ -88,15 +86,15 @@ internal class TwitchCatalogAuthTransport(
                 ownsReservation = true
                 pauseRevision
             }
-            val path = when (endpoint) {
-                TwitchCatalogAuthEndpoint.DEVICE -> "device"
-                TwitchCatalogAuthEndpoint.VALIDATE -> "validate"
-                else -> "token"
-            }
+            val url = twitchOauthUrl(when (endpoint) {
+                TwitchCatalogAuthEndpoint.DEVICE -> TwitchOauthEndpoint.DEVICE
+                TwitchCatalogAuthEndpoint.VALIDATE -> TwitchOauthEndpoint.VALIDATE
+                else -> TwitchOauthEndpoint.TOKEN
+            })
             // Route preparation may block. Cancellation must remain able to signal
             // the owner and reject a handle returned after pause/close.
             checkActive()
-            val request = open(URL("https://id.twitch.tv/oauth2/$path")).also { connection = it }
+            val request = open(URL(url)).also { connection = it }
             synchronized(lock) {
                 if (closed) throw InterruptedIOException()
                 if (revision != pauseRevision) throw DeviceRequestPaused()
@@ -109,9 +107,9 @@ internal class TwitchCatalogAuthTransport(
             request.useCaches = false
             request.requestMethod = if (form == null) "GET" else "POST"
             request.setRequestProperty("Accept", "application/json")
-            if (token != null) request.setRequestProperty("Authorization", "OAuth $token")
+            if (authorization != null) request.setRequestProperty("Authorization", authorization)
             if (form != null) {
-                val body = deviceForm(form)
+                val body = form.toByteArray(Charsets.UTF_8)
                 request.doOutput = true
                 request.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                 request.setFixedLengthStreamingMode(body.size)
@@ -175,6 +173,10 @@ internal class TwitchCatalogAuthTransport(
     }
     override fun toString() = "TwitchCatalogAuthTransport(redacted)"
 }
+
+// A secret the core builds from `read`; null when the core cannot read its text.
+private inline fun secretOrNull(read: () -> String?): String? =
+    try { read() } catch (_: CharacterCodingException) { null }
 
 private fun catalogResponseFields(body: String): Map<String, Any?> {
     val json = try { JSONObject(body) }

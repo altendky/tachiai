@@ -252,9 +252,11 @@ internal fun awaitTwitchCatalogStartupCleanup(instanceId: String, deadlineElapse
 ): Boolean = canUse() && (isReady(instanceId) ||
     awaitReady(instanceId, deadlineElapsedMs, canUse) == ProviderStartupCleanupAdmission.READY) && canUse()
 
-private fun androidTwitchCatalogGrantStore(context: Context, instanceId: String) =
-    TwitchCatalogGrantStore(AndroidPrivateSecretStore.twitchCatalogInstance(context, instanceId, reuseReadKey = true),
-        instanceId, File(context.noBackupFilesDir, "twitch-catalog-$instanceId.lock"))
+// The shared-model grant, migrating the legacy authorization record on first read (#991).
+internal fun androidTwitchCatalogGrantStore(context: Context, instanceId: String) =
+    TwitchCatalogGrantStore(AndroidPrivateSecretStore.modelTwitchGrant(context, instanceId, reuseReadKey = true),
+        instanceId, File(context.noBackupFilesDir, "twitch-catalog-$instanceId.lock"),
+        legacy = AndroidPrivateSecretStore.twitchCatalogInstance(context, instanceId))
 
 // Explicit failed-clear recovery needs neither a readable registry nor a route.
 // The immutable internal activity UUID selects only its isolated catalog record.

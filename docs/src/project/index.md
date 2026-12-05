@@ -64,6 +64,9 @@ Android TV, iOS/iPadOS, Apple TV/tvOS and desktop web, including available
 interfaces/libraries, shared Rust boundaries, gaps and validation priorities.
 Its [distribution comparison](platform-distribution.md) includes installation
 outside official stores; research does not establish working ports.
+A SwiftUI seed in `apps/apple` links the [shared Rust core](shared-rust-core.md)
+on iOS and tvOS. CI runs its UI tests on iPhone and Apple TV Simulators and
+builds unsigned device apps; it has no product screens, providers or playback.
 
 ## Product direction
 
@@ -167,7 +170,7 @@ conventions used by sibling projects such as Dose Goose:
 ```text
 apps/
   android/
-  ios/                    # reserved until an iOS spike begins
+  apple/                  # iPhone/iPad and Apple TV SwiftUI seed linking the core
 packages/
   core/                   # platform-independent Rust rules, one definition per export
   core-macros/            # the #[export] attribute that generates every binding

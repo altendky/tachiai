@@ -5,6 +5,7 @@
 # ///
 """Retain registry license/notice texts from the locked core dependency graph."""
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -13,11 +14,28 @@ from pathlib import Path
 
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(description=__doc__)
+    # The defaults are the Android and web packaging, which share one tree.
+    parser.add_argument(
+        "--platform", action="append",
+        help="Rust target triple whose dependencies ship (repeatable; default aarch64-linux-android)",
+    )
+    parser.add_argument(
+        "--package", action="append",
+        help="Workspace package the application links (repeatable; default the FFI and web packages)",
+    )
+    parser.add_argument(
+        "--output", type=Path, default=root / "build/core/licenses",
+        help="Directory to hold tachiai-core-licenses/ (default build/core/licenses)",
+    )
+    arguments = parser.parse_args()
+    platforms = arguments.platform or ["aarch64-linux-android"]
+    roots = set(arguments.package or ["tachiai-core-ffi", "tachiai-core-web", "tachiai-model-web"])
     metadata = json.loads(
         subprocess.check_output(
             [
                 "cargo", "metadata", "--locked", "--format-version", "1",
-                "--filter-platform", "aarch64-linux-android",
+                *(argument for platform in platforms for argument in ("--filter-platform", platform)),
             ],
             cwd=root,
             text=True,
@@ -25,10 +43,10 @@ def main() -> None:
     )
     packages = {package["id"]: package for package in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-    pending = [
-        package["id"] for package in packages.values()
-        if package["name"] in {"tachiai-core-ffi", "tachiai-core-web", "tachiai-model-web"}
-    ]
+    pending = [package["id"] for package in packages.values() if package["name"] in roots]
+    missing = roots - {packages[identity]["name"] for identity in pending}
+    if missing:
+        raise RuntimeError(f"Unknown packages: {', '.join(sorted(missing))}")
     selected = set()
     while pending:
         identity = pending.pop()
@@ -42,7 +60,7 @@ def main() -> None:
             if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
                 pending.append(dependency["pkg"])
 
-    output = root / "build/core/licenses/tachiai-core-licenses/rust"
+    output = arguments.output.resolve() / "tachiai-core-licenses/rust"
     # Replace only this generator's directory, never another component's assets.
     if output.exists():
         shutil.rmtree(output)

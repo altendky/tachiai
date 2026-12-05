@@ -7,6 +7,7 @@ crate::functions! {
     parse_twitch_validate_response(plain status, bytes body, plain expected_user) -> plain or error;
     twitch_token_info(opaque token) -> plain;
     reveal_twitch_token_access_token(opaque token) -> plain;
+    twitch_token_grant(plain access_token, plain refresh_token, plain expires_in_ms) -> opaque or error;
     twitch_grant_connecting(plain instance, plain generation) -> opaque or error;
     twitch_grant_cleared(plain instance, plain generation) -> opaque or error;
     twitch_grant_from_storage_bytes(bytes bytes, plain instance) -> opaque or error;

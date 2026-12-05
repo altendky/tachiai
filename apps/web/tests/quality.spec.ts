@@ -197,6 +197,9 @@ test('real SDK video Auto reduces and recovers with fixed audio using controlled
   expect(reduced.partner).toBe(reduced.afterPartner); expect(reduced.a).toBeLessThan(100000);
   await page.evaluate(() => window.pair.play());
   await observed(page, 128000, 180);
+  // A measured download is Status's last sample, as Android's meter reports it.
+  const sample = await page.evaluate(() => window.pair.slots.A.current!.observe().quality.bandwidthSample);
+  expect(sample?.bytes).toBeGreaterThan(0); expect(sample?.elapsedMs).toBeGreaterThan(0);
   await page.evaluate(() => {
     const policy = (window.pair.slots.A.current as any).quality;
     policy.manager.segmentDownloaded(100000, 200000000, false);

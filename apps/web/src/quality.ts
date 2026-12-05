@@ -19,6 +19,9 @@ export interface QualityControl {
 }
 export interface QualitySnapshot {
   video: QualityControl; audio: QualityControl; bandwidthEstimateBps?: number;
+  // The SDK's last measured download (Android's bandwidth sample), absent
+  // while its estimate is still the initial one.
+  bandwidthSample?: { elapsedMs: number; bytes: number };
 }
 export const autoPreferences = (): QualityPreferences => ({ video: null, audio: null });
 
@@ -108,11 +111,12 @@ export class PlayerQuality {
   private retired = false;
   private managerGeneration = 0;
   private changing = false;
+  private sample?: { elapsedMs: number; bytes: number };
 
   factory(original: shaka.extern.AbrManager.Factory): shaka.extern.AbrManager.Factory {
     return () => {
       const manager = original(), generation = ++this.managerGeneration;
-      if (!this.retired) this.manager = manager;
+      if (!this.retired) { this.manager = manager; this.sample = undefined; }
       const current = () => !this.retired && generation === this.managerGeneration && this.manager === manager;
       return new Proxy(manager, { get: (target, key) => {
         if (key === 'init') return (callback: shaka.extern.AbrManager.SwitchCallback,
@@ -128,6 +132,13 @@ export class PlayerQuality {
           if (!current()) return target.setVariants([], lowLatency);
           this.allowed = this.resolve(variants);
           return target.setVariants(this.allowed, lowLatency);
+        };
+        // As Android's bandwidth meter: a measured download is the last
+        // sample; an empty one (such as a reset) clears it.
+        if (key === 'segmentDownloaded') return (deltaTimeMs: number, numBytes: number, ...rest: unknown[]) => {
+          if (current()) this.sample = deltaTimeMs >= 1 && numBytes >= 1 && Number.isSafeInteger(numBytes) ?
+            { elapsedMs: Math.round(deltaTimeMs), bytes: numBytes } : undefined;
+          return (target.segmentDownloaded as (...args: unknown[]) => unknown)(deltaTimeMs, numBytes, ...rest);
         };
         const value = Reflect.get(target, key);
         return typeof value === 'function' ? value.bind(target) : value;
@@ -202,11 +213,12 @@ export class PlayerQuality {
       options: this.controls[kind].options.map(x => ({ ...x })) });
     const estimate = this.manager?.getBandwidthEstimate();
     return { video: control('video'), audio: control('audio'),
-      bandwidthEstimateBps: estimate !== undefined && Number.isFinite(estimate) && estimate > 0 && estimate <= 1e12 ? Math.round(estimate) : undefined };
+      bandwidthEstimateBps: estimate !== undefined && Number.isFinite(estimate) && estimate > 0 && estimate <= 1e12 ? Math.round(estimate) : undefined,
+      ...(this.sample ? { bandwidthSample: { ...this.sample } } : {}) };
   }
   close(): void {
     this.applicationValid = false;
-    this.retired = true; this.allowed = []; this.manager = undefined; this.switch = undefined;
+    this.retired = true; this.allowed = []; this.manager = undefined; this.switch = undefined; this.sample = undefined;
     for (const kind of ['video', 'audio'] as const) this.controls[kind] = { requested: copyRequest(this.requests[kind]),
       outcome: webOutcome(this.core.qualityResolve({ kind, request: coreRequest(this.requests[kind]), tracksKnown: false, candidates: [] }).control),
       options: [], omitted: 0 };

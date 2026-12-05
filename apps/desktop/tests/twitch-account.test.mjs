@@ -117,16 +117,16 @@ test('Forget replaces the record with the cleared one under a new revision, even
     const fresh = randomUUID();
     assert.deepEqual(await store.clear(fresh), { ok: true, value: { previous: null, unknown: false } });
     assert.equal(view(fresh, (await store.read(fresh)).value).state, 'cleared');
-    // An unreadable record: reads and writes refuse without touching it; Forget replaces it.
+    // An unreadable record: reads and writes refuse (INVALID_RECORD) without touching it; Forget replaces it.
     await writeFile(file(directory, other), Buffer.from('not ciphertext'));
-    assert.deepEqual(await store.read(other), { ok: false, category: 'STORAGE' });
-    assert.deepEqual(await store.replace(other, kept.revision, document(other)), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await store.read(other), { ok: false, category: 'INVALID_RECORD' });
+    assert.deepEqual(await store.replace(other, kept.revision, document(other)), { ok: false, category: 'INVALID_RECORD' });
     assert.deepEqual(await readFile(file(directory, other)), Buffer.from('not ciphertext'));
     assert.deepEqual(await store.clear(other), { ok: true, value: { previous: null, unknown: true } });
     assert.equal(view(other, (await store.read(other)).value).state, 'cleared');
     // A record for another instance, moved into this one's file, is refused.
     await writeFile(file(directory, id), await readFile(file(directory, fresh)));
-    assert.deepEqual(await store.read(id), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await store.read(id), { ok: false, category: 'INVALID_RECORD' });
     assert.deepEqual((await files(directory)).length, 3);
   });
 });
@@ -184,7 +184,7 @@ test('main\'s former file is migrated by the model once, a refused one is kept, 
     const refused = randomUUID();
     await writeFormer(directory, crypto, refused, { schema: 2, instanceId: refused });
     const before = await readFile(formerFile(directory, refused));
-    assert.deepEqual(await store.read(refused), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await store.read(refused), { ok: false, category: 'INVALID_RECORD' });
     assert.deepEqual(await readFile(formerFile(directory, refused)), before);
     assert.equal((await files(directory)).includes(`${refused}.bin`), false);
     // Forget clears it; a token it may hold cannot be read to revoke.
@@ -228,7 +228,7 @@ test('a former IndexedDB record moves once: migrated, saved and read back when n
     // An unreadable protected record is not overwritten; the renderer keeps its copy.
     const damaged = randomUUID();
     await writeFile(file(directory, damaged), Buffer.from('not ciphertext'));
-    assert.deepEqual(await store.migrate(damaged, { ...legacy, instanceId: damaged }), { ok: false, category: 'STORAGE' });
+    assert.deepEqual(await store.migrate(damaged, { ...legacy, instanceId: damaged }), { ok: false, category: 'INVALID_RECORD' });
     assert.deepEqual(await readFile(file(directory, damaged)), Buffer.from('not ciphertext'));
     // A record the model refuses, or one for another instance, is refused.
     const other = randomUUID();

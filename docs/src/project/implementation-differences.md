@@ -247,8 +247,9 @@ their store's own write revision for compare-and-set: the browser under
 Their transitions are the model's, so Check saves only an earlier
 Twitch-stated expiry, a pair Twitch rejects becomes a record that needs
 reconnecting, and Reconnect and Forget revoke as on Android, clearing the
-retiring token whether or not Twitch confirmed. Unlike Android, they keep the
-validated login for display.
+retiring token whether or not Twitch confirmed. As on Android, Connect
+replaces a record the model cannot read; reads keep it. Unlike Android, they
+keep the validated login for display.
 
 ## Other implementations
 

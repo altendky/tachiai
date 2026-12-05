@@ -1,6 +1,6 @@
 import type { TwitchAppAccountStorage } from './twitch-app-account-store';
 import { loadAppModel } from './app-model-loader';
-import { accountRecord, migratedTwitchAppDocument, validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument,
+import { accountRecord, migratedTwitchAppDocument, TwitchAppRecordUnreadable, validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument,
   type TwitchAppStoredDocument } from './twitch-app-grant';
 
 // The desktop app's Twitch account bridge (apps/desktop/src/preload.cts).
@@ -18,12 +18,14 @@ interface DesktopTwitchAccountBridge {
 }
 
 const storageError = () => Error('Twitch account storage unavailable');
+// Main answers INVALID_RECORD for a record the model cannot read.
 const answer = (value: unknown): unknown => {
+  if (accountRecord(value, ['ok', 'category']) && value.ok === false && value.category === 'INVALID_RECORD') throw new TwitchAppRecordUnreadable();
   if (!accountRecord(value, ['ok', 'value']) || value.ok !== true) throw storageError();
   return value.value;
 };
 async function call(work: () => Promise<unknown>): Promise<unknown> {
-  try { return answer(await work()); } catch { throw storageError(); }
+  try { return answer(await work()); } catch (error) { throw error instanceof TwitchAppRecordUnreadable ? error : storageError(); }
 }
 
 // The browser store's database (twitch-app-account-store.ts). The desktop app

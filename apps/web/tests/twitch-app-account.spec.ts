@@ -240,6 +240,33 @@ test('a clock rolled back before the saved pair needs reconnecting, as on Androi
   expect(result).toMatchObject({ checked: 'failed', observed: { hasSavedGrant: true, reason: 'expired' }, state: 'reconnect', retiring: true, validate: 1 });
 });
 
+// As on Android, Connect replaces a record the model cannot read; reads keep it (#991 Q9).
+test('Connect replaces a saved or former record the model cannot read', async ({ page }) => {
+  await fixture(page);
+  await putFormer(page, { schema: 2, future: true });
+  await page.evaluate(async () => {
+    const f = (window as any).accountTest;
+    const db: IDBDatabase = await new Promise((resolve, reject) => { const open = indexedDB.open('tachiai-twitch-accounts', 1); open.onsuccess = () => resolve(open.result); open.onerror = reject; });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('accounts', 'readwrite'); tx.objectStore('accounts').put({ revision: crypto.randomUUID(), document: '{"not":"a record"}' }, 'model-' + f.id);
+        tx.oncomplete = resolve; tx.onerror = tx.onabort = reject;
+      });
+    } finally { db.close(); }
+  });
+  const restored = await page.evaluate(async () => { const f = (window as any).accountTest; return { restored: await f.account.restore(), observed: f.account.observe() }; });
+  expect(restored).toMatchObject({ restored: 'failed', observed: { hasSavedGrant: false, localRecordUncertain: true, reason: 'storage-failed' } });
+  expect(await formerKeys(page)).toEqual(['former', 'model']);
+  await connect(page);
+  const result = await page.evaluate(async () => {
+    const f = (window as any).accountTest, saved = await f.record();
+    return { state: saved.state, access: saved.grant.accessToken === 'SYNTHETIC_ACCESS', observed: f.account.observe(), revoke: f.counts.revoke };
+  });
+  expect(result).toMatchObject({ state: 'ready', access: true, observed: { connected: true, hasSavedGrant: true }, revoke: 0 });
+  expect(result.observed).not.toHaveProperty('localRecordUncertain');
+  expect(await formerKeys(page)).toEqual(['model']);
+});
+
 test('a completed refresh drops the old access token without revoking it', async ({ page }) => {
   await fixture(page, { tokenExpiry: 10 }); await connect(page);
   const result = await page.evaluate(async () => {

@@ -6,7 +6,9 @@ import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForg
   validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from '#shared/twitch-app-grant';
 import type { RouteEncryption } from './route-store.js';
 
-export type TwitchAccountResult<T> = { ok: true; value: T } | { ok: false; category: 'STORAGE' };
+// INVALID_RECORD: a saved or former record the model cannot read, kept until
+// Connect or Forget replaces it (#991 Q9).
+export type TwitchAccountResult<T> = { ok: true; value: T } | { ok: false; category: 'STORAGE' | 'INVALID_RECORD' };
 export interface TwitchAccountCleared { previous: TwitchAppStoredDocument | null; unknown: boolean }
 
 // The shared model's Twitch grant document (#991) of each instance, with its
@@ -35,7 +37,8 @@ export class TwitchAccountStore {
     this.directory = join(userData, DIRECTORY); this.formerDirectory = join(userData, FORMER);
   }
   private run<T>(work: () => Promise<T>): Promise<TwitchAccountResult<T>> {
-    const next = this.queue.then(work).then(value => ({ ok: true as const, value }), () => ({ ok: false as const, category: 'STORAGE' as const }));
+    const next = this.queue.then(work).then(value => ({ ok: true as const, value }),
+      error => ({ ok: false as const, category: error instanceof Unreadable ? 'INVALID_RECORD' as const : 'STORAGE' as const }));
     this.queue = next;
     return next;
   }
@@ -91,7 +94,9 @@ export class TwitchAccountStore {
     }
     const value = await this.load(former, FORMER_LIMIT);
     if (value === undefined) return null;
-    const written = await this.write(instanceId, migratedTwitchAppDocument(this.model(), value, instanceId));
+    let migrated: string;
+    try { migrated = migratedTwitchAppDocument(this.model(), value, instanceId); } catch { throw new Unreadable(); }
+    const written = await this.write(instanceId, migrated);
     await this.verify(instanceId, written);
     await rm(former, { force: true });
     return written;

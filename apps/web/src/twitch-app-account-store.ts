@@ -1,7 +1,7 @@
 import type { TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
-import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, validTwitchAppInstance,
-  validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from './twitch-app-grant';
+import { checkedTwitchAppDocument, clearedTwitchAppDocument, formerTwitchAppForget, migratedTwitchAppDocument, TwitchAppRecordUnreadable,
+  validTwitchAppInstance, validTwitchAppRevision, validTwitchAppStoredDocument, type TwitchAppStoredDocument } from './twitch-app-grant';
 
 // The record and its checks live in twitch-app-grant.ts, which the desktop
 // main process shares; they are re-exported here for existing importers.
@@ -10,8 +10,9 @@ export { accountRecord, validTwitchAppAccess, validTwitchAppInstance, validTwitc
 const storageError = () => Error('Twitch account storage unavailable');
 
 // Every store holds the shared model's Twitch grant document (#991) with its
-// own write revision. `clear` (Forget) writes the model's cleared record over
-// anything, even a record it cannot read, and returns what it replaced.
+// own write revision. A record the model cannot read fails reads and writes
+// with TwitchAppRecordUnreadable. `clear` writes the model's cleared record
+// over anything, even such a record, and returns what it replaced.
 export interface TwitchAppAccountStorage {
   read(instanceId: string): Promise<TwitchAppStoredDocument | undefined>;
   replace(instanceId: string, expectedRevision: string | null, document: string): Promise<TwitchAppStoredDocument | undefined>;
@@ -87,7 +88,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
     return new Promise((resolve, reject) => {
       const tx = db.transaction('accounts', 'readwrite'), store = tx.objectStore('accounts');
       const stored = store.get(key(instanceId)), former = store.get(instanceId);
-      let value: T, wrote = false;
+      let value: T, wrote = false, unreadable = false;
       const put = (document: string): TwitchAppStoredDocument => {
         const committed = { revision: crypto.randomUUID(), document: checkedTwitchAppDocument(model, document, instanceId) };
         store.put(committed, key(instanceId)); wrote = true; return structuredClone(committed);
@@ -96,14 +97,19 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
         try {
           let current: TwitchAppStoredDocument | undefined;
           if (stored.result !== undefined) {
+            unreadable = true;
             if (!validTwitchAppStoredDocument(stored.result)) throw storageError();
             current = { revision: stored.result.revision, document: checkedTwitchAppDocument(model, stored.result.document, instanceId) };
+            unreadable = false;
             if (former.result !== undefined) {
               if (formerTwitchAppForget(former.result, instanceId)) current = put(clearedTwitchAppDocument(model, instanceId));
               store.delete(instanceId); wrote = true;
             }
           } else if (former.result !== undefined) {
-            const written = current = put(migratedTwitchAppDocument(model, former.result, instanceId)), copy = store.get(key(instanceId));
+            unreadable = true;
+            const migrated = migratedTwitchAppDocument(model, former.result, instanceId);
+            unreadable = false;
+            const written = current = put(migrated), copy = store.get(key(instanceId));
             copy.onsuccess = () => {
               if (!validTwitchAppStoredDocument(copy.result) || copy.result.revision !== written.revision || copy.result.document !== written.document)
                 tx.abort();
@@ -113,7 +119,7 @@ export class TwitchAppAccountStore implements TwitchAppAccountStorage {
           value = change(current, put);
         } catch { tx.abort(); }
       };
-      tx.oncomplete = () => resolve({ value, wrote }); tx.onabort = tx.onerror = () => reject(storageError());
+      tx.oncomplete = () => resolve({ value, wrote }); tx.onabort = tx.onerror = () => reject(unreadable ? new TwitchAppRecordUnreadable() : storageError());
     });
   }
   async read(instanceId: string): Promise<TwitchAppStoredDocument | undefined> {

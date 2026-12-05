@@ -3,7 +3,7 @@ import { admittedTwitchApi, createClosedBrowserFetch } from './twitch-transport'
 import { TwitchAppAccountStore, validTwitchAppAccess, validTwitchAppRefresh,
   validTwitchAppInstance, validTwitchAppLogin, validTwitchAppUser, type TwitchAppAccountStorage,
   type TwitchAppStoredDocument } from './twitch-app-account-store';
-import { clearedTwitchAppDocument, twitchAppDocumentText } from './twitch-app-grant';
+import { clearedTwitchAppDocument, twitchAppDocumentText, TwitchAppRecordUnreadable } from './twitch-app-grant';
 import { withHandle, type TachiaiModel } from './app-model';
 import { loadAppModel } from './app-model-loader';
 import type { TwitchCodeField, TwitchFieldMatch, TwitchNumberField, TwitchOauthEndpoint } from '../../../build/core/web/tachiai_core_web.js';
@@ -615,7 +615,17 @@ export class TwitchAppAccount {
   private async beginConnect(replace: boolean): Promise<'challenge' | 'connected' | 'failed' | 'cancelled'> {
     if (this.challenge && this.now() < this.challenge.deadline) return 'challenge';
     try { return await this.execute('requesting', async attempt => {
-      let previous = await this.read(); this.active(attempt);
+      let previous: Saved | undefined;
+      try { previous = await this.read(); }
+      catch (error) {
+        // Connect replaces a record the model cannot read with a cleared one,
+        // as on Android; nothing in it can be read to revoke.
+        if (!(error instanceof TwitchAppRecordUnreadable)) throw error;
+        this.active(attempt); this.writes++;
+        try { await this.store.clear(this.instanceId); } finally { this.writes--; }
+        this.active(attempt); previous = await this.read();
+      }
+      this.active(attempt); this.localRecordUncertain = false;
       if (held(previous) && !replace) { if (await this.restoreIn(attempt) !== 'connected') failure('stale'); return 'connected'; }
       // Reconnect replaces a pair's access token awaiting revocation with the
       // pair's own; that one is attempted first (decision Q4).

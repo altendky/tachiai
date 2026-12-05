@@ -26,6 +26,9 @@ export const accountRecord = (value: unknown, keys: string[]): value is Record<s
   Reflect.ownKeys(value).sort().join(',') === [...keys].sort().join(',') &&
   Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
 const storageError = () => Error('Twitch account storage unavailable');
+// A saved record, or a former one, that the model cannot read: kept on reads
+// (#991 Q9), and replaced only by Connect or Forget.
+export class TwitchAppRecordUnreadable extends Error { constructor() { super('Twitch account record unreadable'); } }
 
 // The largest document: a record holds at most three 2 KiB tokens and small fields.
 export const TWITCH_APP_DOCUMENT_LIMIT = 16384;

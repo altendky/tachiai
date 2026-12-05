@@ -136,6 +136,17 @@ test('a failed move keeps the former record for the next attempt, and Forget rem
   expect(result.legacy).toBeNull();
 });
 
+test('main\'s INVALID_RECORD answer reaches the controller as an unreadable record', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const t = (window as any).desktopTest, { TwitchAppRecordUnreadable } = await import('/harness/src/twitch-app-grant.ts'), id = crypto.randomUUID();
+    const store = new t.module.DesktopTwitchAccountStore({ ...t.bridge, read: async () => ({ ok: false, category: 'INVALID_RECORD' }) });
+    const other = new t.module.DesktopTwitchAccountStore({ ...t.bridge, read: async () => ({ ok: false, category: 'STORAGE' }) });
+    const kind = async (work: Promise<unknown>) => { try { await work; return 'read'; } catch (error) { return error instanceof TwitchAppRecordUnreadable ? 'unreadable' : 'storage'; } };
+    return { invalid: await kind(store.read(id)), storage: await kind(other.read(id)) };
+  });
+  expect(result).toEqual({ invalid: 'unreadable', storage: 'storage' });
+});
+
 test('compare-and-set passes through, and changes reach this store at once, the page\'s other stores and main\'s signal', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const t = (window as any).desktopTest, { DesktopTwitchAccountStore } = t.module, id = crypto.randomUUID();

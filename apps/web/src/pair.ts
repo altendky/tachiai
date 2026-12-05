@@ -100,10 +100,15 @@ export interface FeedWaitingView { kind: FeedWaitingKind; startEpochMs?: number;
 export type FeedReopen = 'restore' | 'fresh';
 
 // Each feed's gain from the shared core's mix (#991): a pair's centre-unity
-// profile, or a single feed at the overall volume.
+// profile, or a single feed at the overall volume. The core computes in
+// single precision, as Android's Float player volume does; a media element's
+// volume is a double, so the gain is rounded back to the decimal the mix
+// means (0.8, not 0.800000011920929). Every mix gain has at most four
+// decimals, well within six.
+const gainDecimal = (gain: number) => Math.round(gain * 1e6) / 1e6;
 export function gains(core: TimingCore, mix: Mix, paired = true): Record<Side, number> {
   const { a, b } = core.viewerMixGains(mix, paired);
-  return { A: a, B: b };
+  return { A: gainDecimal(a), B: gainDecimal(b) };
 }
 
 // As Android's READY: the feed's media can play and is not seeking. A

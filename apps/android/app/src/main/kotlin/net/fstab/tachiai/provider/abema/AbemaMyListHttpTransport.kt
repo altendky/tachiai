@@ -1,14 +1,13 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.core.abemaJsonContentType
+import net.fstab.tachiai.core.abemaRetryAtMs
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.CookieHandler
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
@@ -129,7 +128,7 @@ internal class AbemaMyListHttpTransport(
                 check(); returning = true
                 return AbemaMyListResponse(status, retryAtEpochMs = retry, kind = kind)
             }
-            if (!myListJsonContentType(connection.contentType)) fail(AbemaCollectionFailure.INVALID_RESPONSE)
+            if (!abemaJsonContentType(connection.contentType)) fail(AbemaCollectionFailure.INVALID_RESPONSE)
             val length = connection.contentLengthLong
             if (length > ABEMA_MY_LIST_RESPONSE_LIMIT) fail(AbemaCollectionFailure.RESPONSE_LIMIT)
             if (length < -1 || length == 0L) fail(AbemaCollectionFailure.INVALID_RESPONSE)
@@ -209,18 +208,10 @@ internal class AbemaMyListHttpTransport(
         val connection = try { handle.disconnect.close(deadline) } catch (_: Throwable) { false }
         return stream && connection
     }
-    private fun retryDeadline(header: String?): Long? {
-        val value = header?.takeIf { it.length <= 128 }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val now = wallMs().coerceAtLeast(0)
-        val maximum = if (now > Long.MAX_VALUE - 86_400_000) Long.MAX_VALUE else now + 86_400_000
-        val seconds = value.takeIf { it.matches(Regex("[0-9]{1,19}")) }?.toLongOrNull()
-        if (seconds != null) {
-            val delay = seconds.coerceAtMost(86_400) * 1000
-            return if (now > Long.MAX_VALUE - delay) Long.MAX_VALUE else now + delay
-        }
-        return try { ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli().coerceIn(now, maximum) }
-        catch (_: Throwable) { null }
-    }
+    // The core's Retry-After rule: seconds (at most a day) or an RFC 1123
+    // date kept within the next day; anything else is unknown.
+    private fun retryDeadline(header: String?): Long? = abemaRetryAtMs(header, wallMs())
+
     override fun cancelActiveRequest() {
         val handle = synchronized(lock) { revision++; active }
         if (!cleanup(handle)) { poison(); fail(AbemaCollectionFailure.CLEANUP_FAILED) }
@@ -249,13 +240,4 @@ private object MyListHttpRetention {
     private val owners = HashSet<AbemaMyListHttpTransport>()
     @Synchronized fun retain(owner: AbemaMyListHttpTransport) { owners.add(owner) }
     @Synchronized fun release(owner: AbemaMyListHttpTransport) { owners.remove(owner) }
-}
-
-private fun myListJsonContentType(value: String?): Boolean {
-    val parts = value?.takeIf { it.length <= 128 }?.split(';') ?: return false
-    if (parts.size !in 1..2 || parts[0].trim().lowercase(Locale.ROOT) != "application/json") return false
-    if (parts.size == 1) return true
-    val charset = parts[1].split('=')
-    return charset.size == 2 && charset[0].trim().lowercase(Locale.ROOT) == "charset" &&
-        charset[1].trim().lowercase(Locale.ROOT) in setOf("utf-8", "utf8", "\"utf-8\"", "\"utf8\"")
 }

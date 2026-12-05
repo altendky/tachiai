@@ -22,10 +22,6 @@
    "reason": "Twitch grant rule: providerExpiresAtMs - savedAtMs is at most 2^31-1 s in the shared record; the web store did not bound it (drift 30 area)."
   },
   {
-   "case": "migrate-web-routes/migrate-from-web-route-inventory.json [desktop store] :: duplicate JSON key",
-   "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key, so desktop reads an inventory the model refuses. Not a numbered drift item."
-  },
-  {
    "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
   },
@@ -132,6 +128,10 @@
    "reason": "The web calls migrate_from_web_app_config itself (#991); its former records are run in apps/web/tests/app-setup-migration.spec.ts."
   },
   {
+   "suites": "migrate-web-routes/",
+   "reason": "The web and desktop route stores call migrate_from_web_route_inventory themselves (#991); their former records are run in apps/web/tests/app-route.spec.ts and apps/desktop/tests/routes.test.mjs."
+  },
+  {
    "suites": "pair-offsets/",
    "reason": "The canonical pair-offset document; the web's own schema-1 records are run through migrate-web-pair-offsets."
   },
@@ -161,7 +161,7 @@
   },
   {
    "suites": "route-inventory/",
-   "reason": "The canonical route inventory; the web's IndexedDB store needs WebCrypto origin keys, and desktop's store is run through migrate-web-routes. parsed-route-info is run through admit."
+   "reason": "The canonical route inventory: the web and desktop route stores call the model for it (#991). parsed-route-info is run through admit."
   },
   {
    "suites": "route-openconnect/openconnect-route-parts.json",

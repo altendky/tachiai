@@ -218,7 +218,7 @@ test.describe('desktop routes', () => {
           expect(await bridge(page, 'add', ' padded', configuration)).toBe('refused');
           expect(await bridge(page, 'add', 'Big', 'x'.repeat(8193))).toBe('refused');
           expect(await bridge(page, 'add', 'Other', 'not a route')).toEqual({ ok: false, category: 'FORMAT' });
-          expect(await bridge(page, 'remove', '../route-profiles.bin')).toBe('refused');
+          expect(await bridge(page, 'remove', '../route-inventory.bin')).toBe('refused');
           expect(await bridge(page, 'ready', 'elsewhere')).toBe('refused');
           expect(await bridge(page, 'settings', [{ id: (added as any).value[0].id, service: 'abema', routes: ['direct'] }])).toBe('refused');
         } else {
@@ -226,8 +226,8 @@ test.describe('desktop routes', () => {
           expect(listed).toEqual({ ok: true, value: [{ id: expect.any(String), name: 'Fixture', kind: 'http-connect', endpoint: '127.0.0.1:9', publicKey: null }] });
           expect(JSON.stringify(listed)).not.toContain(SECRET);
           const files = await readdir(userData);
-          expect(files).toContain('route-profiles.bin');
-          expect((await readFile(join(userData, 'route-profiles.bin'))).toString('latin1')).not.toContain(SECRET);
+          expect(files).toContain('route-inventory.bin');
+          expect((await readFile(join(userData, 'route-inventory.bin'))).toString('latin1')).not.toContain(SECRET);
           expect(await bridge(page, 'remove', listed.value[0].id)).toEqual({ ok: true, value: [] });
           // The browser store is not used at all.
           expect(await page.evaluate(async () => (await indexedDB.databases()).map(database => database.name))).not.toContain('tachiai-route-profiles');
@@ -375,7 +375,7 @@ test.describe('desktop routes', () => {
       const page = await ready(app);
       expect(await bridge(page, 'list')).toEqual({ ok: false, category: 'STORAGE' });
       expect(await bridge(page, 'add', 'Fixture', 'http://127.0.0.1:9')).toEqual({ ok: false, category: 'STORAGE' });
-      expect(existsSync(join(userData, 'route-profiles.bin'))).toBe(false);
+      expect(existsSync(join(userData, 'route-inventory.bin'))).toBe(false);
       await page.evaluate(() => { location.hash = 'routes'; });
       await expect(page.getByText('Saved routes unavailable.')).toBeVisible();
     } finally { await app.close(); }

@@ -1,0 +1,16 @@
+{
+  "function": "abema_readiness_config",
+  "description": "Android's readiness lifetimes (AbemaRenewalReadinessCoordinator defaults).",
+  "cases": [
+    {
+      "name": "android",
+      "input": {},
+      "expected": {
+        "lifetimeMs": 90000,
+        "cooldownMs": 60000,
+        "temporaryCooldownMs": 10000,
+        "capacity": 32
+      }
+    }
+  ]
+}

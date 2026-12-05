@@ -15,7 +15,7 @@ import { BEFORE_CORE, renderText } from './core-text';
 import type { RouteStartupStatus } from '../../../build/core/web/tachiai_core_web.js';
 import { desktopAppUpdates, type DesktopAppUpdates } from './app-updates-desktop';
 import { desktopAppRestart } from './app-recovery-desktop';
-import { ABEMA_ACCOUNT_HELP, abemaCompactStatus, abemaProgressMessage, abemaStatusMessage, desktopAbemaAccounts, type AbemaAccountView,
+import { abemaAccountHelp, abemaCompactStatus, desktopAbemaAccounts, type AbemaAccountView,
   type DesktopAbemaAccounts } from './app-abema-account-desktop';
 
 // One status line of Watch's startup walk (the route engine's
@@ -606,7 +606,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     actions.append(button('Routes · import / setup', () => { void navigate('routes'); })); container.append(actions);
   };
   // Fills the provider's account section (Android's AbemaAccountConnectionScreen).
-  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts) => {
+  const renderAbemaAccount = (container: HTMLElement, provider: AppProvider, bridge: DesktopAbemaAccounts, core: PickerCore) => {
     const observed = bridge.observe(provider.id);
     const state: AbemaAccountView = observed && observed !== 'failed' ? observed : { status: observed ? 'STORAGE_FAILED' : 'MISSING',
       progress: observed ? 'IDLE' : 'READING', busy: false, connected: false, saved: false, expired: false, canForget: false, canCancel: false,
@@ -623,7 +623,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     const reading = state.progress === 'READING';
     const idleActions = enabled && ready && !reading && !state.busy && !state.canCancel;
     const canForget = enabled && ready && state.progress !== 'FORGETTING';
-    const help = ABEMA_ACCOUNT_HELP + abemaStatusMessage(state.status) + '\n' + abemaProgressMessage(state.progress);
+    const help = abemaAccountHelp(core, state);
     const heading = node('div', undefined, 'section-heading');
     const helpAction = button('ⓘ', () => {
       openDialog('ABEMA account');
@@ -642,7 +642,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     ]);
     menu.querySelector('button')!.disabled = !(enabled && ready);
     heading.append(node('h2', 'ABEMA account'), helpAction, menu);
-    const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(state, ready), 'row-copy');
+    const row = node('div', undefined, 'settings-row'), status = node('span', abemaCompactStatus(core, state, ready), 'row-copy');
     status.setAttribute('role', 'status'); row.append(status);
     if (showPending) { const progress = node('span', undefined, 'account-progress'); progress.setAttribute('aria-hidden', 'true'); row.append(progress); }
     const main = button(showPending ? 'Cancel' : state.status === 'CONNECTED' ? 'Open account' : 'Connect by email', () => {
@@ -696,8 +696,9 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     }
     const account = section(serviceTitle(provider.service) + ' account', provider.service === 'twitch' ? TWITCH_ACCOUNT_HELP : 'Connect this provider for stream discovery and playback. Each provider instance keeps its own account. Approval happens on the provider’s own page; Tachiai never collects your password. Forget disconnects this provider while keeping configured streams, routes and other instances.');
     const accountState = accounts?.observe(provider);
-    if (provider.service === 'abema' && abemaAccounts) {
-      renderAbemaAccount(account.value, provider, abemaAccounts);
+    // The setup is read only once the core has loaded, so it is here.
+    if (provider.service === 'abema' && abemaAccounts && picker) {
+      renderAbemaAccount(account.value, provider, abemaAccounts, picker);
     } else if (accountState && accounts) {
       const status = node('p', accountState.status); status.setAttribute('role', 'status'); account.value.append(status);
       const actions = node('div', undefined, 'account-actions');

@@ -2,6 +2,7 @@ import type { CatalogResourceKey, PickerAssignmentEvent, PickerAssignments, Pick
   PickerSelectionFailure, PickerSlot, PickerStatus, StreamAvailability } from '../../../build/core/web/tachiai_core_web.js';
 import type { AppChoice, AppConfig, AppEpisodeChoice, AppProvider, AppResource, AppService, AppSide, AppStream } from './app-config';
 import { renderText } from './core-text';
+import type { AbemaAccountTextCore } from './app-abema-account-desktop';
 
 // The picker's rules come from the shared core (#991), as on Android
 // (PickerCore.kt): how a choice changes a feed, what a removed stream leaves,
@@ -14,7 +15,7 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // startup status, route Status line and pane notices of a starting viewer.
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
   'pickerLegacyTwitchLive' | 'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
-  'catalogDuration' | 'catalogDurationText'>;
+  'catalogDuration' | 'catalogDurationText'> & AbemaAccountTextCore;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
 
 let loading: Promise<PickerCore> | undefined;

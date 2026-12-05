@@ -1,0 +1,461 @@
+{
+  "function": "abema_readiness_evidence",
+  "description": "What a renewal has published, read without a clock (AbemaRenewalReadinessCoordinator.evidence).",
+  "cases": [
+    {
+      "name": "no memo",
+      "input": {
+        "memo": null,
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "absent",
+        "work": null
+      }
+    },
+    {
+      "name": "nothing matches",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 0,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": []
+      },
+      "expected": {
+        "completion": "absent",
+        "work": null
+      }
+    },
+    {
+      "name": "another instance",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 0,
+          "refusedClock": false
+        },
+        "instance": "b",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "absent",
+        "work": null
+      }
+    },
+    {
+      "name": "running",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 0,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "pending",
+        "work": null
+      }
+    },
+    {
+      "name": "claimed and running",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 1,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "pending",
+        "work": null
+      }
+    },
+    {
+      "name": "claimed ready",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2,
+              "terminal": "ready",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "ready",
+        "work": 1
+      }
+    },
+    {
+      "name": "unclaimed, invalidated",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": false,
+              "released": false,
+              "finishedMs": 2,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "pending",
+        "work": null
+      }
+    },
+    {
+      "name": "claimed, invalidated, not released",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": false,
+              "finishedMs": 2,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "pending",
+        "work": null
+      }
+    },
+    {
+      "name": "temporary failure",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2,
+              "terminal": "temporaryFailure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "temporaryFailure",
+        "work": 1
+      }
+    },
+    {
+      "name": "interaction required",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2,
+              "terminal": "interactionRequired",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "interactionRequired",
+        "work": 1
+      }
+    },
+    {
+      "name": "storage failure",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2,
+              "terminal": "storageFailure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "storageFailure",
+        "work": 1
+      }
+    },
+    {
+      "name": "failure",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": true,
+              "finishedMs": 2,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "failure",
+        "work": 1
+      }
+    },
+    {
+      "name": "unconfirmed cleanup, even while running",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": true,
+              "released": false,
+              "finishedMs": 2,
+              "terminal": "failure",
+              "cleanupRefused": true
+            }
+          ],
+          "lastMs": 3,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "cleanupUnconfirmed",
+        "work": 1
+      }
+    },
+    {
+      "name": "two matching",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": false,
+              "released": true,
+              "finishedMs": 1,
+              "terminal": "failure",
+              "cleanupRefused": false
+            },
+            {
+              "instance": "a",
+              "work": 2,
+              "beganMs": 2,
+              "deadlineMs": 90002,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1,
+          2
+        ]
+      },
+      "expected": {
+        "completion": "absent",
+        "work": null
+      }
+    },
+    {
+      "name": "one of two matching",
+      "input": {
+        "memo": {
+          "entries": [
+            {
+              "instance": "a",
+              "work": 1,
+              "beganMs": 0,
+              "deadlineMs": 90000,
+              "claimed": false,
+              "released": true,
+              "finishedMs": 1,
+              "terminal": "failure",
+              "cleanupRefused": false
+            },
+            {
+              "instance": "a",
+              "work": 2,
+              "beganMs": 2,
+              "deadlineMs": 90002,
+              "claimed": false,
+              "released": false,
+              "finishedMs": null,
+              "terminal": "failure",
+              "cleanupRefused": false
+            }
+          ],
+          "lastMs": 2,
+          "refusedClock": false
+        },
+        "instance": "a",
+        "matching": [
+          1
+        ]
+      },
+      "expected": {
+        "completion": "failure",
+        "work": 1
+      }
+    }
+  ]
+}

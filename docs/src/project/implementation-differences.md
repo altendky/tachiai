@@ -925,9 +925,14 @@ rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
 waits for its network constraint instead. Closing an Electron window is synchronous in main, so
-Android's unconfirmed-cleanup result, its clock-regression refusals and its
-closed-constant diagnostics are not ported; desktop logs nothing about a
-renewal. A renewed grant keeps the account connected and My List's access
+Android's unconfirmed-cleanup result, its readiness coordinator's memo
+(including its refusal of a monotonic clock that went backwards) and its
+closed-constant diagnostics are not ported; desktop logs nothing
+about a renewal. Desktop replays a remembered renewal result for the
+coordinator's cooldown from the shared core, and, as Android's session does
+(also from the core), stops using a saved grant whose wall clock reads
+before the latest time it was validated or accepted: a connected account
+then needs reconnection until the clock passes that time again. A renewed grant keeps the account connected and My List's access
 follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the

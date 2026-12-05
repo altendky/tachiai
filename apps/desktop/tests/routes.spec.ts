@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { childPids as children, executable } from './child-processes.mjs';
-import { APPROVAL_TEXT, approvalWindowBounds } from '../dist/abema-account-policy.js';
+import { approvalText, approvalWindowBounds } from '../dist/abema-account-policy.js';
+import { loadCore } from '../dist/core.js';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
@@ -475,7 +476,7 @@ test.describe('desktop routes', () => {
         const [bar, page] = window.contentView.children.map(view => view.getBounds());
         return { bar, page, content: window.getContentBounds() };
       });
-      const statuses = Object.entries(APPROVAL_TEXT).filter(([key]) => key !== 'title' && key !== 'return').map(([, text]) => text)
+      const statuses = Object.entries(approvalText(loadCore())).filter(([key]) => key !== 'title' && key !== 'return').map(([, text]) => text)
         .sort((a, b) => b.length - a.length);
       const whole = async (text: string) => {
         // Main may send its own status meanwhile; this one is shown again until it holds.

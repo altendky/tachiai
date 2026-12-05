@@ -910,8 +910,17 @@ Electron offers no way to refuse them without injecting script; Android
 answers the chooser with no file. The window's session uses the app session's route
 dispatcher rather than a per-window route, so ABEMA's routed hosts include the
 sign-in pages' (`auth.abema.tv` and `*.abema-tv.com`). Saved grants are
-encrypted with `safeStorage`, with the same keyring checks as saved routes,
-instead of Android Keystore AES-GCM. Desktop renews the saved grant as
+the shared model's ABEMA grant record
+([#991](https://github.com/altendky/tachiai/issues/991)), one file per
+instance (`model-abema-grants/<id>.bin`), encrypted with `safeStorage`, with
+the same keyring checks as saved routes, instead of Android Keystore AES-GCM.
+As on Android, a replacement goes through the model, which refuses an expired
+bearer, a clock set back before the saved grant's acceptance and a grant that
+disagrees with its decoded bearer, and numbers the next generation. The
+former schema-1 files migrate once, as saved routes do, keeping their
+generation; a former file the model cannot migrate stays untouched and the
+account reports a storage failure. Forget deletes the files where Android
+writes the record with no account; both read as no account. Desktop renews the saved grant as
 Android does ([#969](https://github.com/altendky/tachiai/issues/969)); its
 differences are recorded below. Android's **Finish
 connection** dialog is a fallback for a grant that reached the app process

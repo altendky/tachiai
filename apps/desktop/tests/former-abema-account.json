@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "instanceId": "0b5f9d0e-7a3c-4d5e-8f6a-1b2c3d4e5f60",
+  "userId": "user_1-A",
+  "bearer": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MTgwMDAwMzYwMCwiZGV2IjoiZGV2aWNlLTEifQ.c2lnbmF0dXJl",
+  "expiresAtMs": 1800003600000,
+  "acceptedAtMs": 1800000000000,
+  "generation": 2
+}

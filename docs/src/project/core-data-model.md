@@ -178,8 +178,8 @@ Notes:
   (`A/presentation/ProviderInstance.kt:11-14, 30`; `W/app-config.ts:30, 82`).
   A grant record for one service must not use the other service's reserved
   ID. The web Twitch store enforces this (`W/twitch-app-account-store.ts:4-5`);
-  the desktop ABEMA store does not (`D/abema-account-policy.ts:284-285`). The
-  shared rule applies it to both.
+  the desktop ABEMA store did not (`D/abema-account-policy.ts:284-285`) until
+  it kept the model's record, which applies the shared rule.
 - Stream IDs must be unique across the whole setup, not only within their
   provider. Both platforms already produce globally unique IDs (random UUIDs,
   or name-based UUIDs that include the instance ID), and sync uses the stream
@@ -725,7 +725,7 @@ drift is listed in the register (items 36–37).
 ### ABEMA grant
 
 One record per instance. Android: `A/provider/abema/account/AbemaAccountGrantStore.kt:66-92, 229-239`;
-desktop: `D/abema-account-store.ts:13-22`.
+desktop, which keeps this record since #991: `D/abema-account-store.ts`.
 
 ```json
 { "instance": "…", "account": null }
@@ -740,12 +740,13 @@ desktop: `D/abema-account-store.ts:13-22`.
 | `generation` | integer ≥ 1 | previous + 1 on every replacement |
 
 - `account: null` is a forgotten or never-connected record. Android writes it
-  with a pending-forget marker; desktop deletes the file. The shared rule is
-  Android's.
+  with a pending-forget marker; desktop deletes the file, which reads as the
+  same record. The shared rule is Android's.
 - `AbemaGrantRecord::replace(new, now, previous)` requires `new.expiresAtMs > now`,
   `now >= previous.acceptedAtMs` (clock rollback guard) and generation
   `previous + 1` (`A/provider/abema/account/AbemaAccountGrantStore.kt:93-129`).
-  Desktop has no rollback guard in its store (`D/abema-account-store.ts:68-90`).
+  Desktop's former store had no rollback guard; it now replaces through the
+  model and refuses as Android does.
 - A successor (renewal) must have the same user, a later expiry and
   generation `+1` (`:133-142`).
 - **Bearer decoding** (`A/provider/abema/account/AbemaAccountAuthorization.kt:106-116`,
@@ -1031,7 +1032,7 @@ process runs its own:
 | `userData/route-profiles.bin` | 1 | `migrate_from_web_route_inventory` | Implemented: same plaintext as the web (formerly `D/route-store.ts:25-43`, 5d32f8d); the document goes to `userData/route-inventory.bin`, which is read back before the former file is deleted |
 | `userData/pair-offsets.bin` | 1 | `migrate_from_web_pair_offsets` | Implemented: the document goes to `userData/model-pair-offsets.bin`, which is read back before the former file is deleted. Same plaintext and key fallback as the web |
 | `userData/replay-positions.bin` | 1 | `migrate_from_web_replay_positions` | Implemented: the document goes to `userData/model-replay-positions.bin`, read back before the former file is deleted. Same plaintext as the web; one the model refuses reads as empty and the next save replaces it |
-| `userData/abema-accounts/<id>.bin` | 1 | `migrate_from_desktop_abema_grant` | `D/abema-account-store.ts:13-22`; `acceptedAtMs` keeps its value |
+| `userData/abema-accounts/<id>.bin` | 1 | `migrate_from_desktop_abema_grant` | Implemented: formerly `D/abema-account-store.ts:13-22` (0d74367); `acceptedAtMs` and the generation keep their values. The record goes to `userData/model-abema-grants/<id>.bin`, read back before the former file is deleted; a former file the model refuses stays untouched and the account reports a storage failure. Forget deletes the former file, then the record |
 | `userData/twitch-accounts/<id>.bin` (PR #987, if merged) | 1 | `migrate_from_web_twitch_grant` | Same record as the web store |
 
 Desktop writes stay temp-file-then-rename with mode 0600 and refuse to write
@@ -1266,7 +1267,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 9 | Stale A/B choices | W keeps; A empties | A |
 | 10 | First run | W seeds six streams and an A/B pair; A none | A |
 | 11 | Stream ID uniqueness | W per provider; A per list; sync global | Global (**Q7**) |
-| 12 | Reserved IDs in grant stores | W Twitch refuses `…0001`; D ABEMA accepts `…0002` | Both refuse the other service's ID |
+| 12 | Reserved IDs in grant stores | W Twitch refuses `…0001`; D ABEMA accepted `…0002` until it kept the model's record | Both refuse the other service's ID |
 | 13 | Empty registry | A uncommitted defaults; W defaults with seeds | A |
 | 14 | Link trimming | A ABEMA ASCII space; A Twitch Unicode; W JavaScript `trim` | Unicode white space, both parsers (**Q2**) |
 | 15 | Link scheme case | A ABEMA insensitive; A Twitch sensitive; W local insensitive; W connected sensitive | Any case, both parsers (**Q2**) |

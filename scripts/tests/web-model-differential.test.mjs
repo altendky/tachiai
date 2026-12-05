@@ -20,8 +20,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire, register } from 'node:module';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,9 +32,9 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, quality, routes, pairOffset, twitchStore, twitchAccount, abemaPolicy, abemaStore] = await Promise.all([
+const [links, quality, routes, pairOffset, twitchStore, twitchAccount, abemaPolicy] = await Promise.all([
   web('app-public-links'), web('quality'), web('app-route-profile'), web('pair-offset'), web('twitch-app-account-store'),
-  web('twitch-app-account'), desktop('abema-account-policy'), desktop('abema-account-store')]);
+  web('twitch-app-account'), desktop('abema-account-policy')]);
 const picker = await web('app-picker');
 // The web's Twitch account and picker take their rules from the shared core
 // (#991); under Node they are given the core's Node module instead of
@@ -86,14 +85,6 @@ const sideOf = slot => (slot === 'a' ? 'A' : 'B');
 // only VIDEO is a replay. Android's (and the model's) makes BROADCAST one too.
 const webFeed = feed => ({ instanceId: feed.instance, providerId: feed.provider, resourceKind: feed.resource.kind, identity: feed.resource.identity,
   intent: upper(feed.resource.intent), kind: feed.resource.intent.kind === 'video' ? 'REPLAY' : 'LIVE' });
-
-// Desktop main-process stores over a temporary directory and an identity
-// "encryption", so their own decode paths read the vector's plaintext.
-const plainEncryption = { available: async () => true, encrypt: async value => Buffer.from(value, 'utf8'), decrypt: async value => value.toString('utf8') };
-function withDirectory(work) {
-  const directory = mkdtempSync(join(tmpdir(), 'tachiai-model-differential-'));
-  return Promise.resolve().then(() => work(directory)).finally(() => rmSync(directory, { recursive: true, force: true }));
-}
 
 // A Twitch account controller over an in-memory store and a fake fetch that
 // answers each OAuth path from `responses`, at a fixed wall clock.
@@ -296,18 +287,6 @@ const adapters = {
       catch (error) { return error instanceof abemaPolicy.AbemaAccountError && error.category === 'EXPIRED' ? 'expired' : REFUSED; }
     },
     expected: expected => 'error' in expected ? (expected.error.kind === 'expired' ? 'expired' : REFUSED) : expected.ok,
-  },
-  migrate_from_desktop_abema_grant: {
-    legacy: async ({ plain, instance }) => withDirectory(async directory => {
-      mkdirSync(join(directory, 'abema-accounts'));
-      writeFileSync(join(directory, 'abema-accounts', `${instance}.bin`), bytes(plain));
-      try {
-        const stored = await new abemaStore.AbemaAccountStore(directory, plainEncryption).read(instance);
-        return stored ? { expiresAtMs: stored.expiresAtMs, acceptedAtMs: stored.acceptedAtMs, generation: stored.generation } : REFUSED;
-      } catch { return REFUSED; }
-    }),
-    expected: expected => { const value = ok(expected); return value === REFUSED || !value.connected ? REFUSED :
-      { expiresAtMs: value.expiresAtMs, acceptedAtMs: value.acceptedAtMs, generation: value.generation }; },
   },
 };
 

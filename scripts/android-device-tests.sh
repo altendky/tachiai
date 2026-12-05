@@ -17,11 +17,16 @@ READY_TIMEOUT_S=180
 ATTEMPTS=4
 
 # Whether the device answers, has finished booting and its package manager
-# serves requests.
+# serves requests; otherwise names the check that failed. (The emulator runs
+# with -no-boot-anim, so the boot animation's service never reports.)
+not_ready=''
 ready_once() {
-  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
-    [ "$(adb shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" = stopped ] &&
-    adb shell cmd package path android 2>/dev/null | grep -q '^package:'
+  if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]; then
+    not_ready='sys.boot_completed is not 1'; return 1
+  fi
+  if ! adb shell cmd package path android 2>/dev/null | grep -q '^package:'; then
+    not_ready='the package manager does not answer'; return 1
+  fi
 }
 
 # Waits until the device is ready on three checks a second apart, so a
@@ -30,7 +35,7 @@ wait_ready() {
   local deadline=$((SECONDS + READY_TIMEOUT_S)) streak=0
   while [ "$streak" -lt 3 ]; do
     if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "Device not ready after ${READY_TIMEOUT_S}s." >&2
+      echo "Device not ready after ${READY_TIMEOUT_S}s: $not_ready." >&2
       return 1
     fi
     timeout 10 adb wait-for-device >/dev/null 2>&1 || true

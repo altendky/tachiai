@@ -83,7 +83,7 @@ const until = async (check, ms = 10000) => { const end = Date.now() + ms; while 
 function managed(session, saved, options = {}) {
   const state = { saved };
   const manager = new RouteManager(session, options.paths ?? paths, async () => ({ ok: true, value: state.saved.map(entry => ({ ...entry })) }),
-    core, ROUTE_FIXTURE_HOSTS, '<-loopback>');
+    options.core ?? core, ROUTE_FIXTURE_HOSTS, '<-loopback>');
   return { manager, state };
 }
 const saved = (id, name, port, kind = 'http-connect') => ({ id, name, kind, configuration: kind === 'http-connect' ? `http://route_user:PRIVATE_route_pass@127.0.0.1:${port}` : 'x' });
@@ -547,6 +547,53 @@ test('a stopped route is reported stopping until its sidecar exits', { skip: !bu
   }
 });
 
+// A route whose sidecar has not stopped within the core's cleanup timeout
+// leaves route cleanup unconfirmed (Android's ROUTE_CLEANUP_UNCONFIRMED), and
+// pages hear it. It stays unconfirmed once the sidecar exits; only a restart
+// clears it.
+test('a route stop that outlasts the cleanup timeout stays unconfirmed', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const route = await upstream(), other = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const quick = new Proxy(core, { get: (target, key) => key === 'cleanupRecoveryPolicy' ? () => ({ timeoutMs: 200 }) : target[key] });
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port), saved(OTHER, 'Tokyo 2', other.port)], { core: quick });
+  // The next sidecar stop waits until the test lets it finish.
+  const stop = RouteProcess.prototype.stop;
+  let hold = false, release;
+  RouteProcess.prototype.stop = function () {
+    if (!hold) return stop.call(this);
+    hold = false;
+    return new Promise(resolve => { release = () => stop.call(this).then(resolve); });
+  };
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [ROUTE, OTHER] }]);
+    await manager.startup('7/w', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    const { log, sink, event } = viewer(manager);
+    const run = manager.play('7/', '7/w', [{ feed: 0, instanceId: TWITCH, service: 'twitch' }], sink);
+    event(run, { kind: 'feedReady', feed: 0 });
+    assert.equal(await manager.ready('twitch'), true);
+    let heard = 0;
+    manager.subscribe(() => { if (manager.routeCleanupUnconfirmed()) heard++; });
+    hold = true;
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [OTHER] }]);
+    await until(() => log.effects.some(effect => effect.kind === 'retireFeeds'));
+    event(run, { kind: 'feedsRetired', switch: log.effects.find(effect => effect.kind === 'retireFeeds').switch, confirmed: true });
+    await until(() => manager.routeCleanupUnconfirmed());
+    assert.ok(heard > 0);
+    assert.equal(manager.routesStopping(), true);
+    // A late exit is not a receipt.
+    release(); release = undefined;
+    await until(() => !manager.routesStopping());
+    assert.equal(manager.routeCleanupUnconfirmed(), true);
+    manager.stopPlayback('7/', run);
+  } finally {
+    RouteProcess.prototype.stop = stop;
+    release?.();
+    await manager.stopAll();
+    route.close(); other.close();
+  }
+});
+
 // A playback route whose sidecar died and was started again by a walk is
 // still playback's: its stop holds Watch back.
 test('a playback route started again after its sidecar died still holds Watch back while it stops', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
@@ -651,6 +698,46 @@ test('a sidecar still stopping keeps the manager active', { skip: !built && 'npm
     release?.();
     await manager.stopAll();
     dead.close(); route.close();
+  }
+});
+
+// The cleanup timeout runs from the stop itself: a playback route stopped
+// while its sidecar is still starting (here slower than the timeout) waits
+// for that start first, and the wait does not count against the timeout.
+test('a route stop waiting for its sidecar to start does not count against the cleanup timeout', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const route = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const quick = new Proxy(core, { get: (target, key) => key === 'cleanupRecoveryPolicy' ? () => ({ timeoutMs: 200 }) : target[key] });
+  const { manager } = managed(session, [saved(ROUTE, 'Tokyo 1', route.port)], { core: quick });
+  const start = RouteProcess.start;
+  RouteProcess.start = async function (...args) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    return start.apply(this, args);
+  };
+  try {
+    await manager.open();
+    // No instance walks the route; the saved routes are read.
+    await manager.settings([]);
+    // The engine's StartRoute and StopRoute for the route, called directly
+    // while its sidecar is still starting.
+    const key = manager.saved.get(ROUTE).key;
+    manager.startRoute(key);
+    const transport = manager.transports.get(key);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(transport.state, 'starting');
+    let stopped = false;
+    manager.subscribe(() => { stopped ||= manager.routesStopping(); });
+    manager.stopRoute(key);
+    await until(() => stopped && !manager.routesStopping());
+    // The start, already running, stops its own sidecar once it finds the
+    // route released.
+    assert.equal(await transport.started, false);
+    await until(() => children('route-sidecar').length === 0);
+    assert.equal(manager.routeCleanupUnconfirmed(), false);
+  } finally {
+    RouteProcess.start = start;
+    await manager.stopAll();
+    route.close();
   }
 });
 

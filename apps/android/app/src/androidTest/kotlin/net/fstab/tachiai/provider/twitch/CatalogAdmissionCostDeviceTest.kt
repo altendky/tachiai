@@ -31,8 +31,9 @@ class CatalogAdmissionCostDeviceTest {
             check(instance.setup.routes.isNotEmpty() && instance.setup.routes.all {
                 it.mode == SourceRouteMode.SYSTEM && it.connectionId == null
             })
-            val store = TwitchCatalogGrantStore(AndroidPrivateSecretStore.twitchCatalogInstance(context, instance.id),
-                instance.id, File(context.noBackupFilesDir, "twitch-catalog-${instance.id}.lock"))
+            val store = TwitchCatalogGrantStore(AndroidPrivateSecretStore.modelTwitchGrant(context, instance.id),
+                instance.id, File(context.noBackupFilesDir, "twitch-catalog-${instance.id}.lock"),
+                legacy = AndroidPrivateSecretStore.twitchCatalogInstance(context, instance.id))
             val grant = checkNotNull(store.read())
             check(store.isStoredCurrent(grant))
             val original = captureTwitchCatalogRouteOwner(instance.id, ::instances, profiles::snapshot)

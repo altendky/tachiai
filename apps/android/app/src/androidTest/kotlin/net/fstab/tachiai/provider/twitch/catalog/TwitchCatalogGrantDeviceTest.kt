@@ -6,7 +6,7 @@ import java.security.KeyStore
 import java.util.UUID
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
-import net.fstab.tachiai.platform.storage.twitchCatalogInstanceBindingName
+import net.fstab.tachiai.platform.storage.modelTwitchGrantBindingName
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
 import net.fstab.tachiai.provider.twitch.SMART_TV_TWITCH_CLIENT_ID
 import org.json.JSONArray
@@ -46,10 +46,10 @@ class TwitchCatalogGrantDeviceTest {
     @Test fun failedEncryptedClearPersistsIntentAndLocalRetryNeedsNoProviderOrRoute() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val id = UUID.randomUUID().toString()
-        val binding = twitchCatalogInstanceBindingName(id)
+        val binding = modelTwitchGrantBindingName(id)
         val lock = File(context.noBackupFilesDir, "twitch-catalog-$id.lock")
         val marker = File(context.noBackupFilesDir, "${lock.name}.forget-pending")
-        val actual = AndroidPrivateSecretStore.twitchCatalogInstance(context, id)
+        val actual = AndroidPrivateSecretStore.modelTwitchGrant(context, id)
         var failWrite = false
         val failing = object : PrivateSecretStore {
             override fun read() = actual.read()

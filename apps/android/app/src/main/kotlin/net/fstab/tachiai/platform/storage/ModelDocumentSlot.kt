@@ -1,5 +1,7 @@
 package net.fstab.tachiai.platform.storage
 
+import net.fstab.tachiai.model.DocumentException
+
 // One shared-model document in its own encrypted slot, replacing a legacy
 // binary record once (#991, core-data-model.md "Migration"). Callers hold the
 // owning store's lock for every call here, in every process that opens the
@@ -13,7 +15,10 @@ package net.fstab.tachiai.platform.storage
 // | present  | absent | Normal operation                                              |
 //
 // A legacy record that cannot be migrated is left untouched and the read
-// fails; nothing is reset. The legacy format is not written again.
+// fails; nothing is reset. The legacy format is not written again. Only a
+// document the model refuses is invalid: a failure to read or decrypt the
+// document propagates and changes nothing, so a transient failure can never
+// replace a newer document with the legacy record.
 internal class ModelDocumentSlot<T>(
     private val current: PrivateSecretStore,
     private val legacy: PrivateSecretStore?,
@@ -39,7 +44,8 @@ internal class ModelDocumentSlot<T>(
         if (!sealed.absent) {
             if (legacy == null || legacy.readSealed().absent) return Sealed(sealed, null, sealed.revision)
             // An interrupted migration: keep a valid document, retry from the legacy record otherwise.
-            val stored = runCatching { parse(checkNotNull(sealed.open())) }
+            val plaintext = checkNotNull(sealed.open())
+            val stored = try { Result.success(parse(plaintext)) } catch (error: DocumentException) { Result.failure(error) }
             if (stored.isSuccess) {
                 legacy.delete()
                 return Sealed(null, stored.getOrThrow(), sealed.revision)
@@ -54,6 +60,11 @@ internal class ModelDocumentSlot<T>(
 
     fun write(value: T) = current.write(encode(value))
 
+    // After writing a document that supersedes every earlier record (Forget,
+    // instance removal), whether or not anything was read first: no later read
+    // may come to finish the migration, so the legacy record goes now.
+    fun deleteLegacy() { legacy?.delete() }
+
     private fun migrateLegacy(): T? {
         val plaintext = legacy?.read() ?: return null
         val migrated = migrate(plaintext)
@@ -61,11 +72,11 @@ internal class ModelDocumentSlot<T>(
         try {
             current.write(bytes)
             val stored = checkNotNull(current.read())
-            check(stored.contentEquals(bytes) && same(parse(stored), migrated))
+            try { check(stored.contentEquals(bytes) && same(parse(stored), migrated)) } finally { stored.fill(0) }
         } catch (error: Exception) {
             runCatching(current::delete)
             throw error
-        }
+        } finally { bytes.fill(0) }
         legacy.delete()
         return migrated
     }

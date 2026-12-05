@@ -29,11 +29,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import net.fstab.tachiai.MainActivity
+import net.fstab.tachiai.model.abemaGrantToStorageBytes
+import net.fstab.tachiai.model.migrateFromAndroidAbemaGrant
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
 import net.fstab.tachiai.platform.storage.MODEL_DOCUMENT_LIMIT
-import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateAuthorizationSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -203,9 +204,11 @@ class AbemaAccountProfileObservationDeviceTest {
                 val readOnly = object : AbemaAccountStorage {
                     override fun read(): ByteArray? {
                         stable()
-                        val file = File(directory, "abema-account-$instanceId.enc")
+                        // The shared-model record (#991); a legacy record the app
+                        // has not migrated yet is not read here.
+                        val file = File(directory, "model-abema-grant-$instanceId.enc")
                         if (!file.exists()) { check(!Files.isSymbolicLink(file.toPath())); return null }
-                        check(regular(file) && file.length() in 1..(PRIVATE_SECRET_LIMIT + 29).toLong())
+                        check(regular(file) && file.length() in 1..(MODEL_DOCUMENT_LIMIT + 29).toLong())
                         return raw.read().also { stable() }
                     }
                     override fun forgetPending(): Boolean { stable(); return raw.forgetPending() }
@@ -595,13 +598,14 @@ class AbemaAccountProfileAdmissionDeviceTest {
     @Test fun revokedRevisionRefusesBeforeASecondProtectedRead() {
         val instance = java.util.UUID.randomUUID().toString()
         val value = record()
-        val bytes = ByteArrayOutputStream().also { buffer ->
+        val legacy = ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { out ->
                 out.writeInt(1); out.writeUTF(instance); out.writeBoolean(true)
                 out.writeUTF(value.grant.userId); out.writeUTF(value.grant.bearer)
                 out.writeLong(value.grant.expiresAtMs); out.writeLong(value.acceptedWallMs); out.writeLong(value.generation)
             }
         }.toByteArray()
+        val bytes = abemaGrantToStorageBytes(migrateFromAndroidAbemaGrant(legacy, instance)).also { legacy.fill(0) }
         var reads = 0
         var writes = 0
         val storage = object : AbemaAccountStorage {

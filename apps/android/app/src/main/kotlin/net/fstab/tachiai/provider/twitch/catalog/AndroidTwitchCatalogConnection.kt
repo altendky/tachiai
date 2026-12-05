@@ -330,6 +330,7 @@ internal class OwnedTwitchCatalogTransport(
     override fun poll(deviceCode: String) = exchange { it.poll(deviceCode) }
     override fun validate(accessToken: String) = exchange { it.validate(accessToken) }
     override fun refresh(refreshToken: String) = exchange { it.refresh(refreshToken) }
+    override fun revoke(accessToken: String) = exchange { it.revoke(accessToken) }
 
     private fun exchange(request: (TwitchCatalogTransport) -> DeviceAuthResponse): DeviceAuthResponse {
         val preparing = RoutePreparation(diagnostics)
@@ -358,7 +359,8 @@ internal class OwnedTwitchCatalogTransport(
             val ownedRoute = route
             transport = createTransport({ url ->
                 check(url.toExternalForm() in setOf("https://id.twitch.tv/oauth2/device",
-                    "https://id.twitch.tv/oauth2/token", "https://id.twitch.tv/oauth2/validate"))
+                    "https://id.twitch.tv/oauth2/token", "https://id.twitch.tv/oauth2/validate",
+                    "https://id.twitch.tv/oauth2/revoke"))
                 if (!allowed()) throw DeviceRequestPaused()
                 ownedRoute.open(url)
             }, ::allowed)

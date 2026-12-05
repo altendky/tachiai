@@ -7,14 +7,18 @@
 //! - states `ready`, `refreshing`, `reconnect` and `cleared`; only `ready`
 //!   holds a credential pair;
 //! - the refresh marker (`refreshing`) holds no usable credentials, so the
-//!   single-use refresh token is durably gone before its request;
+//!   single-use refresh token is durably gone before its request; it keeps the
+//!   old access token only as `retiringAccessToken`, so Reconnect or Forget
+//!   after a lost or rejected refresh can revoke it; a successful refresh
+//!   drops it without a revocation;
 //! - the generation (a UUID) changes when the pair changes: connect, refresh,
 //!   reconnect marker and forget. The core has no randomness, so callers pass
 //!   each new generation;
 //! - Forget writes `cleared`; the record is never deleted, so a stale
 //!   writer's compare-and-set on `(generation, state)` fails;
 //! - `retiringAccessToken` keeps a replaced access token only until its revoke
-//!   attempt (decision Q4), never for requests;
+//!   attempt (decision Q4), never for requests. There is one: a transition
+//!   that ends a pair replaces a token still awaiting its attempt;
 //! - a record bound to another client decodes as a client mismatch without
 //!   reading anything else.
 
@@ -752,7 +756,9 @@ impl TwitchGrantRecord {
 
     /// The refresh marker, written before the single-use refresh request: the
     /// same generation and no credentials. The caller keeps the pair it read
-    /// from the ready record in memory for the request.
+    /// from the ready record in memory for the request. The old access token
+    /// is kept for revocation by Reconnect or Forget if the refresh is lost or
+    /// rejected (decision Q4); completing the refresh drops it.
     pub fn begin_refresh(&self) -> Result<Self, TwitchGrantError> {
         let bound = self.bound()?;
         if self.ready().is_none() {
@@ -762,7 +768,24 @@ impl TwitchGrantRecord {
             generation: bound.generation.clone(),
             state: TwitchGrantState::Refreshing,
             ready: None,
-            retiring_access_token: bound.retiring_access_token.clone(),
+            retiring_access_token: self.retiring_after(),
+        }))
+    }
+
+    /// A reconnect marker with the same generation in place of a ready pair
+    /// that was written but could not be kept (its owner was superseded or its
+    /// clock moved past it). Its access token is kept for revocation
+    /// (decision Q4).
+    pub fn abandoned(&self) -> Result<Self, TwitchGrantError> {
+        let bound = self.bound()?;
+        if self.ready().is_none() {
+            return Err(TwitchGrantError::State);
+        }
+        Ok(self.with(Bound {
+            generation: bound.generation.clone(),
+            state: TwitchGrantState::Reconnect,
+            ready: None,
+            retiring_access_token: self.retiring_after(),
         }))
     }
 
@@ -845,6 +868,8 @@ impl TwitchGrantRecord {
     }
 
     /// Completes a refresh from the refresh marker, with a new generation.
+    /// The old access token the marker kept is dropped without a revocation:
+    /// decision Q4 revokes on Reconnect and Forget, not after a refresh.
     pub fn complete_refresh(
         &self,
         token: &TwitchTokenGrant,
@@ -868,6 +893,7 @@ impl TwitchGrantRecord {
             saved_at_ms,
             provider_expires_at_ms,
         )
+        .map(|ready| ready.retired())
     }
 
     /// Tightens the provider bound after a validation stated a lifetime:
@@ -906,6 +932,16 @@ impl TwitchGrantRecord {
                 ..bound.clone()
             }),
             Body::OtherClient { .. } => self.clone(),
+        }
+    }
+
+    /// The record after the revoke attempt for `token`, when it is still the
+    /// retiring access token; otherwise unchanged (another transition has
+    /// replaced it, and the replacement awaits its own attempt).
+    pub fn retired_token(&self, token: &Secret) -> Self {
+        match self.retiring_access_token() {
+            Some(retiring) if retiring == token => self.retired(),
+            _ => self.clone(),
         }
     }
 
@@ -1138,12 +1174,22 @@ pub fn twitch_grant_forget(
     Ok(Arc::new(grant.forgotten(&generation)?))
 }
 
-/// The refresh marker for a ready grant (same generation, no credentials).
+/// The refresh marker for a ready grant (same generation, no credentials); the
+/// old access token awaits revocation by Reconnect or Forget.
 #[export]
 pub fn twitch_grant_begin_refresh(
     grant: &TwitchGrantRecord,
 ) -> Result<Arc<TwitchGrantRecord>, TwitchGrantError> {
     grant.begin_refresh().map(Arc::new)
+}
+
+/// A reconnect marker with the same generation in place of a ready pair that
+/// could not be kept; its access token awaits revocation.
+#[export]
+pub fn twitch_grant_abandon(
+    grant: &TwitchGrantRecord,
+) -> Result<Arc<TwitchGrantRecord>, TwitchGrantError> {
+    grant.abandoned().map(Arc::new)
 }
 
 /// The ready record completing a connection from its reconnect marker.
@@ -1195,6 +1241,16 @@ pub fn twitch_grant_tighten(
 #[export]
 pub fn twitch_grant_retired(grant: &TwitchGrantRecord) -> Arc<TwitchGrantRecord> {
     Arc::new(grant.retired())
+}
+
+/// The record without its retiring access token when that is still `token`,
+/// after its revoke attempt; otherwise unchanged.
+#[export]
+pub fn twitch_grant_retired_token(
+    grant: &TwitchGrantRecord,
+    token: String,
+) -> Arc<TwitchGrantRecord> {
+    Arc::new(grant.retired_token(&Secret::from_string(token)))
 }
 
 /// The ready access token, for the `Authorization` header of Twitch requests.

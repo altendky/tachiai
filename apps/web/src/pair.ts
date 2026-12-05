@@ -311,6 +311,8 @@ export class PairFixture {
     if (request !== undefined && !validRequest(request, kind)) return 'invalid';
     if (request === undefined) delete this.overrides[side][kind];
     else this.overrides[side][kind] = copyRequest(request);
+    // As Android's, a new choice replaces the panel's message.
+    if (this.qualityMessage !== 'read-failed') this.qualityMessage = undefined;
     this.applyQuality(); this.publish(); return this.qualityApplication[side] ?? 'unavailable';
   }
 

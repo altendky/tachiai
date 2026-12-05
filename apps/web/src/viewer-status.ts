@@ -79,7 +79,9 @@ export function qualityDetails(core: QualityDetailsCore, feed: Observation): str
   const offered = [...quality.video.options, ...quality.audio.options];
   const text = renderText(core.qualityDetailsText(core.qualityDetails({
     video: formats.video ? coreTrack(formats.video) : null, audio: formats.audio ? coreTrack(formats.audio) : null,
-    bandwidth: estimate === undefined ? { kind: 'unavailable' } : { kind: 'estimate', estimateBps: estimate },
+    // Android's form: an initial estimate until a download is measured.
+    bandwidth: estimate === undefined ? { kind: 'unavailable' } : quality.bandwidthSample ?
+      { kind: 'sampled', estimateBps: estimate, sample: quality.bandwidthSample } : { kind: 'initial', estimateBps: estimate },
     available: offered.map(track => ({ track: coreTrack(track), supported: true, selected: false })),
     availableCount: offered.length + quality.video.omitted + quality.audio.omitted,
     controls: kinds.filter(manual).map(kind => coreControl(kind, quality[kind])),

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
-import type { TimingCore } from '../src/player';
-import { ViewerStatusNotices, adjustmentText, playStatus, pauseStatus, statusDetails, timingStatus } from '../src/viewer-status';
+import type { Observation, TimingCore } from '../src/player';
+import { ViewerStatusNotices, adjustmentText, playStatus, pauseStatus, qualityDetails, statusDetails, timingStatus } from '../src/viewer-status';
 
 const core: TimingCore = createRequire(import.meta.url)('../../../build/core/node/tachiai_core_web.js');
 
@@ -169,7 +169,8 @@ test('Status is plain text with the play status, adjustment and per-feed quality
   await page.getByRole('menuitem', { name: 'Playback status', exact: true }).click();
   const text = (await page.locator('#observations').textContent())!;
   expect(text.split('\n').slice(0, 2)).toEqual(['Play requested; no synchronization lock.', 'Requested A relative to B: 0.0 s (not measured).']);
-  expect(text).toMatch(/\nA quality:\nVideo: .+; audio: .+\nBandwidth estimate: .+\.\nAvailable tracks: /);
+  // Android's bandwidth form: the playing feed has measured its downloads.
+  expect(text).toMatch(/\nA quality:\nVideo: .+; audio: .+\nBandwidth estimate: \d+ kb\/s \(samples observed\)\.\nLast sample: \d+ bytes in \d+ ms\.\nAvailable tracks: /);
   expect(text).toContain('\nB quality:\n');
   // The fixture page has no routes, so there are no route lines.
   expect(text).not.toContain('route:');
@@ -248,4 +249,15 @@ test('status text and notices follow Android\'s words and rules', () => {
   notices.hold('Now using Tokyo 2', 100);
   expect(notices.observe('Paused.', [['A', true], ['B', true]], 2000)).toBe('Now using Tokyo 2\nB ready');
   expect(notices.observe('Play requested; no synchronization lock.', [['A', true], ['B', true]], 3200)).toBe('Play requested; no synchronization lock.');
+});
+
+test('the Status bandwidth line takes Android\'s form', () => {
+  const control = { requested: null, outcome: 'AUTO' as const, options: [], omitted: 0 };
+  const feed = (quality: Partial<Observation['quality']>) => ({ playheadFormats: { basis: 'last-sdk-buffered-playhead' },
+    quality: { video: control, audio: control, ...quality } }) as unknown as Observation;
+  const line = (quality: Partial<Observation['quality']>) => qualityDetails(core, feed(quality)).split('\n').filter(text => /^(Bandwidth|Last sample)/.test(text));
+  expect(line({})).toEqual(['Bandwidth estimate: unavailable.']);
+  expect(line({ bandwidthEstimateBps: 1_234_567 })).toEqual(['Bandwidth estimate: 1234 kb/s (initial/reset).']);
+  expect(line({ bandwidthEstimateBps: 1_234_567, bandwidthSample: { elapsedMs: 250, bytes: 64_000 } }))
+    .toEqual(['Bandwidth estimate: 1234 kb/s (samples observed).', 'Last sample: 64000 bytes in 250 ms.']);
 });

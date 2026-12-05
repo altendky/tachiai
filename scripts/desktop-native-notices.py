@@ -191,6 +191,10 @@ def main() -> None:
     lines += [f"| {archive} | {url} | `{digest}` |" for archive, url, digest in upstream_archives()]
     lines += [
         "",
+        "GitHub generates the `codeload.github.com` archives from the named commit",
+        "and does not guarantee their bytes stay identical, so one may stop matching",
+        "its SHA-256; the source is that commit of the project's repository.",
+        "",
         SOURCE_SENTENCE,
         "There, `scripts/build-desktop-natives.sh` is the build recipe;",
         "`apps/android/openconnect-fixture/` holds the OpenConnect patches",

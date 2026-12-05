@@ -594,6 +594,41 @@ test('a route stop that outlasts the cleanup timeout stays unconfirmed', { skip:
   }
 });
 
+// A route only a walk used is not playback's: its stop does not hold Watch
+// back, as on Android, and another route's start does not wait for it.
+test('a route a walk passed over stops without holding Watch or the next route back', { skip: !built && 'npm run build:sidecar first', timeout: 60000 }, async () => {
+  const dead = await upstream(502), route = await upstream();
+  const session = { setProxy: async () => {}, closeAllConnections: async () => {} };
+  const { manager } = managed(session, [saved(DEAD, 'Tokyo 1', dead.port), saved(ROUTE, 'Tokyo 2', route.port)]);
+  // The first sidecar stop (the refused route's) waits until the test lets it finish.
+  const stop = RouteProcess.prototype.stop;
+  let held = false, release;
+  RouteProcess.prototype.stop = function () {
+    if (held) return stop.call(this);
+    held = true;
+    return new Promise(resolve => { release = () => stop.call(this).then(resolve); });
+  };
+  try {
+    await manager.open();
+    await manager.settings([{ id: TWITCH, service: 'twitch', routes: [DEAD, ROUTE] }]);
+    let stopping = false;
+    manager.subscribe(() => { stopping ||= manager.routesStopping(); });
+    const scopes = await manager.startup('7/watch', [{ instanceId: TWITCH, service: 'twitch' }], () => {}, new AbortController().signal);
+    assert.equal(scopes.length, 1);
+    assert.equal(await manager.ready('twitch'), true);
+    assert.ok(release, 'the refused route is still stopping');
+    assert.equal(stopping, false);
+    assert.equal(manager.routesStopping(), false);
+    release(); release = undefined;
+    await until(() => children('route-sidecar').length === 1);
+  } finally {
+    RouteProcess.prototype.stop = stop;
+    release?.();
+    await manager.stopAll();
+    dead.close(); route.close();
+  }
+});
+
 // A page's provider read that failed gets its request's network error as
 // transport evidence (D6), never its URL. Route-unavailability evidence walks
 // on from the instance's next route, as Android's walk does; after the last

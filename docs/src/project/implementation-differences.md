@@ -632,22 +632,28 @@ mechanisms are each platform's own.
   an attempt uses it, and is keyed by its configuration, so one saved route
   that both providers use runs once; its sidecar admits both providers'
   hosts, and the dispatcher sends it only those of the providers it
-  carries. A released route's sidecar stops on main's serial queue; until
-  it has exited, main reports the route still stopping and the picker keeps
-  Watch unavailable with Android's "The previous route is still stopping.
-  Please wait." Android gates on its own route sessions and cached viewer
-  cleanup; the user-facing gate is the same. The browser has no transports,
-  so only its viewer's own cleanup holds Watch back. A stop still running
-  after the shared core's cleanup timeout (20 s), or one that fails, leaves
-  route cleanup unconfirmed in main until the app restarts, and the picker
-  raises Android's `ROUTE_CLEANUP_UNCONFIRMED` "Playback recovery required"
-  with the core's category, code and message; a later exit does not clear
-  it. Android times its cached viewer's whole cleanup from when the viewer
+  carries. A released route's sidecar stops beside main's serial queue,
+  once the dispatcher's table no longer names it, so other routes' sidecars
+  start without waiting for it; a new sidecar for the same configuration
+  (the same tunnel identity) starts only after the old one has exited.
+  Until a playback route's sidecar has exited, main reports the route still
+  stopping and the picker keeps Watch unavailable with Android's "The
+  previous route is still stopping. Please wait." A route that only a walk
+  or a provider read used does not hold Watch back. Android gates on its
+  playback route sessions and cached viewer cleanup; the user-facing gate
+  is the same. The browser has no transports, so only its viewer's own
+  cleanup holds Watch back. A playback route's stop still running after the
+  shared core's cleanup timeout (20 s), or one that fails, leaves route
+  cleanup unconfirmed in main until the app restarts, and the picker raises
+  Android's `ROUTE_CLEANUP_UNCONFIRMED` "Playback recovery required" with
+  the core's category, code and message; a later exit does not clear it.
+  Android times its cached viewer's whole cleanup from when the viewer
   ends, and fails a route session's close at once; main times each sidecar
-  stop from when it is queued, and reports such a stop to the route engine
-  as unconfirmed, as Android reports a failed close. Quitting, as Restart does, waits for the routes to stop for
-  at most that timeout; the process's exit then kills what is left, where
-  Android's Restart ends its process.
+  stop from when it is released, and reports such a stop to the route
+  engine as unconfirmed, as Android reports a failed close. Quitting, as
+  Restart does, waits for the routes to stop for at most that timeout; the
+  process's exit then kills what is left, where Android's Restart ends its
+  process.
 - **Bindings.** Account and catalog operations are admitted over a binding
   to the instance's candidate for the provider's route (R4), refused for
   good once that instance's routes change; main's ABEMA sign-in and renewal

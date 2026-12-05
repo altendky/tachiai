@@ -897,6 +897,11 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
+| ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
+| ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
+| ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
+| ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
+| ABEMA strict JSON check | `abema_json_check` | `checkAbemaCollectionJson` (app-owned JSON) | not used |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -923,11 +928,43 @@ with their tests turned into vectors under `conformance/provider`:
 - **Privacy.** A refusal is one error variant carrying nothing from the body.
   Results hold only public metadata; Android keeps its redacted model
   descriptions.
+- **ABEMA JSON.** ABEMA bodies (at most 512 KiB) are checked strictly before
+  anything is read: RFC 8259 only (no byte-order mark or trailing text), no
+  repeated key, no unpaired surrogate escape, at most 32 levels and 16,000
+  values counting ignored fields, and no number beyond a double as an object
+  member (Android's `org.json` refuses one). Over a nesting or value limit is
+  `InvalidResponse` for the channel list and `ResponseLimit` for My List and
+  History, as Android had it.
+- **ABEMA channels.** `channels` holds at most 500 objects; IDs are
+  `[A-Za-z0-9][A-Za-z0-9_-]*` of 1 to 64 characters and unique, names 1 to 160
+  units without control or BMP format units, trimmed and not blank. Every
+  other field is ignored.
+- **ABEMA My List and History.** At most 20 references and 500 dataset rows
+  (and 500 slot IDs in a reference). References join their dataset rows by
+  type and exact ID (`[A-Za-z0-9][A-Za-z0-9_-]*`, at most 64 characters for
+  slots and timeshifts, 128 otherwise); a slot's identity is
+  `channelId/slotId`. A missing join, repeated dataset ID or unknown type
+  refuses the page; repeated references are listed once. Titles are 1 to 160
+  units, not blank and without control or format characters in any plane,
+  returned trimmed. History types are names or numbers (`TIMESHIFT` or 1,
+  `VOD` or 2, `LIVE_EVENT` or 3); `histories` must be present and `null` is
+  empty, as are `null` dataset arrays. `paging.next` is absent, `null` paging
+  or empty for none, otherwise 1 to 2,048 BMP units without control or format
+  units.
+- **ABEMA Retry-After.** 1 to 19 digits of seconds (at most a day), or an RFC
+  1123 date (weekday optional and checked, one- or two-digit day, four-digit
+  year, `HH:mm` with optional `:ss`, `GMT` or a `±HHMM` offset) kept within
+  [now, now + 1 day]; otherwise unknown, and the adapter waits a minute. Android's lenient `java.time` also read two-digit
+  years, one-digit times and two-digit offsets; those are now unknown.
 
 Adapters keep their requests, the status flow (refresh and retries) and the
 checks of a page against its request: an exact lookup's single row, a page's
 broadcaster and the live check's membership. Android's Helix transport now
 returns the 200 body instead of a projected field map.
+
+ABEMA answers read inside the embedded provider page (the metadata runtime's
+JavaScript) stay there; Android checks that runtime's app-owned projections
+with `abema_json_check` before decoding them.
 
 ## Behavior and platform boundary
 

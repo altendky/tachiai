@@ -1,0 +1,118 @@
+{
+  "function": "abema_json_content_type",
+  "description": "Which Content-Type a channel list or My List answer may have (Android validJsonContentType, myListJsonContentType).",
+  "cases": [
+    {
+      "name": "\"application/json\"",
+      "input": {
+        "value": "application/json"
+      },
+      "expected": true
+    },
+    {
+      "name": "\"Application/JSON\"",
+      "input": {
+        "value": "Application/JSON"
+      },
+      "expected": true
+    },
+    {
+      "name": "\"application/json; charset=utf-8\"",
+      "input": {
+        "value": "application/json; charset=utf-8"
+      },
+      "expected": true
+    },
+    {
+      "name": "\"application/json;charset=UTF8\"",
+      "input": {
+        "value": "application/json;charset=UTF8"
+      },
+      "expected": true
+    },
+    {
+      "name": "\"application/json; charset=\\\"utf-8\\\"\"",
+      "input": {
+        "value": "application/json; charset=\"utf-8\""
+      },
+      "expected": true
+    },
+    {
+      "name": "\"application/json ; charset = utf-8 \"",
+      "input": {
+        "value": "application/json ; charset = utf-8 "
+      },
+      "expected": true
+    },
+    {
+      "name": "\"application/json; charset=iso-8859-1\"",
+      "input": {
+        "value": "application/json; charset=iso-8859-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"application/json; charset=utf-8; foo=bar\"",
+      "input": {
+        "value": "application/json; charset=utf-8; foo=bar"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"application/json; utf-8\"",
+      "input": {
+        "value": "application/json; utf-8"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"application/json; charset=utf-8=x\"",
+      "input": {
+        "value": "application/json; charset=utf-8=x"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"text/json\"",
+      "input": {
+        "value": "text/json"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"text/html\"",
+      "input": {
+        "value": "text/html"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"\"",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "null",
+      "input": {
+        "value": null
+      },
+      "expected": false
+    },
+    {
+      "name": "\"application/json                                                                                                                 \"",
+      "input": {
+        "value": "application/json                                                                                                                 "
+      },
+      "expected": false
+    },
+    {
+      "name": "\"application/json                                                                                                                \"",
+      "input": {
+        "value": "application/json                                                                                                                "
+      },
+      "expected": true
+    }
+  ]
+}

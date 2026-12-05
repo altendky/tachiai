@@ -1,0 +1,316 @@
+{
+  "function": "abema_history",
+  "description": "The ABEMA account's History page (Android parseAbemaHistoryResponse with checkAbemaCollectionJson).",
+  "cases": [
+    {
+      "name": "typed joins by name or number keep the reference order",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"ts-1\",\"type\":\"TIMESHIFT\",\"progress\":120,\"status\":\"WATCHING\"},{\"sourceId\":\"vod-1\",\"type\":2},{\"sourceId\":\"event-1\",\"type\":3.0},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"timeshifts\":[{\"id\":\"ts-1\",\"title\":\"Timeshift\",\"channelId\":\"sumo\",\"endAt\":9999999999}],\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\",\"terms\":[]}],\"liveEvents\":[{\"id\":\"event-1\",\"title\":\"Event\",\"alias\":\"different-alias\"}]},\"paging\":{\"next\":\"opaque+/=history\"}}"
+      },
+      "expected": {
+        "ok": {
+          "entries": [
+            {
+              "kind": "slot",
+              "identity": "sumo/ts-1",
+              "intent": "broadcast",
+              "title": "Timeshift"
+            },
+            {
+              "kind": "episode",
+              "identity": "vod-1",
+              "intent": "video",
+              "title": "Episode"
+            },
+            {
+              "kind": "live_event",
+              "identity": "event-1",
+              "intent": "broadcast",
+              "title": "Event"
+            }
+          ],
+          "next": "opaque+/=history"
+        }
+      }
+    },
+    {
+      "name": "a verified terminal page with null arrays",
+      "input": {
+        "bodyText": "{\"histories\":null,\"dataSet\":{\"timeshifts\":null,\"vods\":null,\"liveEvents\":null},\"paging\":{\"next\":\"\"}}"
+      },
+      "expected": {
+        "ok": {
+          "entries": [],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "an empty page without a dataset",
+      "input": {
+        "bodyText": "{\"histories\":[]}"
+      },
+      "expected": {
+        "ok": {
+          "entries": [],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "histories absent",
+      "input": {
+        "bodyText": "{\"dataSet\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "histories not an array",
+      "input": {
+        "bodyText": "{\"histories\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "references without a dataset",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a null dataset array is empty",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}],\"timeshifts\":null}}"
+      },
+      "expected": {
+        "ok": {
+          "entries": [
+            {
+              "kind": "episode",
+              "identity": "vod-1",
+              "intent": "video",
+              "title": "Episode"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "a dataset array of the wrong type",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":{}}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a numeric type written 2.0",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":2.0}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "ok": {
+          "entries": [
+            {
+              "kind": "episode",
+              "identity": "vod-1",
+              "intent": "video",
+              "title": "Episode"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "a numeric type written 2e0",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":2e0}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "ok": {
+          "entries": [
+            {
+              "kind": "episode",
+              "identity": "vod-1",
+              "intent": "video",
+              "title": "Episode"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "name": "an unknown numeric type",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":4}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an unknown type name",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"SERIES\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a type name in lower case",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"vod\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a numeric string type",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"2\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a reference joined to another type",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"LIVE_EVENT\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a missing source ID",
+      "input": {
+        "bodyText": "{\"histories\":[{\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a timeshift without its channel",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"ts-1\",\"type\":\"TIMESHIFT\"}],\"dataSet\":{\"timeshifts\":[{\"id\":\"ts-1\",\"title\":\"Timeshift\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated dataset ID",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"},{\"id\":\"vod-1\",\"title\":\"Other\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "21 references",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"},{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    },
+    {
+      "name": "501 dataset rows",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"v-0\",\"title\":\"Title\"},{\"id\":\"v-1\",\"title\":\"Title\"},{\"id\":\"v-2\",\"title\":\"Title\"},{\"id\":\"v-3\",\"title\":\"Title\"},{\"id\":\"v-4\",\"title\":\"Title\"},{\"id\":\"v-5\",\"title\":\"Title\"},{\"id\":\"v-6\",\"title\":\"Title\"},{\"id\":\"v-7\",\"title\":\"Title\"},{\"id\":\"v-8\",\"title\":\"Title\"},{\"id\":\"v-9\",\"title\":\"Title\"},{\"id\":\"v-10\",\"title\":\"Title\"},{\"id\":\"v-11\",\"title\":\"Title\"},{\"id\":\"v-12\",\"title\":\"Title\"},{\"id\":\"v-13\",\"title\":\"Title\"},{\"id\":\"v-14\",\"title\":\"Title\"},{\"id\":\"v-15\",\"title\":\"Title\"},{\"id\":\"v-16\",\"title\":\"Title\"},{\"id\":\"v-17\",\"title\":\"Title\"},{\"id\":\"v-18\",\"title\":\"Title\"},{\"id\":\"v-19\",\"title\":\"Title\"},{\"id\":\"v-20\",\"title\":\"Title\"},{\"id\":\"v-21\",\"title\":\"Title\"},{\"id\":\"v-22\",\"title\":\"Title\"},{\"id\":\"v-23\",\"title\":\"Title\"},{\"id\":\"v-24\",\"title\":\"Title\"},{\"id\":\"v-25\",\"title\":\"Title\"},{\"id\":\"v-26\",\"title\":\"Title\"},{\"id\":\"v-27\",\"title\":\"Title\"},{\"id\":\"v-28\",\"title\":\"Title\"},{\"id\":\"v-29\",\"title\":\"Title\"},{\"id\":\"v-30\",\"title\":\"Title\"},{\"id\":\"v-31\",\"title\":\"Title\"},{\"id\":\"v-32\",\"title\":\"Title\"},{\"id\":\"v-33\",\"title\":\"Title\"},{\"id\":\"v-34\",\"title\":\"Title\"},{\"id\":\"v-35\",\"title\":\"Title\"},{\"id\":\"v-36\",\"title\":\"Title\"},{\"id\":\"v-37\",\"title\":\"Title\"},{\"id\":\"v-38\",\"title\":\"Title\"},{\"id\":\"v-39\",\"title\":\"Title\"},{\"id\":\"v-40\",\"title\":\"Title\"},{\"id\":\"v-41\",\"title\":\"Title\"},{\"id\":\"v-42\",\"title\":\"Title\"},{\"id\":\"v-43\",\"title\":\"Title\"},{\"id\":\"v-44\",\"title\":\"Title\"},{\"id\":\"v-45\",\"title\":\"Title\"},{\"id\":\"v-46\",\"title\":\"Title\"},{\"id\":\"v-47\",\"title\":\"Title\"},{\"id\":\"v-48\",\"title\":\"Title\"},{\"id\":\"v-49\",\"title\":\"Title\"},{\"id\":\"v-50\",\"title\":\"Title\"},{\"id\":\"v-51\",\"title\":\"Title\"},{\"id\":\"v-52\",\"title\":\"Title\"},{\"id\":\"v-53\",\"title\":\"Title\"},{\"id\":\"v-54\",\"title\":\"Title\"},{\"id\":\"v-55\",\"title\":\"Title\"},{\"id\":\"v-56\",\"title\":\"Title\"},{\"id\":\"v-57\",\"title\":\"Title\"},{\"id\":\"v-58\",\"title\":\"Title\"},{\"id\":\"v-59\",\"title\":\"Title\"},{\"id\":\"v-60\",\"title\":\"Title\"},{\"id\":\"v-61\",\"title\":\"Title\"},{\"id\":\"v-62\",\"title\":\"Title\"},{\"id\":\"v-63\",\"title\":\"Title\"},{\"id\":\"v-64\",\"title\":\"Title\"},{\"id\":\"v-65\",\"title\":\"Title\"},{\"id\":\"v-66\",\"title\":\"Title\"},{\"id\":\"v-67\",\"title\":\"Title\"},{\"id\":\"v-68\",\"title\":\"Title\"},{\"id\":\"v-69\",\"title\":\"Title\"},{\"id\":\"v-70\",\"title\":\"Title\"},{\"id\":\"v-71\",\"title\":\"Title\"},{\"id\":\"v-72\",\"title\":\"Title\"},{\"id\":\"v-73\",\"title\":\"Title\"},{\"id\":\"v-74\",\"title\":\"Title\"},{\"id\":\"v-75\",\"title\":\"Title\"},{\"id\":\"v-76\",\"title\":\"Title\"},{\"id\":\"v-77\",\"title\":\"Title\"},{\"id\":\"v-78\",\"title\":\"Title\"},{\"id\":\"v-79\",\"title\":\"Title\"},{\"id\":\"v-80\",\"title\":\"Title\"},{\"id\":\"v-81\",\"title\":\"Title\"},{\"id\":\"v-82\",\"title\":\"Title\"},{\"id\":\"v-83\",\"title\":\"Title\"},{\"id\":\"v-84\",\"title\":\"Title\"},{\"id\":\"v-85\",\"title\":\"Title\"},{\"id\":\"v-86\",\"title\":\"Title\"},{\"id\":\"v-87\",\"title\":\"Title\"},{\"id\":\"v-88\",\"title\":\"Title\"},{\"id\":\"v-89\",\"title\":\"Title\"},{\"id\":\"v-90\",\"title\":\"Title\"},{\"id\":\"v-91\",\"title\":\"Title\"},{\"id\":\"v-92\",\"title\":\"Title\"},{\"id\":\"v-93\",\"title\":\"Title\"},{\"id\":\"v-94\",\"title\":\"Title\"},{\"id\":\"v-95\",\"title\":\"Title\"},{\"id\":\"v-96\",\"title\":\"Title\"},{\"id\":\"v-97\",\"title\":\"Title\"},{\"id\":\"v-98\",\"title\":\"Title\"},{\"id\":\"v-99\",\"title\":\"Title\"},{\"id\":\"v-100\",\"title\":\"Title\"},{\"id\":\"v-101\",\"title\":\"Title\"},{\"id\":\"v-102\",\"title\":\"Title\"},{\"id\":\"v-103\",\"title\":\"Title\"},{\"id\":\"v-104\",\"title\":\"Title\"},{\"id\":\"v-105\",\"title\":\"Title\"},{\"id\":\"v-106\",\"title\":\"Title\"},{\"id\":\"v-107\",\"title\":\"Title\"},{\"id\":\"v-108\",\"title\":\"Title\"},{\"id\":\"v-109\",\"title\":\"Title\"},{\"id\":\"v-110\",\"title\":\"Title\"},{\"id\":\"v-111\",\"title\":\"Title\"},{\"id\":\"v-112\",\"title\":\"Title\"},{\"id\":\"v-113\",\"title\":\"Title\"},{\"id\":\"v-114\",\"title\":\"Title\"},{\"id\":\"v-115\",\"title\":\"Title\"},{\"id\":\"v-116\",\"title\":\"Title\"},{\"id\":\"v-117\",\"title\":\"Title\"},{\"id\":\"v-118\",\"title\":\"Title\"},{\"id\":\"v-119\",\"title\":\"Title\"},{\"id\":\"v-120\",\"title\":\"Title\"},{\"id\":\"v-121\",\"title\":\"Title\"},{\"id\":\"v-122\",\"title\":\"Title\"},{\"id\":\"v-123\",\"title\":\"Title\"},{\"id\":\"v-124\",\"title\":\"Title\"},{\"id\":\"v-125\",\"title\":\"Title\"},{\"id\":\"v-126\",\"title\":\"Title\"},{\"id\":\"v-127\",\"title\":\"Title\"},{\"id\":\"v-128\",\"title\":\"Title\"},{\"id\":\"v-129\",\"title\":\"Title\"},{\"id\":\"v-130\",\"title\":\"Title\"},{\"id\":\"v-131\",\"title\":\"Title\"},{\"id\":\"v-132\",\"title\":\"Title\"},{\"id\":\"v-133\",\"title\":\"Title\"},{\"id\":\"v-134\",\"title\":\"Title\"},{\"id\":\"v-135\",\"title\":\"Title\"},{\"id\":\"v-136\",\"title\":\"Title\"},{\"id\":\"v-137\",\"title\":\"Title\"},{\"id\":\"v-138\",\"title\":\"Title\"},{\"id\":\"v-139\",\"title\":\"Title\"},{\"id\":\"v-140\",\"title\":\"Title\"},{\"id\":\"v-141\",\"title\":\"Title\"},{\"id\":\"v-142\",\"title\":\"Title\"},{\"id\":\"v-143\",\"title\":\"Title\"},{\"id\":\"v-144\",\"title\":\"Title\"},{\"id\":\"v-145\",\"title\":\"Title\"},{\"id\":\"v-146\",\"title\":\"Title\"},{\"id\":\"v-147\",\"title\":\"Title\"},{\"id\":\"v-148\",\"title\":\"Title\"},{\"id\":\"v-149\",\"title\":\"Title\"},{\"id\":\"v-150\",\"title\":\"Title\"},{\"id\":\"v-151\",\"title\":\"Title\"},{\"id\":\"v-152\",\"title\":\"Title\"},{\"id\":\"v-153\",\"title\":\"Title\"},{\"id\":\"v-154\",\"title\":\"Title\"},{\"id\":\"v-155\",\"title\":\"Title\"},{\"id\":\"v-156\",\"title\":\"Title\"},{\"id\":\"v-157\",\"title\":\"Title\"},{\"id\":\"v-158\",\"title\":\"Title\"},{\"id\":\"v-159\",\"title\":\"Title\"},{\"id\":\"v-160\",\"title\":\"Title\"},{\"id\":\"v-161\",\"title\":\"Title\"},{\"id\":\"v-162\",\"title\":\"Title\"},{\"id\":\"v-163\",\"title\":\"Title\"},{\"id\":\"v-164\",\"title\":\"Title\"},{\"id\":\"v-165\",\"title\":\"Title\"},{\"id\":\"v-166\",\"title\":\"Title\"},{\"id\":\"v-167\",\"title\":\"Title\"},{\"id\":\"v-168\",\"title\":\"Title\"},{\"id\":\"v-169\",\"title\":\"Title\"},{\"id\":\"v-170\",\"title\":\"Title\"},{\"id\":\"v-171\",\"title\":\"Title\"},{\"id\":\"v-172\",\"title\":\"Title\"},{\"id\":\"v-173\",\"title\":\"Title\"},{\"id\":\"v-174\",\"title\":\"Title\"},{\"id\":\"v-175\",\"title\":\"Title\"},{\"id\":\"v-176\",\"title\":\"Title\"},{\"id\":\"v-177\",\"title\":\"Title\"},{\"id\":\"v-178\",\"title\":\"Title\"},{\"id\":\"v-179\",\"title\":\"Title\"},{\"id\":\"v-180\",\"title\":\"Title\"},{\"id\":\"v-181\",\"title\":\"Title\"},{\"id\":\"v-182\",\"title\":\"Title\"},{\"id\":\"v-183\",\"title\":\"Title\"},{\"id\":\"v-184\",\"title\":\"Title\"},{\"id\":\"v-185\",\"title\":\"Title\"},{\"id\":\"v-186\",\"title\":\"Title\"},{\"id\":\"v-187\",\"title\":\"Title\"},{\"id\":\"v-188\",\"title\":\"Title\"},{\"id\":\"v-189\",\"title\":\"Title\"},{\"id\":\"v-190\",\"title\":\"Title\"},{\"id\":\"v-191\",\"title\":\"Title\"},{\"id\":\"v-192\",\"title\":\"Title\"},{\"id\":\"v-193\",\"title\":\"Title\"},{\"id\":\"v-194\",\"title\":\"Title\"},{\"id\":\"v-195\",\"title\":\"Title\"},{\"id\":\"v-196\",\"title\":\"Title\"},{\"id\":\"v-197\",\"title\":\"Title\"},{\"id\":\"v-198\",\"title\":\"Title\"},{\"id\":\"v-199\",\"title\":\"Title\"},{\"id\":\"v-200\",\"title\":\"Title\"},{\"id\":\"v-201\",\"title\":\"Title\"},{\"id\":\"v-202\",\"title\":\"Title\"},{\"id\":\"v-203\",\"title\":\"Title\"},{\"id\":\"v-204\",\"title\":\"Title\"},{\"id\":\"v-205\",\"title\":\"Title\"},{\"id\":\"v-206\",\"title\":\"Title\"},{\"id\":\"v-207\",\"title\":\"Title\"},{\"id\":\"v-208\",\"title\":\"Title\"},{\"id\":\"v-209\",\"title\":\"Title\"},{\"id\":\"v-210\",\"title\":\"Title\"},{\"id\":\"v-211\",\"title\":\"Title\"},{\"id\":\"v-212\",\"title\":\"Title\"},{\"id\":\"v-213\",\"title\":\"Title\"},{\"id\":\"v-214\",\"title\":\"Title\"},{\"id\":\"v-215\",\"title\":\"Title\"},{\"id\":\"v-216\",\"title\":\"Title\"},{\"id\":\"v-217\",\"title\":\"Title\"},{\"id\":\"v-218\",\"title\":\"Title\"},{\"id\":\"v-219\",\"title\":\"Title\"},{\"id\":\"v-220\",\"title\":\"Title\"},{\"id\":\"v-221\",\"title\":\"Title\"},{\"id\":\"v-222\",\"title\":\"Title\"},{\"id\":\"v-223\",\"title\":\"Title\"},{\"id\":\"v-224\",\"title\":\"Title\"},{\"id\":\"v-225\",\"title\":\"Title\"},{\"id\":\"v-226\",\"title\":\"Title\"},{\"id\":\"v-227\",\"title\":\"Title\"},{\"id\":\"v-228\",\"title\":\"Title\"},{\"id\":\"v-229\",\"title\":\"Title\"},{\"id\":\"v-230\",\"title\":\"Title\"},{\"id\":\"v-231\",\"title\":\"Title\"},{\"id\":\"v-232\",\"title\":\"Title\"},{\"id\":\"v-233\",\"title\":\"Title\"},{\"id\":\"v-234\",\"title\":\"Title\"},{\"id\":\"v-235\",\"title\":\"Title\"},{\"id\":\"v-236\",\"title\":\"Title\"},{\"id\":\"v-237\",\"title\":\"Title\"},{\"id\":\"v-238\",\"title\":\"Title\"},{\"id\":\"v-239\",\"title\":\"Title\"},{\"id\":\"v-240\",\"title\":\"Title\"},{\"id\":\"v-241\",\"title\":\"Title\"},{\"id\":\"v-242\",\"title\":\"Title\"},{\"id\":\"v-243\",\"title\":\"Title\"},{\"id\":\"v-244\",\"title\":\"Title\"},{\"id\":\"v-245\",\"title\":\"Title\"},{\"id\":\"v-246\",\"title\":\"Title\"},{\"id\":\"v-247\",\"title\":\"Title\"},{\"id\":\"v-248\",\"title\":\"Title\"},{\"id\":\"v-249\",\"title\":\"Title\"},{\"id\":\"v-250\",\"title\":\"Title\"},{\"id\":\"v-251\",\"title\":\"Title\"},{\"id\":\"v-252\",\"title\":\"Title\"},{\"id\":\"v-253\",\"title\":\"Title\"},{\"id\":\"v-254\",\"title\":\"Title\"},{\"id\":\"v-255\",\"title\":\"Title\"},{\"id\":\"v-256\",\"title\":\"Title\"},{\"id\":\"v-257\",\"title\":\"Title\"},{\"id\":\"v-258\",\"title\":\"Title\"},{\"id\":\"v-259\",\"title\":\"Title\"},{\"id\":\"v-260\",\"title\":\"Title\"},{\"id\":\"v-261\",\"title\":\"Title\"},{\"id\":\"v-262\",\"title\":\"Title\"},{\"id\":\"v-263\",\"title\":\"Title\"},{\"id\":\"v-264\",\"title\":\"Title\"},{\"id\":\"v-265\",\"title\":\"Title\"},{\"id\":\"v-266\",\"title\":\"Title\"},{\"id\":\"v-267\",\"title\":\"Title\"},{\"id\":\"v-268\",\"title\":\"Title\"},{\"id\":\"v-269\",\"title\":\"Title\"},{\"id\":\"v-270\",\"title\":\"Title\"},{\"id\":\"v-271\",\"title\":\"Title\"},{\"id\":\"v-272\",\"title\":\"Title\"},{\"id\":\"v-273\",\"title\":\"Title\"},{\"id\":\"v-274\",\"title\":\"Title\"},{\"id\":\"v-275\",\"title\":\"Title\"},{\"id\":\"v-276\",\"title\":\"Title\"},{\"id\":\"v-277\",\"title\":\"Title\"},{\"id\":\"v-278\",\"title\":\"Title\"},{\"id\":\"v-279\",\"title\":\"Title\"},{\"id\":\"v-280\",\"title\":\"Title\"},{\"id\":\"v-281\",\"title\":\"Title\"},{\"id\":\"v-282\",\"title\":\"Title\"},{\"id\":\"v-283\",\"title\":\"Title\"},{\"id\":\"v-284\",\"title\":\"Title\"},{\"id\":\"v-285\",\"title\":\"Title\"},{\"id\":\"v-286\",\"title\":\"Title\"},{\"id\":\"v-287\",\"title\":\"Title\"},{\"id\":\"v-288\",\"title\":\"Title\"},{\"id\":\"v-289\",\"title\":\"Title\"},{\"id\":\"v-290\",\"title\":\"Title\"},{\"id\":\"v-291\",\"title\":\"Title\"},{\"id\":\"v-292\",\"title\":\"Title\"},{\"id\":\"v-293\",\"title\":\"Title\"},{\"id\":\"v-294\",\"title\":\"Title\"},{\"id\":\"v-295\",\"title\":\"Title\"},{\"id\":\"v-296\",\"title\":\"Title\"},{\"id\":\"v-297\",\"title\":\"Title\"},{\"id\":\"v-298\",\"title\":\"Title\"},{\"id\":\"v-299\",\"title\":\"Title\"},{\"id\":\"v-300\",\"title\":\"Title\"},{\"id\":\"v-301\",\"title\":\"Title\"},{\"id\":\"v-302\",\"title\":\"Title\"},{\"id\":\"v-303\",\"title\":\"Title\"},{\"id\":\"v-304\",\"title\":\"Title\"},{\"id\":\"v-305\",\"title\":\"Title\"},{\"id\":\"v-306\",\"title\":\"Title\"},{\"id\":\"v-307\",\"title\":\"Title\"},{\"id\":\"v-308\",\"title\":\"Title\"},{\"id\":\"v-309\",\"title\":\"Title\"},{\"id\":\"v-310\",\"title\":\"Title\"},{\"id\":\"v-311\",\"title\":\"Title\"},{\"id\":\"v-312\",\"title\":\"Title\"},{\"id\":\"v-313\",\"title\":\"Title\"},{\"id\":\"v-314\",\"title\":\"Title\"},{\"id\":\"v-315\",\"title\":\"Title\"},{\"id\":\"v-316\",\"title\":\"Title\"},{\"id\":\"v-317\",\"title\":\"Title\"},{\"id\":\"v-318\",\"title\":\"Title\"},{\"id\":\"v-319\",\"title\":\"Title\"},{\"id\":\"v-320\",\"title\":\"Title\"},{\"id\":\"v-321\",\"title\":\"Title\"},{\"id\":\"v-322\",\"title\":\"Title\"},{\"id\":\"v-323\",\"title\":\"Title\"},{\"id\":\"v-324\",\"title\":\"Title\"},{\"id\":\"v-325\",\"title\":\"Title\"},{\"id\":\"v-326\",\"title\":\"Title\"},{\"id\":\"v-327\",\"title\":\"Title\"},{\"id\":\"v-328\",\"title\":\"Title\"},{\"id\":\"v-329\",\"title\":\"Title\"},{\"id\":\"v-330\",\"title\":\"Title\"},{\"id\":\"v-331\",\"title\":\"Title\"},{\"id\":\"v-332\",\"title\":\"Title\"},{\"id\":\"v-333\",\"title\":\"Title\"},{\"id\":\"v-334\",\"title\":\"Title\"},{\"id\":\"v-335\",\"title\":\"Title\"},{\"id\":\"v-336\",\"title\":\"Title\"},{\"id\":\"v-337\",\"title\":\"Title\"},{\"id\":\"v-338\",\"title\":\"Title\"},{\"id\":\"v-339\",\"title\":\"Title\"},{\"id\":\"v-340\",\"title\":\"Title\"},{\"id\":\"v-341\",\"title\":\"Title\"},{\"id\":\"v-342\",\"title\":\"Title\"},{\"id\":\"v-343\",\"title\":\"Title\"},{\"id\":\"v-344\",\"title\":\"Title\"},{\"id\":\"v-345\",\"title\":\"Title\"},{\"id\":\"v-346\",\"title\":\"Title\"},{\"id\":\"v-347\",\"title\":\"Title\"},{\"id\":\"v-348\",\"title\":\"Title\"},{\"id\":\"v-349\",\"title\":\"Title\"},{\"id\":\"v-350\",\"title\":\"Title\"},{\"id\":\"v-351\",\"title\":\"Title\"},{\"id\":\"v-352\",\"title\":\"Title\"},{\"id\":\"v-353\",\"title\":\"Title\"},{\"id\":\"v-354\",\"title\":\"Title\"},{\"id\":\"v-355\",\"title\":\"Title\"},{\"id\":\"v-356\",\"title\":\"Title\"},{\"id\":\"v-357\",\"title\":\"Title\"},{\"id\":\"v-358\",\"title\":\"Title\"},{\"id\":\"v-359\",\"title\":\"Title\"},{\"id\":\"v-360\",\"title\":\"Title\"},{\"id\":\"v-361\",\"title\":\"Title\"},{\"id\":\"v-362\",\"title\":\"Title\"},{\"id\":\"v-363\",\"title\":\"Title\"},{\"id\":\"v-364\",\"title\":\"Title\"},{\"id\":\"v-365\",\"title\":\"Title\"},{\"id\":\"v-366\",\"title\":\"Title\"},{\"id\":\"v-367\",\"title\":\"Title\"},{\"id\":\"v-368\",\"title\":\"Title\"},{\"id\":\"v-369\",\"title\":\"Title\"},{\"id\":\"v-370\",\"title\":\"Title\"},{\"id\":\"v-371\",\"title\":\"Title\"},{\"id\":\"v-372\",\"title\":\"Title\"},{\"id\":\"v-373\",\"title\":\"Title\"},{\"id\":\"v-374\",\"title\":\"Title\"},{\"id\":\"v-375\",\"title\":\"Title\"},{\"id\":\"v-376\",\"title\":\"Title\"},{\"id\":\"v-377\",\"title\":\"Title\"},{\"id\":\"v-378\",\"title\":\"Title\"},{\"id\":\"v-379\",\"title\":\"Title\"},{\"id\":\"v-380\",\"title\":\"Title\"},{\"id\":\"v-381\",\"title\":\"Title\"},{\"id\":\"v-382\",\"title\":\"Title\"},{\"id\":\"v-383\",\"title\":\"Title\"},{\"id\":\"v-384\",\"title\":\"Title\"},{\"id\":\"v-385\",\"title\":\"Title\"},{\"id\":\"v-386\",\"title\":\"Title\"},{\"id\":\"v-387\",\"title\":\"Title\"},{\"id\":\"v-388\",\"title\":\"Title\"},{\"id\":\"v-389\",\"title\":\"Title\"},{\"id\":\"v-390\",\"title\":\"Title\"},{\"id\":\"v-391\",\"title\":\"Title\"},{\"id\":\"v-392\",\"title\":\"Title\"},{\"id\":\"v-393\",\"title\":\"Title\"},{\"id\":\"v-394\",\"title\":\"Title\"},{\"id\":\"v-395\",\"title\":\"Title\"},{\"id\":\"v-396\",\"title\":\"Title\"},{\"id\":\"v-397\",\"title\":\"Title\"},{\"id\":\"v-398\",\"title\":\"Title\"},{\"id\":\"v-399\",\"title\":\"Title\"},{\"id\":\"v-400\",\"title\":\"Title\"},{\"id\":\"v-401\",\"title\":\"Title\"},{\"id\":\"v-402\",\"title\":\"Title\"},{\"id\":\"v-403\",\"title\":\"Title\"},{\"id\":\"v-404\",\"title\":\"Title\"},{\"id\":\"v-405\",\"title\":\"Title\"},{\"id\":\"v-406\",\"title\":\"Title\"},{\"id\":\"v-407\",\"title\":\"Title\"},{\"id\":\"v-408\",\"title\":\"Title\"},{\"id\":\"v-409\",\"title\":\"Title\"},{\"id\":\"v-410\",\"title\":\"Title\"},{\"id\":\"v-411\",\"title\":\"Title\"},{\"id\":\"v-412\",\"title\":\"Title\"},{\"id\":\"v-413\",\"title\":\"Title\"},{\"id\":\"v-414\",\"title\":\"Title\"},{\"id\":\"v-415\",\"title\":\"Title\"},{\"id\":\"v-416\",\"title\":\"Title\"},{\"id\":\"v-417\",\"title\":\"Title\"},{\"id\":\"v-418\",\"title\":\"Title\"},{\"id\":\"v-419\",\"title\":\"Title\"},{\"id\":\"v-420\",\"title\":\"Title\"},{\"id\":\"v-421\",\"title\":\"Title\"},{\"id\":\"v-422\",\"title\":\"Title\"},{\"id\":\"v-423\",\"title\":\"Title\"},{\"id\":\"v-424\",\"title\":\"Title\"},{\"id\":\"v-425\",\"title\":\"Title\"},{\"id\":\"v-426\",\"title\":\"Title\"},{\"id\":\"v-427\",\"title\":\"Title\"},{\"id\":\"v-428\",\"title\":\"Title\"},{\"id\":\"v-429\",\"title\":\"Title\"},{\"id\":\"v-430\",\"title\":\"Title\"},{\"id\":\"v-431\",\"title\":\"Title\"},{\"id\":\"v-432\",\"title\":\"Title\"},{\"id\":\"v-433\",\"title\":\"Title\"},{\"id\":\"v-434\",\"title\":\"Title\"},{\"id\":\"v-435\",\"title\":\"Title\"},{\"id\":\"v-436\",\"title\":\"Title\"},{\"id\":\"v-437\",\"title\":\"Title\"},{\"id\":\"v-438\",\"title\":\"Title\"},{\"id\":\"v-439\",\"title\":\"Title\"},{\"id\":\"v-440\",\"title\":\"Title\"},{\"id\":\"v-441\",\"title\":\"Title\"},{\"id\":\"v-442\",\"title\":\"Title\"},{\"id\":\"v-443\",\"title\":\"Title\"},{\"id\":\"v-444\",\"title\":\"Title\"},{\"id\":\"v-445\",\"title\":\"Title\"},{\"id\":\"v-446\",\"title\":\"Title\"},{\"id\":\"v-447\",\"title\":\"Title\"},{\"id\":\"v-448\",\"title\":\"Title\"},{\"id\":\"v-449\",\"title\":\"Title\"},{\"id\":\"v-450\",\"title\":\"Title\"},{\"id\":\"v-451\",\"title\":\"Title\"},{\"id\":\"v-452\",\"title\":\"Title\"},{\"id\":\"v-453\",\"title\":\"Title\"},{\"id\":\"v-454\",\"title\":\"Title\"},{\"id\":\"v-455\",\"title\":\"Title\"},{\"id\":\"v-456\",\"title\":\"Title\"},{\"id\":\"v-457\",\"title\":\"Title\"},{\"id\":\"v-458\",\"title\":\"Title\"},{\"id\":\"v-459\",\"title\":\"Title\"},{\"id\":\"v-460\",\"title\":\"Title\"},{\"id\":\"v-461\",\"title\":\"Title\"},{\"id\":\"v-462\",\"title\":\"Title\"},{\"id\":\"v-463\",\"title\":\"Title\"},{\"id\":\"v-464\",\"title\":\"Title\"},{\"id\":\"v-465\",\"title\":\"Title\"},{\"id\":\"v-466\",\"title\":\"Title\"},{\"id\":\"v-467\",\"title\":\"Title\"},{\"id\":\"v-468\",\"title\":\"Title\"},{\"id\":\"v-469\",\"title\":\"Title\"},{\"id\":\"v-470\",\"title\":\"Title\"},{\"id\":\"v-471\",\"title\":\"Title\"},{\"id\":\"v-472\",\"title\":\"Title\"},{\"id\":\"v-473\",\"title\":\"Title\"},{\"id\":\"v-474\",\"title\":\"Title\"},{\"id\":\"v-475\",\"title\":\"Title\"},{\"id\":\"v-476\",\"title\":\"Title\"},{\"id\":\"v-477\",\"title\":\"Title\"},{\"id\":\"v-478\",\"title\":\"Title\"},{\"id\":\"v-479\",\"title\":\"Title\"},{\"id\":\"v-480\",\"title\":\"Title\"},{\"id\":\"v-481\",\"title\":\"Title\"},{\"id\":\"v-482\",\"title\":\"Title\"},{\"id\":\"v-483\",\"title\":\"Title\"},{\"id\":\"v-484\",\"title\":\"Title\"},{\"id\":\"v-485\",\"title\":\"Title\"},{\"id\":\"v-486\",\"title\":\"Title\"},{\"id\":\"v-487\",\"title\":\"Title\"},{\"id\":\"v-488\",\"title\":\"Title\"},{\"id\":\"v-489\",\"title\":\"Title\"},{\"id\":\"v-490\",\"title\":\"Title\"},{\"id\":\"v-491\",\"title\":\"Title\"},{\"id\":\"v-492\",\"title\":\"Title\"},{\"id\":\"v-493\",\"title\":\"Title\"},{\"id\":\"v-494\",\"title\":\"Title\"},{\"id\":\"v-495\",\"title\":\"Title\"},{\"id\":\"v-496\",\"title\":\"Title\"},{\"id\":\"v-497\",\"title\":\"Title\"},{\"id\":\"v-498\",\"title\":\"Title\"},{\"id\":\"v-499\",\"title\":\"Title\"},{\"id\":\"v-500\",\"title\":\"Title\"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    },
+    {
+      "name": "an invalid title",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\" \"}]}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a continuation outside the BMP",
+      "input": {
+        "bodyText": "{\"histories\":[{\"sourceId\":\"vod-1\",\"type\":\"VOD\"}],\"dataSet\":{\"vods\":[{\"id\":\"vod-1\",\"title\":\"Episode\"}]},\"paging\":{\"next\":\"next😀\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "bodyText": "{\"histories\":[],\"histories\":[]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "nesting of 33 levels",
+      "input": {
+        "bodyText": "{\"histories\":[],\"ignored\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "responseLimit"
+        }
+      }
+    }
+  ]
+}

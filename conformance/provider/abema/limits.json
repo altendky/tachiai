@@ -1,0 +1,14 @@
+{
+  "function": "abema_response_limits",
+  "description": "ABEMA response limits.",
+  "cases": [
+    {
+      "name": "limits",
+      "input": {},
+      "expected": {
+        "responseBytes": 524288,
+        "myListPage": 20
+      }
+    }
+  ]
+}

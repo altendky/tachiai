@@ -1,0 +1,194 @@
+{
+  "function": "twitch_helix_exact_user",
+  "description": "A users page as an exact lookup's answer (Android TwitchProviderCatalog.exactUser).",
+  "cases": [
+    {
+      "name": "the user by ID",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "key": {
+          "kind": "id",
+          "id": "123"
+        }
+      },
+      "expected": {
+        "kind": "found",
+        "user": {
+          "id": "123",
+          "login": "fixture_channel",
+          "name": "Fixture Channel",
+          "live": null
+        }
+      }
+    },
+    {
+      "name": "the user by login",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "key": {
+          "kind": "login",
+          "login": "fixture_channel"
+        }
+      },
+      "expected": {
+        "kind": "found",
+        "user": {
+          "id": "123",
+          "login": "fixture_channel",
+          "name": "Fixture Channel",
+          "live": null
+        }
+      }
+    },
+    {
+      "name": "no row: no such user",
+      "input": {
+        "page": {
+          "items": [],
+          "nextCursor": null
+        },
+        "key": {
+          "kind": "id",
+          "id": "123"
+        }
+      },
+      "expected": {
+        "kind": "missing"
+      }
+    },
+    {
+      "name": "another ID is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "key": {
+          "kind": "id",
+          "id": "124"
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "another login is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "key": {
+          "kind": "login",
+          "login": "renamed"
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "two rows are refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            },
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        },
+        "key": {
+          "kind": "id",
+          "id": "123"
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "a next page is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "123",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": "cursor-one"
+        },
+        "key": {
+          "kind": "id",
+          "id": "123"
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    },
+    {
+      "name": "an empty page that continues is refused",
+      "input": {
+        "page": {
+          "items": [],
+          "nextCursor": "cursor-one"
+        },
+        "key": {
+          "kind": "id",
+          "id": "123"
+        }
+      },
+      "expected": {
+        "kind": "refused"
+      }
+    }
+  ]
+}

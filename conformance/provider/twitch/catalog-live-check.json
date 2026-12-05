@@ -1,0 +1,149 @@
+{
+  "function": "twitch_helix_live_check",
+  "description": "A channel's own streams page (Android TwitchProviderCatalog.begin, web liveIdentity).",
+  "cases": [
+    {
+      "name": "one exact row: live",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "9123",
+              "broadcaster": {
+                "id": "123",
+                "login": "fixture_channel",
+                "name": "User 123",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "live"
+    },
+    {
+      "name": "one row with a next page: live (#887)",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "9123",
+              "broadcaster": {
+                "id": "123",
+                "login": "fixture_channel",
+                "name": "User 123",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": "cursor-one"
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "live"
+    },
+    {
+      "name": "an empty last page: offline",
+      "input": {
+        "page": {
+          "items": [],
+          "nextCursor": null
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "offline"
+    },
+    {
+      "name": "an empty page that continues is refused",
+      "input": {
+        "page": {
+          "items": [],
+          "nextCursor": "cursor-one"
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "two rows are refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "9123",
+              "broadcaster": {
+                "id": "123",
+                "login": "fixture_channel",
+                "name": "User 123",
+                "live": true
+              }
+            },
+            {
+              "id": "9123",
+              "broadcaster": {
+                "id": "123",
+                "login": "fixture_channel",
+                "name": "User 123",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "another broadcaster is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "9124",
+              "broadcaster": {
+                "id": "124",
+                "login": "fixture_channel",
+                "name": "User 124",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "refused"
+    },
+    {
+      "name": "a renamed login is refused",
+      "input": {
+        "page": {
+          "items": [
+            {
+              "id": "9123",
+              "broadcaster": {
+                "id": "123",
+                "login": "renamed",
+                "name": "User 123",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        },
+        "userId": "123",
+        "login": "fixture_channel"
+      },
+      "expected": "refused"
+    }
+  ]
+}

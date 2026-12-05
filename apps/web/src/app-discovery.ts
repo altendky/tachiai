@@ -1,4 +1,4 @@
-import type { AppProvider, AppResource, AppStream } from './app-config';
+import { appLimits, type AppProvider, type AppResource, type AppStream } from './app-config';
 import { samePublicResource } from './app-public-links';
 import { formatCatalogDuration, type DurationCore } from './app-collection-episodes';
 import { AppCatalogError, type AppAccounts, type AppCatalogAccess, type AppCatalogCapabilities, type AppCatalogFailure, type AppCatalogPage,
@@ -417,7 +417,7 @@ export class AppStreamDiscovery {
       const already = provider.streams.some(stream => samePublicResource(stream.resource, entry.resource));
       const add = button('', () => this.save(entry)); add.className = 'icon-button'; add.append(icon(already ? CHECK : PLUS));
       add.setAttribute('aria-label', 'Add ' + entry.title); add.setAttribute('aria-description', already ? 'Already added' : 'Not added');
-      add.disabled = already || provider.streams.length >= 32 || this.loading || this.saving;
+      add.disabled = already || provider.streams.length >= appLimits().streams || this.loading || this.saving;
       row.append(copy, add); container.append(row);
     }
     if (frame?.cursor) { const more = button('More items', () => this.more(frame)); more.disabled = this.loading || this.saving; container.append(more); }

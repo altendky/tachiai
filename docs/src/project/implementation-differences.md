@@ -208,7 +208,10 @@ stored, the model also builds its read-only view from the legacy
 The list, registry and selection rules and changes are the model's; Android
 converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
-and desktop still keep their own storage formats.
+and desktop keep their setup the same way; see
+[Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
+Their routes, pair offsets, replay positions and grants still use their own
+storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -495,8 +498,26 @@ as asynchronous and keeps cleanup admission across the
 
 ### Normal browser application storage and ownership
 
-The separate `/harness/app.html` entry uses versioned origin-local IndexedDB
-records for public configuration and numeric per-item quality preferences.
+The separate `/harness/app.html` entry keeps its public setup (provider
+instances, their stream lists with each stream's numeric quality preferences,
+and the A/B choices) as the shared model's setup bundle
+([#991](https://github.com/altendky/tachiai/issues/991)): the bundle's
+canonical JSON text in one origin-local IndexedDB record
+(`tachiai-app-public` / `setup` / `bundle`), which the desktop page holds in
+its own partition. Each change is the model's function Android uses (create,
+rename, reorder and remove instances; set routes; add, refresh, remove and
+reorder streams; set quality and A/B choices), and every write empties a stale
+A/B choice. The page shows what it can and leaves an entry it cannot show in
+the bundle, as Android does. The former `config` record and the separate
+`tachiai-app-quality` record migrate once, on the first read, following the
+[migration procedure](core-data-model.md#procedure): the bundle is checked to
+read back as itself and is written in the same transaction that deletes the
+former setup, and the former quality record (a separate database) is deleted
+after that commits. A former record the model cannot migrate stays untouched
+and the setup reads as unreadable
+([Q9](core-data-model.md#decisions-2026-12-03)); there is no path back
+([Q5](core-data-model.md#decisions-2026-12-03)), so an older build opened
+afterwards starts without its setup. Saved routes carry no name snapshot yet.
 Instance-bound Twitch grants live in a separate private database, with exact
 client/user/scope checks, durable revision comparison and any provider-stated
 expiry. Like native Android, the browser adds no local lifetime cap of its own
@@ -783,8 +804,8 @@ same model through its Kotlin bindings.
 Public links (ABEMA and Twitch) and route import and restore on the web and
 desktop use the shared data model (`packages/model`) rather than TypeScript
 ports. The page loads the model's own WebAssembly module, `tachiai_model_web`,
-on first use (adding or looking up a link, importing a route, or reading saved
-routes), never with the viewer, which loads only the playback core. Desktop
+on first use (reading the setup, adding or looking up a link, importing a
+route, or reading saved routes); playback itself uses the playback core. Desktop
 main loads the module's Node build from its app archive when it first reads
 saved routes. Before a string reaches the model, the page refuses one that is
 not well-formed UTF-16, which the binding would otherwise alter, and it frees

@@ -743,8 +743,8 @@ ported from Android's selection with its tests turned into vectors under
 
 | Area | Exports | Android adapter | Web and desktop adapter (`app-picker.ts`) |
 | --- | --- | --- | --- |
-| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply`; `AppConfigStore` writes |
-| Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | `pickerLegacyTwitchLive` in `AppConfigStore` |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply` |
+| Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
 | Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
@@ -798,8 +798,8 @@ login, and saves that once; the picker's `SetupRead` then empties a feed that
 chose one. Each platform's store does the dropping. The rule is
 `picker_legacy_twitch_live`, with `configured_legacy_id` (Java's
 `UUID.nameUUIDFromBytes` through the RustCrypto `md-5` crate) giving each
-entry's id under its own instance. The web's `AppConfigStore` and the
-model's Android setup migration use them;
+entry's id under its own instance. The model's Android and web setup
+migrations use them;
 Android's `ConfiguredSourceStore` keeps its Kotlin `legacyTwitchLiveSource`
 and `configuredLegacyId`, which the vectors pin (JVM-computed ids).
 

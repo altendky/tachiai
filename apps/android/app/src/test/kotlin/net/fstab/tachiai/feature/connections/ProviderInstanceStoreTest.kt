@@ -2,11 +2,11 @@ package net.fstab.tachiai.feature.connections
 
 import java.io.RandomAccessFile
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.channels.OverlappingFileLockException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.platform.storage.MODEL_DOCUMENT_LIMIT
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.*
@@ -23,10 +23,15 @@ class ProviderInstanceStoreTest {
         var failWrite = false
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) { check(!failWrite); bytes = plaintext.copyOf(); writes++ }
+        override fun delete() { bytes = null }
     }
+    // A store over Android's binary `provider-instances` record, which it
+    // migrates to the shared model's registry document on first read (#991).
+    private fun migrating(memory: Memory, legacy: LegacyMemory) = ProviderInstanceStore(memory, legacyRecord = legacy)
+    private fun document(memory: Memory) = String(checkNotNull(memory.bytes), Charsets.UTF_8)
     private val japan = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION,
         "12345678-1234-1234-1234-123456789abc", "Japan")
-    private fun defaults() = legacyProviderSetups(defaultSourceSetups())
+    private fun defaults() = LegacySetups.ABSENT
 
     @Test fun mutationWakeupsRunAfterStorageAndLocksAndCannotChangeTheSaveResult() {
         val memory = Memory(); val file = temporary.newFile("mutation.lock")
@@ -102,14 +107,14 @@ class ProviderInstanceStoreTest {
             override fun read(): ByteArray? { held(); reads++; return memory.read() }
             override fun write(plaintext: ByteArray) { held(); memory.write(plaintext) }
         }, file)
-        val previous = mutableListOf(japan)
+        val sources = SourceSetupStore(Memory()).apply { save(PrototypeSource.TWITCH_REPLAY, SourceSetup("Replay", japan)) }
         val legacy = store.readSnapshot {
             held()
-            defaults() + (PrototypeService.TWITCH to ProviderSetup(SourceRouteChoice.system, previous))
+            LegacySetups(null, sources.record())
         }
         assertFalse(legacy.committed); assertEquals(1, reads)
-        previous.clear()
-        assertEquals(listOf(japan), legacy.instances.single { it.service == PrototypeService.TWITCH }.setup.previousRoutes)
+        assertEquals(listOf(SourceRouteChoice.system, japan),
+            legacy.instances.single { it.service == PrototypeService.TWITCH }.setup.previousRoutes)
         assertThrows(UnsupportedOperationException::class.java) { (legacy.instances as MutableList<*>).clear() }
         assertThrows(UnsupportedOperationException::class.java) {
             (legacy.instances.single { it.service == PrototypeService.TWITCH }.setup.previousRoutes as MutableList<*>).clear()
@@ -129,12 +134,12 @@ class ProviderInstanceStoreTest {
     @Test fun migrationIsReadOnlyAndFirstExplicitWritePreservesPendingChoicesAndLegacyBytes() {
         val sourcesMemory = Memory(); val sources = SourceSetupStore(sourcesMemory)
         sources.save(PrototypeSource.ABEMA_REPLAY, SourceSetup("My sumo", japan))
-        val providersMemory = Memory(); val providers = ProviderSetupStore(providersMemory)
-        providers.save(PrototypeService.TWITCH, japan, sources.read())
+        val providersMemory = Memory().apply { bytes = legacyProviderSetup(mapOf(PrototypeService.TWITCH to japan)) }
+        val providers = ProviderSetupStore(providersMemory)
         val originalSources = sourcesMemory.bytes!!.copyOf()
         val originalProviders = providersMemory.bytes!!.copyOf()
         val memory = Memory(); val store = ProviderInstanceStore(memory)
-        fun legacy() = providers.read(sources.read())
+        fun legacy() = LegacySetups(providers.record(), sources.record())
         val initial = store.read(::legacy)
         assertEquals(0, memory.writes)
         assertNull(initial.first { it.service == PrototypeService.ABEMA }.setup.route)
@@ -260,33 +265,33 @@ class ProviderInstanceStoreTest {
         assertThrows(Exception::class.java) { store.reorder(entries.map { it.id }.reversed(), ::defaults) }
         assertArrayEquals(committed, memory.bytes)
         for (version in listOf(1, 2, 3)) {
-            memory.failWrite = false
-            memory.bytes = ByteArrayOutputStream().also { output -> DataOutputStream(output).use {
+            val legacy = LegacyMemory(ByteArrayOutputStream().also { output -> DataOutputStream(output).use {
                 it.writeInt(version); it.writeInt(0)
-            } }.toByteArray()
-            if (version == 3) assertTrue(store.read(::defaults).isEmpty())
-            else assertThrows(Exception::class.java) { store.read(::defaults) }
+            } }.toByteArray())
+            val migrated = migrating(Memory(), legacy)
+            if (version == 3) assertTrue(migrated.read(::defaults).isEmpty())
+            else assertThrows(Exception::class.java) { migrated.read(::defaults) }
         }
     }
 
-    @Test fun versionOneRegistryIsReadWithoutWritingAndMigratesOnlyOnExplicitMutation() {
+    @Test fun versionOneRegistryMigratesOnceToTheModelDocumentOnFirstRead() {
         // Hand-written old format: a named route plus an unresolved legacy review.
-        val original = registryFixture(1)
-        val memory = Memory().apply { bytes = original.copyOf() }
-        val store = ProviderInstanceStore(memory)
+        val legacy = LegacyMemory(registryFixture(1))
+        val memory = Memory()
+        val store = migrating(memory, legacy)
         val entries = store.read { error("An explicit old registry cannot fall back to legacy settings") }
         assertEquals("Japan ABEMA", entries.first().name)
         assertEquals(listOf(japan), entries.first().setup.routes)
         assertNull(entries.last().setup.route)
         assertTrue(entries.last().setup.routes.isEmpty())
         assertEquals(listOf(japan, SourceRouteChoice.system), entries.last().setup.previousRoutes)
-        assertEquals(0, memory.writes)
-        assertArrayEquals(original, memory.bytes)
+        assertEquals(1, memory.writes); assertNull(legacy.bytes); assertEquals(1, legacy.deletes)
+        assertTrue(document(memory).startsWith("{\"format\":\"tachiai-provider-registry\""))
+        assertEquals(entries, ProviderInstanceStore(memory).read { error("Do not consult legacy settings") })
 
         val saved = store.saveRoutes(entries.first().id, entries.first().customName,
             listOf(japan, SourceRouteChoice.system)) { error("Do not consult legacy settings") }
-        assertEquals(1, memory.writes)
-        assertEquals(3, DataInputStream(memory.bytes!!.inputStream()).use { it.readInt() })
+        assertEquals(2, memory.writes)
         assertEquals(entries.last(), saved.last())
         assertEquals(saved, store.read { error("Do not consult legacy settings") })
     }
@@ -329,7 +334,7 @@ class ProviderInstanceStoreTest {
         assertArrayEquals(original, memory.bytes)
     }
 
-    @Test fun retiredServiceInstancesAreDroppedOnReadAndRewrittenOnlyOnExplicitMutation() {
+    @Test fun retiredServiceInstancesAreDroppedByTheMigration() {
         val japanTwitch = "12345678-1234-1234-1234-123456789abe"
         val original = ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
             data.writeInt(3); data.writeInt(3)
@@ -343,24 +348,26 @@ class ProviderInstanceStoreTest {
             entry("00000000-0000-0000-0000-000000000003", "YOUTUBE", "YouTube")
             entry(japanTwitch, "TWITCH", "Twitch")
         } }.toByteArray()
-        val memory = Memory().apply { bytes = original.copyOf() }
-        val store = ProviderInstanceStore(memory)
+        val memory = Memory()
+        val store = migrating(memory, LegacyMemory(original.copyOf()))
         val entries = store.read { error("A committed registry never falls back to legacy settings") }
         assertEquals(listOf(PrototypeService.ABEMA, PrototypeService.TWITCH), entries.map { it.service })
         assertEquals(japanTwitch, entries.last().id)
         assertEquals(listOf(japan), entries.last().setup.routes)
         assertEquals(listOf(SourceRouteChoice.system), entries.last().setup.previousRoutes)
-        assertEquals(0, memory.writes)
-        assertArrayEquals(original, memory.bytes)
+        assertEquals(1, memory.writes)
+        assertFalse(document(memory).contains("YouTube"))
 
         store.reorder(entries.map { it.id }.reversed()) { error("Do not consult legacy settings") }
-        assertEquals(1, memory.writes)
+        assertEquals(2, memory.writes)
         assertEquals(entries.reversed(), store.read { error("Do not consult legacy settings") })
         // Only a retired name is dropped; any other unknown service still fails closed.
-        memory.bytes = original.copyOf().also { bytes ->
+        val unknown = LegacyMemory(original.copyOf().also { bytes ->
             val at = String(bytes, Charsets.ISO_8859_1).indexOf("YOUTUBE"); "UNKNOWN".toByteArray().copyInto(bytes, at)
-        }
-        assertThrows(Exception::class.java) { store.read(::defaults) }
+        })
+        val refused = Memory()
+        assertThrows(Exception::class.java) { migrating(refused, unknown).read(::defaults) }
+        assertNotNull(unknown.bytes); assertNull(refused.bytes)
     }
 
     @Test fun unknownVersionsTruncationDuplicatesAndInvalidCountsFailClosedWithoutMutation() {
@@ -369,36 +376,34 @@ class ProviderInstanceStoreTest {
             registryFixture(2, MAX_PROVIDER_ROUTES + 1), registryFixture(2, 2),
             registryFixture(1, firstMode = "UNRECOGNIZED"), registryFixture(2, firstMode = "SOURCE_DEFAULT"),
             v2.copyOf(v2.size - 1), v2 + byteArrayOf(0), byteArrayOf(0, 0, 0), ByteArray(PRIVATE_SECRET_LIMIT + 1))
+        // A legacy record that cannot be migrated stays untouched and nothing replaces it.
         for (fixture in fixtures) {
-            val memory = Memory().apply { bytes = fixture.copyOf() }
-            val store = ProviderInstanceStore(memory)
+            val legacy = LegacyMemory(fixture.copyOf()); val memory = Memory()
+            val store = migrating(memory, legacy)
             assertThrows(Exception::class.java) { store.read(::defaults) }
             assertThrows(Exception::class.java) { store.create(PrototypeService.ABEMA, ::defaults) }
-            assertEquals(0, memory.writes)
-            assertArrayEquals(fixture, memory.bytes)
+            assertEquals(0, memory.writes); assertNull(memory.bytes)
+            assertArrayEquals(fixture, legacy.bytes); assertEquals(0, legacy.deletes)
         }
     }
 
-    @Test fun boundedEncryptedRecordLimitRejectsOversizedPoolMutationWithoutChangingRegistry() {
+    // The counts are the real limits (core data model Q3): a registry full to
+    // its counts, every pool at its longest, fits its document slot.
+    @Test fun aRegistryFullToItsCountsWithMaximumPoolsIsStored() {
         val memory = Memory(); val store = ProviderInstanceStore(memory)
         while (store.read(::defaults).size < MAX_PROVIDER_INSTANCES) store.create(PrototypeService.TWITCH, ::defaults)
         val routes = (1..MAX_PROVIDER_ROUTES).map {
             SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION,
                 "00000000-0000-0000-0000-%012d".format(it), "x".repeat(64))
         }
-        var rejected = false
-        for (entry in store.read(::defaults)) {
-            val original = memory.bytes!!.copyOf()
-            try {
-                store.saveRoutes(entry.id, null, routes, ::defaults)
-            } catch (_: IllegalStateException) {
-                assertArrayEquals(original, memory.bytes)
-                rejected = true
-                break
-            }
+        store.read(::defaults).forEachIndexed { index, entry ->
+            store.saveRoutes(entry.id, "y".repeat(62) + "%02d".format(index), routes, ::defaults)
         }
-        assertTrue("A full registry of maximum-size pools must respect the shared record bound", rejected)
-        assertEquals(MAX_PROVIDER_INSTANCES, store.read(::defaults).size)
+        val stored = ProviderInstanceStore(memory).read { error("No legacy read") }
+        assertEquals(MAX_PROVIDER_INSTANCES, stored.size)
+        assertTrue(stored.all { it.setup.routes == routes })
+        assertTrue(memory.bytes!!.size in (PRIVATE_SECRET_LIMIT + 1)..MODEL_DOCUMENT_LIMIT)
+        assertThrows(Exception::class.java) { store.create(PrototypeService.ABEMA, ::defaults) }
     }
 
     private fun registryFixture(version: Int, firstRouteCount: Int = 1, firstMode: String = "SAVED_CONNECTION"): ByteArray =

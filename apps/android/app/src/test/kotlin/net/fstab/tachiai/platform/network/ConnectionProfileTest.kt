@@ -103,8 +103,8 @@ class ConnectionProfileTest {
             val error = assertThrows(ConnectionImportFailure::class.java) { parse(text) }
             assertEquals(ConnectionImportFailure.Category.VALUE, error.category)
             assertFalse(error.message!!.contains("10.2.0.1"))
-            // Re-reading an already stored record uses parse without import admission.
-            assertEquals(ConnectionKind.WIREGUARD, routeProtocols.parse(text.toByteArray()).kind)
+            // Re-reading an already stored record restores it without import admission.
+            assertEquals(ConnectionKind.WIREGUARD, routeProtocols.restore("wireguard", text.toByteArray()).kind)
         }
         // A split tunnel remains importable when its DNS server is routed through the peer.
         val split = parse(original.replace("AllowedIPs = 0.0.0.0/0, ::/0", "AllowedIPs = 10.2.0.0/24, fd00::/64"))

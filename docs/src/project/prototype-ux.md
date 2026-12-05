@@ -1347,7 +1347,10 @@ It replaces the earlier rule that a playback failure stops on its startup route.
   Exhaustion and Retry are as below, also with a single configured route. A
   paused viewer switches when it resumes. Saved account and catalog
   connections still stop at any change to their provider's routes and
-  reconnect on their next use.
+  reconnect on their next use. A playing ABEMA feed's account lease is part
+  of that feed: on Android it stays available while its route is still
+  configured, so removing an unused route no longer briefly fails the feed
+  with `ABEMA_ACCOUNT_UNAVAILABLE` (observed on the SHIELD at main `8cf6c36`).
 - **Exhausted.** When one pass finds no working route, the affected feeds stop
   with **Retry** and a message naming the provider's configured routes in
   order, for example "No configured route is working (Tokyo 1, Tokyo 2).

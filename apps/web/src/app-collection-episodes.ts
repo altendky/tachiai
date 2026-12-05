@@ -1,4 +1,5 @@
 import type { AppConfiguredSource } from './app-config';
+import { renderText } from './core-text';
 import { AppEpisodesError, type AppEpisodeEntry, type AppEpisodePage, type AppEpisodesFailure } from './app-services';
 
 // One collection's episode list on the main picker (#550), newest first in the
@@ -28,12 +29,13 @@ export function collectionEpisodesFailureMessage(reason: AppEpisodesFailure): st
   }
 }
 
-// Android's formatCatalogDuration: `1h 58m`, `45m`, or `40s` under a minute;
-// minutes round to the nearest.
-export function formatCatalogDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor((seconds + 30) / 60), hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return hours === 0 ? `${rest}m` : rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+// A listed length in the shared core's English (#991), as on Android:
+// `1h 58m`, `45m`, or `40s` under a minute; minutes round to the nearest
+// (conformance/catalog/duration.json). Nothing outside 1 second to 7 days.
+export type DurationCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'), 'catalogDuration' | 'catalogDurationText'>;
+export function formatCatalogDuration(core: DurationCore, seconds: number): string | undefined {
+  const duration = core.catalogDuration(seconds);
+  return duration ? renderText(core.catalogDurationText(duration)) : undefined;
 }
 
 const resourceKey = (entry: AppEpisodeEntry) => [entry.resource.kind, entry.resource.identity, entry.resource.intent].join('|');

@@ -173,14 +173,16 @@ internal object AndroidAbemaAccountAccessOwners {
         blocked.add(request.instance)
         AbemaAccountWorkers.poisoned(request.instance).set(true)
     }
+    // A playback lease belongs to a playing feed: it follows the feed's route
+    // across unrelated route-list changes (R12) instead of failing closed.
     fun attach(service: Service, request: AbemaAccountAccessIpc.Request): AbemaAccountAccessOwner.Attachment {
-        return attach(service, request.instance, request.proof, refresh = true)
+        return attach(service, request.instance, request.proof, refresh = true, follow = request.playback)
     }
     // refresh: an expired saved grant waits for the main process's renewal
     // (#635 step 6). Callers on the account worker, which renewal itself uses,
     // keep the default.
     fun attach(context: Context, instanceId: String, ownerProof: String,
-        refresh: Boolean = false): AbemaAccountAccessOwner.Attachment {
+        refresh: Boolean = false, follow: Boolean = false): AbemaAccountAccessOwner.Attachment {
         if (instanceId in blocked || AbemaAccountWorkers.poisoned(instanceId).get())
             throw AbemaAccountException(AbemaAccountFailure.CLEANUP_FAILED)
         val binding = androidAbemaAccountConnectionBinding(context, instanceId, ownerProof)
@@ -198,7 +200,7 @@ internal object AndroidAbemaAccountAccessOwners {
                         blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true)
                     }
                 } }, { marker -> android.util.Log.d("TachiaiAbemaAccount", "owner=$marker") },
-                routeRefusal = { binding.routeRefusal })
+                routeRefusal = { binding.routeRefusal }, routeKept = { binding.keepsRoute(captured) })
         }
         // A reused registry owner does not replace the fresh caller's scope
         // check. Durable acquire/lease checks still validate the shared grant
@@ -209,16 +211,17 @@ internal object AndroidAbemaAccountAccessOwners {
                 runCatching { android.util.Log.d("TachiaiAbemaAccount", "owner=INSTANCE_POISONED cause=ATTACH_ROLLBACK") }
                 blocked.add(instanceId); AbemaAccountWorkers.poisoned(instanceId).set(true)
             },
-            refresh = if (refresh) androidAbemaAccountAccessRefresh(context, AbemaReadinessTarget(instanceId, ownerProof)) else null)
+            refresh = if (refresh) androidAbemaAccountAccessRefresh(context, AbemaReadinessTarget(instanceId, ownerProof)) else null,
+            follow = follow)
     }
 }
 
 // Worker-only seam: cached owners must not substitute their original caller's
 // scope for the current attach request. No protected work occurs under a lock.
 internal fun attachAbemaAccountAccessOwner(owner: AbemaAccountAccessOwner, freshScopeCurrent: () -> Boolean,
-    cleanupFailed: () -> Unit, refresh: AbemaAccountAccessRefresh? = null): AbemaAccountAccessOwner.Attachment {
+    cleanupFailed: () -> Unit, refresh: AbemaAccountAccessRefresh? = null, follow: Boolean = false): AbemaAccountAccessOwner.Attachment {
     if (!runCatching(freshScopeCurrent).getOrDefault(false)) accountRefused()
-    val attachment = owner.attach(refresh)
+    val attachment = owner.attach(refresh, follow)
     if (!runCatching(freshScopeCurrent).getOrDefault(false)) {
         attachment.close()
         if (!attachment.cleanupConfirmed) cleanupFailed()

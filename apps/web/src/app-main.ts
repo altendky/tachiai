@@ -183,6 +183,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   };
   const selection = (setup: AppConfig): PickerSelection => pickerSelection(picker!, setup, capabilities());
   const recovery = () => { try { return playback?.recovery?.(); } catch { return undefined; } };
+  // Desktop: a route the previous run released is still stopping in main.
+  const routesStopping = () => { try { return appRoutes?.stopping?.() === true; } catch { return false; } };
   // Applies a choice through the core (none: saves the shown choices).
   const chooseAssignments = (event?: PickerAssignmentEvent) => {
     const shown = pickerSetup(); if (!shown || !picker) return;
@@ -423,7 +425,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
             resolved = metadata ? await metadata.call(accounts, provider, input.value, lifetime.signal) : await localPublicLink(provider.service, input.value);
             if (lifetime.signal.aborted) return;
             if (!resolved) throw Error('Invalid link');
-            preview.append(node('strong', resolved.title), node('p', entryDetails(resolved)));
+            preview.append(node('strong', resolved.title), node('p', entryDetails(picker!, resolved)));
             preview.append(button('Edit link', () => { resolved = undefined; input.disabled = false; preview.replaceChildren(); feedback.textContent = ''; submit.disabled = false; input.focus(); }));
             const current = config?.providers.find(item => item.id === provider.id);
             feedback.textContent = current?.streams.some(item => samePublicResource(item.resource, resolved!.resource)) ? 'This stream is already configured.' :
@@ -479,7 +481,8 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
     state.entries.forEach((entry, index) => {
       const row = node('div', undefined, 'source-row'), text = node('div', undefined, 'source-copy');
       text.append(node('span', entry.title));
-      if (entry.durationSeconds !== undefined) text.append(node('small', formatCatalogDuration(entry.durationSeconds)));
+      const length = entry.durationSeconds !== undefined ? formatCatalogDuration(picker!, entry.durationSeconds) : undefined;
+      if (length !== undefined) text.append(node('small', length));
       row.append(text);
       const episode: AppEpisodeChoice = { collection: structuredClone(stream.resource), episode: structuredClone(entry.resource), title: entry.title };
       // A child Tachiai cannot play is listed without A/B controls.
@@ -750,7 +753,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       const shown = streamTitle(stream, provider.service), children = discovery?.childrenOf(provider, stream.resource);
       // A browsable item's title and details are one target, its subtitle naming the action.
       const copy = children ? node('button', undefined, 'row-copy') : node('div', undefined, 'row-copy');
-      copy.append(node('span', shown), node('small', entryDetails(stream, children?.label)));
+      copy.append(node('span', shown), node('small', entryDetails(picker!, stream, children?.label)));
       if (children && copy instanceof HTMLButtonElement) {
         copy.type = 'button'; copy.setAttribute('aria-label', `${children.label} for ${shown}`); copy.disabled = streamsBusy();
         copy.onclick = () => discovery?.children(stream.resource, stream.title);
@@ -895,17 +898,17 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
       .find(action => action.getAttribute('aria-label') === accountFocus)?.focus({ preventScroll: true });
     // As Android's picker: the message below the actions, the recovery line,
     // then the selection's failure below the list.
-    const shown = pickerSetup(), code = recovery(), resolved = shown && selection(shown);
+    const shown = pickerSetup(), code = recovery(), resolved = shown && selection(shown), closing = stopping || routesStopping();
     const status = element('app-picker-status');
     status.textContent = [setupFailed ? SETUP_UNREADABLE : playMessage, assignmentsUnsaved ? AB_UNSAVED : ''].filter(Boolean).join('\n'); status.hidden = !status.textContent;
-    const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren(); recoveryLine.hidden = !code && !stopping;
+    const recoveryLine = element('app-recovery'); recoveryLine.replaceChildren(); recoveryLine.hidden = !code && !closing;
     if (code) recoveryLine.append(node('span', `Playback blocked. Recovery category: ${code}.`), button('Recovery options', () => showRecovery(true)));
-    else if (stopping) recoveryLine.append(node('span', 'The previous route is still stopping. Please wait.'));
+    else if (closing) recoveryLine.append(node('span', 'The previous route is still stopping. Please wait.'));
     // Watch and the selection's status lines are the shared core's: Watch is
     // enabled once the selection resolves, setup is ready and no recovery or
     // cleanup blocks playback; accounts and routes are checked after it.
     const state = resolved && picker!.pickerStatus(resolved.kind === 'failed' ? resolved.reason : null, true, setupReady(),
-      !code && !stopping && writes === 0 && !routes.pending);
+      !code && !closing && writes === 0 && !routes.pending);
     const lines = state ? pickerStatusLines(picker!, state) : !setupFailed ? [] :
       picker ? pickerStatusLines(picker, picker.pickerStatus(null, true, false, false)) : [BEFORE_CORE.setupUnread];
     if (state && !state.selection && !playback) lines.unshift('Playback is not connected yet.');
@@ -978,7 +981,7 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   element('watch').onclick = () => {
     // A second Watch while one starts does nothing, as on Android.
     const setup = pickerSetup(), resolved = setup && selection(setup);
-    if (!playback || !setup || resolved?.kind !== 'ready' || !setupReady() || watching || busy() || recovery() || stopping) return;
+    if (!playback || !setup || resolved?.kind !== 'ready' || !setupReady() || watching || busy() || recovery() || stopping || routesStopping()) return;
     // Each ready feed names its configured stream; a collection's plays its chosen episode.
     const sources = configuredSources(setup);
     const choice = (side: AppSide, feed: typeof resolved.a): AppChoice | null => {

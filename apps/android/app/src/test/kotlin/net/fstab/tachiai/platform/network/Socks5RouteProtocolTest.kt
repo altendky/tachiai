@@ -1,14 +1,15 @@
 package net.fstab.tachiai.platform.network
 
 import javax.crypto.spec.SecretKeySpec
-import net.fstab.tachiai.feature.connections.ProviderSetupStore
+import net.fstab.tachiai.feature.connections.LegacySetups
+import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.decryptPrivateSecret
 import net.fstab.tachiai.platform.storage.encryptPrivateSecret
 import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
-import net.fstab.tachiai.presentation.defaultSourceSetups
+import net.fstab.tachiai.presentation.defaultProviderInstanceId
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -139,13 +140,14 @@ class Socks5RouteProtocolTest {
         val original = checkNotNull(routeSecrets.bytes).copyOf()
         val reference = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, saved.id, saved.name)
         val settings = Memory()
-        val providers = ProviderSetupStore(settings)
-        providers.save(PrototypeService.ABEMA, SourceRouteChoice.system, defaultSourceSetups())
-        providers.save(PrototypeService.TWITCH, reference, defaultSourceSetups())
-        val snapshot = ProviderSetupStore(settings).read(defaultSourceSetups())
-        assertEquals(SourceRouteChoice.system, snapshot[PrototypeService.ABEMA]!!.route)
-        assertEquals(reference, snapshot[PrototypeService.TWITCH]!!.route)
-        val selected = routes.selected(checkNotNull(snapshot[PrototypeService.TWITCH]!!.route?.connectionId))
+        val providers = ProviderInstanceStore(settings)
+        val legacy = { LegacySetups.ABSENT }
+        providers.save(defaultProviderInstanceId(PrototypeService.ABEMA), null, SourceRouteChoice.system, legacy)
+        providers.save(defaultProviderInstanceId(PrototypeService.TWITCH), null, reference, legacy)
+        val snapshot = ProviderInstanceStore(settings).read { error("The saved registry is read") }
+        assertEquals(SourceRouteChoice.system, snapshot.single { it.service == PrototypeService.ABEMA }.setup.route)
+        assertEquals(reference, snapshot.single { it.service == PrototypeService.TWITCH }.setup.route)
+        val selected = routes.selected(checkNotNull(snapshot.single { it.service == PrototypeService.TWITCH }.setup.route?.connectionId))
         assertSame(Socks5RouteProtocol, selected.protocol)
         assertFalse(String(checkNotNull(settings.bytes)).contains("private-password"))
         assertFalse(String(checkNotNull(settings.bytes)).contains("socks5://"))

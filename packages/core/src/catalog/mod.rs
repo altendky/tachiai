@@ -8,9 +8,11 @@
 //! refused, when a failure clears the listing, how deep child lists stack
 //! and which tab listings are kept.
 
+mod duration;
 mod navigation;
 mod page;
 
+pub use duration::*;
 pub use navigation::*;
 pub use page::*;
 

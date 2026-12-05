@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.storage.EnvelopeSecretStore
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
@@ -32,7 +33,7 @@ class ProviderRouteOwnerReadsTest {
         fun decrypts() = instanceSecrets.decrypts.get() + profileSecrets.decrypts.get()
     }
     companion object {
-        internal fun defaults() = legacyProviderSetups(defaultSourceSetups())
+        internal fun defaults() = LegacySetups.ABSENT
         internal fun profile(secret: String) = parseConnectionProfile("http://user:$secret@proxy.example.test:3128".toByteArray())
         internal fun choice(id: String) = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, id, "Japan")
     }

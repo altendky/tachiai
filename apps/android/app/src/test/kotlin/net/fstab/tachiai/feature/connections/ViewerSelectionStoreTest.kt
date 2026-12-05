@@ -34,7 +34,9 @@ class ViewerSelectionStoreTest {
             if (failWrite) throw IOException("private fixture failure")
             bytes = plaintext.copyOf(); writes++
         }
+        override fun delete() { bytes = null }
     }
+    private fun document(memory: Memory) = String(checkNotNull(memory.bytes), Charsets.UTF_8)
     private fun failure(expected: ViewerSelectionStoreFailure, action: () -> Unit) {
         val error = assertThrows(ViewerSelectionStoreException::class.java) { action() }
         assertEquals(expected, error.failure)
@@ -49,7 +51,7 @@ class ViewerSelectionStoreTest {
         val empty = ConfiguredFeedAssignments(null, null)
         ViewerSelectionStore(memory).save(empty)
         assertEquals(empty, ViewerSelectionStore(memory).read())
-        assertEquals(10, memory.bytes!!.size)
+        assertTrue(document(memory).startsWith("{\"format\":\"tachiai-viewer-selection\""))
     }
 
     @Test fun partialDuplicateAndOrderedChoicesRoundTripExactlyWithoutOtherMetadata() {
@@ -59,8 +61,52 @@ class ViewerSelectionStoreTest {
             ConfiguredFeedAssignments(null, null))) {
             ViewerSelectionStore(memory).save(assignments)
             assertEquals(assignments, ViewerSelectionStore(memory).read())
-            val expectedSize = 10 + listOf(assignments.a, assignments.b).count { it != null } * 72
-            assertEquals(expectedSize, memory.bytes!!.size)
+            listOf(assignments.a, assignments.b).filterNotNull().forEach { assertTrue(it.itemId in document(memory)) }
+        }
+    }
+
+    // The shared model's document replaces Android's binary record once (#991).
+    @Test fun legacyRecordMigratesOnceToTheModelDocumentAndIsDeleted() {
+        for (assignments in listOf(ConfiguredFeedAssignments(null, null), ConfiguredFeedAssignments(a, null),
+            ConfiguredFeedAssignments(null, b), ConfiguredFeedAssignments(a, a), ConfiguredFeedAssignments(b, a))) {
+            val legacy = LegacyMemory(legacySelection(assignments)); val memory = Memory()
+            assertEquals(assignments, ViewerSelectionStore(memory, legacy = legacy).read())
+            assertNull(legacy.bytes); assertEquals(1, legacy.deletes); assertEquals(1, memory.writes)
+            assertTrue(document(memory).startsWith("{\"format\":\"tachiai-viewer-selection\""))
+            // Later reads use the document only.
+            assertEquals(assignments, ViewerSelectionStore(memory, legacy = legacy).read())
+            assertEquals(1, memory.writes); assertEquals(1, legacy.deletes)
+        }
+    }
+
+    @Test fun interruptedMigrationKeepsAValidDocumentAndRetriesAnInvalidOne() {
+        val migrated = ConfiguredFeedAssignments(a, b)
+        // The document was written but the legacy record not yet deleted.
+        val memory = Memory(); ViewerSelectionStore(memory).save(ConfiguredFeedAssignments(b, null))
+        val legacy = LegacyMemory(legacySelection(migrated))
+        assertEquals(ConfiguredFeedAssignments(b, null), ViewerSelectionStore(memory, legacy = legacy).read())
+        assertNull(legacy.bytes); assertEquals(1, memory.writes)
+        // A partial document beside the legacy record is replaced by a fresh migration.
+        val partial = Memory().apply { bytes = "{\"format\":".toByteArray() }
+        val again = LegacyMemory(legacySelection(migrated))
+        assertEquals(migrated, ViewerSelectionStore(partial, legacy = again).read())
+        assertNull(again.bytes); assertEquals(1, partial.writes)
+    }
+
+    @Test fun malformedDocumentsAreNeverOverwritten() {
+        val memory = Memory(); ViewerSelectionStore(memory).save(ConfiguredFeedAssignments(a, b))
+        val valid = memory.bytes!!.copyOf()
+        val text = String(valid, Charsets.UTF_8)
+        val malformed = listOf(byteArrayOf(1), valid.copyOf(valid.size - 1), valid + "{".toByteArray(),
+            text.replace("tachiai-viewer-selection", "tachiai-stream-list").toByteArray(),
+            text.replace(a.itemId, a.itemId.uppercase()).toByteArray())
+        for (bytes in malformed) {
+            val broken = Memory().apply { this.bytes = bytes.copyOf() }
+            val store = ViewerSelectionStore(broken)
+            failure(ViewerSelectionStoreFailure.INVALID_RECORD) { store.read() }
+            failure(ViewerSelectionStoreFailure.INVALID_RECORD) { store.save(ConfiguredFeedAssignments(null, null)) }
+            assertArrayEquals(bytes, broken.bytes)
+            assertEquals(0, broken.writes)
         }
     }
 
@@ -78,6 +124,7 @@ class ViewerSelectionStoreTest {
             }
         } }.toByteArray()
 
+    // A legacy record that cannot be migrated stays untouched; no document replaces it.
     @Test fun malformedHeadersFlagsIdsTrailingAndOversizedRecordsAreNeverOverwritten() {
         val valid = record()
         val malformed = listOf(record(magic = 0), record(version = 0), record(version = 2),
@@ -85,12 +132,12 @@ class ViewerSelectionStoreTest {
             record(firstInstance = "x".repeat(36)), valid + byteArrayOf(0), ByteArray(PRIVATE_SECRET_LIMIT + 1)) +
             valid.indices.map { valid.copyOf(it) }
         for (bytes in malformed) {
-            val memory = Memory().apply { this.bytes = bytes.copyOf() }
-            val store = ViewerSelectionStore(memory)
+            val legacy = LegacyMemory(bytes.copyOf()); val memory = Memory()
+            val store = ViewerSelectionStore(memory, legacy = legacy)
             failure(ViewerSelectionStoreFailure.INVALID_RECORD) { store.read() }
             failure(ViewerSelectionStoreFailure.INVALID_RECORD) { store.save(ConfiguredFeedAssignments(null, null)) }
-            assertArrayEquals(bytes, memory.bytes)
-            assertEquals(0, memory.writes)
+            assertArrayEquals(bytes, legacy.bytes); assertEquals(0, legacy.deletes)
+            assertNull(memory.bytes); assertEquals(0, memory.writes)
         }
     }
 

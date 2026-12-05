@@ -1334,10 +1334,10 @@ user's. Q9 was decided on 2026-12-04.
   every platform revokes the replaced access token on Reconnect and both tokens
   on Forget. If revocation fails, the local copy is still deleted;
   `retiringAccessToken` is cleared after the attempt. The refresh marker keeps
-  the old access token as `retiringAccessToken` (2026-12-05), so a successful
-  refresh revokes it, and Reconnect or Forget still can after a lost or
-  rejected refresh. Android does this (Phase 3); the web stops keeping an
-  unrevoked token.
+  the old access token as `retiringAccessToken` (2026-12-05), so Reconnect or
+  Forget still revokes it after a lost or rejected refresh; a successful
+  refresh drops it without a revocation. Android does this (Phase 3); the web
+  stops keeping an unrevoked token.
 - **Q5. Downgrades (2g).** User decision, "Accept it": after a verified
   migration the legacy record is deleted, so an older build installed in place
   starts without that setup, and its changes are discarded on the next upgrade.

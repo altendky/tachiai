@@ -412,9 +412,7 @@ class TwitchCatalogGrantStoreTest {
             assertTrue(encoded.contains("fixture-access")); assertFalse(encoded.contains("fixture-refresh"))
             replacement("new-access", "new-refresh")
         }!!
-        val attempted = mutableListOf<String>()
-        grantStore.revokeRetiring { attempted += it }
-        assertEquals(listOf("fixture-access"), attempted)
+        // A completed refresh drops the old access token without a revocation.
         assertFalse(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
         grantStore.revokeRetiring { error("Nothing awaits revocation") }
         assertEquals(1, calls); assertNotEquals(old.generation, next.generation)

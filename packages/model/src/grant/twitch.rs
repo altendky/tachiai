@@ -8,8 +8,9 @@
 //!   holds a credential pair;
 //! - the refresh marker (`refreshing`) holds no usable credentials, so the
 //!   single-use refresh token is durably gone before its request; it keeps the
-//!   old access token only as `retiringAccessToken`, so a successful refresh,
-//!   or Reconnect or Forget after a lost or rejected one, can revoke it;
+//!   old access token only as `retiringAccessToken`, so Reconnect or Forget
+//!   after a lost or rejected refresh can revoke it; a successful refresh
+//!   drops it without a revocation;
 //! - the generation (a UUID) changes when the pair changes: connect, refresh,
 //!   reconnect marker and forget. The core has no randomness, so callers pass
 //!   each new generation;
@@ -756,8 +757,8 @@ impl TwitchGrantRecord {
     /// The refresh marker, written before the single-use refresh request: the
     /// same generation and no credentials. The caller keeps the pair it read
     /// from the ready record in memory for the request. The old access token
-    /// is kept for revocation (decision Q4): after the refresh completes, or
-    /// by Reconnect or Forget if it is lost or rejected.
+    /// is kept for revocation by Reconnect or Forget if the refresh is lost or
+    /// rejected (decision Q4); completing the refresh drops it.
     pub fn begin_refresh(&self) -> Result<Self, TwitchGrantError> {
         let bound = self.bound()?;
         if self.ready().is_none() {
@@ -867,6 +868,8 @@ impl TwitchGrantRecord {
     }
 
     /// Completes a refresh from the refresh marker, with a new generation.
+    /// The old access token the marker kept is dropped without a revocation:
+    /// decision Q4 revokes on Reconnect and Forget, not after a refresh.
     pub fn complete_refresh(
         &self,
         token: &TwitchTokenGrant,
@@ -890,6 +893,7 @@ impl TwitchGrantRecord {
             saved_at_ms,
             provider_expires_at_ms,
         )
+        .map(|ready| ready.retired())
     }
 
     /// Tightens the provider bound after a validation stated a lifetime:
@@ -1171,7 +1175,7 @@ pub fn twitch_grant_forget(
 }
 
 /// The refresh marker for a ready grant (same generation, no credentials); the
-/// old access token awaits revocation.
+/// old access token awaits revocation by Reconnect or Forget.
 #[export]
 pub fn twitch_grant_begin_refresh(
     grant: &TwitchGrantRecord,

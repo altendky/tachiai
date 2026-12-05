@@ -1,6 +1,6 @@
 {
   "function": "twitch_grant_begin_refresh",
-  "description": "The refresh marker: same generation, no credentials (Android); the old access token awaits revocation (Q4).",
+  "description": "The refresh marker: same generation, no credentials (Android); the old access token awaits revocation by Reconnect or Forget (Q4).",
   "view": "twitch_grant_info",
   "cases": [
     {

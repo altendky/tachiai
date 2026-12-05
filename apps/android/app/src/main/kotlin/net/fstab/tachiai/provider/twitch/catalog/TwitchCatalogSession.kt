@@ -898,13 +898,7 @@ internal class TwitchCatalogSession(
                 else stopped()
             val connected = connected(replacement, local, validationDeadline, validationStarted,
                 admission = { inBudget() })
-            // A successful refresh revokes the old access token (decision Q4),
-            // outside the validation budget and before a reconnect marker
-            // could replace it. A token left by a failed store read awaits
-            // Reconnect or Forget.
-            val budgetMet = inBudget()
-            revokeRetiring({ !closed && foreground }, bestEffort = true)
-            if (!budgetMet) return expired(replacement)
+            if (!inBudget()) return expired(replacement)
             return connected
         } catch (error: TwitchCatalogStoreException) {
             return storeFailure(error)

@@ -1157,7 +1157,8 @@ class TwitchCatalogSessionTest {
     // Decision Q4: the stored record keeps no access token after its revoke attempt.
     private fun Fixture.holds(token: String) = memory.bytes?.toString(Charsets.UTF_8)?.contains(token) == true
 
-    @Test fun successfulRefreshRevokesTheOldAccessTokenAndKeepsNoCopy() {
+    // Q4 revokes on Reconnect and Forget only; a completed refresh drops the old token.
+    @Test fun successfulRefreshKeepsNoCopyOfTheOldAccessTokenWithoutRevokingIt() {
         val fixture = Fixture(); fixture.connect(); val session = fixture.session()
         fixture.requests.validate = { value -> if (value == "initial-access") DeviceAuthResponse(401, emptyMap()) else validation() }
         fixture.requests.refresh = { value ->
@@ -1165,7 +1166,7 @@ class TwitchCatalogSessionTest {
             assertTrue(fixture.holds("initial-access")); assertFalse(fixture.holds("initial-refresh")); token()
         }
         assertEquals(TwitchCatalogSessionState.CONNECTED, session.validate().summary.state)
-        assertEquals(listOf("initial-access"), fixture.requests.revoked.toList())
+        assertTrue(fixture.requests.revoked.isEmpty())
         assertFalse(fixture.holds("initial-access")); assertTrue(fixture.holds("rotated-access"))
     }
 

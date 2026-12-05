@@ -94,7 +94,7 @@
       "expected": "CANARY-access-1"
     },
     {
-      "name": "a completed refresh leaves the old access token",
+      "name": "a completed refresh drops the old access token",
       "input": {
         "grant": {
           "$call": "twitch_grant_complete_refresh",
@@ -132,7 +132,7 @@
           }
         }
       },
-      "expected": "CANARY-access-1"
+      "expected": null
     },
     {
       "name": "Reconnect after a lost refresh keeps the old access token",
@@ -213,7 +213,7 @@
           "$call": "twitch_grant_retired_token",
           "input": {
             "grant": {
-              "$call": "twitch_grant_complete_refresh",
+              "$call": "twitch_grant_reconnecting",
               "input": {
                 "grant": {
                   "$call": "twitch_grant_begin_refresh",
@@ -229,22 +229,7 @@
                     }
                   }
                 },
-                "token": {
-                  "$call": "twitch_token_grant",
-                  "input": {
-                    "accessToken": "CANARY-access-3",
-                    "refreshToken": "CANARY-refresh-3",
-                    "expiresInMs": 14400000
-                  }
-                },
-                "validation": {
-                  "userId": "12345",
-                  "login": "sumo_fan",
-                  "expiresInMs": 14400000
-                },
-                "generation": "22222222-2222-4222-8222-222222222222",
-                "savedAtMs": 1800001000000,
-                "providerExpiresAtMs": 1800015400000
+                "generation": "22222222-2222-4222-8222-222222222222"
               }
             },
             "token": "CANARY-access-1"
@@ -260,7 +245,7 @@
           "$call": "twitch_grant_retired_token",
           "input": {
             "grant": {
-              "$call": "twitch_grant_complete_refresh",
+              "$call": "twitch_grant_reconnecting",
               "input": {
                 "grant": {
                   "$call": "twitch_grant_begin_refresh",
@@ -276,22 +261,7 @@
                     }
                   }
                 },
-                "token": {
-                  "$call": "twitch_token_grant",
-                  "input": {
-                    "accessToken": "CANARY-access-3",
-                    "refreshToken": "CANARY-refresh-3",
-                    "expiresInMs": 14400000
-                  }
-                },
-                "validation": {
-                  "userId": "12345",
-                  "login": "sumo_fan",
-                  "expiresInMs": 14400000
-                },
-                "generation": "22222222-2222-4222-8222-222222222222",
-                "savedAtMs": 1800001000000,
-                "providerExpiresAtMs": 1800015400000
+                "generation": "22222222-2222-4222-8222-222222222222"
               }
             },
             "token": "CANARY-access-9"

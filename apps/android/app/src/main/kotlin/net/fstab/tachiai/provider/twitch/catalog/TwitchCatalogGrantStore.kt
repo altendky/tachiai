@@ -99,9 +99,10 @@ internal class TwitchCatalogReplacement(
 // The record is the shared model's Twitch grant (#991) and every change is one
 // of its transitions; a [legacy] Android record is migrated on the first read
 // with its generation kept exactly. A transition that ends a pair (Reconnect,
-// Forget, a refresh, a rejected or abandoned pair) keeps its access token as
-// the record's retiring token until [revokeRetiring] attempts its revocation
-// (decision Q4).
+// Forget, the refresh marker, a rejected or abandoned pair) keeps its access
+// token as the record's retiring token until [revokeRetiring] attempts its
+// revocation on Reconnect or Forget (decision Q4); a completed refresh drops
+// the old token without one.
 internal class TwitchCatalogGrantStore(
     private val storage: PrivateSecretStore,
     val instanceId: String,

@@ -1,6 +1,6 @@
 {
   "function": "twitch_grant_complete_refresh",
-  "description": "Completing a refresh from its marker, with a new generation.",
+  "description": "Completing a refresh from its marker, with a new generation. The old access token the marker kept is dropped without a revocation (Q4 revokes on Reconnect and Forget).",
   "view": "twitch_grant_info",
   "cases": [
     {
@@ -50,12 +50,12 @@
           "login": "sumo_fan",
           "savedAtMs": 1800000000001,
           "providerExpiresAtMs": 1800014400001,
-          "retiringAccessToken": true
+          "retiringAccessToken": false
         }
       }
     },
     {
-      "name": "the old access token reissued as the new one is no longer retiring",
+      "name": "the old access token reissued as the new one",
       "input": {
         "grant": {
           "$call": "twitch_grant_begin_refresh",
@@ -272,7 +272,7 @@
       }
     },
     {
-      "name": "a new access token leaves the old one retiring",
+      "name": "the old access token is dropped without a revocation",
       "input": {
         "grant": {
           "$call": "twitch_grant_begin_refresh",
@@ -318,7 +318,7 @@
           "login": "sumo_fan",
           "savedAtMs": 1800000000001,
           "providerExpiresAtMs": 1800014400001,
-          "retiringAccessToken": true
+          "retiringAccessToken": false
         }
       }
     }

@@ -124,6 +124,11 @@ internal fun androidAbemaAccountConnectionBinding(context: Context, instanceId: 
         override fun sameOwner(owner: AbemaCatalogRouteOwner) = routeAdmission.check({ !poisoned.get() && !ProviderStartupScopeCleanup.isPoisoned(instanceId) }) { expected ->
             abemaCatalogRouteOwnerRead(ownerReads, owner, instanceId, expected).takeIf(owner::sameOwnership)?.routes
         }
+        // Process-wide settings reads, as the route engine's; unchanged store
+        // revisions keep the last snapshot.
+        override fun keepsRoute(owner: AbemaCatalogRouteOwner) = !poisoned.get() &&
+            !ProviderStartupScopeCleanup.isPoisoned(instanceId) &&
+            runCatching { abemaCatalogRouteKept(androidRouteSettingsRead(application), owner) }.getOrDefault(false)
         override fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap {
             // The bound renewal path uses only the remembered browser and
             // native verification. It must not silently use unbound bootstrap.

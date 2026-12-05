@@ -206,6 +206,30 @@ pub fn route_pool(instance: InstanceRoutes) -> RoutePool {
     }
 }
 
+/// R12: the candidate a route owner keeps in its instance's current routes,
+/// the one with the owner's choice and configuration, or `None` when the
+/// owner's route was edited or removed. Adding, removing or reordering other
+/// routes, renaming routes and any other provider edit change every proof but
+/// keep this candidate, so a playing feed's owner-bound operations follow it.
+#[export]
+pub fn route_pool_repin(
+    instance: InstanceRoutes,
+    choice: RouteChoice,
+    configuration: String,
+) -> Option<RouteCandidate> {
+    repin(&route_pool(instance), &choice, &configuration).cloned()
+}
+
+pub(crate) fn repin<'a>(
+    pool: &'a RoutePool,
+    choice: &RouteChoice,
+    configuration: &str,
+) -> Option<&'a RouteCandidate> {
+    pool.candidates
+        .iter()
+        .find(|candidate| candidate.choice == *choice && candidate.configuration == configuration)
+}
+
 /// Resolve a pool's candidate. Without a proof, only the first candidate:
 /// a missing first route never selects a later one implicitly. With a proof,
 /// only the exact candidate it names. An unavailable candidate fails

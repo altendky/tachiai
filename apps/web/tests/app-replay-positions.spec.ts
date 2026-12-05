@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DesktopReplayPositions } from '../src/app-replay-positions-desktop';
 import { MAX_REPLAY_POSITION_MS } from '../src/replay-position-record';
+import { readFileSync } from 'node:fs';
 
 // Remembered replay positions (#655 part 2): the browser app's own encrypted
 // store, mirroring Android's ReplayPositionStoreTest, and the desktop bridge
@@ -36,7 +37,7 @@ test('the browser store keeps the most recently saved first, encrypted under a n
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const tx = open.result.transaction(['records', 'keys']);
-        const record = tx.objectStore('records').get('positions'), saved = tx.objectStore('keys').get('origin-key');
+        const record = tx.objectStore('records').get('model-positions'), saved = tx.objectStore('keys').get('origin-key');
         tx.oncomplete = () => {
           open.result.close();
           resolve({ fields: Object.keys(record.result).sort(), extractable: saved.result.key.extractable,
@@ -94,9 +95,9 @@ test('unreadable data reads empty and the next save replaces it', async ({ page 
       try {
         return await new Promise<{ record: any; key: any }>((resolve, reject) => {
           const tx = db.transaction(['records', 'keys'], 'readwrite');
-          if (records !== undefined) tx.objectStore('records').put(records, 'positions');
+          if (records !== undefined) tx.objectStore('records').put(records, 'model-positions');
           if (keys !== undefined) tx.objectStore('keys').put(keys, 'origin-key');
-          const record = tx.objectStore('records').get('positions'), saved = tx.objectStore('keys').get('origin-key');
+          const record = tx.objectStore('records').get('model-positions'), saved = tx.objectStore('keys').get('origin-key');
           tx.oncomplete = () => resolve({ record: record.result, key: saved.result }); tx.onerror = () => reject(tx.error);
         });
       } finally { db.close(); }
@@ -173,4 +174,65 @@ test('the desktop bridge adapter accepts only the asked items and reports every 
   expect((await store.read([])).size).toBe(0);
   await store.record([]); await store.forget([]);
   expect(calls).toEqual([]);
+});
+
+// The former schema-1 record migrates once into the shared model's document
+// (#991, core-data-model.md "Migration"), with no way back (Q5).
+// app-former-replay-positions.json is the plaintext the stores of 5d32f8d wrote
+// (their shared serializer) for three items; it is encrypted here as the
+// former browser store did.
+const FORMER_POSITIONS: { schema: 1; records: Array<{ item: string; positionMs: number }> } =
+  JSON.parse(readFileSync(new URL('./app-former-replay-positions.json', import.meta.url), 'utf8'));
+const seedFormer = (page: Page, plaintext: string) => page.evaluate(async plaintext => {
+  const key = { schema: 1, id: crypto.randomUUID(), key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
+  const revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128,
+    additionalData: new TextEncoder().encode('tachiai-replay-positions-v1:' + location.origin + ':' + revision) }, key.key, new TextEncoder().encode(plaintext));
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-replay-positions', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('records'); open.result.createObjectStore('keys'); };
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(['records', 'keys'], 'readwrite');
+      tx.objectStore('keys').put(key, 'origin-key'); tx.objectStore('records').put({ schema: 1, revision, iv: iv.buffer, ciphertext }, 'positions');
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
+    };
+  });
+}, plaintext);
+const recordKeys = (page: Page) => page.evaluate(() => new Promise<string[]>(resolve => {
+  const open = indexedDB.open('tachiai-replay-positions', 1); open.onsuccess = () => {
+    const request = open.result.transaction('records').objectStore('records').getAllKeys();
+    request.onsuccess = () => { open.result.close(); resolve((request.result as string[]).sort()); };
+  };
+}));
+
+test('a former record migrates once into the model\'s document, most recently saved first', async ({ page }) => {
+  await open(page);
+  await seedFormer(page, JSON.stringify(FORMER_POSITIONS));
+  const items = FORMER_POSITIONS.records.map(record => record.item);
+  const result = await page.evaluate(async items => {
+    const { BrowserReplayPositions } = await import('/harness/src/app-replay-position-store.ts');
+    const first = [...(await new BrowserReplayPositions().read([...items].reverse())).entries()];
+    return { first, again: [...(await new BrowserReplayPositions().read(items)).entries()] };
+  }, items);
+  const expected = FORMER_POSITIONS.records.map(record => [record.item, record.positionMs]);
+  expect(result).toEqual({ first: expected, again: expected });
+  expect(await recordKeys(page)).toEqual(['model-positions']);
+});
+
+test('a former record the model refuses reads as empty and the next save replaces it', async ({ page }) => {
+  await open(page);
+  await seedFormer(page, JSON.stringify({ ...FORMER_POSITIONS, records: [FORMER_POSITIONS.records[0], FORMER_POSITIONS.records[0]] }));
+  const item = FORMER_POSITIONS.records[0].item;
+  const read = await page.evaluate(async item => {
+    const { BrowserReplayPositions } = await import('/harness/src/app-replay-position-store.ts');
+    return [...(await new BrowserReplayPositions().read([item])).entries()];
+  }, item);
+  expect(read).toEqual([]);
+  expect(await recordKeys(page)).toEqual(['positions']);
+  expect(await page.evaluate(async item => {
+    const { BrowserReplayPositions } = await import('/harness/src/app-replay-position-store.ts');
+    const store = new BrowserReplayPositions(); await store.record([{ item, positionMs: 1000 }]);
+    return [...(await store.read([item])).entries()];
+  }, item)).toEqual([[item, 1000]]);
+  expect(await recordKeys(page)).toEqual(['model-positions']);
 });

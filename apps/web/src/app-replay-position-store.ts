@@ -1,13 +1,21 @@
-import {
-  REPLAY_POSITION_PLAINTEXT_LIMIT, forgetReplayPositions, parseReplayPositionItems, parseReplayPositionRecords, parseReplayPositions,
-  recordReplayPositions, serializeReplayPositionRecords, type ReplayPositionStore, type StoredReplayPosition,
-} from './replay-position-record';
+import { parseReplayPositionItems, parseReplayPositions, type ReplayPositionStore, type StoredReplayPosition } from './replay-position-record';
+import type { TachiaiModel } from './app-model';
+import { loadAppModel } from './app-model-loader';
 
 interface Envelope { schema: 1; revision: string; iv: ArrayBuffer; ciphertext: ArrayBuffer }
 interface KeyEntry { schema: 1; id: string; key: CryptoKey }
-// What a write expects to find: the record's revision (null when absent, ''
-// when unusable) and the key's id (null when absent, '' when unusable).
-interface Snapshot { positions: StoredReplayPosition[]; revision: string | null; keyId: string | null; key?: KeyEntry }
+type Positions = ReturnType<TachiaiModel['replayPositionsFromJson']>;
+// What a write expects to find: the document's and the former record's
+// revisions (null when absent, '' when unusable) and the key's id (null when
+// absent, '' when unusable).
+interface Snapshot { positions: Positions; revision: string | null; former: string | null; keyId: string | null; key?: KeyEntry }
+const EMPTY = (): Positions => ({ entries: [], schemaMinor: 0, extra: [] });
+// The shared model's replay-position document (#991), under its own key and
+// label; the former schema-1 record is migrated from once.
+const RECORD = 'model-positions', FORMER = 'positions';
+const LABEL = 'tachiai-replay-positions-model-v1', FORMER_LABEL = 'tachiai-replay-positions-v1';
+// The model's largest replay-position document; the former record had the same bound.
+const LIMIT = 32 * 1024;
 
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' &&
@@ -16,7 +24,7 @@ const exact = (value: unknown, keys: string[]): value is Record<string, unknown>
   Object.values(Object.getOwnPropertyDescriptors(value)).every(property => 'value' in property);
 const unavailable = (): never => { throw new Error('Replay positions unavailable.'); };
 const encode = (value: string) => new TextEncoder().encode(value);
-const aad = (revision: string) => encode('tachiai-replay-positions-v1:' + location.origin + ':' + revision);
+const aad = (label: string, revision: string) => encode(label + ':' + location.origin + ':' + revision);
 
 function keyEntry(value: unknown): KeyEntry {
   if (!exact(value, ['schema', 'id', 'key']) || value.schema !== 1 || !uuid(value.id) || !(value.key instanceof CryptoKey) ||
@@ -27,7 +35,7 @@ function keyEntry(value: unknown): KeyEntry {
 function envelope(value: unknown): Envelope {
   if (!exact(value, ['schema', 'revision', 'iv', 'ciphertext']) || value.schema !== 1 || !uuid(value.revision) ||
     !(value.iv instanceof ArrayBuffer) || value.iv.byteLength !== 12 || !(value.ciphertext instanceof ArrayBuffer) ||
-    value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > REPLAY_POSITION_PLAINTEXT_LIMIT + 16) unavailable();
+    value.ciphertext.byteLength < 16 || value.ciphertext.byteLength > LIMIT + 16) unavailable();
   return value as unknown as Envelope;
 }
 const revisionOf = (value: unknown): string | null => { if (value === undefined) return null; try { return envelope(value).revision; } catch { return ''; } };
@@ -68,86 +76,108 @@ export class BrowserReplayPositions implements ReplayPositionStore {
     this.queue = next.catch(() => {});
     return next;
   }
-  private async raw(): Promise<{ record: unknown; key: unknown }> {
+  private async raw(): Promise<{ record: unknown; former: unknown; key: unknown }> {
     try {
       const db = await this.open();
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction(['records', 'keys'], 'readonly');
-        const record = tx.objectStore('records').get('positions'), key = tx.objectStore('keys').get('origin-key');
+        const tx = db.transaction(['records', 'keys'], 'readonly'), records = tx.objectStore('records');
+        const record = records.get(RECORD), former = records.get(FORMER), key = tx.objectStore('keys').get('origin-key');
         tx.onabort = tx.onerror = () => reject(new Error('Replay positions unavailable.'));
-        tx.oncomplete = () => resolve({ record: record.result, key: key.result });
+        tx.oncomplete = () => resolve({ record: record.result, former: former.result, key: key.result });
       });
     } catch { return unavailable(); }
   }
-  // The saved positions, or none when the record or its key is unusable.
-  // Rejects only when the database itself cannot be read.
-  private async snapshot(): Promise<Snapshot> {
-    const value = await this.raw();
-    const revision = revisionOf(value.record), keyId = keyIdOf(value.key);
-    const key = keyId ? value.key as KeyEntry : undefined, empty: Snapshot = { positions: [], revision, keyId, key };
-    if (!revision || !key) return empty;
-    try {
-      const record = value.record as Envelope;
-      const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv,
-        additionalData: aad(record.revision), tagLength: 128 }, key.key, record.ciphertext);
-      if (plaintext.byteLength > REPLAY_POSITION_PLAINTEXT_LIMIT) return empty;
-      return { ...empty, positions: parseReplayPositionRecords(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))) };
-    } catch { return empty; }
+  private static async decrypt(key: KeyEntry, record: Envelope, label: string): Promise<string> {
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv,
+      additionalData: aad(label, record.revision), tagLength: 128 }, key.key, record.ciphertext);
+    if (plaintext.byteLength > LIMIT) unavailable();
+    return new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
   }
-  // Writes the record, with a fresh key when the saved one is absent or
-  // unusable, in one transaction that first checks nothing changed since the
-  // snapshot.
-  private async write(previous: Snapshot, positions: StoredReplayPosition[]): Promise<void> {
-    const plaintext = encode(serializeReplayPositionRecords(positions));
-    if (plaintext.byteLength > REPLAY_POSITION_PLAINTEXT_LIMIT) unavailable();
+  // The saved positions, or none when the record or its key is unusable.
+  // Rejects only when the database itself cannot be read. A former record is
+  // migrated once (core-data-model.md "Migration"); one the model cannot
+  // migrate reads as empty, as before, and the next save replaces it.
+  private async snapshot(model: TachiaiModel): Promise<Snapshot> {
+    const value = await this.raw();
+    const revision = revisionOf(value.record), former = revisionOf(value.former), keyId = keyIdOf(value.key);
+    const key = keyId ? value.key as KeyEntry : undefined, empty: Snapshot = { positions: EMPTY(), revision, former, keyId, key };
+    if (!key) return empty;
+    if (revision) {
+      try { return { ...empty, positions: model.replayPositionsFromJson(await BrowserReplayPositions.decrypt(key, value.record as Envelope, LABEL)) }; }
+      catch { return empty; }
+    }
+    if (revision !== null || !former) return empty;
+    let positions: Positions;
+    try { positions = model.migrateFromWebReplayPositions(await BrowserReplayPositions.decrypt(key, value.former as Envelope, FORMER_LABEL)); }
+    catch { return empty; }
+    try { return { ...empty, positions, revision: await this.write(model, empty, positions), former: null }; }
+    catch { return { ...empty, positions }; }
+  }
+  // Writes the document, with a fresh key when the saved one is absent or
+  // unusable, and deletes the former record, in one transaction that first
+  // checks nothing changed since the snapshot. Returns the new revision.
+  private async write(model: TachiaiModel, previous: Snapshot, positions: Positions): Promise<string> {
+    let text: string;
+    try {
+      text = model.replayPositionsToJson(positions);
+      // Checked to read back as itself.
+      if (model.replayPositionsToJson(model.replayPositionsFromJson(text)) !== text) unavailable();
+    } catch { return unavailable(); }
+    const plaintext = encode(text);
+    if (plaintext.byteLength > LIMIT) unavailable();
     let owner: KeyEntry, fresh: boolean, ciphertext: ArrayBuffer;
     const revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
     try {
       fresh = !previous.key;
       owner = previous.key ?? { schema: 1, id: crypto.randomUUID(),
         key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
-      ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(revision), tagLength: 128 }, owner.key, plaintext);
+      ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(LABEL, revision), tagLength: 128 }, owner.key, plaintext);
     } catch { return unavailable(); }
     try {
       const db = await this.open();
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(['records', 'keys'], 'readwrite'), records = tx.objectStore('records'), keys = tx.objectStore('keys');
-        const actual = records.get('positions'), actualKey = keys.get('origin-key');
-        const ready = () => { if (actual.readyState !== 'done' || actualKey.readyState !== 'done') return;
+        const actual = records.get(RECORD), actualFormer = records.get(FORMER), actualKey = keys.get('origin-key');
+        const ready = () => { if ([actual, actualFormer, actualKey].some(request => request.readyState !== 'done')) return;
           try {
-            if (revisionOf(actual.result) !== previous.revision || keyIdOf(actualKey.result) !== previous.keyId) { tx.abort(); return; }
+            if (revisionOf(actual.result) !== previous.revision || revisionOf(actualFormer.result) !== previous.former ||
+              keyIdOf(actualKey.result) !== previous.keyId) { tx.abort(); return; }
             if (fresh) keys.put(owner, 'origin-key');
-            records.put({ schema: 1, revision, iv: iv.buffer, ciphertext }, 'positions');
+            records.put({ schema: 1, revision, iv: iv.buffer, ciphertext }, RECORD);
+            if (previous.former !== null) records.delete(FORMER);
           } catch { tx.abort(); }
         };
-        actual.onsuccess = actualKey.onsuccess = ready;
+        actual.onsuccess = actualFormer.onsuccess = actualKey.onsuccess = ready;
         tx.oncomplete = () => resolve(); tx.onabort = tx.onerror = () => reject(new Error('Replay positions unavailable.'));
       });
     } catch { unavailable(); }
+    return revision;
   }
 
   read(items: readonly string[]): Promise<Map<string, number>> {
     return this.run(async () => {
       const wanted = new Set(parseReplayPositionItems(items, true));
-      let positions: StoredReplayPosition[];
-      try { positions = (await this.snapshot()).positions; } catch { positions = []; }
-      return new Map(positions.filter(position => wanted.has(position.item)).map(position => [position.item, position.positionMs]));
+      let entries: Positions['entries'];
+      try { entries = (await this.snapshot(await loadAppModel())).positions.entries; } catch { entries = []; }
+      return new Map(entries.filter(entry => wanted.has(entry.key)).map(entry => [entry.key, entry.positionMs]));
     });
   }
 
   record(positions: readonly StoredReplayPosition[]): Promise<void> {
     return this.run(async () => {
-      if (!parseReplayPositions(positions).length) return;
-      const previous = await this.snapshot(), updated = recordReplayPositions(previous.positions, positions);
-      if (updated) await this.write(previous, updated);
+      const updates = parseReplayPositions(positions);
+      if (!updates.length) return;
+      const model = await loadAppModel(), previous = await this.snapshot(model);
+      await this.write(model, previous, model.replayPositionsRecord(previous.positions,
+        updates.map(update => ({ key: update.item, positionMs: update.positionMs }))));
     });
   }
 
   forget(items: readonly string[]): Promise<void> {
     return this.run(async () => {
-      parseReplayPositionItems(items);
-      const previous = await this.snapshot(), updated = forgetReplayPositions(previous.positions, items);
-      if (updated) await this.write(previous, updated);
+      const keys = parseReplayPositionItems(items), model = await loadAppModel(), previous = await this.snapshot(model);
+      if (!previous.positions.entries.some(entry => keys.includes(entry.key))) return;
+      await this.write(model, previous, model.replayPositionsForget(previous.positions, keys));
     });
   }
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { PairOffsetDeviationGuard, PairOffsetIdentity, PairOffsetRetryEstimate, PairOffsetSession, pairOffsetAction, pairOffsetClockPoint,
   pairOffsetView, type PairOffsetFeed } from '../src/pair-offset';
 import { MAX_PAIR_OFFSET_MS, type PairOffsetCorrespondence } from '../src/pair-offset-record';
@@ -658,7 +659,7 @@ test('the browser app keeps offsets in its own encrypted store and restores them
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const tx = open.result.transaction(['records', 'keys']);
-      const record = tx.objectStore('records').get('pairs'), key = tx.objectStore('keys').get('origin-key');
+      const record = tx.objectStore('records').get('model-pairs'), key = tx.objectStore('keys').get('origin-key');
       tx.oncomplete = () => {
         open.result.close();
         resolve({ fields: Object.keys(record.result).sort(), extractable: key.result.key.extractable,
@@ -685,8 +686,8 @@ test('the browser store refuses a 65th pair, out-of-range offsets and unreadable
       try {
         return await new Promise<any>((resolve, reject) => {
           const tx = db.transaction('records', replacement === undefined ? 'readonly' : 'readwrite'), records = tx.objectStore('records');
-          if (replacement !== undefined) records.put(replacement, 'pairs');
-          const read = records.get('pairs');
+          if (replacement !== undefined) records.put(replacement, 'model-pairs');
+          const read = records.get('model-pairs');
           tx.oncomplete = () => resolve(read.result); tx.onerror = () => reject(tx.error);
         });
       } finally { db.close(); }
@@ -738,4 +739,67 @@ test('the browser store refuses a viewer read of unreadable data and never repla
       request.onsuccess = () => { open.result.close(); resolve(request.result); }; };
   }));
   expect(keys).toBe(0);
+});
+
+// The former schema-1 record migrates once into the shared model's document
+// (#991, core-data-model.md "Migration"), with no way back (Q5).
+// app-former-pair-offsets.json is the plaintext the stores of 5d32f8d wrote
+// (their shared serializer) for three pairs; it is encrypted here as the
+// former browser store did.
+const FORMER_PAIRS: { schema: 1; records: Array<{ key: string; offsetMs: number; enabled: boolean; correspondence?: unknown }> } =
+  JSON.parse(readFileSync(new URL('./app-former-pair-offsets.json', import.meta.url), 'utf8'));
+async function openStore(page: Page) {
+  const origin = new URL(test.info().project.use.baseURL as string).origin;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  // Only the store runs in the page, not the app.
+  await page.route(url => url.origin === origin && url.pathname === '/harness/src/app-entry.ts',
+    route => route.fulfill({ contentType: 'application/javascript', body: 'export {};' }));
+  await page.goto('app.html');
+}
+const seedFormerPairs = (page: Page, plaintext: string) => page.evaluate(async plaintext => {
+  const key = { schema: 1, id: crypto.randomUUID(), key: await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
+  const revision = crypto.randomUUID(), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128,
+    additionalData: new TextEncoder().encode('tachiai-pair-offsets-v1:' + location.origin + ':' + revision) }, key.key, new TextEncoder().encode(plaintext));
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('tachiai-pair-offsets', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('records'); open.result.createObjectStore('keys'); };
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(['records', 'keys'], 'readwrite');
+      tx.objectStore('keys').put(key, 'origin-key'); tx.objectStore('records').put({ schema: 1, revision, iv: iv.buffer, ciphertext }, 'pairs');
+      tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(Error('Owned write failed'));
+    };
+  });
+}, plaintext);
+const pairRecordKeys = (page: Page) => page.evaluate(() => new Promise<string[]>(resolve => {
+  const open = indexedDB.open('tachiai-pair-offsets', 1); open.onsuccess = () => {
+    const request = open.result.transaction('records').objectStore('records').getAllKeys();
+    request.onsuccess = () => { open.result.close(); resolve((request.result as string[]).sort()); };
+  };
+}));
+
+test('a former pair-offset record migrates once into the model\'s document, keeping every pair', async ({ page }) => {
+  await openStore(page);
+  await seedFormerPairs(page, JSON.stringify(FORMER_PAIRS));
+  const keys = FORMER_PAIRS.records.map(record => record.key);
+  const read = await page.evaluate(async keys => {
+    const { BrowserPairOffsets } = await import('/harness/src/app-pair-offset-store.ts');
+    const store = new BrowserPairOffsets(), found = [];
+    for (const key of keys) found.push(await store.read(key));
+    return { found, again: await new BrowserPairOffsets().read(keys[1]) };
+  }, keys);
+  expect(read).toEqual({ found: FORMER_PAIRS.records.map(({ key, ...preference }) => preference), again: { offsetMs: 26400, enabled: true } });
+  expect(await pairRecordKeys(page)).toEqual(['model-pairs']);
+});
+
+test('a former pair-offset record the model refuses is kept as it was, and reads and saves are refused', async ({ page }) => {
+  await openStore(page);
+  await seedFormerPairs(page, JSON.stringify({ ...FORMER_PAIRS, records: [FORMER_PAIRS.records[0], FORMER_PAIRS.records[0]] }));
+  const key = FORMER_PAIRS.records[0].key;
+  expect(await page.evaluate(async key => {
+    const { BrowserPairOffsets } = await import('/harness/src/app-pair-offset-store.ts');
+    const store = new BrowserPairOffsets(), outcome = (promise: Promise<unknown>) => promise.then(() => 'done', () => 'refused');
+    return [await outcome(store.read(key)), await outcome(store.save(key, { offsetMs: 0, enabled: true }))];
+  }, key)).toEqual(['refused', 'refused']);
+  expect(await pairRecordKeys(page)).toEqual(['pairs']);
 });

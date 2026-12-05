@@ -14,6 +14,8 @@ use super::failure::{
 };
 
 const BACKOFF_MS: [i64; 3] = [1_000, 3_000, 10_000];
+/// Automatic attempts in one burst, as the viewer names them ("attempt 1 of 3").
+pub(crate) const AUTOMATIC_RECOVERY_ATTEMPTS: i32 = BACKOFF_MS.len() as i32;
 const RECENT_MS: i64 = 5_000;
 const HEALTHY_MS: i64 = 60_000;
 const PROGRESS_GAP_MS: i64 = 2_000;

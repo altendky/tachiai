@@ -1,0 +1,97 @@
+{
+  "function": "abema_account_readiness_text",
+  "description": "What every screen shows for the saved account's readiness (AbemaAccountReadinessMessages; cleanup is PROVIDER_CLEANUP_RESTART_MESSAGE).",
+  "cases": [
+    {
+      "name": "ready",
+      "input": {
+        "readiness": "ready"
+      },
+      "expected": null
+    },
+    {
+      "name": "handoff",
+      "input": {
+        "readiness": "handoff"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Renewing the remembered ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "temporary failure",
+      "input": {
+        "readiness": "temporaryFailure"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA connection is temporarily unavailable. Retry when the selected connection is available."
+          }
+        ]
+      }
+    },
+    {
+      "name": "interaction required",
+      "input": {
+        "readiness": "interactionRequired"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA is signed in to a different account. Open ABEMA account in Providers and choose the saved account."
+          }
+        ]
+      }
+    },
+    {
+      "name": "storage failure",
+      "input": {
+        "readiness": "storageFailure"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The saved ABEMA account could not be read or updated. Open ABEMA account in Providers to retry validation or Forget."
+          }
+        ]
+      }
+    },
+    {
+      "name": "failure",
+      "input": {
+        "readiness": "failure"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA account could not be renewed. Open ABEMA account in Providers to check the connection."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cleanup unconfirmed",
+      "input": {
+        "readiness": "cleanupUnconfirmed"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Connection cleanup could not be confirmed. Restart Tachiai before using this provider again. Saved app data will be kept."
+          }
+        ]
+      }
+    }
+  ]
+}

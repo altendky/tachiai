@@ -1,0 +1,18 @@
+{
+  "function": "abema_account_checking_text",
+  "description": "While a screen checks the saved account (ABEMA_ACCOUNT_CHECKING_MESSAGE).",
+  "cases": [
+    {
+      "name": "checking",
+      "input": {},
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking account connection…"
+          }
+        ]
+      }
+    }
+  ]
+}

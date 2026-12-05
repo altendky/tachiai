@@ -282,6 +282,7 @@ Vectors are JSON files anywhere under `conformance/`, one function per file:
   fixed formats and compares ([core text](#core-text)). Times stay native,
   so text uses a token clock: `{time:N}` is epoch N as the device's short
   local time, `{timeSeconds:N}` with seconds, `{weekday:N}` its short weekday,
+  `{dateTime:N}` its medium date and time,
   "another local day" compares UTC days, and tenths use a full stop.
 
 The model's vectors (`conformance/model/`) add:
@@ -312,7 +313,9 @@ The core writes the English for its own messages once (#991; user decision
 2026-12-04): feed failures, recovery actions and waiting panes, route
 startup, Status and pane notices, the viewer's transport and timing notices,
 Mark, the pair offset session's status line, the picker's selection and
-status lines and a catalog item's listed length (`catalog_duration_text`). Each structured message has a text function
+status lines, a catalog item's listed length (`catalog_duration_text`), the
+catalog and episode listing failures and the [viewer](#viewer)'s feed panes
+and pair offset controls. Each structured message has a text function
 (`packages/core/src/text`), such as `feed_failure_text`, returning a `Text`:
 English literals in order, with typed holes for what follows the device's
 locale:
@@ -321,6 +324,7 @@ locale:
 | --- | --- |
 | `Time`, `TimeWithSeconds` | Short local time, with seconds |
 | `Weekday` | Short local weekday |
+| `DateTime` | Local date and time with seconds in the medium style (Android's `DateFormat.getDateTimeInstance()`) |
 | `LocalDay` | One of two runs of literals, times and weekdays, chosen by whether the time falls on the local day of "now" ("at 9:30 PM" or "Sat 9:30 PM") |
 | `Tenths` | One fraction digit with the locale's decimal separator and no grouping; the core rounds half up |
 
@@ -331,10 +335,11 @@ of the message; a pair offset message the host words itself has no core text.
 Each platform has one generic renderer: Android's is `Text.render` in `:core`
 (`TextRendering.kt`), with `LocalTextFormats` for the device's zone and
 locale, and the web's (also the desktop app's) is `renderText` in
-`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Two web
-lines can show before the core module has loaded (`BEFORE_CORE`: the waiting
-route status and the unreadable-setup line); a test checks they equal the
-core's. The structured messages stay, so hosts still decide on them and the
+`apps/web/src/core-text.ts`, with `localTextFormats` built on `Intl`. Four
+web lines can show before the core module has loaded or when it could not
+load (`BEFORE_CORE`: the waiting route status, the unreadable-setup line and
+the catalog and episode lines that could not be loaded); a test checks they
+equal the core's. The structured messages stay, so hosts still decide on them and the
 vectors still pin them.
 
 The text functions have no vectors of their own: each text-bearing suite
@@ -642,6 +647,7 @@ turned into vectors under `conformance/catalog`:
 | Limits | `catalog_limits` | `MAX_DISCOVERY_*` (`CatalogPaging.kt`) |
 | Pages, rebuilds and failures | `catalog_page_apply` | `StreamManagementController` browse, More and failures |
 | Child lists and kept tabs | `catalog_navigation_apply` | `StreamManagementController` children, tabs and search |
+| Failure text | `catalog_failure_notice`, `catalog_failure_text`, `collection_episodes_failure`, `collection_episodes_failure_text` | `catalogFailureExplanation`, `collectionEpisodesFailureMessage` |
 
 - **Identity.** Entries are compared by `CatalogResourceKey`: provider, kind,
   identity and intent, exactly. A listing shows each key once; a page adds its
@@ -747,6 +753,55 @@ line carries the marked estimate as signed milliseconds (`offset_ms`,
 positive when A is ahead); its text rounds it half up to tenths of a second,
 which each platform writes with the locale's decimal separator (Android with
 `String.format("%.1f")`).
+
+## Viewer
+
+`packages/core/src/viewer` holds the viewer's composition rules (#991),
+ported from Android's viewer, with vectors under `conformance/viewer`:
+
+| Area | Exports | Android adapter | Web and desktop adapter |
+| --- | --- | --- | --- |
+| A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
+| The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
+| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
+
+- **Which pane text wins.** The route engine's notice during a switch or
+  configuration change, an account check, waiting for the show (while the
+  feed can be retried), a retry in progress ("Retrying automatically (attempt
+  2 of 3)…" for an automatic one), the failure with what automatic recovery
+  does next ("Retrying automatically shortly…", or that it stopped), resuming
+  a remembered replay position, then "Preparing this feed…". A prepared feed
+  shows its video. A waiting channel's program title and Android's own ABEMA
+  account messages are host text.
+- **The button** only accompanies a message: a moving feed's disabled
+  "Retrying…", Check now for a waiting feed, the failure's own action, then a
+  retry's disabled "Retrying…". Actions are disabled while a retry runs, and
+  a failure's action while the host refuses retries (`held`: the web's
+  Timing and quality saves).
+- **Quality.** A request is Auto or one track with a closed codec and
+  bounded numbers. Among the current content group's supported tracks
+  within the player's limits, only a track no other track repeats is
+  offered or matched, and the first 24 are offered with the rest counted. A
+  request is Auto, waiting for tracks, requested (its track is unique and
+  selectable, which the web's audio-first rule decides), or unavailable. A
+  feed's session override wins over its stream's saved default. The field
+  reads "Actual Video: …" for the format played, and the panel's message
+  (saving, saved, reset, failed, refused) follows each field's capability
+  line. Status lists the first 24 tracks the player reports. Codec
+  detection, track limits, the store and its parsing stay native.
+- **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
+  "Apply offset", with its state for accessibility and what it asks for; the
+  readback lists the offset value and the applied offset in seconds (trailing
+  zeros removed, a full stop, as Android wrote them), whether the value is
+  retained, the marked timestamps' timeline check, an update or
+  unavailability and the session's line. The host also disables the toggle
+  while its pair is busy.
+
+Hosts keep their retries, waiting checks, route runs and sessions. The web's
+route runs (`route-engine-host.ts`) report each feed's move and automatic
+retry burst with its route line and pane notice. The web's pair offset
+session still words its own lines (host text) until it uses the core's
+session.
 
 ## Picker
 
@@ -917,7 +972,10 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
+| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
+| ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
@@ -927,6 +985,8 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
+| ABEMA account status and readiness | `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: status, rollback and replay cooldown), `app-abema-account-desktop.ts` |
+| ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
@@ -951,6 +1011,38 @@ with their tests turned into vectors under `conformance/provider`:
 - **Rate limits.** `Ratelimit-Reset` of 1 to 20 ASCII digits is the reset in
   epoch seconds; otherwise a minute from now. The result stays within the
   next day and not before now.
+- **Twitch catalog requests.** Each request is a fixed `GET
+  https://api.twitch.tv/helix/…` URL with its fields form-encoded (as Java's
+  `URLEncoder` and `URLSearchParams` write them) in a fixed order: listed
+  pages ask for 20 rows after Twitch's cursor; users and streams name 1 to
+  100 IDs, each once; a search is 1 to 160 units without surrounding white
+  space, a cursor 1 to 2,048, both without control or BMP format units; a
+  schedule starts at a millisecond instant of years 1970 to 9999, written as
+  Java's `Instant.toString`. The route guard admits exactly those URLs. 200
+  is read, and a schedule's 404; the first 401 refreshes the grant and
+  repeats the whole operation, a second needs access, as 403 does; the first
+  503 is retried after 250 ms; 429 waits for the reset; anything else is
+  temporary. The web's account refreshes the grant and repeats the request
+  itself, so a 401 reaching its catalog needs access.
+- **Twitch paging and page checks.** A listing refuses a cursor it has
+  followed before (kept as SHA-256 keys) or a 257th page. Live status reads
+  the listed broadcasters' streams together, at most 16 pages, refusing
+  another broadcaster's stream or a repeated cursor. An exact user or video
+  lookup is one matching row or none on a single page; a channel's own
+  streams page is live with one exact row and offline only when empty
+  without a next page. Both hosts keep each continuation once, for the
+  listing that received it, at most 32 per account, forgotten when access
+  is lost.
+- **Catalog search and rate limits.** A search is 1 to 160 units without a
+  control or BMP format unit, trimmed of white space as Kotlin trims it. A
+  rate limit's retry time is kept within the next day and not before now,
+  or a minute from now when the provider states none.
+- **ABEMA channel catalog.** 200 is read, 429 waits for `Retry-After` and
+  anything else is temporary. A search lists the channels whose name or ID
+  contains it, ignoring case as Kotlin's `contains(ignoreCase = true)` does
+  (each UTF-16 unit's simple case mapping). Listings are shown 20 channels a
+  page. A lookup takes a public link's channel or the input without
+  surrounding spaces, and must be a channel ID.
 - **JSON.** A leading byte-order mark is skipped, as both platforms' decoders
   do. A repeated key keeps its last value, as Android's `org.json` and
   `JSON.parse` do. Other malformed JSON, including trailing text, is refused.
@@ -1072,6 +1164,25 @@ with their tests turned into vectors under `conformance/provider`:
   accepted some URLs Android refuses, such as `|`, `^` or `{}` in a path or
   query, a repeated `/`, or `..` hidden behind an escaped `/`; it now
   refuses them as Android does.
+- **ABEMA account status and readiness.** A saved grant is usable from its
+  acceptance until its expiry, and never before the latest wall time the
+  session found it usable or accepted one: a clock set back before that
+  needs reconnection (Android's rule; desktop now applies it too). With
+  nothing validated the status is paused in the background, else unverified
+  with a saved account, else missing; a failed action leaves reconnection
+  for an expired grant, storage for storage, not verified for a refused or
+  unverified answer, and temporary otherwise. The readiness memo is
+  Android's coordinator: one renewal at a time on the device, each with a
+  deadline of at most 90 seconds, at most 32 remembered, each result
+  remembered for a minute (a temporary failure with confirmed cleanup for 10
+  seconds), and a monotonic clock that goes backwards refuses everything
+  after. Each renewal is known to the core only by a number the host
+  assigns; its one-shot ticket and the account projection stay in the host.
+  Desktop uses the cooldown for its own replay of a result and keeps its
+  own renewal bookkeeping rather than the memo.
+- **ABEMA account texts.** The account section's one-line status, help and
+  sign-in line, the readiness notices every Android screen shows and the
+  approval browser's lines are Android's English, written once.
 - **Secrets.** Functions whose results are secrets (bearers, device codes,
   token bodies, user IDs, Chase authority IDs) are named `reveal_*` and
   return one plain value per call, never a record; each call checks the
@@ -1099,10 +1210,10 @@ with their tests turned into vectors under `conformance/provider`:
   come out as plain strings, never inside a record. Hosts keep the requests,
   the ID checks, the URI policies and their catalog types' own checks.
 
-Adapters keep their requests, the status flow (refresh and retries) and the
-checks of a page against its request: an exact lookup's single row, a page's
-broadcaster and the live check's membership. Android's Helix transport now
-returns the 200 body instead of a projected field map.
+Adapters send the requests, carry out the status plans (the refresh, the
+retry's wait), and keep their continuations, listings and snapshots.
+Android's Helix transport returns the 200 body instead of a projected field
+map.
 
 ABEMA answers read inside the embedded provider page (the metadata runtime's
 JavaScript) stay there; Android checks that runtime's app-owned projections

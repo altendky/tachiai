@@ -2,28 +2,28 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { type CommandResult, type TimingCore } from './player';
 import { viewerMediaKeys } from './viewer-media-keys';
 import { PairFixture, SIDES, TIMING_STEPS, pairBounds, type PairObservation, type Side } from './pair';
-import { qualityTitle, observedQualityTitle, qualityExplanation, sameRequest } from './quality';
+import { coreControl, coreRequest, coreTrack, sameRequest, sdkDefaultExplanation, type QualityKind } from './quality';
 import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewerSheetWidth, viewerSideSheet,
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
-import { pairOffsetAction, pairOffsetView } from './pair-offset';
-import { feedPane } from './feed-pane';
+import { pairOffsetView } from './pair-offset';
+import { feedPane, type FeedPaneRoute } from './feed-pane';
 import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
-  adjustmentText, markStatus, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
+  adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
-import { resumingText } from './timing-text';
 import { renderText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
-import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
+import type { QualityMessage, ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
-// The route engine's pane text for a feed (by its source id) during a route
-// switch. Its Status line comes through routeName, and its brief notice
-// ("Now using Tokyo 2") through announce.
+// A feed's route run (by its source id): its pane notice during a route
+// switch, the switch moving it and its automatic retry burst. Its Status line
+// comes through routeName, and its brief notice ("Now using Tokyo 2")
+// through announce.
 export interface SharedViewerRoutes {
-  pane(id: string | undefined): string | undefined;
+  pane(id: string | undefined): FeedPaneRoute | undefined;
 }
 export interface SharedViewerOptions extends PairBootstrap {
   picker?: boolean;
@@ -304,17 +304,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`mute-${side}`).hidden = !selected;
       for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !selected;
       // Android's feed message and recovery action (#971); both name their feed.
+      const route = bootstrap.routes?.pane(state.selected[side]);
       const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
-        notAiringCheckedAt: state.notAiringCheckedAt[side], route: bootstrap.routes?.pane(state.selected[side]) }, Date.now());
+        notAiringCheckedAt: state.notAiringCheckedAt[side], ...(route ? { route } : {}),
+        ...(state.resuming[side] === undefined ? {} : { resumingMs: state.resuming[side] }) }, Date.now());
       if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);
-      // A replay seeking to its remembered position (#655 part 2).
-      const resuming = state.resuming[side] !== undefined && view.hidden && !view.action;
-      element(`message-${side}`).hidden = view.hidden && !resuming;
+      element(`message-${side}`).hidden = view.hidden;
       const message = element(`message-${side}`).querySelector('span')!;
-      const text = resuming ? resumingText(core, state.resuming[side]!) : view.text;
-      message.textContent = text;
-      message.setAttribute('aria-label', `${labels[side]}: ${text}`);
+      message.textContent = view.text;
+      message.setAttribute('aria-label', `${labels[side]}: ${view.text}`);
       const recovery = element<HTMLButtonElement>(`retry-${side}`);
       recovery.hidden = !view.action;
       recovery.textContent = view.action?.label ?? '';
@@ -337,34 +336,50 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       mark.setAttribute('aria-pressed', String(marked));
       mark.setAttribute('aria-description', marked ? 'Event marked; activate to clear both marks' : 'Event not marked');
       mark.disabled = state.busy || state.skipping || !(marked || marks.canMark);
+      // The Quality panel's message, as Android's (#991), under each field.
+      const refused = SIDES.some(side => state.qualityApplication[side] !== undefined && state.qualityApplication[side] !== 'completed');
+      const saved = state.qualityMessage?.match(/^(video|audio)-(saved|reset)$/);
+      const qualityMessage: QualityMessage | null = state.savingQuality ? { kind: 'saving' } :
+        state.qualityMessage === 'save-failed' ? { kind: 'saveFailed' } :
+          saved ? { kind: saved[2] === 'saved' ? 'saved' : 'reset', media: saved[1] as QualityKind, refused } :
+            refused ? { kind: 'refused' } : null;
       for (const kind of ['video', 'audio'] as const) {
         const field = `quality-${side}-${kind}`, read = pair.readQuality(side, kind), control = feed?.quality[kind];
         const select = element<HTMLSelectElement>(field);
         const options = control?.options ?? [];
-        const signature = JSON.stringify([read.streamDefault, options]);
+        // The shared core lists and words the choices and the field (#991).
+        const readback = core.qualityReadback(kind, coreRequest(read.streamDefault),
+          read.feedOverride === undefined ? null : coreRequest(read.feedOverride));
+        const choices = core.qualityChoices(readback, control ? coreControl(kind, control) : null);
+        const titles = core.qualityChoicesText(choices).map(text => renderText(text));
+        const signature = JSON.stringify(titles);
         if (select.dataset.options !== signature) {
-          select.replaceChildren(new Option(`Use stream default (${qualityTitle(read.streamDefault)})`, 'inherit'),
-            new Option('Auto for this feed', 'auto'), ...options.map((option, index) => new Option(qualityTitle(option), String(index))));
+          select.replaceChildren(...choices.map((choice, index) => new Option(titles[index],
+            choice.choice.kind === 'streamDefault' ? 'inherit' : choice.choice.kind === 'auto' ? 'auto' : String(index - 2))));
           select.dataset.options = signature;
         }
         const index = read.feedOverride ? options.findIndex(option => sameRequest(option, read.feedOverride!)) : -1;
         if (read.feedOverride && index < 0) {
           let unavailable = select.querySelector('option[value="unavailable"]');
-          if (!unavailable) { unavailable = new Option(`Unavailable request · ${qualityTitle(read.feedOverride)}`, 'unavailable'); select.append(unavailable); }
+          if (!unavailable) {
+            unavailable = new Option(`Unavailable request · ${renderText(core.qualityRequestText(coreRequest(read.feedOverride)))}`, 'unavailable');
+            select.append(unavailable);
+          }
         } else select.querySelector('option[value="unavailable"]')?.remove();
         select.value = read.feedOverride === undefined ? 'inherit' : read.feedOverride === null ? 'auto' : index < 0 ? 'unavailable' : String(index);
         const title = kind === 'video' ? 'Video' : 'Audio';
         select.setAttribute('aria-label', `${labels[side]} ${title} quality`);
         const observed = feed?.playheadFormats[kind];
-        element(`${field}-readback`).textContent = `${read.scope} · requested: ${qualityTitle(read.effective)}\n` +
-          `Observed ${title} (buffered at playhead): ${observedQualityTitle(observed)}`;
-        const refused = state.qualityApplication[side] && state.qualityApplication[side] !== 'completed';
-        element(`${field}-capability`).textContent = (control ? qualityExplanation(control) : 'Waiting for this feed’s supported tracks; no quality change confirmed') + '. ' +
-          (options.length <= 1 ? 'No separate quality alternatives exposed; bundled tracks may be coupled.' :
-            'Supported alternatives in the current content group; independent audio/video changes are not guaranteed.') +
-          (control?.omitted ? ` ${control.omitted} additional options omitted.` : '') +
-          (refused ? ' Quality request refused; actual playback is shown separately.' : '');
-        const enabled = !state.busy && !state.savingQuality && state.qualityStore === 'ready';
+        const view = core.qualityField({ kind, readback, actual: observed ? coreTrack(observed) : null,
+          control: control && !control.selectionPolicy ? coreControl(kind, control) : null, message: qualityMessage,
+          busy: state.busy || state.savingQuality || state.qualityStore !== 'ready' });
+        element(`${field}-readback`).textContent = renderText(core.qualityFieldReadbackText(view));
+        const sdkDefault = control && sdkDefaultExplanation(control);
+        element(`${field}-capability`).textContent = sdkDefault ?
+          `${sdkDefault}. No separate quality alternatives exposed; bundled tracks may be coupled.` +
+            (qualityMessage ? `\n${renderText(core.qualityMessageText(qualityMessage))}` : '') :
+          renderText(core.qualityFieldCapabilityText(view));
+        const enabled = view.enabled;
         select.disabled = !enabled;
         element<HTMLButtonElement>(`${field}-save`).disabled = !enabled;
         element<HTMLButtonElement>(`${field}-reset`).disabled = !enabled;
@@ -380,7 +395,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const selectedSides = SIDES.filter(side => state.selected[side] !== undefined);
     element('observations').textContent = statusDetails(playbackStatus, adjustment,
       selectedSides.map(side => [side, bootstrap.routeName?.(state.selected[side]!)] as const),
-      selectedSides.map(side => [side, state.feeds[side]] as const));
+      selectedSides.map(side => [side, state.feeds[side] && qualityDetails(core, state.feeds[side]!)] as const));
     // A status change or a feed becoming unavailable or ready shows briefly.
     if (viewing) {
       // Resumed positions and moves refused after they were sought.
@@ -394,13 +409,9 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     if (navigation?.unavailable && state.status !== 'cleanup-failed') {
       element('pair-result').textContent = 'Navigation could not be prepared. Reload this page to retry.';
     }
-    element('quality-message').textContent = state.savingQuality ? 'Saving stream quality…' :
-      state.qualityMessage === 'save-failed' ? 'Stream quality could not be saved. Saved preferences were not replaced.' :
-        state.qualityMessage === 'read-failed' ? 'Saved quality defaults could not be read. Nothing was replaced.' : '';
-    if (state.qualityMessage?.endsWith('-saved')) element('quality-message').textContent =
-      `Stream ${state.qualityMessage.startsWith('video') ? 'video' : 'audio'} default saved. Feed overrides stay in this session.`;
-    if (state.qualityMessage?.endsWith('-reset')) element('quality-message').textContent =
-      `Stream ${state.qualityMessage.startsWith('video') ? 'video' : 'audio'} default reset to Auto. Feed overrides stay in this session.`;
+    // Reading saved defaults failed: the web's line (Android reads them with
+    // the stream list).
+    element('quality-message').textContent = state.qualityMessage === 'read-failed' ? 'Saved quality defaults could not be read. Nothing was replaced.' : '';
     // "Stop playback?" with Keep watching focused (#617).
     if (!viewing) confirming = false;
     if (confirming && !dialog.open) { dialog.showModal(); element('keep-watching').focus(); }
@@ -512,7 +523,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   offsetToggle.id = 'pair-offset'; offsetReadback.id = 'pair-offset-readback'; offsetToggle.hidden = offsetReadback.hidden = true;
   offsetReadback.style.whiteSpace = 'pre-line';
   offsetToggle.onclick = () => {
-    const value = pair.observe().pairOffset, enabled = value && pairOffsetAction(value);
+    const value = pair.observe().pairOffset, enabled = value && pairOffsetView(core, value).action;
     if (enabled !== undefined) void pair.setOffsetEnabled(enabled);
     reveal();
   };
@@ -521,12 +532,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const value = state.pairOffset;
     offsetToggle.hidden = offsetReadback.hidden = !value;
     if (!value) return;
-    const view = pairOffsetView(value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
+    const view = pairOffsetView(core, value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
     offsetToggle.textContent = view.toggle;
     offsetToggle.setAttribute('aria-pressed', String(view.on));
     offsetToggle.setAttribute('aria-label', `Pair offset for ${a} and ${b}: ${view.toggle}`);
     offsetToggle.setAttribute('aria-description', view.stateDescription);
-    offsetToggle.disabled = state.busy || state.skipping || pairOffsetAction(value) === undefined ||
+    offsetToggle.disabled = state.busy || state.skipping || view.action === undefined ||
       !SIDES.every(side => state.feeds[side]?.state === 'ready');
     offsetReadback.textContent = view.text;
   };

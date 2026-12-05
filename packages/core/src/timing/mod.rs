@@ -22,7 +22,7 @@ mod nudge;
 mod pair_offset;
 mod replay;
 mod settle;
-mod sha256;
+pub(crate) mod sha256;
 mod skip;
 mod transport;
 

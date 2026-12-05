@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
-  AbemaGrantGeneration, AbemaRenewalAttempt, AbemaRenewalDisposition, AbemaRenewalPlan, AbemaRenewalPolicy,
+  AbemaGrantGeneration, AbemaRenewalAttempt, AbemaRenewalDisposition, AbemaRenewalPlan,
 } from '../../../build/core/node/tachiai_core_web.js';
 import { validAbemaInstanceId } from './abema-account-policy.js';
 import type { TachiaiCore } from './core.js';
@@ -14,7 +14,9 @@ import type { RouteEncryption } from './route-store.js';
 // generation numbers, times, attempt counts and dispositions, never a grant.
 // It outlives the app, so an attempt is counted once even across restarts.
 
-export type AbemaRenewalLedgerCore = Pick<TachiaiCore, 'abemaRenewalConsume' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalSettle'>;
+export type AbemaRenewalLedgerCore = Pick<TachiaiCore, 'abemaRenewalConsume' | 'abemaRenewalDefer' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' |
+  'abemaRenewalRecovered' | 'abemaRenewalSettle'>;
+export type AbemaRenewalStoreCore = Pick<TachiaiCore, 'abemaRenewalPlanValid'>;
 export interface AbemaRenewalLedgerEntry { instanceId: string; plan: AbemaRenewalPlan }
 export interface AbemaRenewalLedgerStorage {
   read(): Promise<AbemaRenewalLedgerEntry[]>;
@@ -28,24 +30,20 @@ export const MAXIMUM_RENEWAL_PLANS = 32;
 const DISPOSITIONS: readonly AbemaRenewalDisposition[] = ['due', 'retry', 'running', 'completed', 'deferredInterrupted', 'deferredStop',
   'deferredInteraction', 'deferredStorage', 'deferredFailure', 'deferredCleanup', 'exhausted'];
 const KEYS = 'acceptedWallMs,attempts,disposition,dueWallMs,earlyAttempts,expiresWallMs,generation,instanceId';
-const count = (value: unknown, maximum: number): value is number => Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= maximum;
-const time = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+const integer = (value: unknown, minimum: number, maximum: number) =>
+  Number.isSafeInteger(value) && (value as number) >= minimum && (value as number) <= maximum;
 
-// Android's AbemaRenewalJobEntry checks: a plan due no earlier than the
-// first lead before expiry, at most the policy's attempts, and counts that
-// fit its disposition.
-export function validRenewalPlan(plan: AbemaRenewalPlan, policy: AbemaRenewalPolicy): boolean {
+// The core's plan checks (Android's AbemaRenewalJobEntry), after the JSON
+// values are integers the core can take.
+export function validRenewalPlan(plan: AbemaRenewalPlan, core: AbemaRenewalStoreCore): boolean {
   const { generation, dueWallMs, attempts, earlyAttempts, disposition } = plan;
-  return Number.isSafeInteger(generation.generation) && generation.generation > 0 && time(generation.acceptedWallMs) &&
-    time(generation.expiresWallMs) && generation.expiresWallMs > generation.acceptedWallMs &&
-    time(dueWallMs) && dueWallMs >= generation.expiresWallMs - policy.leadMs &&
-    count(attempts, policy.expiredAttempts) && count(earlyAttempts, policy.earlyStepsMs.length) && DISPOSITIONS.includes(disposition) &&
-    (disposition !== 'due' || attempts === 0 && earlyAttempts === 0) &&
-    (disposition !== 'running' || attempts + earlyAttempts > 0) &&
-    (disposition !== 'retry' || attempts < policy.expiredAttempts && attempts + earlyAttempts > 0);
+  return [generation.generation, generation.acceptedWallMs, generation.expiresWallMs, dueWallMs].every(value =>
+    integer(value, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) &&
+    integer(attempts, -2147483648, 2147483647) && integer(earlyAttempts, -2147483648, 2147483647) &&
+    DISPOSITIONS.includes(disposition) && core.abemaRenewalPlanValid(plan);
 }
 
-function decode(value: unknown, policy: AbemaRenewalPolicy): AbemaRenewalLedgerEntry[] {
+function decode(value: unknown, core: AbemaRenewalStoreCore): AbemaRenewalLedgerEntry[] {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== 'entries,schema') throw Error('Invalid');
   const { schema, entries } = value as Record<string, unknown>;
   if (schema !== 1 || !Array.isArray(entries) || entries.length > MAXIMUM_RENEWAL_PLANS) throw Error('Invalid');
@@ -57,7 +55,7 @@ function decode(value: unknown, policy: AbemaRenewalPolicy): AbemaRenewalLedgerE
       generation: { generation: field.generation, acceptedWallMs: field.acceptedWallMs, expiresWallMs: field.expiresWallMs } as AbemaGrantGeneration,
       dueWallMs: field.dueWallMs, attempts: field.attempts, earlyAttempts: field.earlyAttempts, disposition: field.disposition,
     } as AbemaRenewalPlan;
-    if (!validRenewalPlan(plan, policy)) throw Error('Invalid');
+    if (!validRenewalPlan(plan, core)) throw Error('Invalid');
     return { instanceId: field.instanceId, plan };
   });
   if (new Set(decoded.map(entry => entry.instanceId)).size !== decoded.length) throw Error('Invalid');
@@ -73,7 +71,7 @@ const encode = (entries: readonly AbemaRenewalLedgerEntry[]) => JSON.stringify({
 // the file atomically. A missing file is an empty ledger.
 export class AbemaRenewalLedgerStore implements AbemaRenewalLedgerStorage {
   private readonly file: string;
-  constructor(directory: string, private readonly encryption: RouteEncryption, private readonly policy: AbemaRenewalPolicy) {
+  constructor(directory: string, private readonly encryption: RouteEncryption, private readonly core: AbemaRenewalStoreCore) {
     this.file = join(directory, FILE);
   }
   async read(): Promise<AbemaRenewalLedgerEntry[]> {
@@ -84,12 +82,12 @@ export class AbemaRenewalLedgerStore implements AbemaRenewalLedgerStorage {
     if (raw.byteLength > PLAINTEXT_LIMIT * 4) throw Error('Size');
     const plaintext = await this.encryption.decrypt(raw);
     if (Buffer.byteLength(plaintext, 'utf8') > PLAINTEXT_LIMIT) throw Error('Size');
-    return decode(JSON.parse(plaintext), this.policy);
+    return decode(JSON.parse(plaintext), this.core);
   }
   async write(entries: AbemaRenewalLedgerEntry[]): Promise<void> {
     const plaintext = encode(entries);
     // What is written must read back.
-    decode(JSON.parse(plaintext), this.policy);
+    decode(JSON.parse(plaintext), this.core);
     if (Buffer.byteLength(plaintext, 'utf8') > PLAINTEXT_LIMIT) throw Error('Size');
     if (!await this.encryption.available()) throw Error('Unavailable');
     const partial = `${this.file}.${randomUUID()}.tmp`;
@@ -122,8 +120,9 @@ export class AbemaRenewalLedger {
       if (!this.entries) {
         try {
           const loaded = await this.storage.read();
+          // A plan that was running when the app stopped was interrupted (the core's rule).
           const recovered = loaded.map(entry => entry.plan.disposition === 'running'
-            ? { ...entry, plan: { ...entry.plan, disposition: 'deferredInterrupted' as const } } : entry);
+            ? { ...entry, plan: this.core.abemaRenewalRecovered(entry.plan) } : entry);
           if (recovered.some((entry, index) => entry !== loaded[index])) await this.storage.write(recovered);
           this.entries = recovered;
         } catch (error) { this.refused = true; throw error; }
@@ -181,8 +180,9 @@ export class AbemaRenewalLedger {
   defer(instanceId: string, disposition: AbemaRenewalDisposition): Promise<void> {
     return this.run(async entries => {
       const plan = entries.find(entry => entry.instanceId === instanceId)?.plan;
-      if (!plan || !pending(plan) && plan.disposition !== 'running') return;
-      await this.replace(entries, instanceId, { ...plan, disposition });
+      const deferred = plan && this.core.abemaRenewalDefer(plan, disposition);
+      if (!deferred) return;
+      await this.replace(entries, instanceId, deferred);
     });
   }
 }

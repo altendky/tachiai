@@ -1294,7 +1294,7 @@ Every place the platforms disagree today on Phase 2 data, and the shared rule.
 | 39 | ABEMA `exp` upper bound | A `Long.MAX/1000` (now the shared bound: both read bearers through the core); D `MAX_SAFE_INTEGER/1000` | JavaScript-safe bound (no realistic effect) |
 | 40 | ABEMA forget | A writes an empty record; D deletes the file | A |
 | 41 | ABEMA replace guards | A expected revision and clock rollback; D neither in the store | A |
-| 42 | ABEMA renewal plan | A persisted ledger; D in memory | Phase 3 |
+| 42 | ABEMA renewal plan | A binary ledger; D an encrypted JSON ledger since #969. The plan checks, the recovery of an interrupted plan and deferral are the core's (`abema_renewal_plan_valid`, `abema_renewal_recovered`, `abema_renewal_defer`); each host keeps its own encoding | Phase 3 |
 | 43 | Scheduled start bound | A stored entry ≥ 0 only; other A layers ≤ 99 999 999 999 000 | The bound |
 | 44 | Episode title rule | A episode choice omits Cf; catalog titles include it | Full rule |
 | 45 | Episode encoding size | A encodes without a size check and refuses more than 1024 on decode | Not applicable to JSON |

@@ -79,6 +79,13 @@ internal class RouteProtocols(protocols: List<RouteProtocol>) {
         return (recognized.singleOrNull() ?: failConnectionImport(ConnectionImportFailure.Category.FORMAT)).getOrThrow()
     }
 
+    // A route of `kind` the model restored from the inventory, or null for a
+    // kind this registry does not run.
+    fun stored(kind: RouteKind, route: () -> ParsedRoute): ConnectionProfile? {
+        val protocol = byId[routeKindId(kind)] ?: return null
+        return ConnectionProfile(route()) { protocol }
+    }
+
     fun validate(profile: ConnectionProfile): ConnectionProfile {
         // A same-ID handler from another registry cannot define this store's
         // format. Reparse with the registered owner before persisting anything.

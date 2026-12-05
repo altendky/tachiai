@@ -24,13 +24,40 @@ pub(crate) fn parse(
     max_depth: usize,
     max_values: usize,
 ) -> Result<Strict, StrictRefusal> {
+    parse_within(
+        body,
+        Bounds {
+            depth: max_depth,
+            values: max_values,
+            items: usize::MAX,
+            finite: false,
+        },
+    )
+}
+
+/// How far a strict body may reach.
+pub(crate) struct Bounds {
+    /// Nesting below the root.
+    pub(crate) depth: usize,
+    /// Values, keys excluded.
+    pub(crate) values: usize,
+    /// Elements in one array.
+    pub(crate) items: usize,
+    /// Every number, not only an object member's, must be within a double.
+    pub(crate) finite: bool,
+}
+
+/// [`parse`] within `bounds`.
+pub(crate) fn parse_within(body: &str, bounds: Bounds) -> Result<Strict, StrictRefusal> {
     let mut scan = Scan {
         text: body.as_bytes(),
         source: body,
         offset: 0,
         values: 0,
-        max_depth,
-        max_values,
+        max_depth: bounds.depth,
+        max_values: bounds.values,
+        max_items: bounds.items,
+        finite: bounds.finite,
         infinite_member: false,
     };
     let value = scan.value(0)?;
@@ -79,6 +106,20 @@ impl Strict {
     pub(crate) fn is_object(&self) -> bool {
         matches!(self, Strict::Object(_))
     }
+    /// An integer that fits 64 bits, as Kotlin's `toLongOrNull` reads one.
+    pub(crate) fn as_i64(&self) -> Option<i64> {
+        match self {
+            Strict::Number(text) if !text.contains(['.', 'e', 'E']) => text.parse().ok(),
+            _ => None,
+        }
+    }
+    /// An object's field names in order.
+    pub(crate) fn keys(&self) -> Vec<&str> {
+        match self {
+            Strict::Object(fields) => fields.iter().map(|(name, _)| name.as_str()).collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 struct Scan<'a> {
@@ -90,6 +131,8 @@ struct Scan<'a> {
     values: usize,
     max_depth: usize,
     max_values: usize,
+    max_items: usize,
+    finite: bool,
     infinite_member: bool,
 }
 
@@ -174,6 +217,9 @@ impl Scan<'_> {
             return Ok(Strict::Array(items));
         }
         loop {
+            if items.len() >= self.max_items {
+                return Err(StrictRefusal::Limit);
+            }
             items.push(self.value(depth + 1)?);
             self.whitespace();
             if self.take(b']') {
@@ -286,6 +332,9 @@ impl Scan<'_> {
         }
         let text = std::str::from_utf8(&self.text[start..self.offset])
             .map_err(|_| StrictRefusal::Invalid)?;
+        if self.finite && text.parse::<f64>().is_ok_and(f64::is_infinite) {
+            return Err(StrictRefusal::Invalid);
+        }
         Ok(Strict::Number(text.to_owned()))
     }
 }

@@ -1,0 +1,69 @@
+{
+  "function": "abema_profile_answer",
+  "description": "How an ABEMA profile answer is read, by status.",
+  "cases": [
+    {
+      "name": "200",
+      "input": {
+        "status": 200
+      },
+      "expected": "read"
+    },
+    {
+      "name": "401",
+      "input": {
+        "status": 401
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "403",
+      "input": {
+        "status": 403
+      },
+      "expected": "rejected"
+    },
+    {
+      "name": "404",
+      "input": {
+        "status": 404
+      },
+      "expected": "inconclusive"
+    },
+    {
+      "name": "204",
+      "input": {
+        "status": 204
+      },
+      "expected": "inconclusive"
+    },
+    {
+      "name": "302",
+      "input": {
+        "status": 302
+      },
+      "expected": "inconclusive"
+    },
+    {
+      "name": "500",
+      "input": {
+        "status": 500
+      },
+      "expected": "inconclusive"
+    },
+    {
+      "name": "0",
+      "input": {
+        "status": 0
+      },
+      "expected": "inconclusive"
+    },
+    {
+      "name": "-1",
+      "input": {
+        "status": -1
+      },
+      "expected": "inconclusive"
+    }
+  ]
+}

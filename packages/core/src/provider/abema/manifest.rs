@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::export;
 use crate::provider::json;
+use crate::provider::text::kotlin_space;
 
 use super::AbemaResponseError;
 
@@ -208,13 +209,6 @@ pub fn abema_dash_format_classification(status: i32, body: String) -> AbemaManif
         }
         [] => original,
     }
-}
-
-/// Kotlin's `Char.isWhitespace`: Unicode white space without U+0085, and the
-/// four separators U+001C to U+001F.
-fn kotlin_space(character: char) -> bool {
-    (character.is_whitespace() && character != '\u{85}')
-        || ('\u{1c}'..='\u{1f}').contains(&character)
 }
 
 /// The playlist's non-blank lines, trimmed, after a byte-order mark; lines

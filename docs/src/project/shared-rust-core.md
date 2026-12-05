@@ -902,6 +902,8 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA strict JSON check | `abema_json_check` | `checkAbemaCollectionJson` (app-owned JSON) | not used |
 | ABEMA manifests | `abema_dash_classification`, `abema_dash_format_classification`, `abema_hls_classification`, `abema_first_hls_variant` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt` (diagnostic probe) | not used |
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
+| ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
+| ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -970,6 +972,29 @@ with their tests turned into vectors under `conformance/provider`:
 - **ABEMA News sources.** The `abema-news` channels' advertised `dash` or
   `hls` URLs in list order, for hosts that take the first (the probe) or
   require exactly one (News native playback). The host checks the URLs.
+- **ABEMA bearer claims.** Unverified: TLS issuance and a matching profile
+  establish acceptance. A bearer of 1 to 6144 printable ASCII characters in
+  three base64url parts (Java's decoder: a lone final character is refused,
+  unused bits ignored), whose middle part is strict UTF-8 account JSON with
+  `sub` equal to the account's user ID and an integer `exp`. Expired when
+  `exp` is not positive, is beyond 9,007,199,254,740 seconds (what
+  JavaScript holds exactly in milliseconds) or is not after now. The device
+  ID is the `dev` claim, 1 to 256 printable ASCII characters, from a bearer
+  that still gives the stored expiry.
+- **ABEMA account answers.** Account JSON is a strict object of at most
+  64 KiB (8 KiB for claims), nested at most 16 deep, with at most 4096
+  values, 1000 elements per array and every number within a double. The
+  content type is `application/json` with at most `charset=UTF-8`
+  (optionally quoted, ASCII case-insensitive, Java's ASCII `\s`). A profile
+  answer is read for 200, rejected for 401 or 403 and inconclusive
+  otherwise; its `profile.userId` is `[A-Za-z0-9_-]{1,256}`. An email answer
+  is rejected for 401 or 403, unregistered for 404 and inconclusive for
+  other statuses; a 200 body with only `email` and an optional boolean
+  `hasPassword` is unregistered for a `null` or empty email and registered
+  for one of at most 320 UTF-16 units without white space, control or BMP
+  format characters, else inconclusive. The email is never returned. Hosts
+  pass bearers and bodies in; only the expiry, device ID, user ID and
+  registration come out, as plain values the hosts already keep.
 
 Adapters keep their requests, the status flow (refresh and retries) and the
 checks of a page against its request: an exact lookup's single row, a page's

@@ -3,8 +3,14 @@ package net.fstab.tachiai.provider.abema.account
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
-import java.util.Base64
+import net.fstab.tachiai.core.AbemaAccountException as CoreAccountException
+import net.fstab.tachiai.core.AbemaEmailRegistration
+import net.fstab.tachiai.core.abemaBearerDeviceId
+import net.fstab.tachiai.core.abemaBearerExpiryMs
+import net.fstab.tachiai.core.abemaEmailRegistration
+import net.fstab.tachiai.core.abemaProfileUserId
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 
@@ -102,38 +108,28 @@ internal fun parseAbemaAccountToken(status: Int, body: String?, guestId: String,
 
 // TLS token issuance and authenticated profile agreement establish acceptance;
 // JWT decoding supplies only bounded consistency and expiry data, never a
-// claim that this client independently verified a provider signature.
-internal fun decodedAbemaGrant(token: String, expectedId: String, nowMs: Long): AbemaAccountGrant {
-    if (!accountToken(token) || !accountId(expectedId) || nowMs < 0) accountRefused()
-    val parts = token.split('.')
-    if (parts.size != 3 || parts.any { it.isEmpty() || !it.matches(Regex("[A-Za-z0-9_-]+")) }) accountRefused()
-    val claims = try { AbemaAccountJson.objectValue(strictAccountUtf8(Base64.getUrlDecoder().decode(parts[1])), 8192) }
-        catch (_: Exception) { accountRefused() }
-    if (claims["sub"] != expectedId) accountRefused()
-    val expiry = claims["exp"] as? Long ?: accountRefused()
-    if (expiry <= 0 || expiry > Long.MAX_VALUE / 1000 || expiry * 1000 <= nowMs) throw AbemaAccountException(AbemaAccountFailure.EXPIRED)
-    return AbemaAccountGrant(expectedId, token, expiry * 1000)
-}
+// claim that this client independently verified a provider signature. The
+// shared core reads the claims (#991).
+internal fun decodedAbemaGrant(token: String, expectedId: String, nowMs: Long): AbemaAccountGrant =
+    AbemaAccountGrant(expectedId, token, coreAccount { abemaBearerExpiryMs(token, expectedId, nowMs) })
 
 // The verified first-party runtime projects JWT dev into clientInformation's
 // device.id (modules 58557/91970/59090). This is required only for playback;
 // ordinary account/catalog acceptance and the protected storage codec stay
 // unchanged. Acceptance still comes from TLS issuance and matching profile.
-internal fun abemaPlaybackDeviceId(grant: AbemaAccountGrant, nowMs: Long): String {
-    if (decodedAbemaGrant(grant.bearer, grant.userId, nowMs).expiresAtMs != grant.expiresAtMs) accountRefused()
-    val claims = try {
-        AbemaAccountJson.objectValue(strictAccountUtf8(Base64.getUrlDecoder().decode(grant.bearer.split('.')[1])), 8192)
-    } catch (_: Exception) { accountRefused() }
-    val device = claims["dev"] as? String ?: accountRefused()
-    if (device.length !in 1..256 || device.any { it.code !in 33..126 }) accountRefused()
-    return device
-}
+internal fun abemaPlaybackDeviceId(grant: AbemaAccountGrant, nowMs: Long): String =
+    coreAccount { abemaBearerDeviceId(grant.bearer, grant.userId, grant.expiresAtMs, nowMs) }
 
-internal fun parseAbemaAccountProfile(body: String): String {
-    val value = AbemaAccountJson.objectValue(body, 65536)
-    val profile = value["profile"] as? Map<*, *> ?: accountRefused()
-    return (profile["userId"] as? String)?.takeIf(::accountId) ?: accountRefused()
-}
+internal fun parseAbemaAccountProfile(body: String): String = coreAccount { abemaProfileUserId(body) }
+
+// The core's refusals are this flow's; a string the core cannot receive (an
+// unpaired surrogate) is refused. Nothing from the values is carried.
+private inline fun <T> coreAccount(read: () -> T): T = try { read() }
+    catch (error: CoreAccountException) {
+        throw AbemaAccountException(if (error is CoreAccountException.Expired) AbemaAccountFailure.EXPIRED else AbemaAccountFailure.REFUSED)
+    }
+    catch (_: CharacterCodingException) { accountRefused() }
+
 // Only the browser's existing first-party GET header is eligible. No login
 // bodies, passwords, passcodes, cookies or browser storage are inspected.
 internal fun abemaEmailRegistrationId(url: String): String? =
@@ -151,18 +147,20 @@ internal fun parseAbemaEmailCandidate(url: String, method: String, headers: Map<
 }
 
 // Project registration status only; the provider's email remains request-local
-// and is neither returned nor retained in account state or diagnostics.
-internal fun parseAbemaAccountEmailRegistration(body: String): AbemaAccountEmailResult = try {
-    val value = AbemaAccountJson.objectValue(body, 65536)
-    if ("email" !in value || value.keys.any { it !in setOf("email", "hasPassword") } ||
-        "hasPassword" in value && value["hasPassword"] !is Boolean) AbemaAccountEmailResult.INCONCLUSIVE
-    else when (val email = value["email"]) {
-        null, "" -> AbemaAccountEmailResult.UNREGISTERED
-        is String -> if (email.length <= 320 && email.none { it.isWhitespace() || Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() })
-            AbemaAccountEmailResult.REGISTERED else AbemaAccountEmailResult.INCONCLUSIVE
-        else -> AbemaAccountEmailResult.INCONCLUSIVE
+// and is neither returned nor retained in account state or diagnostics. The
+// shared core reads the answer (#991).
+internal fun abemaAccountEmailResult(status: Int, body: String?): AbemaAccountEmailResult {
+    val registration = try { abemaEmailRegistration(status, body.takeIf { status == 200 }) }
+        catch (_: CoreAccountException) { accountRefused() }
+        // A body the core cannot receive (an unpaired surrogate) is malformed.
+        catch (_: CharacterCodingException) { return AbemaAccountEmailResult.INCONCLUSIVE }
+    return when (registration) {
+        AbemaEmailRegistration.REGISTERED -> AbemaAccountEmailResult.REGISTERED
+        AbemaEmailRegistration.UNREGISTERED -> AbemaAccountEmailResult.UNREGISTERED
+        AbemaEmailRegistration.REJECTED -> AbemaAccountEmailResult.REJECTED
+        AbemaEmailRegistration.INCONCLUSIVE -> AbemaAccountEmailResult.INCONCLUSIVE
     }
-} catch (_: Exception) { AbemaAccountEmailResult.INCONCLUSIVE }
+}
 
 internal fun strictAccountUtf8(bytes: ByteArray): String = Charsets.UTF_8.newDecoder()
     .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)

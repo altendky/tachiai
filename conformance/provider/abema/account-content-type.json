@@ -1,0 +1,188 @@
+{
+  "function": "abema_account_content_type",
+  "description": "Whether an ABEMA account answer's Content-Type is JSON with at most a UTF-8 charset (Android AbemaAccountTransport, desktop accountJsonContentType).",
+  "cases": [
+    {
+      "name": "None",
+      "input": {
+        "value": null
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json'",
+      "input": {
+        "value": "application/json"
+      },
+      "expected": true
+    },
+    {
+      "name": "'Application/JSON'",
+      "input": {
+        "value": "Application/JSON"
+      },
+      "expected": true
+    },
+    {
+      "name": "'application/json; charset=UTF-8'",
+      "input": {
+        "value": "application/json; charset=UTF-8"
+      },
+      "expected": true
+    },
+    {
+      "name": "'application/json;charset=utf-8'",
+      "input": {
+        "value": "application/json;charset=utf-8"
+      },
+      "expected": true
+    },
+    {
+      "name": "'application/json; charset=\"UTF-8\"'",
+      "input": {
+        "value": "application/json; charset=\"UTF-8\""
+      },
+      "expected": true
+    },
+    {
+      "name": "'APPLICATION/JSON;CHARSET=\"uTf-8\"'",
+      "input": {
+        "value": "APPLICATION/JSON;CHARSET=\"uTf-8\""
+      },
+      "expected": true
+    },
+    {
+      "name": "'application/json \\t;\\t charset \\n=\\x0b utf-8'",
+      "input": {
+        "value": "application/json \t;\t charset \n=\u000b utf-8"
+      },
+      "expected": true
+    },
+    {
+      "name": "'application/json\\x0c;charset=\\rutf-8'",
+      "input": {
+        "value": "application/json\f;charset=\rutf-8"
+      },
+      "expected": true
+    },
+    {
+      "name": "' application/json'",
+      "input": {
+        "value": " application/json"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json '",
+      "input": {
+        "value": "application/json "
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json;'",
+      "input": {
+        "value": "application/json;"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json; charset=utf8'",
+      "input": {
+        "value": "application/json; charset=utf8"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json; charset=\"utf-8\" '",
+      "input": {
+        "value": "application/json; charset=\"utf-8\" "
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json; charset=utf-8;'",
+      "input": {
+        "value": "application/json; charset=utf-8;"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json; charset=UTF-8; x=y'",
+      "input": {
+        "value": "application/json; charset=UTF-8; x=y"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json; charset=iso-8859-1'",
+      "input": {
+        "value": "application/json; charset=iso-8859-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json\\xa0; charset=utf-8'",
+      "input": {
+        "value": "application/json ; charset=utf-8"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json;\\u2003charset=utf-8'",
+      "input": {
+        "value": "application/json; charset=utf-8"
+      },
+      "expected": false
+    },
+    {
+      "name": "\"application/json; charset='utf-8'\"",
+      "input": {
+        "value": "application/json; charset='utf-8'"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json; charset=\"utf-8'",
+      "input": {
+        "value": "application/json; charset=\"utf-8"
+      },
+      "expected": false
+    },
+    {
+      "name": "'text/json'",
+      "input": {
+        "value": "text/json"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/jsonx'",
+      "input": {
+        "value": "application/jsonx"
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/json+x'",
+      "input": {
+        "value": "application/json+x"
+      },
+      "expected": false
+    },
+    {
+      "name": "''",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "'application/ſon'",
+      "input": {
+        "value": "application/ſon"
+      },
+      "expected": false
+    }
+  ]
+}

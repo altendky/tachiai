@@ -271,6 +271,12 @@ functions! {
     twitch_validation_status(status, allow_refresh);
     // Provider responses (#991).
     abema_channels(body_text) -> Result;
+    abema_account_content_type(value);
+    abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
+    abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;
+    abema_email_registration(status, body) -> Result;
+    abema_profile_answer(status);
+    abema_profile_user_id(body) -> Result;
     abema_dash_classification(status, body);
     abema_dash_format_classification(status, body);
     abema_first_hls_variant(body);

@@ -1,0 +1,116 @@
+{
+  "function": "abema_automatic_return_fatal_resource",
+  "description": "Failed loads that end an automatic renewal (Android abemaAutomaticReturnFatalResource): the main frame, or the captured account's own email GET from a trusted page.",
+  "cases": [
+    {
+      "name": "the main frame",
+      "input": {
+        "mainFrame": true,
+        "url": "https://abema.tv/account",
+        "method": "GET",
+        "trusted": false,
+        "capturedUserId": null
+      },
+      "expected": true
+    },
+    {
+      "name": "the main frame on another host",
+      "input": {
+        "mainFrame": true,
+        "url": "https://evil.invalid/",
+        "method": "POST",
+        "trusted": false,
+        "capturedUserId": null
+      },
+      "expected": true
+    },
+    {
+      "name": "an image",
+      "input": {
+        "mainFrame": false,
+        "url": "https://image.p-c2-x.abema-tv.com/x.png",
+        "method": "GET",
+        "trusted": true,
+        "capturedUserId": "abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "the captured account's email",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email",
+        "method": "GET",
+        "trusted": true,
+        "capturedUserId": "abc"
+      },
+      "expected": true
+    },
+    {
+      "name": "another account's email",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email",
+        "method": "GET",
+        "trusted": true,
+        "capturedUserId": "xyz"
+      },
+      "expected": false
+    },
+    {
+      "name": "before capture",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email",
+        "method": "GET",
+        "trusted": true,
+        "capturedUserId": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an untrusted page",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email",
+        "method": "GET",
+        "trusted": false,
+        "capturedUserId": "abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "a POST",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email",
+        "method": "POST",
+        "trusted": true,
+        "capturedUserId": "abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email URL with a query",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email?x=1",
+        "method": "GET",
+        "trusted": true,
+        "capturedUserId": "abc"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email URL with a default port",
+      "input": {
+        "mainFrame": false,
+        "url": "https://api.p-c3-e.abema-tv.com:443/v1/users/abc/email",
+        "method": "GET",
+        "trusted": true,
+        "capturedUserId": "abc"
+      },
+      "expected": false
+    }
+  ]
+}

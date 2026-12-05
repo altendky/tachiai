@@ -1,8 +1,8 @@
 import type { TachiaiModel } from './app-model';
 
-// Loads the model's browser module on first use, only where setup needs it:
-// adding or looking up a link, and importing or reading saved routes. The
-// viewer loads only the playback core (tachiai_core_web), never this module.
+// Loads the model's browser module on first use: reading or changing the
+// saved setup, adding or looking up a link, and importing or reading saved
+// routes. Playback itself uses the playback core (tachiai_core_web).
 let loading: Promise<TachiaiModel> | undefined;
 export function loadAppModel(): Promise<TachiaiModel> {
   return loading ??= (async () => {

@@ -208,7 +208,10 @@ stored, the model also builds its read-only view from the legacy
 The list, registry and selection rules and changes are the model's; Android
 converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
-and desktop still keep their own storage formats.
+and desktop keep their setup the same way; see
+[Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
+Their routes, pair offsets, replay positions and grants still use their own
+storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -225,10 +228,17 @@ ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
 with their generations kept exactly. Every change to a Twitch grant is one of
 the model's transitions; the pair Android has already checked enters the model
 through `twitch_token_grant`, and no login is stored. A record bound to another
-Twitch client still migrates as such and still needs reconnecting. Android
-revokes nothing yet, so its records never hold a token awaiting revocation
-([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
-and the pending-Forget markers stay native.
+Twitch client still migrates as such and still needs reconnecting. As
+[Q4](core-data-model.md#decisions-2026-12-03) requires, Reconnect and Forget
+leave the replaced access token in the record as its retiring token; Android
+then asks Twitch to revoke it and clears it whether or not Twitch confirmed. A
+refresh that is lost or rejected, or a pair Twitch rejects, keeps the old token
+until the next Reconnect or Forget; a successful refresh drops it without a
+revocation. A record that
+cannot be read or that the model refuses is replaced without a revocation.
+Local clearing without a route, such as removing the provider instance, drops
+the token without a request. Encryption, keys and the pending-Forget markers
+stay native.
 
 ## Other implementations
 
@@ -405,7 +415,10 @@ The controlled pair now uses the common More → Quality labels, defaults and
 override/save/reset behavior. Its browser policy delegates to Shaka's configured
 ABR manager after SDK content/support filtering, retaining exact comparable audio
 while video adapts. Android uses Media3 track-selection overrides and bandwidth
-meters. Both distinguish numeric requests from observed formats; browser format
+meters. The shared core resolves the request on both (#991): Android
+passes the selected group's supported tracks within its track-selection
+limits; the browser passes the SDK's tracks that fit its limits, marking those
+outside its audio-first eligible variants as not selectable. Both distinguish numeric requests from observed formats; browser format
 events retain the buffered-playhead qualification above.
 
 Browser fixture defaults use a separate bounded/versioned IndexedDB record with
@@ -507,8 +520,26 @@ as asynchronous and keeps cleanup admission across the
 
 ### Normal browser application storage and ownership
 
-The separate `/harness/app.html` entry uses versioned origin-local IndexedDB
-records for public configuration and numeric per-item quality preferences.
+The separate `/harness/app.html` entry keeps its public setup (provider
+instances, their stream lists with each stream's numeric quality preferences,
+and the A/B choices) as the shared model's setup bundle
+([#991](https://github.com/altendky/tachiai/issues/991)): the bundle's
+canonical JSON text in one origin-local IndexedDB record
+(`tachiai-app-public` / `setup` / `bundle`), which the desktop page holds in
+its own partition. Each change is the model's function Android uses (create,
+rename, reorder and remove instances; set routes; add, refresh, remove and
+reorder streams; set quality and A/B choices), and every write empties a stale
+A/B choice. The page shows what it can and leaves an entry it cannot show in
+the bundle, as Android does. The former `config` record and the separate
+`tachiai-app-quality` record migrate once, on the first read, following the
+[migration procedure](core-data-model.md#procedure): the bundle is checked to
+read back as itself and is written in the same transaction that deletes the
+former setup, and the former quality record (a separate database) is deleted
+after that commits. A former record the model cannot migrate stays untouched
+and the setup reads as unreadable
+([Q9](core-data-model.md#decisions-2026-12-03)); there is no path back
+([Q5](core-data-model.md#decisions-2026-12-03)), so an older build opened
+afterwards starts without its setup. Saved routes carry no name snapshot yet.
 Instance-bound Twitch grants live in a separate private database, with exact
 client/user/scope checks, durable revision comparison and any provider-stated
 expiry. Like native Android, the browser adds no local lifetime cap of its own
@@ -655,14 +686,17 @@ mechanisms are each platform's own.
 - **Playback.** The viewer reports each feed's ready, failure, a minute of
   sustained playback, pause and stream removal, and carries out the
   engine's effects: a switch's retired feeds stop their requests and show
-  the switch's pane with Retry disabled, its retry plays them again, "Now
+  the switch's pane with a disabled "Retrying…", its retry plays them again, "Now
   using …" is the viewer's brief notice (an owner announcement, as Android's
   `announce`), and Status's per-feed `A route: …` line (#732) is the engine's
   route line. Each feed's automatic retry burst
   runs on the feed engine's rules (`feed_auto_recovery_apply`) beside the
   route engine, in desktop main or on the page; the viewer's own record of
   the feed playing in the last five seconds stands in for Android's player
-  samples, and sustained playback resets the burst.
+  samples, and sustained playback resets the burst. The run reports each
+  feed's move and burst with its route line, for the pane's automatic attempt
+  and what recovery does next; the user's Retry or a waiting check cancels
+  the burst (a `manualRetry` run event), as Android's `requestFeedRetry`.
 - **Transport evidence (D6).** Desktop's evidence for a feed failure is the
   provider's latest Chromium network error, mapped by
   `chromium_transport_evidence`: the dispatcher's refusal of a route that is
@@ -809,8 +843,8 @@ same model through its Kotlin bindings.
 Public links (ABEMA and Twitch) and route import and restore on the web and
 desktop use the shared data model (`packages/model`) rather than TypeScript
 ports. The page loads the model's own WebAssembly module, `tachiai_model_web`,
-on first use (adding or looking up a link, importing a route, or reading saved
-routes), never with the viewer, which loads only the playback core. Desktop
+on first use (reading the setup, adding or looking up a link, importing a
+route, or reading saved routes); playback itself uses the playback core. Desktop
 main loads the module's Node build from its app archive when it first reads
 saved routes. Before a string reaches the model, the page refuses one that is
 not well-formed UTF-16, which the binding would otherwise alter, and it frees
@@ -951,9 +985,14 @@ rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
 waits for its network constraint instead. Closing an Electron window is synchronous in main, so
-Android's unconfirmed-cleanup result, its clock-regression refusals and its
-closed-constant diagnostics are not ported; desktop logs nothing about a
-renewal. A renewed grant keeps the account connected and My List's access
+Android's unconfirmed-cleanup result, its readiness coordinator's memo
+(including its refusal of a monotonic clock that went backwards) and its
+closed-constant diagnostics are not ported; desktop logs nothing
+about a renewal. Desktop replays a remembered renewal result for the
+coordinator's cooldown from the shared core, and, as Android's session does
+(also from the core), stops using a saved grant whose wall clock reads
+before the latest time it was validated or accepted: a connected account
+then needs reconnection until the clock passes that time again. A renewed grant keeps the account connected and My List's access
 follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the

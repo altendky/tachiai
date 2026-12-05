@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // Providers, provider details, Find streams and Routes as on Android (#970).
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');
@@ -48,10 +49,12 @@ async function boot(page: Page, streams: unknown[] = []) {
         if ('search' in query) return { entries: [channel('3', 'Found channel', 'OFFLINE')] };
         return { entries: [channel('1', query.collection === 'live' ? 'Live sample' : 'Followed sample')] };
       } };
-    await new AppConfigStore().change(config => { config.providers[1].streams = ${JSON.stringify(streams)}; return config; });
+    await new AppConfigStore().changeConfig(config => { config.providers[1].streams = ${JSON.stringify(streams)}; return config; });
     void bootApp(undefined, accounts);
   ` }));
   await page.reload();
+  // The fixture saves its streams before the app boots; Providers works once it has.
+  await expect(page.locator('.source-group-heading')).toHaveCount(2);
   await page.getByRole('button', { name: 'Providers', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Twitch', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Twitch', exact: true })).toBeVisible();
@@ -585,7 +588,7 @@ test('Android\'s provider labels: Delete…, Remove stream?, help, first route, 
   // Add route: System network first, then saved routes, without those added.
   await page.evaluate(async () => {
     const { AppConfigStore } = await import('/harness/src/app-config.ts');
-    await new AppConfigStore().change(config => { config.providers[1].routes = ['system', '11111111-2222-4333-8444-555555555555']; return config; });
+    await new AppConfigStore().changeConfig(config => { config.providers[1].routes = ['system', '11111111-2222-4333-8444-555555555555']; return config; });
   });
   await expect(page.locator('.row-copy', { hasText: '2. Saved route unavailable' }).locator('.route-missing')).toHaveText('Profile unavailable · remove or restore it');
   await page.getByRole('button', { name: 'Add Twitch route', exact: true }).click();
@@ -691,16 +694,53 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
     admitted: [true, true, false, false, false, false] });
 });
 
+test('Twitch catalog retries a 503 once and follows each continuation once, as Android does', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { TwitchAppCatalog } = await import('/harness/src/twitch-app-catalog.ts');
+    let unavailable = 0;
+    const account = { request: async (raw: string) => {
+      const url = new URL(raw);
+      if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '503')
+        return unavailable++ < 1 ? new Response('', { status: 503 }) : Response.json({ data: [{ id: '503', user_id: '2', title: 'Retried', type: 'archive', duration: '45s' }] });
+      if (url.pathname === '/helix/videos' && url.searchParams.get('id') === '504') return new Response('', { status: 503 });
+      return Response.json({ data: [{ id: '4', broadcaster_login: 'four', display_name: 'Four', is_live: false }], pagination: { cursor: 'same' } });
+    } };
+    const catalog = new TwitchAppCatalog(account), signal = new AbortController().signal;
+    const failure = async (work: () => Promise<unknown>) => { try { await work(); return 'listed'; } catch (error) { return (error as { failure?: string }).failure ?? 'refused'; } };
+    const retried = await catalog.refresh({ kind: 'video', identity: '503', intent: 'VIDEO' }, signal);
+    const first = await catalog.browse({ search: ' four ' }, undefined, undefined, signal);
+    return {
+      retried: [retried.title, retried.durationSeconds, unavailable],
+      twice: await failure(() => catalog.refresh({ kind: 'video', identity: '504', intent: 'VIDEO' }, signal)),
+      first: [first.entries.map(entry => entry.title), first.cursor],
+      repeated: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      used: await failure(() => catalog.browse({ search: 'four' }, undefined, 'same', signal)),
+      unknown: await failure(() => catalog.browse({ search: 'four' }, undefined, 'never-listed', signal)),
+      otherListing: await failure(async () => {
+        const { cursor } = await catalog.browse({ search: 'four' }, undefined, undefined, signal);
+        return catalog.browse({ collection: 'live' }, undefined, cursor, signal);
+      }),
+      search: await failure(() => catalog.browse({ search: 'four​' }, undefined, undefined, signal)),
+    };
+  });
+  expect(result).toEqual({ retried: ['Retried', 45, 2], twice: 'TEMPORARY', first: [['Four'], 'same'], repeated: 'TEMPORARY',
+    used: 'INVALID_INPUT', unknown: 'INVALID_INPUT', otherListing: 'INVALID_INPUT', search: 'INVALID_INPUT' });
+});
+
 test('saved streams keep a known scheduled start and length within Android\'s bounds', async ({ page }) => {
   const checks = await page.evaluate(async () => {
-    const { defaultAppConfig, validateAppConfig } = await import('/harness/src/app-config.ts');
-    const with_ = (fields: Record<string, unknown>) => {
-      const config = defaultAppConfig() as any;
-      config.providers[1].streams = [{ id: crypto.randomUUID(), title: 'Owned video', resource: { kind: 'video', identity: '9', intent: 'VIDEO' }, availability: 'AVAILABLE', ...fields }];
-      try { return validateAppConfig(config).providers[1].streams[0]; } catch { return 'refused'; }
+    const { AppConfigStore, defaultAppConfig } = await import('/harness/src/app-config.ts'), store = new AppConfigStore();
+    const with_ = async (fields: Record<string, unknown>) => {
+      try {
+        const id = crypto.randomUUID(), saved = await store.change(edit => edit.addStream(defaultAppConfig().providers[1].id,
+          { title: 'Owned video', resource: { kind: 'video', identity: id, intent: 'VIDEO' }, availability: 'AVAILABLE', ...fields } as any));
+        return saved.providers[1].streams.find(stream => stream.resource.identity === id);
+      } catch { return 'refused'; }
     };
-    return [with_({ durationSeconds: 90, scheduledStartMs: 1800000000000 }), with_({ durationSeconds: 0 }), with_({ durationSeconds: 604801 }),
-      with_({ scheduledStartMs: -1 }), with_({ scheduledStartMs: 1.5 }), with_({ other: 1 })].map(value => value === 'refused' ? value : 'kept');
+    const results = [];
+    for (const fields of [{ durationSeconds: 90, scheduledStartMs: 1800000000000 }, { durationSeconds: 0 }, { durationSeconds: 604801 },
+      { scheduledStartMs: -1 }, { scheduledStartMs: 1.5 }]) results.push(await with_(fields));
+    return results.map(value => value === 'refused' ? value : 'kept');
   });
-  expect(checks).toEqual(['kept', 'refused', 'refused', 'refused', 'refused', 'refused']);
+  expect(checks).toEqual(['kept', 'refused', 'refused', 'refused', 'refused']);
 });

@@ -15,6 +15,17 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.BandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import net.fstab.tachiai.core.QualityBandwidth
+import net.fstab.tachiai.core.QualityCandidate
+import net.fstab.tachiai.core.QualityDetailsInput
+import net.fstab.tachiai.core.QualityOption
+import net.fstab.tachiai.core.QualityResolveInput
+import net.fstab.tachiai.core.QualitySample
+import net.fstab.tachiai.core.qualityDetails
+import net.fstab.tachiai.core.qualityDetailsText
+import net.fstab.tachiai.core.qualityResolve
+import net.fstab.tachiai.core.qualityTrackText
+import net.fstab.tachiai.core.render
 
 // Each player owns its measurements, including when two feeds use distinct
 // routes. Video uses SDK Auto, including its physical-display constraints.
@@ -85,9 +96,10 @@ internal class NativePlayerQuality(
         val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }
         val available = mutableListOf<NativeQualityOption>()
         var availableCount = 0
+        // Status lists the first of them (the shared core's rule).
         groups.forEach { group ->
             availableCount += group.length
-            for (index in 0 until minOf(group.length, 24 - available.size)) {
+            for (index in 0 until group.length) {
                 available += NativeQualityOption(nativeQualityTrack(group.getTrackFormat(index), group.type),
                     group.isTrackSupported(index), group.isTrackSelected(index))
             }
@@ -115,7 +127,9 @@ internal data class NativeQualityResolution(
 
 // Only the currently selected content group is a quality ladder. Other groups
 // can be languages, roles or camera angles; matching numeric formats there
-// does not establish equivalent content. Raw handles stay inside the player policy.
+// does not establish equivalent content. Raw handles stay inside the player
+// policy; the shared core resolves the request among the group's supported
+// tracks within the limits (#991).
 @UnstableApi
 internal fun resolveNativeQuality(tracks: Tracks, requests: NativeQualityPreferences,
     parameters: DefaultTrackSelector.Parameters? = null,
@@ -123,32 +137,20 @@ internal fun resolveNativeQuality(tracks: Tracks, requests: NativeQualityPrefere
     val overrides = mutableListOf<TrackSelectionOverride>()
     val controls = NativeQualityKind.entries.associateWith { kind ->
         val type = if (kind == NativeQualityKind.VIDEO) C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO
-        val selected = tracks.groups.filter { it.type == type && it.isSelected }
-        val group = selected.singleOrNull()
-        val choices = group?.let { current ->
-            (0 until current.length).mapNotNull { index ->
-                if (!current.isTrackSupported(index) || !qualityWithinLimits(current.getTrackFormat(index), type,
-                        parameters, displayWidth, displayHeight)) null else runCatching {
-                    NativeQualityRequest(nativeQualityTrack(current.getTrackFormat(index), type)) to index
-                }.getOrNull()
+        val group = tracks.groups.filter { it.type == type && it.isSelected }.singleOrNull()
+        val indices = group?.let { current ->
+            (0 until current.length).filter { index ->
+                current.isTrackSupported(index) && qualityWithinLimits(current.getTrackFormat(index), type,
+                    parameters, displayWidth, displayHeight)
             }
         }.orEmpty()
         val request = requests.get(kind)
-        val index = choices.singleOrNull { it.first == request }?.second
-        val outcome = when {
-            request.track == null -> NativeQualityOutcome.AUTO
-            tracks.groups.isEmpty() -> NativeQualityOutcome.PENDING
-            index == null || group == null -> NativeQualityOutcome.UNAVAILABLE
-            else -> {
-                overrides += TrackSelectionOverride(group.mediaTrackGroup, index)
-                NativeQualityOutcome.REQUESTED
-            }
-        }
-        // Numeric descriptors deliberately omit identity/metadata. If they do
-        // not uniquely identify a track, neither the chooser nor a saved request
-        // may arbitrarily choose one of the indistinguishable SDK formats.
-        val options = choices.groupBy { it.first }.filterValues { it.size == 1 }.keys.toList()
-        NativeQualityControl(request, outcome, options.take(24), (options.size - 24).coerceAtLeast(0))
+        val resolved = qualityResolve(QualityResolveInput(kind.toCore(), request.toCore(), tracks.groups.isNotEmpty(),
+            indices.map { QualityCandidate(nativeQualityTrack(group!!.getTrackFormat(it), type).toCore(), true) }))
+        resolved.chosen?.let { overrides += TrackSelectionOverride(group!!.mediaTrackGroup, indices[it]) }
+        val control = resolved.control
+        NativeQualityControl(request, control.outcome.toNative(),
+            control.options.map { NativeQualityRequest(it.toNative()) }, control.omitted)
     }
     return NativeQualityResolution(controls, overrides)
 }
@@ -177,9 +179,7 @@ internal data class NativeQualityTrack(
     val width: Int? = null, val height: Int? = null,
     val channelCount: Int? = null, val sampleRateHz: Int? = null,
 ) {
-    fun summary(): String = if (kind == NativeQualityKind.VIDEO)
-        "${width ?: "?"}×${height ?: "?"} $codec ${bitrateBps?.div(1000) ?: "?"} kb/s"
-    else "$codec ${bitrateBps?.div(1000) ?: "?"} kb/s ${channelCount ?: "?"} ch ${sampleRateHz ?: "?"} Hz"
+    fun summary(): String = qualityTrackText(toCore()).render()
 }
 internal data class NativeQualityOption(val track: NativeQualityTrack, val supported: Boolean, val selected: Boolean)
 internal data class NativeBandwidthSample(val elapsedMs: Int, val bytes: Long, val estimateBps: Long)
@@ -192,14 +192,12 @@ internal data class NativeQualitySnapshot(
     fun summary(): String = "Video: ${video?.summary() ?: "unavailable"}; audio: ${audio?.summary() ?: "unavailable"}\n" +
         "Bandwidth estimate: ${bandwidthEstimateBps / 1000} kb/s (${if (sample == null) "initial/reset" else "samples observed"})."
 
-    fun details(): String = summary() + (sample?.let { "\nLast sample: ${it.bytes} bytes in ${it.elapsedMs} ms." } ?: "") +
-        "\nAvailable tracks: " + available.joinToString("; ") {
-        "${it.track.kind}: ${it.track.summary()}${if (!it.supported) " [unsupported]" else ""}" +
-            (if (it.selected) " [eligible/selected]" else "")
-    } + (if (availableCount > available.size) " (+${availableCount - available.size} omitted)" else "") +
-        controls.entries.joinToString("") { (kind, control) ->
-            "\n$kind requested: ${control.requested.title}. ${control.explanation}. ${control.capability}."
-        }
+    // Status's lines for this feed, in the shared core's English (#991).
+    fun details(): String = qualityDetailsText(qualityDetails(QualityDetailsInput(video?.toCore(), audio?.toCore(),
+        sample?.let { QualityBandwidth.Sampled(bandwidthEstimateBps, QualitySample(it.elapsedMs.toLong(), it.bytes)) }
+            ?: QualityBandwidth.Initial(bandwidthEstimateBps),
+        available.map { QualityOption(it.track.toCore(), it.supported, it.selected) }, availableCount,
+        controls.map { (kind, control) -> control.toCore(kind) }))).render()
 }
 
 // Only numeric properties and closed codec names leave the SDK. Never expose

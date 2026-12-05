@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { childPids as children, executable } from './child-processes.mjs';
-import { APPROVAL_TEXT, approvalWindowBounds } from '../dist/abema-account-policy.js';
+import { approvalText, approvalWindowBounds } from '../dist/abema-account-policy.js';
+import { loadCore } from '../dist/core.js';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = process.env.TACHIAI_DESKTOP_WEB_ROOT ?? join(desktop, '..', 'web', 'build', 'dist');
@@ -37,8 +38,14 @@ interface Options { storage?: boolean; fixture?: boolean }
 // keychain. Windows encrypts with the user's DPAPI key, which stores nothing.
 // The routing fixture uses
 // provider hosts under .localhost and sends loopback through the dispatcher.
+// Linux runs on a virtual display (with-xvfb.sh), where the GPU process can
+// fail to start and sometimes is not started again. The window then never
+// paints, so it is never shown and gets no animation frames, and a click
+// waits forever for the element to be stable. Software compositing needs no
+// GPU process start.
+const gpu = process.platform === 'linux' ? ['--disable-gpu'] : [];
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
-  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
+  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', ...gpu, '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
     TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
     TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE: nativeSidecar,
     ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
@@ -99,8 +106,9 @@ const routedFetch = (app: ElectronApplication, url: string) => app.evaluate(asyn
   try { await window.loadURL(url); return 'reached'; } catch { return 'failed'; } finally { window.destroy(); }
 }, url);
 
-// The page's saved setup, as a user's earlier session left it, written into
-// its own store; the page reads it again and reports its routes to main.
+// The page's saved setup, as a user's earlier session left it in the former
+// web record, written into its own store; the page migrates it and reports
+// its routes to main.
 const TWITCH_INSTANCE = 'c0000000-0000-4000-8000-000000000001', ABEMA_INSTANCE = 'c0000000-0000-4000-8000-000000000002';
 // A broadcaster: a stream that names a login cannot play, as on Android (#991).
 const STREAM = { id: '4b8ebc48-a448-39fd-be0f-02aaee86a7da', title: 'Virtual Japan · Live', resource: { kind: 'broadcaster', identity: '123', intent: 'CHANNEL' }, availability: 'UNKNOWN' };
@@ -115,7 +123,7 @@ async function setup(page: Page, twitch: string[] | null, abema: string[] = ['sy
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const tx = open.result.transaction('setup', 'readwrite');
-        tx.objectStore('setup').put(config, 'config');
+        tx.objectStore('setup').put(config, 'config'); tx.objectStore('setup').delete('bundle');
         tx.oncomplete = () => { open.result.close(); resolve(); }; tx.onerror = () => reject(tx.error);
       };
     });
@@ -475,7 +483,7 @@ test.describe('desktop routes', () => {
         const [bar, page] = window.contentView.children.map(view => view.getBounds());
         return { bar, page, content: window.getContentBounds() };
       });
-      const statuses = Object.entries(APPROVAL_TEXT).filter(([key]) => key !== 'title' && key !== 'return').map(([, text]) => text)
+      const statuses = Object.entries(approvalText(loadCore())).filter(([key]) => key !== 'title' && key !== 'return').map(([, text]) => text)
         .sort((a, b) => b.length - a.length);
       const whole = async (text: string) => {
         // Main may send its own status meanwhile; this one is shown again until it holds.
@@ -741,10 +749,15 @@ test.describe('desktop routes', () => {
       const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(one.server.address() as any).port}`) as any).value[0].id;
       const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(two.server.address() as any).port}`) as any).value.at(-1).id;
       await setup(page, [first, second]);
-      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      // As above: wait for main to have this setup, with Twitch on Tokyo 1.
+      // Twitch is ready at once under the default setup the page may still
+      // be reporting, and a startup then finds its instance gone (revoked).
+      await expect.poll(async () => (await bridge(page, 'current') as any).twitch).toEqual({ route: first, name: { kind: 'imported', title: 'Tokyo 1' } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       await record(page);
       const run = await play(page);
-      await expect.poll(async () => (await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null });
+      await expect.poll(async () => (await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null,
+        moving: false, recovery: { attempt: null, pending: false, exhausted: false } });
       // D6: the route's own refusal of a tunnel reaches Chromium as a failed tunnel.
       one.answer.status = 502;
       // Twitch's host, and the same host at the trap's port, which a direct
@@ -775,7 +788,7 @@ test.describe('desktop routes', () => {
       const retire = (await effects(page)).find(effect => effect.kind === 'retireFeeds');
       expect(await bridge(page, 'event', run, { kind: 'feedsRetired', switch: retire.switch, confirmed: true })).toEqual({ ok: true });
       await expect.poll(async () => (await effects(page)).some(effect => effect.kind === 'retryFeeds' && effect.retry === 'routeSwitched')).toBe(true);
-      expect((await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'trying', route: { kind: 'imported', title: 'Tokyo 2' } },
+      expect((await views(page)).at(-1)).toMatchObject({ feed: 0, status: { kind: 'trying', route: { kind: 'imported', title: 'Tokyo 2' } },
         pane: { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: { kind: 'imported', title: 'Tokyo 2' } } });
       expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       expect(await bridge(page, 'event', run, { kind: 'feedReady', feed: 0 })).toEqual({ ok: true });
@@ -813,7 +826,11 @@ test.describe('desktop routes', () => {
       const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(one.server.address() as any).port}`) as any).value[0].id;
       const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(two.server.address() as any).port}`) as any).value.at(-1).id;
       await setup(page, [first, second]);
-      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      // As above: wait for main to have this setup, with Twitch on Tokyo 1.
+      // Twitch is ready at once under the default setup the page may still
+      // be reporting, and a startup then finds its instance gone (revoked).
+      await expect.poll(async () => (await bridge(page, 'current') as any).twitch).toEqual({ route: first, name: { kind: 'imported', title: 'Tokyo 1' } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       await record(page);
       let run = await play(page);
       // Another route's change leaves the playing route alone.

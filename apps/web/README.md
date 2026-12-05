@@ -59,8 +59,11 @@ records this direction separately from historical helper-based experiments.
 After the asset setup below, run the development app with
 `npm run dev --prefix apps/web -- --port 4204 --strictPort` and open
 `http://127.0.0.1:4204/harness/app.html`. Run its owned UI regressions with
-`npm run test:app --prefix apps/web`. Tests normally start their own server;
-`TACHIAI_APP_EXISTING_SERVER=1` reuses a server already known to be this app.
+`npm run test:app --prefix apps/web`. Tests normally start their own server
+on a free port, so runs from separate checkouts can overlap;
+`TACHIAI_APP_PORT` chooses the port, and `TACHIAI_APP_EXISTING_SERVER=1`
+reuses a server already known to be this app (on 4204 unless
+`TACHIAI_APP_PORT` says otherwise).
 They make no real provider requests or account connections. Account/API
 responses are synthetic; the normal playback integration test intercepts every
 provider-shaped media request and supplies repository-owned fixture bytes.

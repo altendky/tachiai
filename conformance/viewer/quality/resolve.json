@@ -1,0 +1,1311 @@
+{
+  "function": "quality_resolve",
+  "description": "A request resolved among the player's candidates (Android's resolveNativeQuality): its outcome, the unique alternatives offered (at most 24) and the candidate index chosen.",
+  "cases": [
+    {
+      "name": "Auto before any tracks",
+      "input": {
+        "input": {
+          "candidates": [],
+          "kind": "video",
+          "request": {
+            "track": null
+          },
+          "tracksKnown": false
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "a request before any tracks is pending",
+      "input": {
+        "input": {
+          "candidates": [],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            }
+          },
+          "tracksKnown": false
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "pending",
+          "options": [],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "Auto offers the alternatives",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 360,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 640
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": null
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": null
+          },
+          "outcome": "auto",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 800000,
+              "width": 640,
+              "height": 360,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "a request among the alternatives is chosen",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 360,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 640
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "requested",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 800000,
+              "width": 640,
+              "height": 360,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": 1
+      }
+    },
+    {
+      "name": "a request not among them is unavailable",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 2160,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 3840
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 3840,
+              "height": 2160,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "unavailable",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "tracks without a single selected group offer nothing",
+      "input": {
+        "input": {
+          "candidates": [],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "unavailable",
+          "options": [],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "identical tracks are neither offered nor chosen",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "unavailable",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "a track the host cannot select now is offered but unavailable",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": false,
+              "track": {
+                "bitrateBps": 3000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 720,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1280
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 3000000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 720,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1280
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "unavailable",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 3000000,
+              "width": 1280,
+              "height": 720,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "candidates that are not valid requests are left out",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "other",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 6000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 1080,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 1920
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 128000,
+                "channelCount": 2,
+                "codec": "aac",
+                "height": null,
+                "kind": "audio",
+                "sampleRateHz": 48000,
+                "width": null
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 6000000,
+              "channelCount": null,
+              "codec": "other",
+              "height": 1080,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 1920
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "other",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "unavailable",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 6000000,
+              "width": 1920,
+              "height": 1080,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": null
+      }
+    },
+    {
+      "name": "an audio request",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 128000,
+                "channelCount": 2,
+                "codec": "aac",
+                "height": null,
+                "kind": "audio",
+                "sampleRateHz": 48000,
+                "width": null
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 64000,
+                "channelCount": 2,
+                "codec": "aac",
+                "height": null,
+                "kind": "audio",
+                "sampleRateHz": 48000,
+                "width": null
+              }
+            }
+          ],
+          "kind": "audio",
+          "request": {
+            "track": {
+              "bitrateBps": 64000,
+              "channelCount": 2,
+              "codec": "aac",
+              "height": null,
+              "kind": "audio",
+              "sampleRateHz": 48000,
+              "width": null
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "audio",
+          "requested": {
+            "track": {
+              "kind": "audio",
+              "codec": "aac",
+              "bitrateBps": 64000,
+              "width": null,
+              "height": null,
+              "channelCount": 2,
+              "sampleRateHz": 48000
+            }
+          },
+          "outcome": "requested",
+          "options": [
+            {
+              "kind": "audio",
+              "codec": "aac",
+              "bitrateBps": 128000,
+              "width": null,
+              "height": null,
+              "channelCount": 2,
+              "sampleRateHz": 48000
+            },
+            {
+              "kind": "audio",
+              "codec": "aac",
+              "bitrateBps": 64000,
+              "width": null,
+              "height": null,
+              "channelCount": 2,
+              "sampleRateHz": 48000
+            }
+          ],
+          "omitted": 0
+        },
+        "chosen": 1
+      }
+    },
+    {
+      "name": "the first 24 alternatives are offered",
+      "input": {
+        "input": {
+          "candidates": [
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 100000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 100,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 100
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 200000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 101,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 101
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 300000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 102,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 102
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 400000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 103,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 103
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 500000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 104,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 104
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 600000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 105,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 105
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 700000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 106,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 106
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 107,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 107
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 900000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 108,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 108
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 109,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 109
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1100000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 110,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 110
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1200000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 111,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 111
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1300000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 112,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 112
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1400000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 113,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 113
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1500000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 114,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 114
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1600000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 115,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 115
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1700000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 116,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 116
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1800000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 117,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 117
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 1900000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 118,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 118
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2000000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 119,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 119
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2100000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 120,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 120
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2200000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 121,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 121
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2300000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 122,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 122
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2400000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 123,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 123
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2500000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 124,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 124
+              }
+            },
+            {
+              "selectable": true,
+              "track": {
+                "bitrateBps": 2600000,
+                "channelCount": null,
+                "codec": "avc",
+                "height": 125,
+                "kind": "video",
+                "sampleRateHz": null,
+                "width": 125
+              }
+            }
+          ],
+          "kind": "video",
+          "request": {
+            "track": {
+              "bitrateBps": 2600000,
+              "channelCount": null,
+              "codec": "avc",
+              "height": 125,
+              "kind": "video",
+              "sampleRateHz": null,
+              "width": 125
+            }
+          },
+          "tracksKnown": true
+        }
+      },
+      "expected": {
+        "control": {
+          "kind": "video",
+          "requested": {
+            "track": {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 2600000,
+              "width": 125,
+              "height": 125,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          },
+          "outcome": "requested",
+          "options": [
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 100000,
+              "width": 100,
+              "height": 100,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 200000,
+              "width": 101,
+              "height": 101,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 300000,
+              "width": 102,
+              "height": 102,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 400000,
+              "width": 103,
+              "height": 103,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 500000,
+              "width": 104,
+              "height": 104,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 600000,
+              "width": 105,
+              "height": 105,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 700000,
+              "width": 106,
+              "height": 106,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 800000,
+              "width": 107,
+              "height": 107,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 900000,
+              "width": 108,
+              "height": 108,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1000000,
+              "width": 109,
+              "height": 109,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1100000,
+              "width": 110,
+              "height": 110,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1200000,
+              "width": 111,
+              "height": 111,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1300000,
+              "width": 112,
+              "height": 112,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1400000,
+              "width": 113,
+              "height": 113,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1500000,
+              "width": 114,
+              "height": 114,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1600000,
+              "width": 115,
+              "height": 115,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1700000,
+              "width": 116,
+              "height": 116,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1800000,
+              "width": 117,
+              "height": 117,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 1900000,
+              "width": 118,
+              "height": 118,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 2000000,
+              "width": 119,
+              "height": 119,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 2100000,
+              "width": 120,
+              "height": 120,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 2200000,
+              "width": 121,
+              "height": 121,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 2300000,
+              "width": 122,
+              "height": 122,
+              "channelCount": null,
+              "sampleRateHz": null
+            },
+            {
+              "kind": "video",
+              "codec": "avc",
+              "bitrateBps": 2400000,
+              "width": 123,
+              "height": 123,
+              "channelCount": null,
+              "sampleRateHz": null
+            }
+          ],
+          "omitted": 2
+        },
+        "chosen": 25
+      }
+    }
+  ]
+}

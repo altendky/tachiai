@@ -1,4 +1,5 @@
 import type { AppResource, AppStream } from './app-config';
+import { renderText } from './core-text';
 import { AppCatalogError, type AppCatalogAccess, type AppCatalogFailure, type AppCatalogPage } from './app-services';
 
 // The desktop app's ABEMA account bridge (apps/desktop/src/preload.cts). The
@@ -154,48 +155,17 @@ export function desktopAbemaAccounts(): DesktopAbemaAccounts | undefined {
   return accounts = new DesktopAbemaAccounts(bridge);
 }
 
-// Android's labels and messages (AbemaAccountConnectionScreen.kt), unchanged.
-// Its renewal message is the one every Android screen shows while a check
-// waits for a renewal (AbemaAccountReadinessMessages.kt).
-export const ABEMA_ACCOUNT_RENEWING_MESSAGE = 'Renewing the remembered ABEMA account…';
-export const ABEMA_ACCOUNT_HELP = 'Connect your existing account using ABEMA’s email sign-in. Enter your email address and emailed code only on ABEMA’s pages.\n\n' +
-  'ABEMA uses this provider’s selected connection. If Account management already shows your email, return to Tachiai. Otherwise choose Switch account → Email address and sign in. Tachiai verifies the account when you return.\n\n' +
-  'Open account uses the same provider-controlled browser and verifies the account when you return.\n\n' +
-  'Sign in again clears only ABEMA’s sign-in browser session. Saved accounts, routes and streams are retained until a new connection completes.\n\n' +
-  'Check connection validates the saved account. Forget disconnects this provider’s saved account access. Configured streams, routes, other provider instances and browser login are retained.\n\n';
+// Android's labels and messages (AbemaAccountConnectionScreen.kt) come from
+// the shared core (#991), which writes their English once.
+type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
+export type AbemaAccountTextCore = Pick<Core, 'abemaAccountCompact' | 'abemaAccountCompactText' | 'abemaAccountHelpText'>;
+// The page's names ('RECONNECT_REQUIRED') as the core's ('reconnectRequired').
+const coreName = <T extends string>(name: string) => name.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) as T;
 
-export function abemaCompactStatus(state: AbemaAccountView, ready: boolean): string {
-  if (!ready && state.progress !== 'READING') return 'Unavailable';
-  switch (state.progress) {
-    case 'READING': return 'Reading…';
-    case 'PREPARING': return 'Opening sign-in…';
-    case 'CHECKING': return 'Checking…';
-    case 'RENEWING': return ABEMA_ACCOUNT_RENEWING_MESSAGE;
-    case 'FORGETTING': return 'Forgetting…';
-    case 'WAITING_APPROVAL': return 'Sign-in in progress';
-    default: break;
-  }
-  if (state.busy) return 'Working…';
-  return ({ MISSING: 'Not connected', UNVERIFIED: 'Check connection', CONNECTED: 'Connected', RECONNECT_REQUIRED: 'Reconnect needed',
-    NOT_VERIFIED: 'Not verified', TEMPORARY: 'Connection unavailable', STORAGE_FAILED: 'Storage unavailable' } as const)[state.status];
-}
+// The account's one-line status beside its actions.
+export const abemaCompactStatus = (core: AbemaAccountTextCore, state: AbemaAccountView, ready: boolean): string =>
+  renderText(core.abemaAccountCompactText(core.abemaAccountCompact(coreName(state.status), coreName(state.progress), state.busy, ready)));
 
-export const abemaStatusMessage = (status: AbemaAccountStatus) => ({
-  MISSING: 'No ABEMA account is connected.',
-  UNVERIFIED: 'Saved ABEMA account needs fresh validation.',
-  CONNECTED: 'ABEMA account validated for this instance.',
-  RECONNECT_REQUIRED: 'ABEMA account needs reconnection.',
-  NOT_VERIFIED: 'ABEMA authorization could not be verified. No new account was saved.',
-  TEMPORARY: 'ABEMA could not be reached or the action was cancelled.',
-  STORAGE_FAILED: 'ABEMA account storage could not be confirmed. Retry validation or Forget.',
-} as const)[status];
-
-export const abemaProgressMessage = (progress: AbemaAccountProgress) => ({
-  IDLE: '',
-  READING: 'Reading protected account setup…',
-  PREPARING: 'Opening ABEMA email sign-in…',
-  CHECKING: 'Checking ABEMA authorization…',
-  RENEWING: ABEMA_ACCOUNT_RENEWING_MESSAGE,
-  WAITING_APPROVAL: 'Complete email sign-in in ABEMA, then return here.',
-  FORGETTING: 'Forgetting ABEMA account…',
-} as const)[progress];
+// The account's help: what each action does, then its status and progress.
+export const abemaAccountHelp = (core: AbemaAccountTextCore, state: AbemaAccountView): string =>
+  renderText(core.abemaAccountHelpText(coreName(state.status), coreName(state.progress)));

@@ -1,0 +1,155 @@
+{
+  "function": "abema_account_progress_text",
+  "description": "An action in progress in a sentence (AbemaAccountConnectionScreen accountProgressMessage; renewing is desktop's check waiting for a renewal, in the readiness renewing message).",
+  "cases": [
+    {
+      "name": "idle",
+      "input": {
+        "progress": "idle"
+      },
+      "expected": {
+        "parts": []
+      }
+    },
+    {
+      "name": "reading",
+      "input": {
+        "progress": "reading"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Reading protected account setup…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "preparing",
+      "input": {
+        "progress": "preparing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Opening ABEMA email sign-in…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "checking",
+      "input": {
+        "progress": "checking"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking ABEMA authorization…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "renewing",
+      "input": {
+        "progress": "renewing"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Renewing the remembered ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "approval ready",
+      "input": {
+        "progress": "approvalReady"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Ready to open ABEMA approval."
+          }
+        ]
+      }
+    },
+    {
+      "name": "waiting approval",
+      "input": {
+        "progress": "waitingApproval"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Complete email sign-in in ABEMA, then return here."
+          }
+        ]
+      }
+    },
+    {
+      "name": "polling",
+      "input": {
+        "progress": "polling"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Checking approval…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "forgetting",
+      "input": {
+        "progress": "forgetting"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Forgetting ABEMA account…"
+          }
+        ]
+      }
+    },
+    {
+      "name": "enforcement proven",
+      "input": {
+        "progress": "enforcementProven"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA authorization check passed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "enforcement not proven",
+      "input": {
+        "progress": "enforcementNotProven"
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "ABEMA authorization could not be confirmed."
+          }
+        ]
+      }
+    }
+  ]
+}

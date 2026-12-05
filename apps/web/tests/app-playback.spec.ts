@@ -32,7 +32,7 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
       subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
     calls.invalidate = id => { const owner = calls.owners.get(id).owner; owner.valid = false; for (const cb of owner.invalidations) cb(); };
     const store = new AppConfigStore();
-    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+    await store.changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
@@ -50,11 +50,12 @@ test('normal app prepares duplicate configured Twitch feeds, plays owned bytes a
   expect(await page.evaluate(() => { const value = (window as any).ownedNormalPlayback; return { retained: value.retained, released: value.released, invalidations: value.invalidations.size, requests: value.requests.sort() }; }))
     .toEqual({ retained: 1, released: 1, invalidations: 0, requests: Array(2).fill(['/helix/users', '/helix/streams', '/gql', '/helix/users']).flat().sort() });
   const accountA = await page.evaluate(async () => {
-    const { AppConfigStore, createProvider } = await import('/harness/src/app-config.ts');
-    const config = await new AppConfigStore().change(value => {
-      const next = createProvider(value, 'twitch'), provider = next.providers.at(-1)!;
-      provider.streams.push({ ...value.providers[1].streams[2], id: crypto.randomUUID() });
-      next.assignments.B = { instanceId: provider.id, itemId: provider.streams[0].id }; return next;
+    const { AppConfigStore } = await import('/harness/src/app-config.ts');
+    const config = await new AppConfigStore().change(edit => {
+      const { id: _, ...stream } = edit.current.providers[1].streams[2];
+      edit.createProvider('twitch'); const provider = edit.current.providers.at(-1)!;
+      edit.addStream(provider.id, stream); const added = edit.current.providers.at(-1)!.streams[0];
+      edit.setAssignments({ ...edit.current.assignments, B: { instanceId: provider.id, itemId: added.id } });
     }); return config.assignments.A!.instanceId;
   });
   await expect(page.locator('#app-source-list input')).toHaveCount(14);
@@ -96,7 +97,7 @@ test('normal app prepares only the one selected Twitch feed and plays it alone',
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {}, retain() { calls.retained++; return () => calls.released++; } };
-    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
       config.assignments.A = null; config.assignments.B = { instanceId: provider.id, itemId: provider.streams[2].id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));
@@ -197,7 +198,7 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
       play: async (token, feeds) => {
         calls.events.push('play ' + feeds.map(feed => feed.feed).join());
         // The run's first route lines may arrive before its number.
-        emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null })) });
+        emit('run', { run: 5, feeds: feeds.map(({ feed }) => ({ feed, status: { kind: 'route', route: japan }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } })) });
         return { ok: true, run: 5 };
       },
       event: async (run, event) => { calls.events.push('event ' + run + ' ' + event.kind + (event.feed === undefined ? '' : ' ' + event.feed) + (event.switch === undefined ? '' : ' ' + event.switch)); return { ok: true }; },
@@ -214,7 +215,7 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
     const store = new AppConfigStore();
-    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+    await store.changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       provider.routes = [route]; config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     const routes = new DesktopAppRoutes(bridge);
     void bootApp(new BrowserAppPlayback(accounts, routes), undefined, routes);
@@ -243,12 +244,14 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   await expect.poll(routeLines).toEqual(['A route: Japan', 'B route: Japan']);
 
   // A route switch retires both feeds; their panes follow the switch with
-  // Retry disabled, and Status the route being tried.
+  // a disabled Retrying… (Android's), and Status the route being tried.
   await emit('run', { run: 5, effects: [{ kind: 'retireFeeds', switch: 7, feeds: [0, 1] }],
-    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'trying', route: tokyo }, pane: { kind: 'trying', from: japan, trying: tokyo } })) });
+    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'trying', route: tokyo }, pane: { kind: 'trying', from: japan, trying: tokyo },
+      moving: true, recovery: { attempt: null, pending: false, exhausted: false } })) });
   for (const side of ['A', 'B']) {
     await expect(page.locator(`#message-${side} span`)).toHaveText('Japan isn\'t responding. Trying Tokyo 2…');
     await expect(page.locator(`#retry-${side}`)).toBeDisabled();
+    await expect(page.locator(`#retry-${side}`)).toHaveText('Retrying…');
   }
   await expect.poll(routeLines).toEqual(['A route: trying Tokyo 2…', 'B route: trying Tokyo 2…']);
   await expect.poll(async () => (await events()).includes('event 5 feedsRetired 7')).toBe(true);
@@ -260,7 +263,7 @@ test('the desktop app walks its routes in main, then carries out the run\'s rout
   // naming the route) does not show.
   await page.locator('#panel-back').click(); await expect(page.locator('#status-panel')).toBeHidden();
   await emit('run', { run: 5, effects: [{ kind: 'notice', notice: { kind: 'nowUsing', route: tokyo } }],
-    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'route', route: tokyo }, pane: null })) });
+    feeds: [0, 1].map(feed => ({ feed, status: { kind: 'route', route: tokyo }, pane: null, moving: false, recovery: { attempt: null, pending: false, exhausted: false } })) });
   await expect(page.locator('#viewer-notice')).toContainText('Now using Tokyo 2');
   await openStatus();
   await expect.poll(routeLines).toEqual(['A route: Tokyo 2', 'B route: Tokyo 2']);
@@ -308,7 +311,7 @@ test('a browser skips saved routes and opens the viewer with the route that coul
     const calls = window.ownedBrowserRoutes = { requests: 0 };
     const account = { current: () => true, onInvalidated: () => () => {}, async request() { calls.requests++; throw Error('No requests expected'); } };
     const store = new AppConfigStore();
-    await store.change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+    await store.changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       provider.routes = ['6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b']; config.assignments.A = { instanceId: provider.id, itemId: stream.id }; config.assignments.B = null; return config; });
     void bootApp(new BrowserAppPlayback({ get: () => account, subscribe: () => () => {} }));
   ` }));
@@ -355,7 +358,7 @@ async function failedStatus(page: Page, baseURL: string, mode: string, pane: { t
         return Response.json({ data: [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
-    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1], stream = provider.streams[2];
       config.assignments.A = config.assignments.B = { instanceId: provider.id, itemId: stream.id }; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));

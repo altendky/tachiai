@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/*', route => new URL(route.request().url()).origin === 'http://127.0.0.1:4204' ? route.continue() : route.abort());
+  await page.route('**/*', route => new URL(route.request().url()).origin === APP_ORIGIN ? route.continue() : route.abort());
   await page.goto('app.html');
 });
 
@@ -76,11 +77,14 @@ test('Twitch resource parsing and explicit live refusal never dispatch an altern
   expect(result.entry.availability).toBe('LIVE');
 });
 
+// Preferences are part of each configured stream in the setup bundle (#991).
 test('normal stream quality defaults bind instance and item and survive reload', async ({ page }) => {
   const saved = await page.evaluate(async () => {
-    const { AppQualityStore } = await import('/harness/src/app-quality-store.ts');
-    const first = '00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000002';
-    const second = '00000000-0000-0000-0000-000000000003:00000000-0000-0000-0000-000000000002';
+    const { AppConfigStore } = await import('/harness/src/app-config.ts'), { AppQualityStore } = await import('/harness/src/app-quality-store.ts');
+    const config = await new AppConfigStore().change(edit => edit.addStream('00000000-0000-0000-0000-000000000001',
+      { title: 'Owned episode', resource: { kind: 'episode', identity: '394-72_s10_p9999', intent: 'VIDEO' }, availability: 'UNKNOWN' }));
+    const stream = config.providers[0].streams[0].id;
+    const first = '00000000-0000-0000-0000-000000000001:' + stream, second = '00000000-0000-0000-0000-000000000002:' + stream;
     const store = new AppQualityStore([first, second]);
     const result = await store.save(first, 'video', { kind: 'video', codec: 'AVC', width: 1280, height: 720 }); await store.close(); return { result, first, second };
   });

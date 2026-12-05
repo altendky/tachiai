@@ -161,6 +161,22 @@ test('the pane shows waiting with Check now, retry progress, or the failure with
   expect(pane({ ...base })).toMatchObject({ text: 'The video player could not continue.', action: { label: 'Retry' } });
   expect(pane({ ...base, failed: false })).toEqual({ hidden: false, text: 'Preparing this feed…' });
   expect(pane({ ...base, failed: false, ready: true }).hidden).toBe(true);
+  // Android's automatic recovery lines, its route switch's button and a
+  // resuming replay, from the core's pane (#991).
+  const recovery = { attempt: null, pending: false, exhausted: false };
+  const route = (value: Partial<typeof recovery>, moving = false) => ({ notice: null, moving, recovery: { ...recovery, ...value } });
+  expect(pane({ ...base, failed: false, retrying: true, route: route({ attempt: 2 }) }).text).toBe('Retrying automatically (attempt 2 of 3)…');
+  expect(pane({ ...base, failure: feedFailure('networkFailed'), route: route({ pending: true }) }).text)
+    .toBe('Playback connection interrupted.\nRetrying automatically shortly…');
+  expect(pane({ ...base, failure: feedFailure('networkFailed'), route: route({ exhausted: true }) }).text)
+    .toBe('Playback connection interrupted.\nAutomatic recovery stopped after repeated failures. Retry when ready.');
+  expect(pane({ ...base, failure: feedFailure('networkFailed'), route: { ...route({}, true),
+    notice: { kind: 'trying', from: { kind: 'imported', title: 'Tokyo 1' }, trying: null } } }))
+    .toEqual({ hidden: false, text: 'Tokyo 1 isn\'t responding. Trying another configured route…', action: { label: 'Retrying…', enabled: false } });
+  expect(pane({ ...base, failed: false, ready: true, resumingMs: 3_723_000 })).toEqual({ hidden: false, text: 'Resuming at 1:02:03…' });
+  const end = now + 4 * 3_600_000;
+  expect(pane({ ...base, waiting: { kind: 'channel', notOpen: false, program: { startEpochMs: now - 60_000, endEpochMs: end, now: true, title: 'Sumo' } } }).text)
+    .toBe(`Waiting for this channel to go live.\nScheduled now: Sumo (until Sat ${clock(end)}).`);
 });
 
 // A scripted provider: each source's loads take the next planned step.
@@ -346,7 +362,7 @@ test('a Twitch channel that is offline waits, then plays once it is live', async
         return Response.json({ data: own.users ? [{ id: '123', login: 'virtualjapan', display_name: 'Virtual Japan' }] : [] });
       } };
     const accounts = { get: () => account, subscribe: () => () => {} };
-    await new AppConfigStore().change(config => { ${withSavedStreams('config')} const provider = config.providers[1];
+    await new AppConfigStore().changeConfig(config => { ${withSavedStreams('config')} const provider = config.providers[1];
       config.assignments.A = { instanceId: provider.id, itemId: provider.streams[2].id }; config.assignments.B = null; return config; });
     void bootApp(new BrowserAppPlayback(accounts));
   ` }));

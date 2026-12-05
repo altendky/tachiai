@@ -65,6 +65,8 @@ export interface PairObservation {
   backToLive: Record<Side, boolean | undefined>;
   // A skip, Live, Start over or Back to live is settling.
   skipping: boolean;
+  // This viewer's move holds the pair.
+  holding: boolean;
   // A feed seeking to its remembered position: that position (#655 part 2).
   resuming: Record<Side, number | undefined>;
 }
@@ -477,7 +479,7 @@ export class PairFixture {
       watchAllowed: this.watchAvailable(),
       ...(this.offsetRun ? { pairOffset: this.offsetRun.readback(this.offsetBound() !== undefined) } : {}),
       ...this.navigation(),
-      skipping: this.settling, resuming: { ...this.resuming },
+      skipping: this.settling, holding: this.move !== undefined, resuming: { ...this.resuming },
     };
   }
 

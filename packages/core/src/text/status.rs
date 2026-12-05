@@ -5,7 +5,7 @@ use crate::{
     DelayBuildCancel, DelayBuildStop, FeedSide, PairAdjustment, RelativeNudgeOutcome,
     ReplayAlignmentOutcome, SeekOutcome, SkipHoldRefusal, TimingTargetProblem,
     TransactionResumeFailure, ViewerStatus, ViewerStatusScope, ViewerTransaction,
-    delay_build_countdown, export,
+    ViewerTransportNotice, delay_build_countdown, export,
 };
 
 fn side(side: FeedSide) -> &'static str {
@@ -555,6 +555,15 @@ pub fn viewer_status_text(status: ViewerStatus) -> Text {
             text("Held targets observed within 100 ms; no frame/audio precision claim.")
         }
     }
+}
+
+/// The transport controller's notice.
+#[export]
+pub fn viewer_transport_notice_text(notice: ViewerTransportNotice) -> Text {
+    Text::from(match notice {
+        ViewerTransportNotice::WaitForAdjustment => "Wait for the current adjustment to finish.",
+        ViewerTransportNotice::AlreadyLive => "Already live.",
+    })
 }
 
 /// The requested adjustment line.

@@ -254,7 +254,7 @@ test.describe('desktop routes', () => {
         } else {
           expect(await offsets(page, 'read', key)).toEqual({ ok: true, value: { offsetMs: 26400, enabled: true } });
           expect(await offsets(page, 'read', other)).toEqual({ ok: true, value: { offsetMs: -5000, enabled: false } });
-          const stored = (await readFile(join(userData, 'pair-offsets.bin'))).toString('latin1');
+          const stored = (await readFile(join(userData, 'model-pair-offsets.bin'))).toString('latin1');
           expect(stored).not.toContain(key); expect(stored).not.toContain('26400');
         }
       } finally { await app.close(); }
@@ -287,7 +287,7 @@ test.describe('desktop routes', () => {
           expect(await positions(page, 'read', [second])).toEqual({ ok: true, value: [{ item: second, positionMs: 0 }] });
           expect(await positions(page, 'forget', [second])).toEqual({ ok: true, value: null });
           expect(await positions(page, 'read', [first, second])).toEqual({ ok: true, value: [{ item: first, positionMs: 8045000 }] });
-          const stored = (await readFile(join(userData, 'replay-positions.bin'))).toString('latin1');
+          const stored = (await readFile(join(userData, 'model-replay-positions.bin'))).toString('latin1');
           expect(stored).not.toContain(first); expect(stored).not.toContain('8045000');
         }
       } finally { await app.close(); }

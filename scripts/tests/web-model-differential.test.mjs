@@ -33,10 +33,9 @@ const registerFile = fileURLToPath(new URL('./web-model-differential.register.js
 const web = name => import(new URL(`../../apps/web/src/${name}.ts`, import.meta.url).href);
 const desktop = name => import(new URL(`../../apps/desktop/src/${name}.ts`, import.meta.url).href);
 
-const [links, quality, routes, pairOffset, pairRecord, twitchStore, twitchAccount, abemaPolicy, abemaStore,
-  pairStore] = await Promise.all([web('app-public-links'), web('quality'),
-  web('app-route-profile'), web('pair-offset'), web('pair-offset-record'), web('twitch-app-account-store'), web('twitch-app-account'),
-  desktop('abema-account-policy'), desktop('abema-account-store'), desktop('pair-offset-store')]);
+const [links, quality, routes, pairOffset, twitchStore, twitchAccount, abemaPolicy, abemaStore] = await Promise.all([
+  web('app-public-links'), web('quality'), web('app-route-profile'), web('pair-offset'), web('twitch-app-account-store'),
+  web('twitch-app-account'), desktop('abema-account-policy'), desktop('abema-account-store')]);
 const picker = await web('app-picker');
 // The web's Twitch account and picker take their rules from the shared core
 // (#991); under Node they are given the core's Node module instead of
@@ -212,31 +211,6 @@ const adapters = {
       return { digest: identity.key, reversed: identity.toCanonical(1) === -1 };
     }),
     expected: expected => ok(expected),
-  },
-  migrate_from_web_pair_offsets: {
-    // The web keeps parse order in memory and sorts by key when it writes.
-    legacy: async ({ json }) => attempt(() => [...pairRecord.parsePairOffsetRecords(JSON.parse(json))].sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, preference]) => ({ key, offsetMs: preference.offsetMs, enabled: preference.enabled, correspondence: preference.correspondence ?? null }))),
-    expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : value.records.map(record =>
-      ({ key: record.key, offsetMs: record.offsetMs, enabled: record.enabled, correspondence: record.correspondence })); },
-  },
-  // Desktop's main process reads the same plaintext through its own store.
-  'migrate_from_web_pair_offsets [desktop store]': {
-    function: 'migrate_from_web_pair_offsets',
-    legacy: async ({ json }, expected) => withDirectory(async directory => {
-      writeFileSync(join(directory, 'pair-offsets.bin'), json);
-      const store = new pairStore.PairOffsetStore(directory, plainEncryption);
-      const keys = ok(expected) === REFUSED ? ['0'.repeat(64)] : ok(expected).records.map(record => record.key);
-      const found = [];
-      for (const key of keys) {
-        const result = await store.read(key);
-        if (!result.ok) return REFUSED;
-        if (result.value) found.push({ key, offsetMs: result.value.offsetMs, enabled: result.value.enabled, correspondence: result.value.correspondence ?? null });
-      }
-      return ok(expected) === REFUSED ? (found.length ? found : []) : found;
-    }),
-    expected: expected => { const value = ok(expected); return value === REFUSED ? REFUSED : value.records.map(record =>
-      ({ key: record.key, offsetMs: record.offsetMs, enabled: record.enabled, correspondence: record.correspondence })); },
   },
   admit_route_import: {
     legacy: async ({ bytes: input, offered }) => {

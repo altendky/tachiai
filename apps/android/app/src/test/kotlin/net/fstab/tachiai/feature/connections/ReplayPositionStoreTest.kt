@@ -9,6 +9,7 @@ import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
+import net.fstab.tachiai.platform.storage.MODEL_DOCUMENT_LIMIT
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.presentation.MAX_REPLAY_POSITION_MS
@@ -34,6 +35,7 @@ class ReplayPositionStoreTest {
             if (failWrite) throw IOException("Synthetic private storage detail")
             bytes = plaintext.copyOf(); writes++
         }
+        override fun delete() { bytes = null }
     }
     private fun key(index: Int) = index.toString(16).padStart(64, '0')
     private fun encoded(version: Int = 1, count: Int = 1, key: ByteArray = ByteArray(32) { 1 }, position: Long = 5_000,
@@ -68,7 +70,7 @@ class ReplayPositionStoreTest {
         assertEquals(key(MAX_REPLAY_POSITION_RECORDS + 4), kept.keys.first())
         assertEquals(key(5), kept.keys.last())
         assertFalse(key(4) in kept); assertFalse(key(0) in kept)
-        assertTrue(memory.bytes!!.size <= PRIVATE_SECRET_LIMIT)
+        assertTrue(memory.bytes!!.size <= MODEL_DOCUMENT_LIMIT)
         // Touching an old item makes it the most recent, so another is dropped instead.
         store.record(mapOf(key(5) to 1L, key(1_000) to 2L))
         assertEquals(listOf(key(5), key(1_000)), store.read().keys.take(2))
@@ -91,10 +93,20 @@ class ReplayPositionStoreTest {
             encoded(count = MAX_REPLAY_POSITION_RECORDS + 1), encoded(position = -1),
             encoded(position = MAX_REPLAY_POSITION_MS + 1), encoded(count = 2, duplicate = true), encoded(trailing = true),
             encoded().dropLast(1).toByteArray(), ByteArray(PRIVATE_SECRET_LIMIT + 1))
+        // A legacy record the model cannot migrate reads as empty and stays until
+        // a later read finds the document the next save wrote.
         for (bytes in corrupt) {
-            val memory = Memory().also { it.bytes = bytes.copyOf() }; val store = ReplayPositionStore(memory)
+            val memory = Memory(); val legacy = LegacyMemory(bytes.copyOf())
+            val store = ReplayPositionStore(memory, legacy = legacy)
             assertTrue(store.read().isEmpty())
-            assertEquals(0, memory.writes)
+            assertEquals(0, memory.writes); assertArrayEquals(bytes, legacy.bytes)
+            store.record(mapOf(key(2) to 9_000L))
+            assertEquals(mapOf(key(2) to 9_000L), store.read())
+            assertNull(legacy.bytes)
+        }
+        for (bytes in listOf(byteArrayOf(1, 2), "{\"format\":\"tachiai-replay-positions\"}".toByteArray())) {
+            val memory = Memory().also { it.bytes = bytes }; val store = ReplayPositionStore(memory)
+            assertTrue(store.read().isEmpty()); assertEquals(0, memory.writes)
             store.record(mapOf(key(2) to 9_000L))
             assertEquals(mapOf(key(2) to 9_000L), store.read())
         }
@@ -105,6 +117,22 @@ class ReplayPositionStoreTest {
         store.record(mapOf(key(2) to 2_000L))
         memory.failRead = false
         assertEquals(mapOf(key(2) to 2_000L), store.read())
+    }
+
+    @Test fun aLegacyRecordMigratesOnceKeepingMostRecentFirst() {
+        val record = ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
+            data.writeInt(1); data.writeInt(2)
+            data.write(ByteArray(32) { 2 }); data.writeLong(7_000)
+            data.write(ByteArray(32) { 1 }); data.writeLong(MAX_REPLAY_POSITION_MS)
+        } }.toByteArray()
+        val memory = Memory(); val legacy = LegacyMemory(record)
+        val store = ReplayPositionStore(memory, legacy = legacy)
+        val expected = listOf("02".repeat(32) to 7_000L, "01".repeat(32) to MAX_REPLAY_POSITION_MS)
+        assertEquals(expected, store.read().toList())
+        assertNull(legacy.bytes); assertEquals(1, legacy.deletes); assertEquals(1, memory.writes)
+        assertTrue(String(memory.bytes!!, Charsets.UTF_8).startsWith("{\"format\":\"tachiai-replay-positions\""))
+        assertEquals(expected, ReplayPositionStore(memory, legacy = legacy).read().toList())
+        assertEquals(1, memory.writes)
     }
 
     @Test fun writeFailurePropagatesWithoutChangingTheRecord() {

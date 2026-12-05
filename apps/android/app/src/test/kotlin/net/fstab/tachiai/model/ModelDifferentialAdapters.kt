@@ -2,8 +2,6 @@ package net.fstab.tachiai.model
 
 import java.util.Locale
 import net.fstab.tachiai.feature.connections.MAX_PAIR_OFFSET_RECORDS
-import net.fstab.tachiai.feature.connections.PairOffsetStore
-import net.fstab.tachiai.feature.connections.ReplayPositionStore
 import net.fstab.tachiai.platform.media.NativeQualityCodec
 import net.fstab.tachiai.platform.media.NativeQualityKind
 import net.fstab.tachiai.platform.media.NativeQualityPreferences
@@ -376,26 +374,6 @@ internal object ModelDifferentialAdapters {
                 net.fstab.tachiai.presentation.ProviderSetup(choices.firstOrNull(), emptyList(), choices.drop(1))
             }.isSuccess
             Compared(actual, expected == null)
-        },
-        "migrate-android-keys/migrate-from-android-pair-offsets.json" to { input, expected ->
-            Compared(outcome {
-                PairOffsetStore(Memory(bytes(input.getJSONObject("plain")))).read().entries.sortedBy { it.key }.map {
-                    mapOf("key" to it.key, "offsetMs" to it.value.offsetMs, "enabled" to it.value.enabled,
-                        "correspondence" to (it.value.correspondence != null))
-                }
-            }, refusedOrOk(expected) { value ->
-                ((value as Map<*, *>)["records"] as List<*>).map { record ->
-                    (record as Map<*, *>).let { mapOf("key" to it["key"], "offsetMs" to it["offsetMs"], "enabled" to it["enabled"],
-                        "correspondence" to (it["correspondence"] != null)) }
-                }
-            })
-        },
-        // Android reads an unreadable replay record as empty rather than failing.
-        "migrate-android-keys/migrate-from-android-replay-positions.json" to { input, expected ->
-            Compared(ok(ReplayPositionStore(Memory(bytes(input.getJSONObject("plain")))).read().map { listOf(it.key, it.value) }),
-                refusedOrOk(expected) { value ->
-                    ((value as Map<*, *>)["entries"] as List<*>).map { (it as Map<*, *>).let { entry -> listOf(entry["key"], entry["positionMs"]) } }
-                })
         },
         "migrate-android-routes/migrate-from-android-route-inventory.json" to { input, expected ->
             Compared(outcome {

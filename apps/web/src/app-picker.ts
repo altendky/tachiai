@@ -15,7 +15,7 @@ type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 // cleanup recovery's category, code and English.
 export type PickerCore = Pick<Core, 'pickerAssignmentsApply' | 'pickerSelection' | 'pickerStatus' | 'pickerPlayback' | 'pickerCollectionEpisodes' |
   'pickerLegacyTwitchLive' | 'pickerStatusLines' | 'routeStartupStatusText' | 'routeStatusLineText' | 'routeNoticeText' |
-  'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText'>;
+  'catalogDuration' | 'catalogDurationText' | 'cleanupRecovery' | 'cleanupRecoveryCode' | 'cleanupRecoveryText'>;
 export type { PickerAssignmentEvent, PickerCapabilities, PickerSelection, PickerSelectionFailure, PickerStatus };
 
 let loading: Promise<PickerCore> | undefined;

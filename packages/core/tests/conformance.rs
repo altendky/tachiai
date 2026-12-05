@@ -107,6 +107,7 @@ functions! {
     plan_absolute_seek(context, target_ms);
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
+    catalog_duration(seconds);
     catalog_limits();
     catalog_navigation_apply(state, events);
     catalog_page_apply(state, events);
@@ -274,6 +275,20 @@ functions! {
     twitch_validation_response(response);
     twitch_validation_status(status, allow_refresh);
     // Provider responses (#991).
+    abema_channels(body_text) -> Result;
+    abema_dash_classification(status, body);
+    abema_dash_format_classification(status, body);
+    abema_first_hls_variant(body);
+    abema_hls_classification(status, body);
+    abema_news_playback_urls(body_text, format) -> Result;
+    abema_collection_continuation_valid(value);
+    abema_collection_title_valid(value);
+    abema_history(body_text) -> Result;
+    abema_json_check(body_text);
+    abema_json_content_type(value);
+    abema_my_list(body_text) -> Result;
+    abema_response_limits();
+    abema_retry_at_ms(retry_after, now_wall_ms);
     twitch_helix_following(status, body) -> Result;
     twitch_helix_limits();
     twitch_helix_retry_at_ms(reset_header, now_wall_ms);
@@ -325,6 +340,7 @@ macro_rules! texts {
 }
 
 texts! {
+    catalog_duration_text(CatalogDuration);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);
     feed_waiting_text(FeedWaitingMessage, title);

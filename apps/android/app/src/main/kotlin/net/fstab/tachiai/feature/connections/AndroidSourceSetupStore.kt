@@ -22,4 +22,5 @@ internal fun providerInstanceStore(context: Context, reuseReadKey: Boolean = fal
     legacyRecord = AndroidPrivateSecretStore(context, PrivateAuthorizationSlot.PROVIDER_INSTANCES),
 )
 
-internal fun legacyProviderSettings(context: Context) = providerSetupStore(context).read(sourceSetupStore(context).read())
+internal fun legacyProviderSettings(context: Context) =
+    LegacySetups(providerSetupStore(context).record(), sourceSetupStore(context).record())

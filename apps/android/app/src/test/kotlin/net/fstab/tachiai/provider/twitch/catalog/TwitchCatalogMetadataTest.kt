@@ -29,9 +29,10 @@ class TwitchCatalogMetadataTest {
         assertEquals("Day one", videos.first().title)
     }
 
-    @Test fun AndroidStillShowsNoHelixVideoLength() {
-        // Pending a user decision: Android's former projection dropped `duration`.
-        assertNull(parseTwitchVideos(response(video() + ("duration" to "1h2m3s"))).items.single().durationSeconds)
+    @Test fun HelixVideoLengthIsKeptAsDisplayMetadata() {
+        assertEquals(3723L, parseTwitchVideos(response(video() + ("duration" to "1h2m3s"))).items.single().durationSeconds)
+        assertNull(parseTwitchVideos(response(video())).items.single().durationSeconds)
+        assertNull(parseTwitchVideos(response(video() + ("duration" to "nonsense"))).items.single().durationSeconds)
     }
 
     @Test fun RefusalsAreInvalidResponsesWithoutRawDetails() {
@@ -40,6 +41,10 @@ class TwitchCatalogMetadataTest {
             assertInvalid { parseTwitchUsers(refused) }
         }
         assertInvalid { parseTwitchScheduleStart(TwitchHelixResponse(503), "123", 0) }
+        // A body the core cannot receive (an unpaired surrogate) is refused, not thrown through.
+        val unpaired = TwitchHelixResponse(200, "{\"data\":[],\"x\":\"\ud800\"}")
+        assertInvalid { parseTwitchUsers(unpaired) }
+        assertInvalid { parseTwitchScheduleStart(unpaired, "123", 0) }
     }
 
     @Test fun ScheduleStartComesFromTheCore() {

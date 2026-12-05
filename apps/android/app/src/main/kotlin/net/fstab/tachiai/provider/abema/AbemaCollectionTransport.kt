@@ -2,12 +2,15 @@ package net.fstab.tachiai.provider.abema
 
 import java.net.URI
 import java.net.URLEncoder
+import java.nio.charset.CharacterCodingException
 import java.util.Collections
+import net.fstab.tachiai.core.abemaCollectionContinuationValid
+import net.fstab.tachiai.core.abemaResponseLimits
 import net.fstab.tachiai.presentation.validProviderInstanceId
 import net.fstab.tachiai.provider.catalog.*
 
-internal const val ABEMA_MY_LIST_PAGE_LIMIT = 20
-internal const val ABEMA_MY_LIST_RESPONSE_LIMIT = 512 * 1024
+internal val ABEMA_MY_LIST_PAGE_LIMIT = abemaResponseLimits().myListPage
+internal val ABEMA_MY_LIST_RESPONSE_LIMIT = abemaResponseLimits().responseBytes
 
 // Closed read-only endpoints. A collection's proof and private cache never
 // establish access to another collection, even under the same account/route.
@@ -86,8 +89,10 @@ internal interface AbemaCollectionTransport : AutoCloseable {
     fun cancelActiveRequest() = Unit
 }
 
-internal fun validAbemaCollectionContinuation(value: String): Boolean = value.length in 1..2048 &&
-    value.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() || Character.isSurrogate(it) }
+// The core's rule. A string with an unpaired surrogate cannot reach the core
+// and is not a continuation.
+internal fun validAbemaCollectionContinuation(value: String): Boolean =
+    try { abemaCollectionContinuationValid(value) } catch (_: CharacterCodingException) { false }
 
 // Proven first-party page contract. The routed binding attaches its grant in
 // memory; neither it nor a continuation may enter a log or exception message.

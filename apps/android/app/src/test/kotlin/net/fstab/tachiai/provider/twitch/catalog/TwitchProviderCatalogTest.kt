@@ -464,6 +464,17 @@ class TwitchProviderCatalogTest {
         failure(fixture.catalog.browse(CatalogQuery(parent = broadcaster("456"), cursor = children.nextCursor)), CatalogFailure.INVALID_INPUT)
     }
 
+    @Test fun publishedVideoLengthsReachLookupAndChildEntries() {
+        val fixture = Fixture()
+        fixture.execute = { request ->
+            if (request.url.query.contains("user_id=")) page(listOf(video("789") + ("duration" to "1h2m3s"), video("790") + ("duration" to "nonsense")))
+            else page(listOf(video("789") + ("duration" to "45s")))
+        }
+        assertEquals(45L, value(fixture.catalog.lookup("https://www.twitch.tv/videos/789")).durationSeconds)
+        val children = value(fixture.catalog.browse(CatalogQuery(parent = broadcaster("123")))).entries
+        assertEquals(listOf(3723L, null), children.map { it.durationSeconds })
+    }
+
     @Test fun missingUserOrVideoMetadataPreservesConfiguredIdentityAndNeverSubstitutesPrototypeSample() {
         val fixture = Fixture()
         val missingUser = value(fixture.catalog.refresh(broadcaster("123")))

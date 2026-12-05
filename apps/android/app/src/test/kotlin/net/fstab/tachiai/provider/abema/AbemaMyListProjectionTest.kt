@@ -6,6 +6,8 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
+// The My List rules are the shared core's (conformance/provider/abema); these
+// tests cover Android's use of it.
 class AbemaMyListProjectionTest {
     @Test fun typedJoinsPreserveReferenceOrderExactIdentityAndNoPlaybackClaims() {
         val page = parseAbemaMyListResponse("""{
@@ -32,57 +34,28 @@ class AbemaMyListProjectionTest {
         assertFalse(page.toString().contains("continuation"))
     }
 
-    @Test fun emptyCollectionIsDistinctFromMissingReferencesOrUnjoinedDataset() {
-        assertTrue(parseAbemaMyListResponse("""{"mylist":[],"dataSet":{},"paging":{"next":""}}""").entries.isEmpty())
-        assertTrue(parseAbemaMyListResponse("""{"mylist":[]}""").entries.isEmpty())
-        rejected("""{"dataSet":{}}""")
-        rejected("""{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_PROGRAM"}]}""")
-        rejected("""{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_PROGRAM"}],"dataSet":{"series":[{"id":"one","title":"Wrong type"}]}}""")
-        rejected("""{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_UNKNOWN"}],"dataSet":{}}""")
-        rejected("""{"mylist":[{"contentId":"one","contentType":"CONTENT_TYPE_CHANNEL"}],"dataSet":{}}""")
-    }
-
-    @Test fun duplicateDatasetIdentityCannotSubstituteMetadataButRepeatedReferencesDeduplicate() {
-        val root = fixture()
-        val reference = root.getJSONArray("mylist").getJSONObject(0)
-        root.getJSONArray("mylist").put(JSONObject(reference.toString()))
-        assertEquals(1, parseAbemaMyListResponse(root.toString()).entries.size)
-        val rows = root.getJSONObject("dataSet").getJSONArray("programs")
-        rows.put(JSONObject().put("id", "one").put("title", "Substituted"))
-        rejected(root.toString())
-    }
-
-    @Test fun strictJsonRejectsDuplicateEscapedKeysRelaxedSyntaxTrailingAndUnicode() {
-        listOf(
-            """{"mylist":[],"my\u006cist":[],"dataSet":{}}""",
-            """{"mylist":[],"ignored":{"key":1,"key":2}}""",
-            """{'mylist':[]}""", """{"mylist":[],}""", """{"mylist":[]}null""",
-            """{"mylist":[],"ignored":"\ud800"}""", """{"mylist":[],"ignored":01}""",
-            """{"mylist":[],"ignored":[,]}""",
-        ).forEach(::rejected)
-        val valid = fixture().also { it.getJSONObject("dataSet").getJSONArray("programs").getJSONObject(0)
-            .put("title", " Unicode \uD83D\uDE00 ") }
-        assertEquals("Unicode \uD83D\uDE00", parseAbemaMyListResponse(valid.toString()).entries.single().title)
-        listOf("", " ", "bad\u200dtitle", "bad\u0000title", "x".repeat(161)).forEach { title ->
-            val changed = fixture()
-            changed.getJSONObject("dataSet").getJSONArray("programs").getJSONObject(0).put("title", title)
-            rejected(changed.toString())
-        }
-    }
-
-    @Test fun responseBoundsApplyToReferencesDatasetsIgnoredValuesDepthAndUtf8Bytes() {
-        val tooMany = fixture()
-        repeat(20) { tooMany.getJSONArray("mylist").put(JSONObject().put("contentId", "one").put("contentType", "CONTENT_TYPE_PROGRAM")) }
-        assertEquals(AbemaCollectionFailure.RESPONSE_LIMIT, rejected(tooMany.toString()))
-        val dataset = fixture()
-        val rows = JSONArray()
-        repeat(501) { rows.put(JSONObject().put("id", "p-$it").put("title", "Title")) }
-        dataset.getJSONObject("dataSet").put("programs", rows)
-        assertEquals(AbemaCollectionFailure.RESPONSE_LIMIT, rejected(dataset.toString()))
-        rejected("{\"mylist\":[],\"ignored\":" + "[".repeat(33) + "0" + "]".repeat(33) + "}")
-        rejected("{\"mylist\":[],\"ignored\":[" + List(16_001) { "0" }.joinToString(",") + "]}")
+    @Test fun refusalsKeepOnlyTheirClosedCategory() {
+        assertEquals(AbemaCollectionFailure.INVALID_RESPONSE, rejected("""{"dataSet":{}}"""))
+        assertEquals(AbemaCollectionFailure.INVALID_RESPONSE,
+            rejected(fixture().put("dataSet", JSONObject().put("series", JSONArray())).toString()))
+        assertEquals(AbemaCollectionFailure.RESPONSE_LIMIT, rejected(fixture().put("mylist", JSONArray(List(21) {
+            JSONObject().put("contentId", "one").put("contentType", "CONTENT_TYPE_PROGRAM") })).toString()))
         assertEquals(AbemaCollectionFailure.RESPONSE_LIMIT,
-            rejected("{\"mylist\":[],\"ignored\":\"" + "あ".repeat(ABEMA_MY_LIST_RESPONSE_LIMIT / 3) + "\"}"))
+            rejected("""{"mylist":[],"ignored":${"[".repeat(33)}${"]".repeat(33)}}"""))
+        // A string the core cannot receive is malformed, not a crash.
+        assertEquals(AbemaCollectionFailure.INVALID_RESPONSE, rejected("{\"mylist\":[],\"x\":\"\ud800\"}"))
+    }
+
+    @Test fun sharedChecksRefuseStringsTheCoreCannotReceive() {
+        assertTrue(safeMyListTitle("Episode")); assertFalse(safeMyListTitle("bad\ud800"))
+        assertTrue(validAbemaCollectionContinuation("next")); assertFalse(validAbemaCollectionContinuation("next\udc00"))
+        checkAbemaCollectionJson("""{"modules":[]}""")
+        assertEquals(AbemaCollectionFailure.INVALID_RESPONSE, assertThrows(AbemaCollectionException::class.java) {
+            checkAbemaCollectionJson("""{"a":1,"a":2}""") }.category)
+        assertEquals(AbemaCollectionFailure.RESPONSE_LIMIT, assertThrows(AbemaCollectionException::class.java) {
+            checkAbemaCollectionJson("[".repeat(34) + "]".repeat(34)) }.category)
+        assertEquals(AbemaCollectionFailure.INVALID_RESPONSE, assertThrows(AbemaCollectionException::class.java) {
+            checkAbemaCollectionJson("\"\ud800\"") }.category)
     }
 
     @Test fun continuationAndTransportRequestAreBoundedFixedReadOnlyAndRedacted() {

@@ -1,0 +1,302 @@
+{
+  "function": "abema_retry_at_ms",
+  "description": "When a rate-limited channel list or My List request retries (Android AbemaChannelHttpTransport/AbemaMyListHttpTransport.retryDeadline).",
+  "cases": [
+    {
+      "name": "seconds",
+      "input": {
+        "retryAfter": "30",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590430000
+    },
+    {
+      "name": "zero seconds",
+      "input": {
+        "retryAfter": "0",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "seconds capped at a day",
+      "input": {
+        "retryAfter": "999999",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "19 digits",
+      "input": {
+        "retryAfter": "9223372036854775807",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "19 digits past the integer range (web: a day)",
+      "input": {
+        "retryAfter": "9999999999999999999",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "20 digits",
+      "input": {
+        "retryAfter": "11111111111111111111",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "surrounding space",
+      "input": {
+        "retryAfter": " 30 ",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590430000
+    },
+    {
+      "name": "a sign",
+      "input": {
+        "retryAfter": "+30",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a fraction",
+      "input": {
+        "retryAfter": "1.5",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "absent",
+      "input": {
+        "retryAfter": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "input": {
+        "retryAfter": "",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "blank",
+      "input": {
+        "retryAfter": "   ",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "129 characters",
+      "input": {
+        "retryAfter": "1                                                                                                                                ",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "an HTTP date",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 00:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "an HTTP date without weekday",
+      "input": {
+        "retryAfter": "10 Oct 2026 00:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a one-digit day",
+      "input": {
+        "retryAfter": "Sun, 4 Oct 2026 00:00:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "lower case",
+      "input": {
+        "retryAfter": "sat, 10 oct 2026 00:01:00 gmt",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "without seconds",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 00:01 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a numeric offset",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 09:01:00 +0900",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a past date: now",
+      "input": {
+        "retryAfter": "Fri, 09 Oct 2026 00:00:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "a date beyond a day: a day",
+      "input": {
+        "retryAfter": "Mon, 12 Oct 2026 00:00:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "the wrong weekday",
+      "input": {
+        "retryAfter": "Mon, 10 Oct 2026 00:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a day past the month's end becomes its last day",
+      "input": {
+        "retryAfter": "31 Sep 2026 00:00:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "day 32",
+      "input": {
+        "retryAfter": "32 Oct 2026 00:00:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "24:00 is the next midnight",
+      "input": {
+        "retryAfter": "9 Oct 2026 24:00:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "24:01",
+      "input": {
+        "retryAfter": "9 Oct 2026 24:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "second 60",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 00:00:60 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "UTC is not GMT",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 00:01:00 UTC",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "an offset with a colon",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 09:01:00 +09:00",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "an offset over 18 hours",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 09:01:00 +1901",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a two-digit year (Android's lenient java.time read it as the year 26)",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 26 00:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a one-digit hour (also lenient on Android)",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 0:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a two-digit offset (also lenient on Android)",
+      "input": {
+        "retryAfter": "Sat, 10 Oct 2026 09:01:00 +09",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "ISO 8601",
+      "input": {
+        "retryAfter": "2026-10-10T00:01:00Z",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a full weekday name",
+      "input": {
+        "retryAfter": "Saturday, 10 Oct 2026 00:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "two spaces",
+      "input": {
+        "retryAfter": "Sat,  10 Oct 2026 00:01:00 GMT",
+        "nowWallMs": 1791590400000
+      },
+      "expected": null
+    },
+    {
+      "name": "a negative clock counts from zero",
+      "input": {
+        "retryAfter": "30",
+        "nowWallMs": -5
+      },
+      "expected": 30000
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import net.fstab.tachiai.presentation.ConfiguredFeedAssignments
 import net.fstab.tachiai.presentation.ConfiguredSource
 import net.fstab.tachiai.presentation.ProviderInstance
 import net.fstab.tachiai.presentation.ProviderTextTranslationSettings
+import net.fstab.tachiai.presentation.PrototypeService
 import net.fstab.tachiai.presentation.SourceRouteChoice
 import net.fstab.tachiai.presentation.SourceRouteMode
 
@@ -61,6 +62,19 @@ internal fun legacyRegistry(entries: List<ProviderInstance>): ByteArray =
             data.writeBoolean(it.customName != null); it.customName?.let(data::writeUTF)
             data.writeInt(it.setup.routes.size); it.setup.routes.forEach(::choice)
             data.writeInt(it.setup.previousRoutes.size); it.setup.previousRoutes.forEach(::choice)
+        }
+    } }.toByteArray()
+
+// `provider-setup`: one explicit route per service.
+internal fun legacyProviderSetup(routes: Map<PrototypeService, SourceRouteChoice>): ByteArray =
+    ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
+        data.writeInt(1); data.writeInt(routes.size)
+        PrototypeService.entries.filter { it in routes }.forEach { key ->
+            val choice = checkNotNull(routes[key])
+            data.writeUTF(key.name); data.writeUTF(choice.mode.name)
+            if (choice.mode == SourceRouteMode.SAVED_CONNECTION) {
+                data.writeUTF(checkNotNull(choice.connectionId)); data.writeUTF(checkNotNull(choice.connectionName))
+            }
         }
     } }.toByteArray()
 

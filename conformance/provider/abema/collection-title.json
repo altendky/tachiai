@@ -1,0 +1,104 @@
+{
+  "function": "abema_collection_title_valid",
+  "description": "Whether a My List or History title is usable (Android safeMyListTitle).",
+  "cases": [
+    {
+      "name": "plain",
+      "input": {
+        "value": "Episode"
+      },
+      "expected": true
+    },
+    {
+      "name": "Japanese",
+      "input": {
+        "value": "大相撲"
+      },
+      "expected": true
+    },
+    {
+      "name": "surrounding space",
+      "input": {
+        "value": " Episode "
+      },
+      "expected": true
+    },
+    {
+      "name": "an emoji",
+      "input": {
+        "value": "Unicode 😀"
+      },
+      "expected": true
+    },
+    {
+      "name": "160 units",
+      "input": {
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": true
+    },
+    {
+      "name": "161 units",
+      "input": {
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": false
+    },
+    {
+      "name": "80 emoji are 160 units",
+      "input": {
+        "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "expected": true
+    },
+    {
+      "name": "81 emoji",
+      "input": {
+        "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "blank",
+      "input": {
+        "value": "   "
+      },
+      "expected": false
+    },
+    {
+      "name": "a line break",
+      "input": {
+        "value": "a\nb"
+      },
+      "expected": false
+    },
+    {
+      "name": "DEL",
+      "input": {
+        "value": "ab"
+      },
+      "expected": false
+    },
+    {
+      "name": "a zero-width joiner",
+      "input": {
+        "value": "a‍b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a supplementary format character",
+      "input": {
+        "value": "flag 󠀁"
+      },
+      "expected": false
+    }
+  ]
+}

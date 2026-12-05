@@ -10,7 +10,7 @@ import type {
   AbemaGrantGeneration, AbemaRenewalCompletion, AbemaRenewalPolicy, AbemaRenewalRetryEvent, AbemaRenewalRetryOutcome, AbemaRenewalRetryState,
   AbemaRenewalOutcome, AbemaRenewalResult as CoreRenewalResult, AbemaRenewalTimerResult,
 } from '../../../build/core/node/tachiai_core_web.js';
-import { ABEMA_MY_LIST_RESPONSE, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
+import { abemaMyListResponse, abemaMyListRetryAt, abemaMyListUrl, parseAbemaMyList, type AbemaMyListCore, type AbemaMyListEntry, type AbemaMyListPage } from './abema-my-list.js';
 
 // ABEMA account connection by email sign-in (#882), ported from Android's
 // AbemaAccountConnectionController and AbemaAccountSession. One entry per
@@ -129,8 +129,9 @@ const MAXIMUM_TIMER_MS = 2 ** 31 - 1;
 export type AbemaRenewalCore = Pick<TachiaiCore, 'abemaJoinedRenewalOutcome' | 'abemaRenewalConsume' | 'abemaRenewalDueWallMs' |
   'abemaRenewalLeadReached' | 'abemaRenewalPolicy' | 'abemaRenewalReconcile' | 'abemaRenewalRetryApply' | 'abemaRenewalRetryReason' |
   'abemaRenewalSettle' | 'abemaRenewalTimerRetries' | 'abemaRenewalTimerWaitMs' | 'abemaRenewalVerdict'>;
-// The core, and where renewal plans are kept between runs of the app.
-export interface AbemaRenewalDependencies { core: AbemaRenewalCore; ledger: AbemaRenewalLedgerStorage }
+// The core (renewal's rules and My List's page), and where renewal plans are
+// kept between runs of the app.
+export interface AbemaRenewalDependencies { core: AbemaRenewalCore & AbemaMyListCore; ledger: AbemaRenewalLedgerStorage }
 // One renewal's limit (Android's browser and readiness limit).
 const RENEWAL_MS = 90_000;
 // How often a caller waiting for the retry loop's backoff looks again
@@ -264,7 +265,8 @@ interface Entry {
 
 export class AbemaAccounts {
   private readonly entries = new Map<string, Entry>();
-  private readonly core: AbemaRenewalCore;
+  private readonly core: AbemaRenewalCore & AbemaMyListCore;
+  private readonly myListResponse: ReturnType<typeof abemaMyListResponse>;
   private readonly policy: AbemaRenewalPolicy;
   private readonly ledger: AbemaRenewalLedger;
   // A failed renewal ledger stops automatic renewal for this run of the app,
@@ -275,6 +277,7 @@ export class AbemaAccounts {
       now: () => Date.now(), setTimeout: (run, ms) => setTimeout(run, ms), clearTimeout: handle => clearTimeout(handle as NodeJS.Timeout),
     }) {
     this.core = renewal.core; this.policy = renewal.core.abemaRenewalPolicy();
+    this.myListResponse = abemaMyListResponse(renewal.core);
     this.ledger = new AbemaRenewalLedger(renewal.ledger, renewal.core);
   }
 
@@ -918,11 +921,11 @@ export class AbemaAccounts {
     const abort = list.abort = new AbortController();
     const timer = this.clock.setTimeout(() => abort.abort(), MY_LIST_MS);
     try {
-      const reply = await this.host.request(instanceId, abemaMyListUrl(next), list.record.bearer, abort.signal, ABEMA_MY_LIST_RESPONSE);
+      const reply = await this.host.request(instanceId, abemaMyListUrl(this.core, next), list.record.bearer, abort.signal, this.myListResponse);
       if (abort.signal.aborted) throw new AbemaAccountError('CANCELLED');
       if (!Number.isInteger(reply.status) || reply.status < 100 || reply.status > 599) throw new AbemaAccountError('REFUSED');
-      if (reply.status === 200) return { status: 200, page: parseAbemaMyList(reply.body ?? '') };
-      return reply.status === 429 ? { status: 429, retryAtMs: abemaMyListRetryAt(reply.retryAfter, this.clock.now()) } : { status: reply.status };
+      if (reply.status === 200) return { status: 200, page: parseAbemaMyList(this.core, reply.body ?? '') };
+      return reply.status === 429 ? { status: 429, retryAtMs: abemaMyListRetryAt(this.core, reply.retryAfter, this.clock.now()) } : { status: reply.status };
     } finally { this.clock.clearTimeout(timer); if (list.abort === abort) list.abort = undefined; }
   }
   // A newly validated account proves My List with its first page, which the

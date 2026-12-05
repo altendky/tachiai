@@ -764,7 +764,9 @@ get neither. Android copies through its `ClipboardManager`.
 The Open-source licenses screen reads the web build's notices from
 `licenses/index.json`, which the web build generates. Desktop adds the
 package's own notices, which live outside the web root, at
-`licenses/desktop/`: the main process lists `native-licenses` and Electron's
+`licenses/desktop/`: the main process lists `native-licenses`,
+`desktop-licenses` (the npm packages in `app.asar` and the packaging
+components, which the packaging writes after packing each app) and Electron's
 license files from disk on each request and serves only listed files, as
 plain text, at the app origin. Android enumerates its license asset
 directories instead.
@@ -980,9 +982,14 @@ rather than a captured job `Network`, so the timer and the job wait, 30
 seconds at a time, while a sign-in holds the browser, the page has not
 reported its routes or ABEMA instances ask for different ones; Android's job
 waits for its network constraint instead. Closing an Electron window is synchronous in main, so
-Android's unconfirmed-cleanup result, its clock-regression refusals and its
-closed-constant diagnostics are not ported; desktop logs nothing about a
-renewal. A renewed grant keeps the account connected and My List's access
+Android's unconfirmed-cleanup result, its readiness coordinator's memo
+(including its refusal of a monotonic clock that went backwards) and its
+closed-constant diagnostics are not ported; desktop logs nothing
+about a renewal. Desktop replays a remembered renewal result for the
+coordinator's cooldown from the shared core, and, as Android's session does
+(also from the core), stops using a saved grant whose wall clock reads
+before the latest time it was validated or accepted: a connected account
+then needs reconnection until the clock passes that time again. A renewed grant keeps the account connected and My List's access
 follows it, as Android's leases follow a direct same-account successor.
 
 Android shows **Checking account connection…** and then **Renewing the

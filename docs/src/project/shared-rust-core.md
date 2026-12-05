@@ -961,6 +961,8 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
+| ABEMA account status and readiness | `abema_account_base_status`, `abema_account_wall_usable`, `abema_account_observed_status`, `abema_account_failure_status`, `abema_account_compact`, `abema_readiness_config`, `abema_readiness_cooldown_ms`, `abema_readiness_apply`, `abema_readiness_evidence` | `AbemaAccountSession.kt`, `AbemaRenewalReadinessCoordinator.kt`, `AbemaAccountConnectionScreen.kt` | `abema-account.ts` (desktop: status, rollback and replay cooldown), `app-abema-account-desktop.ts` |
+| ABEMA account texts | `abema_account_compact_text`, `abema_account_status_text`, `abema_account_progress_text`, `abema_account_help_text`, `abema_account_detail_text`, `abema_account_readiness_text`, `abema_account_checking_text`, `abema_approval_text` | `AbemaAccountConnectionScreen.kt`, `AbemaAccountReadinessMessages.kt`, `AbemaApprovalBrowserActivity.kt`, `AbemaApprovalBrowserRuntime.kt` | `app-abema-account-desktop.ts`, `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
@@ -1106,6 +1108,25 @@ with their tests turned into vectors under `conformance/provider`:
   accepted some URLs Android refuses, such as `|`, `^` or `{}` in a path or
   query, a repeated `/`, or `..` hidden behind an escaped `/`; it now
   refuses them as Android does.
+- **ABEMA account status and readiness.** A saved grant is usable from its
+  acceptance until its expiry, and never before the latest wall time the
+  session found it usable or accepted one: a clock set back before that
+  needs reconnection (Android's rule; desktop now applies it too). With
+  nothing validated the status is paused in the background, else unverified
+  with a saved account, else missing; a failed action leaves reconnection
+  for an expired grant, storage for storage, not verified for a refused or
+  unverified answer, and temporary otherwise. The readiness memo is
+  Android's coordinator: one renewal at a time on the device, each with a
+  deadline of at most 90 seconds, at most 32 remembered, each result
+  remembered for a minute (a temporary failure with confirmed cleanup for 10
+  seconds), and a monotonic clock that goes backwards refuses everything
+  after. Each renewal is known to the core only by a number the host
+  assigns; its one-shot ticket and the account projection stay in the host.
+  Desktop uses the cooldown for its own replay of a result and keeps its
+  own renewal bookkeeping rather than the memo.
+- **ABEMA account texts.** The account section's one-line status, help and
+  sign-in line, the readiness notices every Android screen shows and the
+  approval browser's lines are Android's English, written once.
 - **Secrets.** Functions whose results are secrets (bearers, device codes,
   token bodies, user IDs, Chase authority IDs) are named `reveal_*` and
   return one plain value per call, never a record; each call checks the

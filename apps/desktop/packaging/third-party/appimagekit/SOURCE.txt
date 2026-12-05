@@ -1,0 +1,2 @@
+https://raw.githubusercontent.com/AppImage/AppImageKit/effcebc1d81c5e174a48b870cb420f490fb5fb4d/LICENSE
+https://raw.githubusercontent.com/AppImage/AppImageKit/effcebc1d81c5e174a48b870cb420f490fb5fb4d/src/runtime.c (lines 1-26, leading license comment only)

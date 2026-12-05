@@ -11,7 +11,7 @@ import {
   ABEMA_EMAIL_FILTER, AbemaAccountError, abemaApprovalNavigationAllowed, abemaApprovalPartition, abemaApprovalRequestAllowed,
   abemaApprovalResourceAllowed, abemaEmailRegistrationId, abemaEmailRequestFromPage, abemaEmailResult, abemaGrantDeviceId, abemaProfileResult,
   abemaTrustedEmailPage, accountJsonContentType, decodedAbemaGrant,
-  parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, APPROVAL_TEXT, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
+  parseAbemaAccountProfile, parseAbemaEmailCandidate, strictAccountUtf8, validAbemaInstanceId, approvalText, APPROVAL_BAR_MIN_HEIGHT, approvalBarHeight,
   APPROVAL_WINDOW, approvalWindowBounds,
 } from '../dist/abema-account-policy.js';
 import { readFileSync } from 'node:fs';
@@ -575,10 +575,13 @@ test('the account bridge answers only the app window top frame, with one instanc
       assert.throws(() => handlers.get(channel)(event, ...args), /Refused/);
 });
 
-test('the sign-in window\'s texts are Android\'s, verbatim', () => {
-  const android = ['feature/connections/AbemaApprovalBrowserActivity.kt', 'feature/connections/AbemaApprovalBrowserRuntime.kt']
-    .map(file => readFileSync(new URL(`../../android/app/src/main/kotlin/net/fstab/tachiai/${file}`, import.meta.url), 'utf8')).join('\n');
-  for (const text of Object.values(APPROVAL_TEXT)) assert.ok(android.includes(`"${text}"`), text);
+test('the sign-in window\'s texts are the core\'s, which Android shows too', () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../../conformance/provider/abema/approval-text.json', import.meta.url), 'utf8'));
+  const english = new Map(vectors.cases.map(({ input, expected }) => [input.line, expected.parts.map(part => part.text).join('')]));
+  const text = approvalText(core);
+  assert.equal(Object.keys(text).length, 11);
+  for (const [key, value] of Object.entries(text)) assert.equal(value, english.get(key), key);
+  assert.throws(() => approvalText({ abemaApprovalText: () => ({ parts: [{ kind: 'time', epochMs: 0 }] }) }), /REFUSED/);
 });
 
 test('the sign-in window\'s bar takes its content\'s height, between its heading and half the window', () => {
@@ -701,6 +704,23 @@ async function connectedAccounts(replies) {
 }
 const pageOf = (ids, next) => ({ status: 200, body: myListBody({ mylist: ids.map(id => ({ contentId: id, contentType: 'CONTENT_TYPE_PROGRAM' })),
   dataSet: { programs: ids.map(id => ({ id, title: `Title ${id}` })) }, ...(next ? { paging: { next } } : {}) }) });
+
+test('a clock set back before the latest validation needs reconnection until it passes it again, as on Android', async () => {
+  const store = memoryStore();
+  store.records.set(INSTANCE, { ...decodedAbemaGrant(core, token(), USER, NOW), acceptedAtMs: NOW - 1, generation: 3 });
+  const { value, time, view } = await accounts({}, store);
+  time.advance(60_000);
+  assert.equal(await value.check(INSTANCE, true), true);
+  assert.equal(view().status, 'CONNECTED');
+  // Still after the grant's acceptance, but before the time it was validated at.
+  time.advance(-30_000);
+  assert.deepEqual([view().status, view().connected, view().expired], ['RECONNECT_REQUIRED', false, false]);
+  assert.equal(await value.check(INSTANCE), false);
+  assert.equal(view().status, 'RECONNECT_REQUIRED');
+  time.advance(30_000);
+  assert.equal(await value.check(INSTANCE), true);
+  assert.equal(view().status, 'CONNECTED');
+});
 
 test('My List needs a validated account; its first page proves access and is the first browse', async () => {
   const missing = await accounts();

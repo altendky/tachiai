@@ -28,7 +28,7 @@ import { installUpdateIpc } from './update-ipc.js';
 import { Updates } from './updates.js';
 import {
   APP_ENTRY, APP_ORIGIN, APP_PARTITION, PROVIDER_CORS_RULES, admitCors, corsUrlPatterns, externalOpenAllowed,
-  ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, frameNavigationAllowed, isAppUrl, permissionAllowed, routeCiphertextUsable, routeEncryptionUsable,
+  ROUTE_FIXTURE_HOSTS, frameNavigationAllowed, isAppUrl, permissionAllowed, routeCiphertextUsable, routeEncryptionUsable, routeProviderHosts,
 } from './policy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -214,7 +214,7 @@ if (!app.requestSingleInstanceLock()) {
     // The route engine and ABEMA renewal's rules run on the shared core's Node build.
     const core = loadCore(coreDirectory(app.isPackaged));
     const routes = new RouteManager(appSession, routePaths, () => store.inventory(), core,
-      routeFixture ? ROUTE_FIXTURE_HOSTS : ROUTE_PROVIDER_HOSTS, routeFixture ? '<-loopback>' : '');
+      routeFixture ? ROUTE_FIXTURE_HOSTS : routeProviderHosts(core), routeFixture ? '<-loopback>' : '');
     // Pages show each provider's current route, or its walk's status line,
     // keep Watch back while a released route stops, and block playback once
     // a stop is unconfirmed; they hear when any of these changes.

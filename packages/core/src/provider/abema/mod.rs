@@ -13,6 +13,7 @@ mod account;
 mod approval;
 mod authorization;
 mod manifest;
+mod media;
 mod projection;
 mod subscription;
 
@@ -20,6 +21,7 @@ pub use account::*;
 pub use approval::*;
 pub use authorization::*;
 pub use manifest::*;
+pub use media::*;
 pub use projection::*;
 pub use subscription::*;
 

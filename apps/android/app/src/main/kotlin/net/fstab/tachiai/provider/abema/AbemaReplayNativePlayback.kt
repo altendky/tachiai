@@ -8,6 +8,9 @@ import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.UUID
+import net.fstab.tachiai.core.AbemaMediaSource
+import net.fstab.tachiai.core.AbemaMediaUrlVerdict
+import net.fstab.tachiai.core.abemaMediaSourceVerdict
 import net.fstab.tachiai.platform.media.BoundedMediaRequests
 
 internal enum class AbemaReplayUriPolicy { ALLOWED, AUTHORITY, USER_INFO, FRAGMENT, PATH, QUERY_SIZE, SOURCE_ROUTE }
@@ -16,25 +19,22 @@ internal enum class AbemaReplayCdnScope { HISTORICAL_EXACT, APPROVED_PROTOTYPE }
 // Historical exact CDN by default; the cached prototype opts into its approved
 // CDN family. Exact selected MPD. No signed query reconstruction,
 // credential headers or browser cookies; the manifest owns segment resolution.
-internal fun abemaReplayCdnUriPolicy(uri: URI, scope: AbemaReplayCdnScope = AbemaReplayCdnScope.HISTORICAL_EXACT): AbemaReplayUriPolicy = when {
-    uri.toString().length > 2048 || uri.scheme != "https" ||
-        !(if (scope == AbemaReplayCdnScope.HISTORICAL_EXACT) uri.host == "ds-vod-abematv.akamaized.net"
-            else AbemaCdnApprovalPolicy.approvedHost(uri.host)) ||
-        uri.port !in listOf(-1, 443) -> AbemaReplayUriPolicy.AUTHORITY
-    uri.rawUserInfo != null -> AbemaReplayUriPolicy.USER_INFO
-    uri.rawFragment != null -> AbemaReplayUriPolicy.FRAGMENT
-    uri.rawPath == null || !Regex("[A-Za-z0-9_./~$-]+").matches(uri.rawPath) ||
-        uri.rawPath.split('/').any { it == "." || it == ".." } || uri.normalize().rawPath != uri.rawPath -> AbemaReplayUriPolicy.PATH
-    (uri.rawQuery?.length ?: 0) > 1024 -> AbemaReplayUriPolicy.QUERY_SIZE
-    else -> AbemaReplayUriPolicy.ALLOWED
-}
-
+// The shared core holds the rule (#991); the embedded runtime binds the query
+// to the provider's advertised manifest.
 internal fun abemaReplaySelectedSourcePolicy(uri: URI, scope: AbemaReplayCdnScope = AbemaReplayCdnScope.HISTORICAL_EXACT,
     episodeId: String = "394-72_s10_p8529"): AbemaReplayUriPolicy {
-    if (!validAbemaEpisodeIdentity(episodeId)) return AbemaReplayUriPolicy.SOURCE_ROUTE
-    val common = abemaReplayCdnUriPolicy(uri, scope)
-    return if (common == AbemaReplayUriPolicy.ALLOWED && (!uri.rawPath.endsWith(".mpd") ||
-        !Regex("(^|/)${Regex.escape(episodeId)}([/.]|$)").containsMatchIn(uri.rawPath))) AbemaReplayUriPolicy.SOURCE_ROUTE else common
+    val verdict = abemaMediaSourceVerdict(uri.toString(), AbemaMediaSource.Episode(episodeId), null)
+    return when {
+        verdict == AbemaMediaUrlVerdict.OWNER -> AbemaReplayUriPolicy.SOURCE_ROUTE
+        verdict == AbemaMediaUrlVerdict.SIZE || verdict == AbemaMediaUrlVerdict.AUTHORITY ||
+            scope == AbemaReplayCdnScope.HISTORICAL_EXACT && uri.host != "ds-vod-abematv.akamaized.net" -> AbemaReplayUriPolicy.AUTHORITY
+        verdict == AbemaMediaUrlVerdict.USER_INFO -> AbemaReplayUriPolicy.USER_INFO
+        verdict == AbemaMediaUrlVerdict.FRAGMENT -> AbemaReplayUriPolicy.FRAGMENT
+        verdict == AbemaMediaUrlVerdict.PATH -> AbemaReplayUriPolicy.PATH
+        verdict == AbemaMediaUrlVerdict.QUERY -> AbemaReplayUriPolicy.QUERY_SIZE
+        verdict == AbemaMediaUrlVerdict.SOURCE -> AbemaReplayUriPolicy.SOURCE_ROUTE
+        else -> AbemaReplayUriPolicy.ALLOWED
+    }
 }
 
 internal class AbemaReplayNativeSource(override val uri: URI, override val kids: List<UUID>,

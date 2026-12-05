@@ -1,5 +1,6 @@
 import { abemaAppExact } from './abema-app-json';
 import { abemaAppEpisode } from './abema-app-scope';
+import type { AbemaMediaCore } from './abema-media-core';
 
 export const ABEMA_APP_REPLAY = '394-72_s10_p8529';
 export interface AbemaAppEligibility { metadata: Record<string, any>; arin: string; expiresAtMs: number }
@@ -64,15 +65,6 @@ function query(text: string): Map<string, string> {
   }
   return result;
 }
-function media(text: unknown, episodeId: string): URL {
-  if (typeof text !== 'string' || text.length < 1 || text.length > 2048 || /[\x00-\x20\\#]/.test(text)) return refused();
-  const uri = new URL(text);
-  if (uri.href !== text || uri.protocol !== 'https:' || uri.port || uri.username || uri.password || uri.hash ||
-    !/^[a-z0-9][a-z0-9-]{0,54}-abematv\.akamaized\.net$/.test(uri.hostname) || !uri.pathname.endsWith('.mpd') ||
-    !/^[A-Za-z0-9_./~$-]+$/.test(uri.pathname) || uri.pathname.split('/').some(part => ['.', '..'].includes(part)) ||
-    !uri.pathname.split('/').some(part => part === episodeId || part.startsWith(episodeId + '.') && /^[A-Za-z0-9_-]+$/.test(part.slice(episodeId.length + 1)))) return refused();
-  return uri;
-}
 function validateLicense(template: unknown, actual: unknown, token: string, episodeId: string): void {
   if (typeof template !== 'string' || typeof actual !== 'string' || [template, actual].some(value => value.length > 4096 || /[\x00-\x20\\#]/.test(value))) return refused();
   const expression = /\{([?&])([^{}]*)\}$/.exec(template); let prefix = template, variables: string[] = [];
@@ -103,7 +95,10 @@ function validateLicense(template: unknown, actual: unknown, token: string, epis
   if (actualQuery.size !== expected.size || [...expected].some(([key, value]) => actualQuery.get(key) !== (replacements.get(key) ?? value))) return refused();
 }
 
-export function validateAbemaAppSelection(raw: unknown, eligibility: AbemaAppEligibility, nonce: string, gateway: unknown,
+// The selected manifest and license are checked by the shared core's rules
+// (#991): the advertised manifest with only the token and ClearKey added, and
+// the license bound to this episode.
+export function validateAbemaAppSelection(core: AbemaMediaCore, raw: unknown, eligibility: AbemaAppEligibility, nonce: string, gateway: unknown,
   token: string, expectedBrowser: { name: string; major: string; os: string; engine: string }, episodeId = ABEMA_APP_REPLAY): AbemaAppSelection {
   const keys = ['nonce', 'episodeId', 'arin', 'expiresAtMs', 'browser', 'uri', 'licenseUri', 'streamIndex', 'manifestIndex', 'drm', 'keySystem', 'adMode', 'gatewayCalls'];
   if (!abemaAppEpisode(episodeId) || eligibility.metadata.id !== episodeId || !abemaAppExact(raw, keys) || raw.nonce !== nonce || raw.episodeId !== episodeId || raw.arin !== eligibility.arin ||
@@ -116,10 +111,8 @@ export function validateAbemaAppSelection(raw: unknown, eligibility: AbemaAppEli
   if (!object(stream) || !object(manifest) || stream.drm?.systemId !== systems[raw.drm as keyof typeof systems] ||
     modes.get(manifest.adInsertion?.mode) !== raw.adMode || !arin(manifest.arin) ||
     gateway.streams.reduce((count: number, item: any) => count + (Array.isArray(item?.manifests) ? item.manifests.filter((candidate: any) => candidate?.arin === manifest.arin).length : 0), 0) !== 1) return refused();
-  const original = media(manifest.url, episodeId), actual = media(raw.uri, episodeId), initial = query(original.search), selected = query(actual.search);
-  if (['t', 'enc', 'dtid'].some(key => initial.has(key)) || actual.origin !== original.origin || actual.pathname !== original.pathname) return refused();
-  const expected = new Map([...initial, ['t', token], ['enc', raw.drm === 'WIDEVINE' ? 'wv' : 'clear']]);
-  if (expected.size !== selected.size || [...expected].some(([key, value]) => selected.get(key) !== value)) return refused();
+  if (typeof manifest.url !== 'string' || typeof raw.uri !== 'string' || !core.abemaReplaySourceBound(raw.uri, manifest.url, episodeId, token)) return refused();
   validateLicense(stream.drm.license?.urlTemplate, raw.licenseUri, token, episodeId);
+  if (!core.abemaLicenseAllowed(raw.licenseUri as string, 'POST', { kind: 'episode', episodeId }, token)) return refused();
   return structuredClone(raw) as unknown as AbemaAppSelection;
 }

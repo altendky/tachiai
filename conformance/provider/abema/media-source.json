@@ -1,0 +1,1263 @@
+{
+  "function": "abema_media_source_verdict",
+  "description": "Whether a URL is the selected manifest of a replay, channel or broadcast slot (Android abemaReplaySelectedSourcePolicy, AbemaNativeBootstrapPolicy.allowsNewsSource and abemaSlotSelectedSourcePolicy; web protectedReplayBinding, abemaLiveSource and validateAbemaAppSelection), taking the stricter of the two: the canonical https form on the CDN family with no port (not even :443), user information or fragment, a plain path without escapes, repeated slashes or dot segments, the content's own manifest path, and its closed query with values written exactly. A media token, when the host has it, must be t once decoded. Closed categories only.",
+  "cases": [
+    {
+      "name": "a replay manifest",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a replay manifest with the provider's own keys",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1&t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a replay manifest named after the episode",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a replay manifest bound to its token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=a%2Bb&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": "a+b"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a replay manifest with another token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": "OTHER"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay manifest on the historical CDN",
+      "input": {
+        "url": "https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a replay manifest with a second dot in its name",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529.v2.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a replay manifest under a longer episode ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p85290/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a replay manifest of another episode",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p1/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a replay that is not a manifest",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/segment.m4s?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a replay without a token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay without ClearKey",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay for Widevine",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=wv",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an escaped ClearKey value",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=cl%65ar",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with a device type ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&dtid=x",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with a repeated key",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&t=again",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an empty value",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with a key without a value",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an empty pair",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an escaped key",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&%61a=1",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an escaped space in a value",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=a%20b",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an undecodable value",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=%FF",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with a broken escape",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=%G1",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with an apostrophe in the query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=it's",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay with 65 pairs",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&k0=v&k1=v&k2=v&k3=v&k4=v&k5=v&k6=v&k7=v&k8=v&k9=v&k10=v&k11=v&k12=v&k13=v&k14=v&k15=v&k16=v&k17=v&k18=v&k19=v&k20=v&k21=v&k22=v&k23=v&k24=v&k25=v&k26=v&k27=v&k28=v&k29=v&k30=v&k31=v&k32=v&k33=v&k34=v&k35=v&k36=v&k37=v&k38=v&k39=v&k40=v&k41=v&k42=v&k43=v&k44=v&k45=v&k46=v&k47=v&k48=v&k49=v&k50=v&k51=v&k52=v&k53=v&k54=v&k55=v&k56=v&k57=v&k58=v&k59=v&k60=v&k61=v&k62=v",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay query over 1024 characters",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a replay query of 1024 characters",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a malformed episode ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "../x"
+        },
+        "mediaToken": null
+      },
+      "expected": "owner"
+    },
+    {
+      "name": "an episode ID over 128 characters",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "mediaToken": null
+      },
+      "expected": "owner"
+    },
+    {
+      "name": "a URL over 2048 characters",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "size"
+    },
+    {
+      "name": "http",
+      "input": {
+        "url": "http://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "an upper-case scheme",
+      "input": {
+        "url": "HTTPS://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "an explicit default port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net:443/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "an empty port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net:/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "another port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net:8443/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "an upper-case host",
+      "input": {
+        "url": "https://VOD-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a host outside the family",
+      "input": {
+        "url": "https://vod.example/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a lookalike host",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net.example/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "user information",
+      "input": {
+        "url": "https://user@vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "userInfo"
+    },
+    {
+      "name": "user information naming a family host",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net@evil.example/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "an IDN host",
+      "input": {
+        "url": "https://vöd-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "an escaped host",
+      "input": {
+        "url": "https://vod%2Dabematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear#x",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "fragment"
+    },
+    {
+      "name": "an empty fragment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear#",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "fragment"
+    },
+    {
+      "name": "a dot-dot segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/x/../394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/./394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "an escaped dot-dot segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/%2E%2E/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "an escaped slash",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program%2F394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a repeated slash",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program//394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a backslash",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program\\394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a space in the path",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program /394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a non-ASCII path",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/programé/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a semicolon in the path",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program;x/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "no path",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net?t=TOKEN&enc=clear",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "path"
+    },
+    {
+      "name": "a space in the query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=a b",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a control character in the query",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=a\u0001",
+        "source": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a channel manifest with sw=0",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&sw=0",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a channel manifest on the News CDN",
+      "input": {
+        "url": "https://linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a channel manifest bound to its token",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": "TOKEN"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a channel manifest with another token",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": "OTHER"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest for the unknown PC type",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_unknown&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a channel manifest with a device type ID",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&dtid=web-chrome",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a modern channel manifest with a device type ID",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&dtid=web-chrome",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": true
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a modern channel manifest with an escaped device type ID",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&dtid=a%2Fb",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": true
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a modern channel manifest with a non-canonical device type ID",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&dtid=a~b",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": true
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a modern channel manifest with a device type ID of a space",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&dtid=a+b",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": true
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with sw=1",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&sw=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with ccf",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest for Widevine",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=wv&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with an escaped ClearKey value",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=cl%65ar&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with an escaped key",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?%74=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with another device type",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=unreviewed&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with ut=0",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=0",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest without dt",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with an extra key",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&password=x",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with a repeated token",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&t=again",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest without a query",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a channel manifest with an empty query",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "another channel's manifest",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/other/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a channel manifest under a longer channel ID",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news2/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a channel segment",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/segment.m4s?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a channel manifest with an explicit default port",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net:443/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "authority"
+    },
+    {
+      "name": "a malformed channel ID",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/abema-news/manifest.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "channel",
+          "channelId": "-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": "owner"
+    },
+    {
+      "name": "a slot catch-up manifest",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a slot catch-up manifest with sw=0",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0&sw=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a slot catch-up manifest bound to its token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=a%2Bb&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": "a+b"
+      },
+      "expected": "allowed"
+    },
+    {
+      "name": "a slot catch-up manifest with a non-canonical token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=a~b&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with a lower-case escape in the token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=a%2bb&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with a token of spaces",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=+a&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with another token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": "OTHER"
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with sw=1",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0&sw=1",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest without ccf",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with ccf=1",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=1",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with an extra key",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0&aa=1",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with a device type ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0&dtid=x",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "a slot catch-up manifest with an = in a value",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=a=b&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "query"
+    },
+    {
+      "name": "another slot's manifest",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-B/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a slot ID only as part of a segment",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "source"
+    },
+    {
+      "name": "a malformed slot ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot/A"
+        },
+        "mediaToken": null
+      },
+      "expected": "owner"
+    },
+    {
+      "name": "a malformed slot channel ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/slot/slot-A/playlist.mpd?t=TOKEN&enc=clear&dt=pc_chrome&ut=1&ccf=0",
+        "source": {
+          "kind": "slot",
+          "channelId": "",
+          "slotId": "slot-A"
+        },
+        "mediaToken": null
+      },
+      "expected": "owner"
+    }
+  ]
+}

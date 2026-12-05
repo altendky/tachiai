@@ -239,9 +239,10 @@ class AbemaSlotNativePlaybackTest {
             assertThrows(IllegalArgumentException::class.java) { AbemaSlotNativeSource(uri, kids, channel, slot) }
     }
     @Test fun declaredMediaRemainsExactAndAuthoritativeOutsideAnyGuessedSlotOrDirectoryRoot() {
-        val initialization = URI("https://linear-abematv.akamaized.net/authoritative/video/init.mp4")
-        val media = URI("https://ds-vod-abematv.akamaized.net/another/provider/path/42.m4s?opaque=fixture")
-        val policy = DeclaredDashMediaPolicy(uri, ::allowsAbemaSlotDeclaredMedia)
+        // On the manifest's own CDN host with no query (the shared core's rule).
+        val initialization = URI("https://ds-vod-abematv.akamaized.net/authoritative/video/init.mp4")
+        val media = URI("https://ds-vod-abematv.akamaized.net/another/provider/path/42.m4s")
+        val policy = DeclaredDashMediaPolicy(uri) { allowsAbemaDeclaredMedia(it, uri) }
         try {
             assertTrue(policy.allows(uri)); assertFalse(policy.allows(initialization))
             policy.publish(listOf(initialization, media)); assertTrue(policy.allows(initialization)); assertTrue(policy.allows(media))
@@ -249,7 +250,9 @@ class AbemaSlotNativePlaybackTest {
             for (bad in listOf("https://unapproved.invalid/init.mp4", "https://nested.ds-vod-abematv.akamaized.net/init.mp4",
                 "http://ds-vod-abematv.akamaized.net/init.mp4", "https://@ds-vod-abematv.akamaized.net/init.mp4",
                 "https://ds-vod-abematv.akamaized.net:443/init.mp4", "https://ds-vod-abematv.akamaized.net/init.mp4#",
-                "https://ds-vod-abematv.akamaized.net/%2e/init.mp4", "https://ds-vod-abematv.akamaized.net/../init.mp4")) {
+                "https://ds-vod-abematv.akamaized.net/%2e/init.mp4", "https://ds-vod-abematv.akamaized.net/../init.mp4",
+                "https://linear-abematv.akamaized.net/init.mp4", "https://ds-vod-abematv.akamaized.net/init.mp4?opaque=fixture",
+                "https://ds-vod-abematv.akamaized.net//init.mp4")) {
                 assertThrows(IOException::class.java) { policy.publish(listOf(initialization, URI(bad))) }
                 assertTrue(policy.allows(media))
             }

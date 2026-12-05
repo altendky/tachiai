@@ -289,6 +289,10 @@ internal class TwitchCatalogGrantStore(
             // validation and refresh never overwrite corruption.
             writeUnlocked(try { twitchGrantCleared(instanceId, UUID.randomUUID().toString()) }
                 catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.INVALID_RECORD) })
+            // The cleared record supersedes a legacy record never read since the
+            // upgrade (#991); a failure leaves the pending clear for the retry.
+            try { slot.deleteLegacy() }
+            catch (_: Exception) { throw TwitchCatalogStoreException(TwitchCatalogStoreFailure.STORAGE) }
             if (marker != null) {
                 try {
                     check(marker.delete()); syncClearDirectory(marker)

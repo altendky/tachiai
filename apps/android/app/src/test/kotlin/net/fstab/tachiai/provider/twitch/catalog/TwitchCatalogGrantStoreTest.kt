@@ -30,19 +30,21 @@ class TwitchCatalogGrantStoreTest {
     private class Memory : PrivateSecretStore {
         @Volatile var bytes: ByteArray? = null
         @Volatile var failWrite = false
+        @Volatile var failDelete = false
         var writes = 0
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) {
             if (failWrite) throw IOException("fixture storage failure")
             bytes = plaintext.copyOf(); writes++
         }
-        override fun delete() { bytes = null }
+        override fun delete() { if (failDelete) throw IOException("fixture storage failure"); bytes = null }
     }
     // Names each record's revision without decrypting it and decrypts only
     // when opened, as the Android store does (#745, #771), counting decrypts.
     private class RevisionedMemory : PrivateSecretStore {
         @Volatile var bytes: ByteArray? = null
         @Volatile var failRevision = false
+        @Volatile var failOpen = false
         var decrypts = 0
         override fun read() = readRevisioned().plaintext
         override fun readRevisioned(): RevisionedPrivateSecret =
@@ -50,7 +52,10 @@ class TwitchCatalogGrantStoreTest {
         override fun readSealed(): SealedPrivateSecret {
             if (failRevision) throw IOException("fixture storage failure")
             val value = bytes
-            return SealedPrivateSecret(value == null, PrivateSecretRevision.of(value)) { decrypts++; value?.copyOf() }
+            return SealedPrivateSecret(value == null, PrivateSecretRevision.of(value)) {
+                if (failOpen) throw IOException("fixture decrypt failure")
+                decrypts++; value?.copyOf()
+            }
         }
         override fun revision(): PrivateSecretRevision = readSealed().revision!!
         override fun write(plaintext: ByteArray) { bytes = plaintext.copyOf() }
@@ -263,6 +268,55 @@ class TwitchCatalogGrantStoreTest {
             out.writeUTF("fixture-access"); out.writeUTF("fixture-refresh")
         }
     }.toByteArray()
+
+    // Forget and instance removal write the cleared record without reading,
+    // so they retire a legacy record no read has migrated since the upgrade,
+    // including one the model cannot migrate (#991).
+    @Test fun forgetAndRemovalWithoutAnyReadDeleteTheLegacyRecord() {
+        for (remove in listOf(false, true)) for (unmigratable in listOf(false, true)) {
+            val memory = Memory(); val id = UUID.randomUUID().toString()
+            val legacy = Memory().apply { bytes = if (unmigratable) byteArrayOf(9) else encodedVersionTwo(id, 1_100_000L, null) }
+            val grantStore = store(memory, id, legacy)
+            if (remove) {
+                val forgotten = mutableListOf<Boolean>(); val failures = mutableListOf<Throwable?>()
+                TwitchCatalogInstanceRemoval(id, grantStore, { it.run() }, {}, { forgotten += it }, { failures += it }).remove()
+                assertEquals(listOf(true), forgotten); assertTrue(failures.isEmpty())
+            } else assertTrue(grantStore.forget())
+            assertNull(legacy.bytes); assertEquals(1, memory.writes)
+            assertFalse(String(memory.bytes!!, Charsets.ISO_8859_1).contains("fixture-access"))
+            assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id).read()!!.state)
+        }
+    }
+
+    // A legacy record Forget could not delete is retired by the next read,
+    // which finds the cleared record valid; it is never migrated again.
+    @Test fun aLegacyRecordForgetCouldNotDeleteIsRetiredByTheNextRead() {
+        val memory = Memory(); val id = UUID.randomUUID().toString()
+        val legacy = Memory().apply { bytes = encodedVersionTwo(id, 1_100_000L, null); failDelete = true }
+        val grantStore = store(memory, id, legacy)
+        assertEquals(TwitchCatalogStoreFailure.STORAGE,
+            assertThrows(TwitchCatalogStoreException::class.java) { grantStore.forget() }.failure)
+        assertNotNull(legacy.bytes)
+        legacy.failDelete = false
+        assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id, legacy).read()!!.state)
+        assertNull(legacy.bytes); assertEquals(1, memory.writes)
+    }
+
+    // A document that fails to open (a Keystore or decrypt failure) is a
+    // storage failure; it is never replaced by migrating the legacy record
+    // again, which would bring a forgotten grant back.
+    @Test fun aFailedOpenNeverReplacesTheDocumentWithTheLegacyRecord() {
+        val memory = RevisionedMemory(); val id = UUID.randomUUID().toString()
+        val legacy = Memory().apply { bytes = encodedVersionTwo(id, 1_100_000L, null) }
+        memory.bytes = clearedRecord(id); val cleared = memory.bytes!!.copyOf()
+        memory.failOpen = true
+        assertEquals(TwitchCatalogStoreFailure.STORAGE,
+            assertThrows(TwitchCatalogStoreException::class.java) { store(memory, id, legacy).read() }.failure)
+        assertArrayEquals(cleared, memory.bytes); assertNotNull(legacy.bytes)
+        memory.failOpen = false
+        assertEquals(TwitchCatalogGrantState.CLEARED, store(memory, id, legacy).read()!!.state)
+        assertArrayEquals(cleared, memory.bytes); assertNull(legacy.bytes)
+    }
 
     @Test fun postWriteRefreshExpiryCarriesOnlyItsAtomicallyWrittenSecretlessMarker() {
         val memory = Memory(); var wall = 1_000_000L

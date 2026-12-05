@@ -947,9 +947,12 @@ key next to L):
 | --- | --- |
 | N absent, L absent | Use the document's empty or default value |
 | N absent, L present | Decode L to C; write N(C); read N back, decrypt and parse to C'; require C' = C; delete L. Any failure before the delete removes N and keeps L |
-| N present, L present | Parse N. If valid, delete L (an interrupted migration). If invalid, delete N and migrate from L again |
+| N present, L present | Parse N. If valid, delete L (an interrupted migration). If the model refuses it, delete N and migrate from L again. A failure to read or decrypt N is reported and changes nothing |
 | N present, L absent | Normal operation |
 
+- A write that supersedes every earlier record without reading first (Forget,
+  removing a provider instance) also deletes L, since no later read may come
+  to finish the migration.
 - An undecodable L is reported with the store's existing failure category and
   left untouched; nothing is reset. The single exception is replay positions,
   which read as empty today and continue to.

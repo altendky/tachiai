@@ -13,9 +13,10 @@ import org.junit.Test
 class AbemaAccountGrantStoreTest {
     private class Legacy(var bytes: ByteArray?) : PrivateSecretStore {
         var writes = 0
+        var failDelete = false
         override fun read() = bytes?.copyOf()
         override fun write(plaintext: ByteArray) { writes++; bytes = plaintext.copyOf() }
-        override fun delete() { bytes = null }
+        override fun delete() { if (failDelete) error("fixture storage failure"); bytes = null }
     }
 
     private val token = fixtureAccountToken()
@@ -73,12 +74,47 @@ class AbemaAccountGrantStoreTest {
         }
     }
 
+    // Forget and instance removal write the empty record without reading, so
+    // they retire a legacy record no read has migrated since the upgrade,
+    // including one the model cannot migrate.
     @Test fun forgetBeforeAnyReadSupersedesTheLegacyRecord() {
+        for (unmigratable in listOf(false, true)) {
+            val instance = UUID.randomUUID().toString()
+            val storage = MemoryAbemaAccountStorage()
+            val legacy = Legacy(if (unmigratable) byteArrayOf(9) else legacyRecord(instance))
+            val store = AbemaAccountGrantStore(instance, storage, legacy)
+            store.forget()
+            assertNull(legacy.bytes); assertFalse(storage.pending)
+            assertFalse(String(storage.bytes!!, Charsets.UTF_8).contains(token))
+            assertNull(store.read())
+        }
+    }
+
+    @Test fun instanceRemovalBeforeAnyReadDeletesTheLegacyRecord() {
         val instance = UUID.randomUUID().toString()
         val storage = MemoryAbemaAccountStorage(); val legacy = Legacy(legacyRecord(instance))
         val store = AbemaAccountGrantStore(instance, storage, legacy)
-        store.forget()
-        assertNull(store.read()); assertNull(legacy.bytes)
+        var failures = 0
+        AbemaAccountInstanceRemoval(instance, store, AbemaEmailGrantInbox({ 100 }, { 1_000_000 }), { it.run() },
+            {}, { failures++ }).remove()
+        assertEquals(0, failures); assertNull(legacy.bytes)
         assertFalse(String(storage.bytes!!, Charsets.UTF_8).contains(token))
+        assertNull(AbemaAccountGrantStore(instance, storage).read())
+    }
+
+    // A legacy record Forget could not delete keeps the pending marker, so no
+    // account is admitted; a retried Forget deletes it.
+    @Test fun aLegacyRecordForgetCouldNotDeleteKeepsForgetPending() {
+        val instance = UUID.randomUUID().toString()
+        val storage = MemoryAbemaAccountStorage()
+        val legacy = Legacy(legacyRecord(instance)).apply { failDelete = true }
+        val store = AbemaAccountGrantStore(instance, storage, legacy)
+        assertEquals(AbemaAccountFailure.STORAGE_FAILED,
+            assertThrows(AbemaAccountException::class.java) { store.forget() }.category)
+        assertTrue(storage.pending); assertNotNull(legacy.bytes)
+        assertNull(AbemaAccountGrantStore(instance, storage, legacy).read())
+        legacy.failDelete = false
+        store.forget()
+        assertNull(legacy.bytes); assertFalse(storage.pending); assertNull(store.read())
     }
 }

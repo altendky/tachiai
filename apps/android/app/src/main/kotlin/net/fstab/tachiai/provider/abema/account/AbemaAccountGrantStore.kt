@@ -229,6 +229,9 @@ internal class AbemaAccountGrantStore(private val instanceId: String, private va
                 storage.markForgetPending()
                 val bytes = encode(null)
                 try { storage.write(bytes) } finally { bytes.fill(0) }
+                // The empty record supersedes a legacy record never read since
+                // the upgrade (#991); a failure keeps the pending marker.
+                slot.deleteLegacy()
                 storage.finishForget()
                 synchronized(shared) {
                     // A newer Forget keeps admission blocked until its own

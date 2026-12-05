@@ -900,6 +900,8 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
 | ABEMA strict JSON check | `abema_json_check` | `checkAbemaCollectionJson` (app-owned JSON) | not used |
+| ABEMA manifests | `abema_dash_classification`, `abema_dash_format_classification`, `abema_hls_classification`, `abema_first_hls_variant` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt` (diagnostic probe) | not used |
+| ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -952,8 +954,22 @@ with their tests turned into vectors under `conformance/provider`:
 - **ABEMA Retry-After.** 1 to 19 digits of seconds (at most a day), or an RFC
   1123 date (weekday optional and checked, one- or two-digit day, four-digit
   year, `HH:mm` with optional `:ss`, `GMT` or a `±HHMM` offset) kept within
-  [now, now + 1 day]; otherwise unknown, and the adapter waits a minute. Android's lenient `java.time` also read two-digit
-  years, one-digit times and two-digit offsets; those are now unknown.
+  [now, now + 1 day]; otherwise unknown, and the adapter waits a minute.
+  Android's lenient `java.time` also read two-digit years, one-digit times
+  and two-digit offsets; those are now unknown.
+- **ABEMA manifests.** Lexical hints only, for the diagnostic access probe:
+  a DASH body is an `MPD` element (`<MPD` or `<prefix:MPD` followed by
+  white space or `>`), protected when it has such a `ContentProtection`
+  element; its `schemeIdUri` values (case-insensitive, the last in each
+  element) name Widevine, PlayReady, ClearKey or Marlin, several of them,
+  or common encryption. An HLS playlist's non-blank trimmed lines start with
+  `#EXTM3U`; a key naming `abematv-license://` or any key but
+  `METHOD=NONE` is a protection marker, otherwise it is a master or media
+  playlist. A master's first variant is the line after its first
+  `#EXT-X-STREAM-INF`; the host resolves and allows it.
+- **ABEMA News sources.** The `abema-news` channels' advertised `dash` or
+  `hls` URLs in list order, for hosts that take the first (the probe) or
+  require exactly one (News native playback). The host checks the URLs.
 
 Adapters keep their requests, the status flow (refresh and retries) and the
 checks of a page against its request: an exact lookup's single row, a page's

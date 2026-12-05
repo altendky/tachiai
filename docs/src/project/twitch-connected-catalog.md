@@ -30,10 +30,19 @@ To sort the whole list, Following is read whole before it is shown: every
 page, 100 rows at a time, in Twitch's newest-follow-first order, until more
 than 500 channels are known or none remain; then the
 [followed live streams](https://dev.twitch.tv/docs/api/reference/#get-followed-streams)
-(the same `user:read:follows` scope) until every read channel is found live or
-none remain. A live stream of a channel not read is ignored. The first 500
-followed channels are shown in this order; when the account follows more, the
-listing says further results were withheld, as for the 500-result rule below.
+(the same `user:read:follows` scope) until more than 500 are known or none
+remain. The followed live streams cover every followed channel, so a live
+channel beyond the 500 most recent follows is listed too, from its stream's
+login, display name and broadcaster ID (user decision, 2026-12-05,
+[#1190](https://github.com/altendky/tachiai/issues/1190)). At most 500
+channels are shown, in the order above: every live followed channel, read or
+not, and then as many read offline ones as fit, newest follow first, so a live
+channel beyond the most recent 500 follows takes the place of the oldest
+offline one among them.
+When more channels are followed than are shown (more than 500 follows, or live
+and read offline channels together past 500), the listing says further results
+were withheld, as for the 500-result rule below; a withheld channel is always
+an offline one unless more than 500 are live.
 Following therefore has no **More items**; search, live channels and channel
 videos keep their pages. A repeated cursor, more than 32 followed-channel pages
 or more than 16 live-stream pages fail the listing as temporary. The shared
@@ -380,8 +389,9 @@ Physical-device and TV acceptance are not established.
 
 Since #1178 Following is read whole ([Following order](#following-order)), so
 the opt-in fixture now admits the listing's followed-channel pages (at most six,
-each continuing the previous cursor) and the followed live streams (at most one
-continuation) instead of one page and an ID batch. The observation above used
+each continuing the previous cursor) and the followed live streams (at most six
+pages, each continuing the previous cursor, since #1190 lists live channels
+beyond the follows read) instead of one page and an ID batch. The observation above used
 the earlier single-page reads; the whole-listing reads have not been observed
 on a real account.
 

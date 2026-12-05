@@ -167,8 +167,9 @@ export class TwitchAppCatalog {
     }
   }
   // Following, read whole and ordered by the shared core (#1178): every
-  // followed-channel page, then the followed live streams; live channels
-  // first, then offline ones, each by name. It offers no continuation.
+  // followed-channel page, then the followed live streams, including live
+  // channels beyond the follows read (#1190); live channels first, then
+  // offline ones, each by name. It offers no continuation.
   private async following(userId: string, signal?: AbortSignal): Promise<Entry[]> {
     const core = await loadTwitchHelixCore();
     let state = core.twitchFollowingStart(userId);

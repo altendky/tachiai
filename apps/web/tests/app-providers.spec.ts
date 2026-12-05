@@ -657,6 +657,7 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
     const account = { request: async (raw: string) => {
       const url = new URL(raw); sent.push(url.pathname + url.search);
       // Following is read whole and sorted (#1178): live first, then by name without case.
+      // A live followed channel not among the follows read is listed from its stream (#1190).
       if (url.pathname === '/helix/channels/followed') return Response.json(url.searchParams.get('after') === 'p2' ?
         { data: [{ broadcaster_id: '3', broadcaster_login: 'three', broadcaster_name: 'alpha' }], pagination: {} } :
         { data: [{ broadcaster_id: '1', broadcaster_login: 'one', broadcaster_name: 'One' },
@@ -692,7 +693,7 @@ test('Twitch catalog rows carry Android\'s availability and length from the appr
         admit('user_id=1&user_id=2&first=20&first=20'), admit('user_id=1&user_id=2&first=100')] };
   });
   expect(result).toEqual({
-    following: [['alpha', 'LIVE', null], ['One', 'OFFLINE', null], ['Two', 'OFFLINE', null]],
+    following: [['alpha', 'LIVE', null], ['Eight', 'LIVE', null], ['One', 'OFFLINE', null], ['Two', 'OFFLINE', null]],
     followingSent: ['/helix/channels/followed?user_id=12345&first=100', '/helix/channels/followed?user_id=12345&first=100&after=p2',
       '/helix/streams/followed?user_id=12345&first=100'],
     live: [['Three', 'LIVE', null]], search: [['Four', 'OFFLINE', null]], videos: [['Nine', 'AVAILABLE', 3723]],

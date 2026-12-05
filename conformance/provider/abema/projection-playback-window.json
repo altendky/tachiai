@@ -1,0 +1,184 @@
+{
+  "function": "abema_playback_window",
+  "description": "A source's declared playback window (Android parseAbemaPlaybackAvailability).",
+  "cases": [
+    {
+      "name": "an expiry",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":1800000000001}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": {
+        "expiresAtMs": 1800000000001
+      }
+    },
+    {
+      "name": "no expiry",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":null}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": {
+        "expiresAtMs": null
+      }
+    },
+    {
+      "name": "no expiry when one is required",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":null}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": true,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "an expiry when one is required",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":1800000000001}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": true,
+        "wallMs": 1800000000000
+      },
+      "expected": {
+        "expiresAtMs": 1800000000001
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":1800000000000}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "the largest expiry",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":9007199254740991}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": {
+        "expiresAtMs": 9007199254740991
+      }
+    },
+    {
+      "name": "beyond JavaScript's exact milliseconds",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":9007199254740992}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "17 digits",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":10000000000000000}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "a leading zero",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":01800000000001}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "a fractional expiry",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":1800000000001.0}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero wall clock",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":null}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "another URI",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/other\",\"expiresAtMs\":1800000000001}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "an escaped URI",
+      "input": {
+        "text": "{\"uri\":\"https:\\/\\/example.test\\/episode\\/90-1_s1_p1\\/playlist.m3u8?t=fixture\",\"expiresAtMs\":1800000000001}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "white space",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\", \"expiresAtMs\":1800000000001}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "keys in another order",
+      "input": {
+        "text": "{\"expiresAtMs\":null,\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\"}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "no text",
+      "input": {
+        "text": null,
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    },
+    {
+      "name": "trailing input",
+      "input": {
+        "text": "{\"uri\":\"https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture\",\"expiresAtMs\":null}}",
+        "expectedUri": "https://example.test/episode/90-1_s1_p1/playlist.m3u8?t=fixture",
+        "requireExpiry": false,
+        "wallMs": 1800000000000
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "function": "abema_slot_binding_uri",
+  "description": "A broadcast's source binding URI (Android parseAbemaSlotPlaybackBinding, before the URI policy).",
+  "cases": [
+    {
+      "name": "ordinary",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": "https://example.test/slot/sumo/slot-1/playlist.m3u8"
+    },
+    {
+      "name": "chase",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\",\"chase\":true}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": "https://example.test/slot/sumo/slot-1/playlist.m3u8"
+    },
+    {
+      "name": "linear",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\",\"linear\":true}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": true
+      },
+      "expected": "https://example.test/slot/sumo/slot-1/playlist.m3u8"
+    },
+    {
+      "name": "linear not allowed",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\",\"linear\":true}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "chase false",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\",\"chase\":false}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "both modes",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\",\"chase\":true,\"linear\":true}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": true
+      },
+      "expected": null
+    },
+    {
+      "name": "another channel",
+      "input": {
+        "text": "{\"channelId\":\"news\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "another slot",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-2\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "an escaped URI",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https:\\/\\/example.test\\/a\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "an escaped ID",
+      "input": {
+        "text": "{\"channelId\":\"\\u0073umo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "white space",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\", \"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "keys in another order",
+      "input": {
+        "text": "{\"slotId\":\"slot-1\",\"channelId\":\"sumo\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "no text",
+      "input": {
+        "text": null,
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    },
+    {
+      "name": "trailing input",
+      "input": {
+        "text": "{\"channelId\":\"sumo\",\"slotId\":\"slot-1\",\"uri\":\"https://example.test/slot/sumo/slot-1/playlist.m3u8\"}\n",
+        "channelId": "sumo",
+        "slotId": "slot-1",
+        "allowLinear": false
+      },
+      "expected": null
+    }
+  ]
+}

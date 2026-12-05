@@ -405,6 +405,7 @@ it (step 3) and desktop adopts it next ([below](#adapter-changes)).
 | Area | Exports | Android |
 | --- | --- | --- |
 | Pool, proofs, identities (R1) | `route_pool`, `route_pool_resolve` | `providerRoutePoolSnapshot`, `ProviderRoutePoolSnapshot.resolve` |
+| An owner's route kept by a settings change (R12) | `route_pool_repin` | `abemaCatalogRouteKept` (a playing ABEMA feed's account lease) |
 | Retryable classification (R3) | `route_transport_retryable`, `startup_rejection_retryable` | `retryableAvailability`, `ProviderStartupRejection.retryable` |
 | Recovery trigger, group, walk, pass (R7–R9) | `route_transport_feed_failure`, `route_switch_wanted`, `route_switch_group`, `route_walk_order`, `route_recovery_pass_apply` | The engine, through `ViewerRouteRun` |
 | Status and notices (R11, R12) | `route_startup_status`, `route_status_line`, `route_pane_notice` | `providerStartupStatus`, `routeStatusLineText`, `routeNoticeText` |
@@ -460,6 +461,7 @@ the design's `packages/core/tests/vectors/routes`):
 | Suite | Cases | Derived from |
 | --- | --- | --- |
 | `pool.json`, `pool-resolve.json` | 14, 11 | `ProviderRoutePoolTest` |
+| `pool-repin.json` | 8 | R12's unchanged-route rule, on `pool.json`'s pools |
 | `transport-retryable.json`, `startup-rejection-retryable.json` | 72, 36 | `ProviderTransportFailureTest`, `ProviderRouteStartupTest` |
 | `startup.json` | 53 | `ProviderRouteStartupTest` (walk and classification; lease, receipt and threading cases stay Kotlin) |
 | `binding.json` | 17 | `ProviderRouteAdmissionTest`, with cancellation as a cancelled read and races as event orders |

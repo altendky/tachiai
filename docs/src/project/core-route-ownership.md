@@ -753,6 +753,11 @@ new binding on the current pool. This is consistent with D1: those operations
 are not playing feeds, they re-resolve on their next use, and re-pinning them
 silently could let a long account check finish on a list the user has since
 changed. Only a run's owner-bound playback operations follow the run's owner.
+On Android these include a playing ABEMA feed's account lease, held by the
+main process for the viewer's process: it follows its route with
+`route_pool_repin` (the same choice and configuration in the instance's new
+routes, the rule `None` above uses), while account and catalog operations
+sharing its validated proof are refused for good by the change.
 
 The run's held transport stays up until the switch stops it (R10 step 2), so an
 edited route's old tunnel closes before its new configuration starts, as a

@@ -49,6 +49,11 @@ internal class AbemaAccountAccessOwner(
     private val mark: (String) -> Unit = {},
     // Closed first cause of a lost route admission, named when a held proof is lost (#729).
     private val routeRefusal: () -> Any? = { null },
+    // R12: whether the settings still configure this owner's route (same
+    // choice and configuration) after its captured pool changed. A playing
+    // feed's attachment follows it; every other attachment fails closed on
+    // ownerCurrent (R4). By default nothing follows.
+    private val routeKept: () -> Boolean = ownerCurrent,
 ) : AutoCloseable {
     companion object {
         // A late native return cannot turn an uncertain cleanup into a success.
@@ -64,6 +69,10 @@ internal class AbemaAccountAccessOwner(
     private var closed = false
     private var poisoned = false
     private var attachments = 0
+    private var following = 0
+    // ownerCurrent refused while the route was kept for a playing feed: the
+    // shared proof now serves following attachments only, for good.
+    private var followOnly = false
     private var lastWall = 0L
     private var proof: Proof? = null
     private var flight: Flight? = null
@@ -104,7 +113,10 @@ internal class AbemaAccountAccessOwner(
     // refresh: this attachment may wait for the device's refresh owner to renew
     // an expired saved grant (#635 step 6). Callers that the renewal itself
     // runs beside (the account worker) attach without it.
-    inner class Attachment internal constructor(internal val refresh: AbemaAccountAccessRefresh? = null) : AutoCloseable {
+    // follow: this attachment belongs to a playing feed, whose lease follows
+    // its route across unrelated route-list changes (R12).
+    inner class Attachment internal constructor(internal val refresh: AbemaAccountAccessRefresh? = null,
+        internal val follow: Boolean = false) : AutoCloseable {
         private val active = AtomicBoolean(true)
         private val released = AtomicBoolean()
         fun acquire(beganElapsedMs: Long = elapsedMs(), deadlineElapsedMs: Long =
@@ -125,6 +137,7 @@ internal class AbemaAccountAccessOwner(
             if (!active.compareAndSet(true, false)) return
             val cancelled = synchronized(lock) {
                 attachments--
+                if (follow) following--
                 if (attachments == 0) revokeLocked() else {
                     if (!closed && !poisoned && cleanup.all { it.confirmed } && (flight == null || flight?.generation == generation)) released.set(true)
                     null
@@ -135,11 +148,12 @@ internal class AbemaAccountAccessOwner(
         }
         override fun toString() = "AbemaAccountAccessAttachment(redacted)"
     }
-    fun attach(refresh: AbemaAccountAccessRefresh? = null): Attachment = synchronized(lock) {
-        if (closed || poisoned || (attachments == 0 && flight != null)) throw AbemaAccountException(
+    fun attach(refresh: AbemaAccountAccessRefresh? = null, follow: Boolean = false): Attachment = synchronized(lock) {
+        if (closed || poisoned || (attachments == 0 && flight != null) || (followOnly && !follow)) throw AbemaAccountException(
             if (poisoned) AbemaAccountFailure.CLEANUP_FAILED else AbemaAccountFailure.CANCELLED)
         attachments++
-        Attachment(refresh)
+        if (follow) following++
+        Attachment(refresh, follow)
     }
     // A held proof's loss as one closed marker (#729): computed under the
     // monitor, emitted outside it, and never able to affect admission.
@@ -196,6 +210,7 @@ internal class AbemaAccountAccessOwner(
                 generation++; proof = null
             }
             val okay = !closed && !poisoned && attachments > 0 && attachment?.active() != false &&
+                (!followOnly || attachment?.follow == true) &&
                 generation == value.generation && current != null && proof === current && stable
             if (okay) lastWall = now
             if (okay) current else null
@@ -213,18 +228,22 @@ internal class AbemaAccountAccessOwner(
         // Which durable step refused, as a closed cause (#729).
         var cause = "OWNER_CHECK_FAILED"
         var checkedRead: AbemaAccountSnapshot? = null
+        // A following attachment checks that its route is still configured;
+        // any other checks the captured owner itself.
+        fun owned() = if (attachment.follow) routeKept() else ownerCurrent()
+        fun mismatch() = if (attachment.follow) "ROUTE_NOT_KEPT" else "OWNER_MISMATCH route=${routeCause()}"
         fun attempt(): Proof? = try {
             checkedRead = null
-            val owned = ownerCurrent()
+            val owned = owned()
             val first = if (owned) currentProof(value, attachment) else null
-            cause = if (!owned) "OWNER_MISMATCH route=${routeCause()}" else if (first == null) "PROOF_LOST" else "READ_FAILED"
+            cause = if (!owned) mismatch() else if (first == null) "PROOF_LOST" else "READ_FAILED"
             val read = if (first == null) null else store.readSnapshot()
             if (read != null) { cause = "STORE_MISMATCH"; checkedRead = read }
             val current = if (read == null || read.revision == first?.snapshot?.revision) first
                 else currentProof(value, attachment)
             current?.takeIf { read != null &&
                 read.revision == it.snapshot.revision && store.usable(read.revision) && sameRecord(read.record, it.snapshot.record) &&
-                (ownerCurrent() || run { cause = "OWNER_MISMATCH route=${routeCause()}"; false }) &&
+                (owned() || run { cause = mismatch(); false }) &&
                 currentProof(value, attachment) === it }
         } catch (_: Throwable) {
             if (cause == "READ_FAILED") cause = "READ_FAILED store=${store.lastChange()?.name ?: "NONE"}"
@@ -242,6 +261,18 @@ internal class AbemaAccountAccessOwner(
             checked = attempt()
         }
         val okay = checked != null
+        // R12: another attachment's owner changed while a playing feed's route
+        // is still configured. That proof still serves the feed; only the
+        // attachments that do not follow it are refused, for good.
+        if (!okay && attachment.active() && !attachment.follow && cause.startsWith("OWNER_MISMATCH") &&
+            synchronized(lock) { following > 0 } && runCatching(routeKept).getOrDefault(false)) {
+            val held = synchronized(lock) {
+                if (generation == value.generation && proof?.lineage === value.lineage && following > 0) {
+                    followOnly = true; true
+                } else false
+            }
+            if (held) { emit("PROOF_FOLLOWING cause=DURABLE_$cause"); return null }
+        }
         if (!okay && attachment.active()) {
             var lost: String? = null
             val cancelled = synchronized(lock) {
@@ -310,7 +341,7 @@ internal class AbemaAccountAccessOwner(
         var cached: Proof? = null
         var leader = false
         val pending = synchronized(lock) {
-            if (closed || poisoned || !attachment.active()) return AbemaAccountAccessResult.Failed(
+            if (closed || poisoned || !attachment.active() || (followOnly && !attachment.follow)) return AbemaAccountAccessResult.Failed(
                 if (poisoned) AbemaAccountFailure.CLEANUP_FAILED else AbemaAccountFailure.CANCELLED)
             if (flight?.generation?.let { it != generation } == true)
                 return AbemaAccountAccessResult.Failed(AbemaAccountFailure.CANCELLED)

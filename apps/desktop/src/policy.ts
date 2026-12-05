@@ -458,7 +458,7 @@ export function validRunEvent(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const event = value as Record<string, unknown>, feed = event.feed === 0 || event.feed === 1;
   switch (event.kind) {
-    case 'feedReady': case 'userRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
+    case 'feedReady': case 'userRetry': case 'manualRetry': case 'streamRemoved': return plain(event, ['kind', 'feed']) && feed;
     case 'feedHealthy': return plain(event, ['kind', 'feed', 'sustained']) && feed && typeof event.sustained === 'boolean';
     case 'paused': return plain(event, ['kind', 'paused']) && typeof event.paused === 'boolean';
     case 'feedsRetired': return plain(event, ['kind', 'switch', 'confirmed']) && count(event.switch, Number.MAX_SAFE_INTEGER) && typeof event.confirmed === 'boolean';

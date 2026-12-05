@@ -7,23 +7,23 @@ import { panelSpace, viewerOverlayPlan, viewerPaneInsets, viewerSheetCap, viewer
   type ViewerOverlayPlan } from './viewer-layout';
 import { ViewerHistory, type ViewerHistoryPanel } from './viewer-history';
 import type { PairBootstrap } from './pair-bootstrap';
-import { pairOffsetAction, pairOffsetView } from './pair-offset';
-import { feedPane } from './feed-pane';
+import { pairOffsetView } from './pair-offset';
+import { feedPane, type FeedPaneRoute } from './feed-pane';
 import { MARK_HOLDING, NOTICE_FADE_MS, NOTICE_SHOWN_MS, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
   adjustmentText, markStatus, pauseStatus, playStatus, statusDetails, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
-import { resumingText } from './timing-text';
 import { renderText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
 import type { ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
-// The route engine's pane text for a feed (by its source id) during a route
-// switch. Its Status line comes through routeName, and its brief notice
-// ("Now using Tokyo 2") through announce.
+// A feed's route run (by its source id): its pane notice during a route
+// switch, the switch moving it and its automatic retry burst. Its Status line
+// comes through routeName, and its brief notice ("Now using Tokyo 2")
+// through announce.
 export interface SharedViewerRoutes {
-  pane(id: string | undefined): string | undefined;
+  pane(id: string | undefined): FeedPaneRoute | undefined;
 }
 export interface SharedViewerOptions extends PairBootstrap {
   picker?: boolean;
@@ -304,17 +304,16 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       element(`mute-${side}`).hidden = !selected;
       for (const kind of ['video', 'audio'] as const) element(`quality-${side}-${kind}`).closest('fieldset')!.hidden = !selected;
       // Android's feed message and recovery action (#971); both name their feed.
+      const route = bootstrap.routes?.pane(state.selected[side]);
       const view = feedPane(core, { ready: feed?.state === 'ready', failed: feed?.state === 'failed' || state.results[side] === 'failed',
         retrying: state.retrying[side], busy: state.busy, failure: state.feedFailures[side], waiting: state.waiting[side],
-        notAiringCheckedAt: state.notAiringCheckedAt[side], route: bootstrap.routes?.pane(state.selected[side]) }, Date.now());
+        notAiringCheckedAt: state.notAiringCheckedAt[side], ...(route ? { route } : {}),
+        ...(state.resuming[side] === undefined ? {} : { resumingMs: state.resuming[side] }) }, Date.now());
       if (viewing && state.selected[side] !== undefined) feedsAvailable.push([side, view.hidden]);
-      // A replay seeking to its remembered position (#655 part 2).
-      const resuming = state.resuming[side] !== undefined && view.hidden && !view.action;
-      element(`message-${side}`).hidden = view.hidden && !resuming;
+      element(`message-${side}`).hidden = view.hidden;
       const message = element(`message-${side}`).querySelector('span')!;
-      const text = resuming ? resumingText(core, state.resuming[side]!) : view.text;
-      message.textContent = text;
-      message.setAttribute('aria-label', `${labels[side]}: ${text}`);
+      message.textContent = view.text;
+      message.setAttribute('aria-label', `${labels[side]}: ${view.text}`);
       const recovery = element<HTMLButtonElement>(`retry-${side}`);
       recovery.hidden = !view.action;
       recovery.textContent = view.action?.label ?? '';
@@ -512,7 +511,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   offsetToggle.id = 'pair-offset'; offsetReadback.id = 'pair-offset-readback'; offsetToggle.hidden = offsetReadback.hidden = true;
   offsetReadback.style.whiteSpace = 'pre-line';
   offsetToggle.onclick = () => {
-    const value = pair.observe().pairOffset, enabled = value && pairOffsetAction(value);
+    const value = pair.observe().pairOffset, enabled = value && pairOffsetView(core, value).action;
     if (enabled !== undefined) void pair.setOffsetEnabled(enabled);
     reveal();
   };
@@ -521,12 +520,12 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const value = state.pairOffset;
     offsetToggle.hidden = offsetReadback.hidden = !value;
     if (!value) return;
-    const view = pairOffsetView(value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
+    const view = pairOffsetView(core, value), [a, b] = SIDES.map(side => fixtures.find(source => source.id === state.selected[side])?.label ?? side);
     offsetToggle.textContent = view.toggle;
     offsetToggle.setAttribute('aria-pressed', String(view.on));
     offsetToggle.setAttribute('aria-label', `Pair offset for ${a} and ${b}: ${view.toggle}`);
     offsetToggle.setAttribute('aria-description', view.stateDescription);
-    offsetToggle.disabled = state.busy || state.skipping || pairOffsetAction(value) === undefined ||
+    offsetToggle.disabled = state.busy || state.skipping || view.action === undefined ||
       !SIDES.every(side => state.feeds[side]?.state === 'ready');
     offsetReadback.textContent = view.text;
   };

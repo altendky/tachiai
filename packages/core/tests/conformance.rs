@@ -108,6 +108,8 @@ functions! {
     plan_live_default(context);
     plan_relative_seek(context, delta_ms);
     catalog_duration(seconds);
+    catalog_failure_notice(failure, retry_at_epoch_ms);
+    collection_episodes_failure(failure);
     catalog_limits();
     catalog_navigation_apply(state, events);
     catalog_page_apply(state, events);
@@ -345,6 +347,9 @@ functions! {
     reveal_twitch_revoke_form(access_token);
     twitch_user_code_valid(user_code);
     reveal_twitch_validate_authorization(access_token);
+    // The viewer's panes and controls (#991).
+    feed_pane(input);
+    pair_offset_readback_view(readback);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -389,6 +394,8 @@ macro_rules! texts {
 
 texts! {
     catalog_duration_text(CatalogDuration);
+    catalog_failure_text(CatalogFailureNotice);
+    collection_episodes_failure_text(CollectionEpisodesFailure);
     feed_failure_text(FeedFailureMessage);
     feed_recovery_action_text(FeedRecoveryAction);
     feed_waiting_text(FeedWaitingMessage, title);
@@ -412,12 +419,17 @@ texts! {
     start_over_notice_text(StartOverNotice);
     transport_position_description(TransportPosition);
     transport_position_text(TransportPosition);
+    feed_pane_text(FeedPaneMessage, title, account);
+    feed_pane_action_text(FeedPaneAction);
+    pair_offset_readback_text(Vec<PairOffsetReadbackLine>, host);
+    pair_offset_toggle_state_text(PairOffsetToggleState);
+    pair_offset_toggle_text(PairOffsetToggle);
 }
 
 const DAY_MS: i64 = 86_400_000;
 
 /// Renders a `Text` with the vectors' fixed formats: times as tokens
-/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`), the local day in UTC and a
+/// (`{time:N}`, `{timeSeconds:N}`, `{weekday:N}`, `{dateTime:N}`), the local day in UTC and a
 /// full stop before tenths.
 fn render(text: &Text) -> String {
     let mut rendered = String::new();
@@ -429,6 +441,9 @@ fn render(text: &Text) -> String {
                 rendered.push_str(&format!("{{timeSeconds:{epoch_ms}}}"))
             }
             TextPart::Weekday { epoch_ms } => rendered.push_str(&format!("{{weekday:{epoch_ms}}}")),
+            TextPart::DateTime { epoch_ms } => {
+                rendered.push_str(&format!("{{dateTime:{epoch_ms}}}"))
+            }
             TextPart::Tenths { tenths } => {
                 rendered.push_str(&format!("{}.{}", tenths / 10, tenths % 10))
             }

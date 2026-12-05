@@ -1,0 +1,5 @@
+https://nsis.sourceforge.io/mediawiki/images/6/69/Nsis7z_19.00.7z
+  sha256 6f2f3730049926f40442ee0c8b7d3e3dee7ace544d82467ff8059ea3f4201c58 (matches electron-builder-binaries NSIS7Z_SHA256)
+  License.txt = archive member Contrib/nsis7z/DOC/License.txt
+  nsis7z.txt  = archive member Contrib/nsis7z/DOC/nsis7z.txt (readme; contains the author's LGPL statement in its "License." section)
+Plugin page: https://nsis.sourceforge.io/Nsis7z_plug-in

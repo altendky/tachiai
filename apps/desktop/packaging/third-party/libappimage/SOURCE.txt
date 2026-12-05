@@ -1,0 +1,1 @@
+https://raw.githubusercontent.com/AppImage/libappimage/13f401a4a384ec59ec9a144e2a7006adf751571f/LICENSE

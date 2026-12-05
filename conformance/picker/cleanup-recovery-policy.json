@@ -1,0 +1,12 @@
+{
+  "function": "cleanup_recovery_policy",
+  "description": "How long a cleanup, including stopping a viewer's routes, may run before it is unconfirmed (CachedViewerCleanupCoordinator.end).",
+  "cases": [
+    {
+      "name": "20 seconds",
+      "input": {
+      },
+      "expected": {"timeoutMs":20000}
+    }
+  ]
+}

@@ -1285,8 +1285,8 @@ jobs:
           retention-days: 30
 
   # UI tests on Simulators, one iPhone and one Apple TV in parallel: the
-  # counterpart of android-device. The iPhone runs in dark mode; tvOS
-  # Simulators cannot switch appearance. The builds are unsigned.
+  # counterpart of android-device. The UI tests switch the Simulators to dark
+  # mode. The builds are unsigned.
   apple-device:
     name: Apple / Device tests (${{ matrix.device }})
     runs-on: macos-26
@@ -1331,7 +1331,6 @@ jobs:
           if [ -z "$udid" ]; then echo "No available $RUNTIME Simulator named $SIMULATOR" >&2; exit 1; fi
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"
-          if [ "$RUNTIME" = iOS ]; then xcrun simctl ui "$udid" appearance dark; fi
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Run UI tests

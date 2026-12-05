@@ -7,6 +7,9 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Locale
+import net.fstab.tachiai.core.AbemaMediaUrlVerdict
+import net.fstab.tachiai.core.abemaCdnHost
+import net.fstab.tachiai.core.abemaDeclaredMediaVerdict
 
 internal enum class AbemaCdnDecision { APPROVED, PENDING, REJECTED }
 internal enum class AbemaCdnRule { ABEMATV_AKAMAI_FAMILY, APPROVED_EXACT, REJECTED_EXACT, UNKNOWN_ORIGIN }
@@ -14,17 +17,16 @@ internal enum class AbemaCdnStage { SELECTED_MANIFEST, DECLARED_MEDIA }
 
 // User-approved debug-prototype boundary, not a claim of CDN ownership or
 // provider permission. One DNS label only; no arbitrary Akamai subdomains.
+// The shared core holds the family (#991); an upper-case host is refused.
 internal object AbemaCdnApprovalPolicy {
-    private val family = Regex("[a-z0-9][a-z0-9-]{0,54}-abematv\\.akamaized\\.net")
     // Add exact origins only after recording the user's decision in
     // docs/src/project/media-origin-approvals.md. The journal never grants access.
     private val approvedExact = emptySet<String>()
     private val rejectedExact = emptySet<String>()
 
     fun approvedHost(host: String?): Boolean {
-        val normalized = host?.lowercase(Locale.ROOT) ?: return false
-        return "https://$normalized" !in rejectedExact &&
-            (family.matches(normalized) || "https://$normalized" in approvedExact)
+        if (host == null) return false
+        return "https://$host" !in rejectedExact && (abemaCdnHost(host) || "https://$host" in approvedExact)
     }
 
     // Sanitize immediately. Never retain path/query/fragment/userinfo, even in
@@ -36,7 +38,7 @@ internal object AbemaCdnApprovalPolicy {
         val origin = "https://$host"
         val (decision, rule) = when {
             origin in rejectedExact -> AbemaCdnDecision.REJECTED to AbemaCdnRule.REJECTED_EXACT
-            family.matches(host) -> AbemaCdnDecision.APPROVED to AbemaCdnRule.ABEMATV_AKAMAI_FAMILY
+            abemaCdnHost(host) -> AbemaCdnDecision.APPROVED to AbemaCdnRule.ABEMATV_AKAMAI_FAMILY
             origin in approvedExact -> AbemaCdnDecision.APPROVED to AbemaCdnRule.APPROVED_EXACT
             else -> AbemaCdnDecision.PENDING to AbemaCdnRule.UNKNOWN_ORIGIN
         }
@@ -47,6 +49,11 @@ internal object AbemaCdnApprovalPolicy {
         labels.size >= 2 && labels.all { Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?").matches(it) }
     }
 }
+
+// A file the selected manifest declares: on the manifest's own CDN host, a
+// plain path and no query or fragment. The shared core holds the rule (#991).
+internal fun allowsAbemaDeclaredMedia(uri: URI, manifest: URI): Boolean =
+    abemaDeclaredMediaVerdict(uri.toString(), manifest.toString()) == AbemaMediaUrlVerdict.ALLOWED
 
 internal data class AbemaCdnReviewRecord(
     val firstSeenMs: Long,

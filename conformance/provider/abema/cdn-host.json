@@ -1,0 +1,188 @@
+{
+  "function": "abema_cdn_host",
+  "description": "Whether a host is in the user-approved ABEMA CDN family (Android AbemaCdnApprovalPolicy.approvedHost, web's family check): one lowercase DNS label of 1 to 55 letters, digits or hyphens, not starting with a hyphen, then -abematv.akamaized.net. Case is not folded, so Android now refuses an upper-case host as the web did.",
+  "cases": [
+    {
+      "name": "the gateway-selected replay CDN",
+      "input": {
+        "host": "vod-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "the historical replay CDN",
+      "input": {
+        "host": "ds-vod-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "the News CDN",
+      "input": {
+        "host": "linear-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "a region CDN",
+      "input": {
+        "host": "ds-glb-linear-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "a one-character prefix",
+      "input": {
+        "host": "a-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "a 55-character prefix",
+      "input": {
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "a 56-character prefix",
+      "input": {
+        "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a prefix ending in a hyphen",
+      "input": {
+        "host": "a--abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "a prefix starting with a hyphen",
+      "input": {
+        "host": "-a-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "no prefix",
+      "input": {
+        "host": "-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a nested name",
+      "input": {
+        "host": "x.vod-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dotted lookalike",
+      "input": {
+        "host": "vod.abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case host",
+      "input": {
+        "host": "VOD-ABEMATV.AKAMAIZED.NET"
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case prefix",
+      "input": {
+        "host": "Vod-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike suffix",
+      "input": {
+        "host": "vod-abematv.akamaized.net.example"
+      },
+      "expected": false
+    },
+    {
+      "name": "the misspelled domain",
+      "input": {
+        "host": "vod-abematv.akamized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "another Akamai host",
+      "input": {
+        "host": "example.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot",
+      "input": {
+        "host": "vod-abematv.akamaized.net."
+      },
+      "expected": false
+    },
+    {
+      "name": "a port",
+      "input": {
+        "host": "vod-abematv.akamaized.net:443"
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "host": "user@vod-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "an underscore",
+      "input": {
+        "host": "v_d-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII prefix",
+      "input": {
+        "host": "vöd-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fullwidth hyphen",
+      "input": {
+        "host": "vod－abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a punycode prefix",
+      "input": {
+        "host": "xn--vd-fka-abematv.akamaized.net"
+      },
+      "expected": true
+    },
+    {
+      "name": "an escaped character",
+      "input": {
+        "host": "vod%2Dabematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "nothing",
+      "input": {
+        "host": ""
+      },
+      "expected": false
+    }
+  ]
+}

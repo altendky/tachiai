@@ -1,0 +1,216 @@
+{
+  "function": "abema_replay_source_bound",
+  "description": "Whether a replay's selected manifest is the provider's advertised one with only the media token and ClearKey added (web validateAbemaAppSelection and protectedReplayBinding): both pass the episode's source rule, on the same host and path; the advertised query has no t, enc or dtid; the selected query is exactly the advertised pairs as written plus t (the token once decoded) and enc=clear. Android's native gate does not see the advertised URL; its embedded runtime builds the selection from it.",
+  "cases": [
+    {
+      "name": "the advertised manifest with the token and ClearKey",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": true
+    },
+    {
+      "name": "the advertised query kept",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1&bb=x%2Fy&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1&bb=x%2Fy",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": true
+    },
+    {
+      "name": "in another order",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&aa=1",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": true
+    },
+    {
+      "name": "an encoded token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=a%2Bb&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "a+b"
+      },
+      "expected": true
+    },
+    {
+      "name": "another token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "OTHER"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised key dropped",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised value changed",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=2&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised value re-encoded",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?bb=x/y&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?bb=x%2Fy",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "a key the provider did not advertise",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "a manifest-query key added by the selector",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?utc_timing=true&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "a device type ID added",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&dtid=x",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised token",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised ClearKey",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?enc=clear",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised device type ID",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear&dtid=x",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?dtid=x",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "another host than advertised",
+      "input": {
+        "url": "https://ds-vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "another path than advertised",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/other.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised manifest outside the family",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod.example/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised manifest of another episode",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/x/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised manifest with a port",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net:443/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "an advertised manifest with a repeated key",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1&t=TOKEN&enc=clear",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?aa=1&aa=1",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    },
+    {
+      "name": "a selected manifest for Widevine",
+      "input": {
+        "url": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd?t=TOKEN&enc=wv",
+        "advertised": "https://vod-abematv.akamaized.net/program/394-72_s10_p8529/manifest.mpd",
+        "episodeId": "394-72_s10_p8529",
+        "mediaToken": "TOKEN"
+      },
+      "expected": false
+    }
+  ]
+}

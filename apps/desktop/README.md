@@ -509,8 +509,8 @@ npm test --prefix apps/desktop
 - `tests/policy.test.mjs` checks the pure rules: path resolution, Twitch
   media admission and header edits, external links and permissions.
 - `tests/routes.test.mjs` checks the route rules: host classification on
-  the fixture the route engine's own tests read
-  (`internal/hostmatch/testdata/provider-hosts.json`), process records and
+  the shared core's vectors the route engine's own tests read
+  (`conformance/routes/host-match.json` and its neighbours), process records and
   environment, the bridge's sender and argument checks, encryption admission
   and the route store.
 - `tests/abema-runtime.test.mjs` checks ABEMA's runtime files with owned

@@ -1,0 +1,692 @@
+{
+  "function": "abema_license_allowed",
+  "description": "Whether playback may send a method to a ClearKey license URL for its content (Android AbemaNativeBootstrapPolicy.allows; web abemaLiveLicense, protectedReplayBinding and the replay selection), the stricter of the two: POST or its OPTIONS preflight to exactly https://license.p-c3-e.abema-tv.com/abematv-dash with no port, within 4096 characters; a query of 1 to 3072 characters with t and only ct, cid, tt, tk and dt, names unique, values non-empty, decodable and without controls; dt only web_android; ct and cid as written, exactly t, ct and cid for a channel or slot; no license in the modern channel context. A media token, when the host has it, must be t once decoded.",
+  "cases": [
+    {
+      "name": "a replay license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "its preflight",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "OPTIONS",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a GET",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "GET",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license bound to its token",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=a%2Bb&ct=program&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": "a+b"
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay license with another token",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": "OTHER"
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with the provider's extra keys",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&tt=1&tk=x",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay license with Android's device type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&dt=web_android",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a replay license with another device type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&dt=pc_chrome",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license for another episode",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=other",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with an escaped episode",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394%2D72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with an escaped content type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=progr%61m&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license for a channel",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license without a token",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?ct=program&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with an unknown key",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&password=x",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with a repeated key",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with an escaped key",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?%74=TOKEN&ct=program&cid=394-72_s10_p8529",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with an empty value",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&tt=",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with a control character",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&tk=%01",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license with an undecodable value",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=394-72_s10_p8529&tk=%FF",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "394-72_s10_p8529"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay license for a malformed episode",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=a/b",
+        "method": "POST",
+        "binding": {
+          "kind": "episode",
+          "episodeId": "a/b"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news",
+        "method": "POST",
+        "binding": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel license in another order",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?cid=abema-news&ct=channel&t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": "TOKEN"
+      },
+      "expected": true
+    },
+    {
+      "name": "a channel license in the modern context",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news",
+        "method": "POST",
+        "binding": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": true
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel license with an extra key",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news&tt=1",
+        "method": "POST",
+        "binding": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel license for another channel",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=other",
+        "method": "POST",
+        "binding": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a channel license as a slot",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=abema-news",
+        "method": "POST",
+        "binding": {
+          "kind": "channel",
+          "channelId": "abema-news",
+          "modern": false
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=slot-A",
+        "method": "POST",
+        "binding": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A",
+          "continuous": false
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a slot license through its channel",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news",
+        "method": "POST",
+        "binding": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A",
+          "continuous": false
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a continuous slot license through its channel",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=channel&cid=abema-news",
+        "method": "POST",
+        "binding": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A",
+          "continuous": true
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a continuous slot license for the slot",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=slot-A",
+        "method": "POST",
+        "binding": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A",
+          "continuous": true
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "a slot license for another slot",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=slot-B",
+        "method": "POST",
+        "binding": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A",
+          "continuous": false
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a slot license with a device type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=slot&cid=slot-A&dt=web_android",
+        "method": "POST",
+        "binding": {
+          "kind": "slot",
+          "channelId": "abema-news",
+          "slotId": "slot-A",
+          "continuous": false
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an unbound license",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&ct=program&cid=anything",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "an unbound license with only a token",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    },
+    {
+      "name": "an unbound license with another device type",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN&dt=pc_chrome",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "no query",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty query",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "another path",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash/x?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "another key system's path",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/widevine?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing slash",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash/?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped path",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv%2Ddash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/./abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an explicit default port",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com:443/abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "user information",
+      "input": {
+        "url": "https://user@license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an upper-case host",
+      "input": {
+        "url": "https://LICENSE.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike host",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com.example/abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "http",
+      "input": {
+        "url": "http://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=TOKEN#x",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "an apostrophe",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=it's",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=a b",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a license URL over 4096 characters",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a query over 3072 characters",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": false
+    },
+    {
+      "name": "a query of 3072 characters",
+      "input": {
+        "url": "https://license.p-c3-e.abema-tv.com/abematv-dash?t=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "method": "POST",
+        "binding": {
+          "kind": "unbound"
+        },
+        "mediaToken": null
+      },
+      "expected": true
+    }
+  ]
+}

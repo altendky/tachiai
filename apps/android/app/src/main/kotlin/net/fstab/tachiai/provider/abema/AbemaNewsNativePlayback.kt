@@ -19,7 +19,8 @@ internal enum class AbemaNewsMediaUriPolicy { ALLOWED, AUTHORITY, USER_INFO, FRA
 internal fun abemaNewsCdnUriPolicy(uri: URI, approvedPrototype: Boolean = false): AbemaNewsMediaUriPolicy = when {
     uri.scheme != "https" || !(if (approvedPrototype) AbemaCdnApprovalPolicy.approvedHost(uri.host)
         else uri.host == "linear-abematv.akamaized.net") ||
-        uri.port !in listOf(-1, 443) -> AbemaNewsMediaUriPolicy.AUTHORITY
+        // No port at all, as the shared core's media rule (#991): not even :443.
+        uri.port != -1 || uri.rawAuthority?.endsWith(":") != false -> AbemaNewsMediaUriPolicy.AUTHORITY
     uri.rawUserInfo != null -> AbemaNewsMediaUriPolicy.USER_INFO
     uri.rawFragment != null -> AbemaNewsMediaUriPolicy.FRAGMENT
     uri.rawQuery != null -> AbemaNewsMediaUriPolicy.QUERY

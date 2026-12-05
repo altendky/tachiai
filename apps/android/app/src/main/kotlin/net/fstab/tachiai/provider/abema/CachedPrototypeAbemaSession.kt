@@ -951,15 +951,7 @@ internal class CachedPrototypeAbemaSession(
         if (channelResource != null && (source !is AbemaChannelNativeSource || source.channelId != channelId)) { fail(); return }
         val policy = DeclaredDashMediaPolicy(source.uri) { uri ->
             reviewCdn(uri, AbemaCdnStage.DECLARED_MEDIA)
-            if (slotLinearAdmission.linearSelected) {
-                AbemaNativeBootstrapPolicy.allowsNewsCdn(uri, approvedPrototype = true, channelId = slotChannelId,
-                    modernChannelContext = modernChannelPreparation)
-            } else if (slotResource != null) {
-                allowsAbemaSlotDeclaredMedia(uri)
-            } else if (replay) {
-                abemaReplayCdnUriPolicy(uri, AbemaReplayCdnScope.APPROVED_PROTOTYPE) == AbemaReplayUriPolicy.ALLOWED
-            }
-            else AbemaNativeBootstrapPolicy.allowsNewsCdn(uri, approvedPrototype = true, channelId = channelId)
+            allowsAbemaDeclaredMedia(uri, source.uri)
         }
         val transitions = if (effectiveReplay) null else AbemaManifestTransitionPolicy(source.kids)
         // Closed shape of each accepted refresh, logged on change (serial loader thread).

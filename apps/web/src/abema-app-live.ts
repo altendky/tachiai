@@ -1,5 +1,6 @@
 import { abemaAppExact, abemaAppJson } from './abema-app-json';
-import { abemaLiveLicense, abemaLiveSource, type AbemaLiveContent } from './abema-protected-binding';
+import type { AbemaMediaCore } from './abema-media-core';
+import type { AbemaLiveContent } from './abema-protected-binding';
 import type { FeedFailureReason } from './feed-failure';
 
 // Guest live channel and broadcast slot admission (#885), ported from
@@ -130,17 +131,20 @@ export function abemaAppSlotPlan(raw: unknown, channelId: string, slotId: string
 
 // The worker's selection, bound to this request before any media or license
 // request: the exact advertised channel or slot MPD and the unchanged legacy
-// ClearKey endpoint for that content.
-export function validateAbemaAppLiveSelection(raw: unknown, expected: { nonce: string; contentType: AbemaLiveContent; contentId: string; mediaToken: string }):
+// ClearKey endpoint for that content, by the shared core's rules.
+export function validateAbemaAppLiveSelection(core: AbemaMediaCore, raw: unknown,
+  expected: { nonce: string; contentType: AbemaLiveContent; channelId: string; contentId: string; mediaToken: string }):
   { uri: string; licenseUri: string } {
   if (!abemaAppExact(raw, ['nonce', 'contentType', 'contentId', 'uri', 'clearKey']) || raw.nonce !== expected.nonce ||
     raw.contentType !== expected.contentType || raw.contentId !== expected.contentId || raw.clearKey !== ABEMA_APP_CLEARKEY ||
     !usablePlaylist(raw.uri, expected.contentType, expected.contentId)) refuse();
-  const value = raw as Record<string, string>;
-  try { abemaLiveSource(value.uri, expected.contentType, expected.contentId, expected.mediaToken); } catch { refuse(); }
+  const value = raw as Record<string, string>, slot = expected.contentType === 'slot';
+  if (core.abemaMediaSourceVerdict(value.uri, slot ? { kind: 'slot', channelId: expected.channelId, slotId: expected.contentId } :
+    { kind: 'channel', channelId: expected.contentId, modern: false }, expected.mediaToken) !== 'allowed') refuse();
   const license = new URL(ABEMA_APP_CLEARKEY);
   license.searchParams.set('t', expected.mediaToken); license.searchParams.set('cid', expected.contentId);
   license.searchParams.set('ct', expected.contentType);
-  try { abemaLiveLicense(license.href, expected.contentType, expected.contentId, expected.mediaToken); } catch { refuse(); }
+  if (!core.abemaLicenseAllowed(license.href, 'POST', slot ? { kind: 'slot', channelId: expected.channelId, slotId: expected.contentId,
+    continuous: false } : { kind: 'channel', channelId: expected.contentId, modern: false }, expected.mediaToken)) refuse();
   return { uri: value.uri, licenseUri: license.href };
 }

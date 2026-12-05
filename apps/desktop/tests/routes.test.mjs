@@ -7,35 +7,43 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  APP_ENTRY, ROUTE_FIXTURE_HOSTS, ROUTE_PROVIDER_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
-  routeEncryptionUsable, routeHostMatches, routeProviderOf, validRouteId, validRouteInstances, validRouteName, validRouteText, validRunEvent,
+  APP_ENTRY, ROUTE_FIXTURE_HOSTS, appFrameSender, parseSidecarRecord, routeAllowedHosts, routeCiphertextUsable,
+  routeEncryptionUsable, routeProviderHosts, routeProviderOf, validRouteId, validRouteInstances, validRouteName, validRouteText, validRunEvent,
   validRunFeeds, validStartupInstances,
 } from '../dist/policy.js';
 import { ROUTE_CHANNELS, installRouteIpc } from '../dist/route-ipc.js';
 import { RouteStore } from '../dist/route-store.js';
 import { parseAppRoute } from '../dist/shared/app-route-profile.js';
-import { loadModel } from '../dist/core.js';
+import { loadCore, loadModel } from '../dist/core.js';
 import { parseRouteKinds, routeEnvironment } from '../dist/route-process.js';
 
-// The route engine's tests (internal/hostmatch) read the same cases, so main
-// and the dispatcher classify every host alike.
-const fixture = JSON.parse(readFileSync(new URL('../../android/routebridge/internal/hostmatch/testdata/provider-hosts.json', import.meta.url), 'utf8'));
+// The route engine's tests (internal/hostmatch) read the same vectors, so
+// main and the dispatcher classify every host alike.
+const core = loadCore();
+const vectors = name => JSON.parse(readFileSync(new URL(`../../../conformance/routes/${name}.json`, import.meta.url), 'utf8')).cases;
 
-test('main classifies hosts exactly as the route engine does, on one shared fixture', () => {
-  assert.deepEqual(ROUTE_PROVIDER_HOSTS, fixture.providers);
-  for (const { host, provider, permitted } of fixture.cases) {
-    assert.equal(routeProviderOf(host) ?? null, provider, host);
-    const name = host.toLowerCase().replace(/\.$/, '');
-    assert.equal(Object.values(ROUTE_PROVIDER_HOSTS).flat().some(pattern => routeHostMatches(pattern, name)), permitted, host);
+test('main classifies hosts exactly as the route engine does, on the shared vectors', () => {
+  const hosts = routeProviderHosts(core);
+  assert.deepEqual(Object.fromEntries(vectors('provider-hosts').map(({ input, expected }) => [input.provider, expected])), hosts);
+  for (const { name, input, expected } of vectors('host-match')) {
+    assert.deepEqual(core.routeHostMatch(input.hosts, input.host), expected, name);
+    // Cases on a provider's list: a host it claims is that provider's alone;
+    // no provider claims the others.
+    const provider = Object.keys(hosts).find(key => hosts[key].join(',') === input.hosts.join(','));
+    if (provider) assert.equal(routeProviderOf(core, input.host, hosts), expected.claimed ? provider : undefined, name);
   }
-  assert.equal(routeProviderOf('owned-abema.localhost', ROUTE_FIXTURE_HOSTS), 'abema');
-  assert.equal(routeProviderOf('abema.tv', ROUTE_FIXTURE_HOSTS), undefined);
+  assert.equal(routeProviderOf(core, 'owned-abema.localhost', ROUTE_FIXTURE_HOSTS), 'abema');
+  assert.equal(routeProviderOf(core, 'abema.tv', ROUTE_FIXTURE_HOSTS), undefined);
+  assert.equal(routeProviderOf(core, 'ABEMA.TV.', hosts), 'abema');
+  assert.equal(routeProviderOf(core, 'a_b.ttvnw.net', hosts), 'twitch');
+  assert.equal(routeProviderOf(core, 'example.com', hosts), undefined);
 });
 
 test('provider host sets fit the engine limits', () => {
-  for (const provider of Object.keys(ROUTE_PROVIDER_HOSTS)) {
-    const allowed = routeAllowedHosts(provider);
-    assert.ok(allowed.length <= 4096 && allowed.split(',').length <= 64 && new Set(ROUTE_PROVIDER_HOSTS[provider]).size === ROUTE_PROVIDER_HOSTS[provider].length);
+  const hosts = routeProviderHosts(core);
+  for (const provider of Object.keys(hosts)) {
+    assert.ok(core.routeHostListValid([...hosts[provider]]));
+    assert.equal(routeAllowedHosts(provider, hosts), hosts[provider].join(','));
   }
 });
 

@@ -27,9 +27,11 @@ class AbemaNewsNativePlaybackTest {
         }
     }
 
-    @Test fun permitsOnlyUnchangedSameNewsRootMediaAndHttpsPort() {
+    @Test fun permitsOnlyUnchangedSameNewsRootMediaWithoutAPort() {
         assertTrue(allowedAbemaNewsMediaUri(URI(source.replace("manifest.mpd", "video/123/init.mp4"))))
-        assertTrue(allowedAbemaNewsMediaUri(URI(source.replace(".net/", ".net:443/"))))
+        // No explicit port, not even :443 (the shared core's media rule).
+        assertFalse(allowedAbemaNewsMediaUri(URI(source.replace(".net/", ".net:443/"))))
+        assertFalse(allowedAbemaNewsMediaUri(URI(source.replace(".net/", ".net:/"))))
         assertFalse(allowedAbemaNewsMediaUri(URI(source.replace(".net/", ".net:444/"))))
         assertFalse(allowedAbemaNewsMediaUri(URI(source.replace("abema-news/", "abema-news-extra/"))))
     }

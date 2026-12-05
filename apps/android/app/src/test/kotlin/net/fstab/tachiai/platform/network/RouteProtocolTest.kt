@@ -1,6 +1,7 @@
 package net.fstab.tachiai.platform.network
 
 import java.io.IOException
+import net.fstab.tachiai.model.RouteImportCategory
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import org.junit.Assert.*
 import org.junit.Test
@@ -11,9 +12,7 @@ class RouteProtocolTest {
     // generic import, storage, session or sharing code. It never opens a
     // listener or uses JNI.
     private class FixtureProtocol(id: String = "http-connect") : RouteProtocol {
-        override val kind = ConnectionKind(id, "Fixture route")
-        override val formatLabel = "fixture configuration"
-        override val importHint = "a fixture configuration"
+        override val kind = ConnectionKind(id)
         var creations = 0
         var closes = 0
         fun fixture(text: String) = ConnectionProfile(this, "fixture.example.test:443", text)
@@ -31,9 +30,11 @@ class RouteProtocolTest {
     @Test fun registeredHandlerDrivesImportsMetadataStorageAndBackendCreation() {
         val protocol = FixtureProtocol()
         val protocols = RouteProtocols(listOf(protocol))
-        assertEquals(protocol.formatLabel, protocols.formatLabel)
-        assertEquals(protocol.importHint, protocols.importHint)
-        assertEquals(protocol.kind.title, protocols.titles)
+        // The core's text names only the registered kinds.
+        assertEquals("HTTP CONNECT proxy", protocol.kind.title)
+        assertEquals("http:// proxy URL", protocols.formatLabel)
+        assertTrue(protocols.help.startsWith("Import and save HTTP CONNECT proxy route configurations, "))
+        assertEquals("Use an http:// proxy URL with an explicit port.", protocols.failureText(RouteImportCategory.FORMAT))
         val profile = protocols.admit(proxy.toByteArray())
         assertSame(protocol, profile.protocol)
         assertFalse(profile.toString().contains("private-token"))

@@ -1,0 +1,308 @@
+{
+  "function": "route_import_failure_text",
+  "description": "A refused import's message, with Android's wording (ConnectionImportFailure and routeImport): the detail's, otherwise the category's; Kind reads as Format (drift 28).",
+  "cases": [
+    {
+      "name": "size",
+      "input": {
+        "category": "size",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Configuration is too large. Maximum size is 8 KiB."
+          }
+        ]
+      }
+    },
+    {
+      "name": "text",
+      "input": {
+        "category": "text",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use a UTF-8 text configuration, not an archive or image."
+          }
+        ]
+      }
+    },
+    {
+      "name": "format with all five offered",
+      "input": {
+        "category": "format",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use a WireGuard configuration or an http:// proxy URL with an explicit port or a socks5:// proxy URL with an explicit port or a certificate-only OpenVPN configuration with one numeric remote and inline CA, certificate and key or an [OpenConnect] certificate-only configuration with an HTTPS Server, numeric IPv4 Bootstrap and inline CA, certificate and key."
+          }
+        ]
+      }
+    },
+    {
+      "name": "format on a desktop without the native sidecar",
+      "input": {
+        "category": "format",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use a WireGuard configuration or an http:// proxy URL with an explicit port or a socks5:// proxy URL with an explicit port."
+          }
+        ]
+      }
+    },
+    {
+      "name": "kind reads as format",
+      "input": {
+        "category": "kind",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "Use a WireGuard configuration."
+          }
+        ]
+      }
+    },
+    {
+      "name": "option",
+      "input": {
+        "category": "option",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This configuration contains unsupported options. No commands or scripts are executed."
+          }
+        ]
+      }
+    },
+    {
+      "name": "peers",
+      "input": {
+        "category": "peers",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "The configuration contains an unsupported number of peers."
+          }
+        ]
+      }
+    },
+    {
+      "name": "value",
+      "input": {
+        "category": "value",
+        "detail": "general",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "A required field is missing, duplicated or invalid. Nothing was saved."
+          }
+        ]
+      }
+    },
+    {
+      "name": "one WireGuard peer (drift 28: Android's wording)",
+      "input": {
+        "category": "peers",
+        "detail": "wireGuardOnePeer",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "This first importer supports exactly one WireGuard peer."
+          }
+        ]
+      }
+    },
+    {
+      "name": "WireGuard DNS not routed",
+      "input": {
+        "category": "value",
+        "detail": "wireGuardDnsNotRouted",
+        "offered": [
+          {
+            "kind": "wireguard"
+          },
+          {
+            "kind": "httpConnect"
+          },
+          {
+            "kind": "socks5"
+          },
+          {
+            "kind": "openvpn"
+          },
+          {
+            "kind": "openconnect"
+          }
+        ]
+      },
+      "expected": {
+        "parts": [
+          {
+            "kind": "literal",
+            "text": "WireGuard needs DNS servers routed through the peer for its interface addresses. Nothing was saved."
+          }
+        ]
+      }
+    }
+  ]
+}

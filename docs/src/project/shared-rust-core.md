@@ -346,6 +346,14 @@ browser and Node modules and the web's renderer) render every case's
 English, so a wording change shows in the cases where it appears. The mixed
 straight and typographic apostrophes are kept as they were.
 
+The model words route import the same way (`packages/model/src/route/messages.rs`,
+drift 28): a route kind's title, the import field's label, the Routes help and a
+refused import's message, for the kinds the host offers, each a `Text`. Their
+suites under `conformance/model/route-text` pin the `Text` itself as
+`expected`. Android's message for a file source it cannot read (`SOURCE`), the
+desktop's for a kind its build does not run (UX-016) and the web store's own
+messages stay native.
+
 Only the English moved: there is no catalog file, generator, Android string
 resource or key indirection yet, and UI-only text stays in each platform.
 When translations are wanted, the core's English moves out into a catalog;

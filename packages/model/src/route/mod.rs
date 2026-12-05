@@ -12,6 +12,7 @@
 pub mod inventory;
 pub mod ip;
 mod java_uri;
+mod messages;
 pub mod openconnect;
 pub mod openvpn;
 pub mod proxy;
@@ -29,6 +30,7 @@ use crate::limits::ROUTE_IMPORT_LIMIT;
 use crate::secret::Secret;
 
 pub use inventory::RouteInventory;
+pub use messages::*;
 
 /// A saved route's protocol. Unknown well-formed tokens are kept.
 #[export]

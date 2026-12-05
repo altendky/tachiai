@@ -908,9 +908,11 @@ export async function bootApp(playback?: AppPlayback, accounts?: AppAccounts, ap
   element('app-providers').onclick = () => { void navigate('providers'); };
   element('app-back').onclick = back;
   // Android's page help (ProvidersScreen.kt, ConnectionProfilesScreen.kt).
-  element('app-help').onclick = () => { if (screen === 'providers' || screen === 'routes') info(screen === 'providers' ? 'Providers' : 'Routes', screen === 'providers' ?
-    'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.' :
-    routes.help()); };
+  element('app-help').onclick = () => {
+    if (screen === 'providers') info('Providers',
+      'Tap a provider to configure it. Drag its handle to change the saved order, or use the handle\'s menu to move it earlier or later. The trailing menu removes a provider from this setup after confirmation. Shared routes and other providers are kept. Each provider instance has its own name, routes and account.');
+    else if (screen === 'routes') void routes.help().then(text => { if (screen === 'routes') info('Routes', text); }, () => {});
+  };
   const developer = element('app-menu');
   // Development builds: Developer tools opens the playback harness, as Android's debug builds open theirs.
   if (import.meta.env.DEV) {

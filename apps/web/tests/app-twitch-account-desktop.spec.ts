@@ -3,6 +3,7 @@
 // Forget pass through, change signals, and the one-time move of former
 // IndexedDB records. Synthetic tokens only; no provider requests.
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 const LEGACY = 'tachiai-twitch-accounts';
 
@@ -63,7 +64,7 @@ async function fixture(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/*', route => new URL(route.request().url()).origin === 'http://127.0.0.1:4204' ? route.continue() : route.abort());
+  await page.route('**/*', route => new URL(route.request().url()).origin === APP_ORIGIN ? route.continue() : route.abort());
   await page.goto('./');
   await fixture(page);
 });

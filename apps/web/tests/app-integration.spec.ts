@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/*', route => new URL(route.request().url()).origin === 'http://127.0.0.1:4204' ? route.continue() : route.abort());
+  await page.route('**/*', route => new URL(route.request().url()).origin === APP_ORIGIN ? route.continue() : route.abort());
   await page.goto('app.html');
 });
 

@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { withSavedStreams } from './app-saved-streams';
+import { APP_ORIGIN } from './app-origin';
 
 // The picker's collection Episodes page (#550), as on Android: a saved ABEMA
 // series offers Episodes ›, its page lists the collection's episodes newest
 // first with groups (#622), and an episode chosen for A or B plays in place
 // of the collection. Provider listings come from a fake; nothing reaches ABEMA.
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 const SERIES = '11111111-1111-4111-8111-111111111111';
 const entry = (id: string, title: string, durationSeconds?: number) =>
   ({ resource: { kind: 'episode', identity: id, intent: 'VIDEO' }, title, ...(durationSeconds ? { durationSeconds } : {}) });

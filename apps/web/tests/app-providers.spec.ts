@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 // Providers, provider details, Find streams and Routes as on Android (#970).
-const origin = 'http://127.0.0.1:4204';
+const origin = APP_ORIGIN;
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto('app.html');

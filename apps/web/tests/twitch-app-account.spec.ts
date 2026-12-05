@@ -1,5 +1,6 @@
 // Synthetic OAuth/Helix/GraphQL only. No real accounts or provider requests.
 import { expect, test, type Page } from '@playwright/test';
+import { APP_ORIGIN } from './app-origin';
 
 async function fixture(page: Page, flags: Record<string, unknown> = {}) {
   await page.evaluate(async flags => {
@@ -93,7 +94,7 @@ async function connect(page: Page) {
   expect(await page.evaluate(() => (window as any).accountTest.account.poll())).toBe('authorized');
 }
 test.beforeEach(async ({ page }) => {
-  await page.route('**/*', route => new URL(route.request().url()).origin === 'http://127.0.0.1:4204' ? route.continue() : route.abort());
+  await page.route('**/*', route => new URL(route.request().url()).origin === APP_ORIGIN ? route.continue() : route.abort());
   await page.goto('./');
 });
 test.afterEach(async ({ page }) => {

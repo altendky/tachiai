@@ -1,7 +1,7 @@
 package net.fstab.tachiai.provider.abema
 
 import java.net.URI
-import org.json.JSONObject
+import net.fstab.tachiai.core.abemaPlaybackWindow
 
 // The helper's validated provider window survives takeover without keeping its
 // page, credentials or URI. A nullable expiry means no finite selected window
@@ -32,20 +32,7 @@ internal class AbemaPlaybackAvailability(val expiresAtMs: Long?, initialWallMs: 
 // shapes remain strict and cannot silently omit this new lifetime evidence.
 internal fun parseAbemaPlaybackAvailability(text: String?, expectedUri: URI,
     requireExpiry: Boolean, wallMs: Long): AbemaPlaybackAvailability? = runCatching {
-    if (text == null || text.length !in 1..4096 || wallMs <= 0) return null
-    val jsonString = """"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*""""
-    if (!Regex("""\{"uri":$jsonString,"expiresAtMs":(?:null|[1-9][0-9]{0,15})\}""").matches(text)) return null
-    val value = JSONObject(text)
-    if (value.length() != 2 || value.opt("uri") != expectedUri.toString()) return null
-    val raw = value.opt("expiresAtMs")
-    val expiry = if (raw === JSONObject.NULL) null else when (raw) {
-        is Int -> raw.toLong()
-        is Long -> raw
-        else -> return null
-    }
-    if (requireExpiry && expiry == null || expiry != null &&
-        (expiry <= wallMs || expiry > 9_007_199_254_740_991L)) return null
-    val canonical = "{\"uri\":\"$expectedUri\",\"expiresAtMs\":${expiry ?: "null"}}"
-    if (text != canonical) return null
-    AbemaPlaybackAvailability(expiry, wallMs)
+    // The shared core reads the canonical projection (#991).
+    val window = abemaPlaybackWindow(text, expectedUri.toString(), requireExpiry, wallMs) ?: return null
+    AbemaPlaybackAvailability(window.expiresAtMs, wallMs)
 }.getOrNull()

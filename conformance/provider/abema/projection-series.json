@@ -1,0 +1,745 @@
+{
+  "function": "abema_series_projection",
+  "description": "The metadata runtime's series page projection (Android decodeAbemaSeriesProjection, before the page's own checks).",
+  "cases": [
+    {
+      "name": "a first page",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"seasonId\":\"90-1_s1\",\"seasonName\":\"Season 1\",\"groups\":[{\"id\":\"90-1_eg1\",\"name\":\"Episodes\"}],\"groupId\":\"90-1_eg1\",\"viewingTypes\":[1,2],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"slot\",\"id\":\"slot-1\",\"channelId\":\"sumo\",\"title\":\"Day two\"}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": "90-1_s1",
+        "seasonName": "Season 1",
+        "groups": [
+          {
+            "id": "90-1_eg1",
+            "name": "Episodes"
+          }
+        ],
+        "groupId": "90-1_eg1",
+        "viewingTypes": [
+          1,
+          2
+        ],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "90-1_s1_p1",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": "sumo",
+            "id": "slot-1",
+            "title": "Day two",
+            "durationSeconds": null
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "the least page",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [],
+        "more": false
+      }
+    },
+    {
+      "name": "keys in another order and white space",
+      "input": {
+        "text": " { \"more\" : true ,\r\n \"items\":[], \"viewingTypes\" : [ 3 ] , \"seriesId\":\"90-1\" } "
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [
+          3
+        ],
+        "entries": [],
+        "more": true
+      }
+    },
+    {
+      "name": "escaped text",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"A \\u00e9 \\ud83d\\ude00\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "90-1_s1_p1",
+            "title": "A é 😀",
+            "durationSeconds": 3600
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "an escaped solidus",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"a\\/b\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "90-1_s1_p1",
+            "title": "a/b",
+            "durationSeconds": 3600
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "no seriesId",
+      "input": {
+        "text": "{\"viewingTypes\":[],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "no more",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[]}"
+      },
+      "expected": null
+    },
+    {
+      "name": "another field",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"x\":1}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a repeated key",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"more\":true}"
+      },
+      "expected": null
+    },
+    {
+      "name": "four viewing types",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[1,2,3,99],\"items\":[],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [
+          1,
+          2,
+          3,
+          99
+        ],
+        "entries": [],
+        "more": false
+      }
+    },
+    {
+      "name": "five viewing types",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[1,2,3,4,5],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "viewing type 0",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[0],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "viewing type 100",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[100],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a leading zero",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[01],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a fractional viewing type",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[1.0],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "16 groups",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"groups\":[{\"id\":\"90-1_eg0\",\"name\":\"g\"},{\"id\":\"90-1_eg1\",\"name\":\"g\"},{\"id\":\"90-1_eg2\",\"name\":\"g\"},{\"id\":\"90-1_eg3\",\"name\":\"g\"},{\"id\":\"90-1_eg4\",\"name\":\"g\"},{\"id\":\"90-1_eg5\",\"name\":\"g\"},{\"id\":\"90-1_eg6\",\"name\":\"g\"},{\"id\":\"90-1_eg7\",\"name\":\"g\"},{\"id\":\"90-1_eg8\",\"name\":\"g\"},{\"id\":\"90-1_eg9\",\"name\":\"g\"},{\"id\":\"90-1_eg10\",\"name\":\"g\"},{\"id\":\"90-1_eg11\",\"name\":\"g\"},{\"id\":\"90-1_eg12\",\"name\":\"g\"},{\"id\":\"90-1_eg13\",\"name\":\"g\"},{\"id\":\"90-1_eg14\",\"name\":\"g\"},{\"id\":\"90-1_eg15\",\"name\":\"g\"}]}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": [
+          {
+            "id": "90-1_eg0",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg1",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg2",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg3",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg4",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg5",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg6",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg7",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg8",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg9",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg10",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg11",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg12",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg13",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg14",
+            "name": "g"
+          },
+          {
+            "id": "90-1_eg15",
+            "name": "g"
+          }
+        ],
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [],
+        "more": false
+      }
+    },
+    {
+      "name": "17 groups",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"groups\":[{\"id\":\"90-1_eg0\",\"name\":\"g\"},{\"id\":\"90-1_eg1\",\"name\":\"g\"},{\"id\":\"90-1_eg2\",\"name\":\"g\"},{\"id\":\"90-1_eg3\",\"name\":\"g\"},{\"id\":\"90-1_eg4\",\"name\":\"g\"},{\"id\":\"90-1_eg5\",\"name\":\"g\"},{\"id\":\"90-1_eg6\",\"name\":\"g\"},{\"id\":\"90-1_eg7\",\"name\":\"g\"},{\"id\":\"90-1_eg8\",\"name\":\"g\"},{\"id\":\"90-1_eg9\",\"name\":\"g\"},{\"id\":\"90-1_eg10\",\"name\":\"g\"},{\"id\":\"90-1_eg11\",\"name\":\"g\"},{\"id\":\"90-1_eg12\",\"name\":\"g\"},{\"id\":\"90-1_eg13\",\"name\":\"g\"},{\"id\":\"90-1_eg14\",\"name\":\"g\"},{\"id\":\"90-1_eg15\",\"name\":\"g\"},{\"id\":\"90-1_eg16\",\"name\":\"g\"}]}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a group without a name",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"groups\":[{\"id\":\"90-1_eg1\"}]}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a group with another field",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"groups\":[{\"id\":\"90-1_eg1\",\"name\":\"g\",\"x\":\"y\"}]}"
+      },
+      "expected": null
+    },
+    {
+      "name": "20 items",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"e0\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e1\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e2\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e3\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e4\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e5\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e6\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e7\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e8\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e9\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e10\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e11\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e12\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e13\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e14\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e15\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e16\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e17\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e18\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e19\",\"title\":\"Day one\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "e0",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e1",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e2",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e3",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e4",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e5",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e6",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e7",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e8",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e9",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e10",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e11",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e12",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e13",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e14",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e15",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e16",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e17",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e18",
+            "title": "Day one",
+            "durationSeconds": 3600
+          },
+          {
+            "channelId": null,
+            "id": "e19",
+            "title": "Day one",
+            "durationSeconds": 3600
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "21 items",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"e0\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e1\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e2\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e3\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e4\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e5\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e6\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e7\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e8\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e9\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e10\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e11\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e12\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e13\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e14\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e15\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e16\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e17\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e18\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e19\",\"title\":\"Day one\",\"durationSeconds\":3600},{\"kind\":\"episode\",\"id\":\"e20\",\"title\":\"Day one\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an episode with a channel",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":3600,\"channelId\":\"sumo\"}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a slot without a channel",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"slot\",\"id\":\"slot-1\",\"title\":\"Day two\"}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "another kind",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"series\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a 128-character episode ID",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"title\":\"Day one\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "title": "Day one",
+            "durationSeconds": 3600
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "a 129-character episode ID",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"title\":\"Day one\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a 65-character slot ID",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"slot\",\"id\":\"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\"channelId\":\"sumo\",\"title\":\"Day two\"}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an ID starting with a hyphen",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"-e\",\"title\":\"Day one\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a duration of a week",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":604800}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "90-1_s1_p1",
+            "title": "Day one",
+            "durationSeconds": 604800
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "a duration over a week",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":604801}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a zero duration",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":0}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a null duration",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"Day one\",\"durationSeconds\":null}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty title",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a 160-unit title",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "90-1_s1_p1",
+            "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "durationSeconds": 3600
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "a 161-unit title",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "80 supplementary characters",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [
+          {
+            "channelId": null,
+            "id": "90-1_s1_p1",
+            "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+            "durationSeconds": 3600
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "a title with surrounding space",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\" t\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a title with an information separator",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"t\\u001f\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a title with a format character",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"t​t\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a title with a supplementary format character",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"t󠀁t\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a title with NEL inside",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"tt\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unpaired surrogate escape",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[{\"kind\":\"episode\",\"id\":\"90-1_s1_p1\",\"title\":\"t\\ud800t\",\"durationSeconds\":3600}],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "a raw control character",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"seasonName\":\"\u0001\"}"
+      },
+      "expected": null
+    },
+    {
+      "name": "an unknown escape",
+      "input": {
+        "text": "{\"seriesId\":\"90\\x\",\"viewingTypes\":[],\"items\":[],\"more\":false}"
+      },
+      "expected": null
+    },
+    {
+      "name": "text not checked here",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false,\"seasonName\":\" any \"}"
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": " any ",
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [],
+        "more": false
+      }
+    },
+    {
+      "name": "a capital boolean",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":False}"
+      },
+      "expected": null
+    },
+    {
+      "name": "trailing input",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false} x"
+      },
+      "expected": null
+    },
+    {
+      "name": "a form feed",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false}\f"
+      },
+      "expected": null
+    },
+    {
+      "name": "an array",
+      "input": {
+        "text": "[]"
+      },
+      "expected": null
+    },
+    {
+      "name": "32 KiB",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   "
+      },
+      "expected": {
+        "seriesId": "90-1",
+        "seasonId": null,
+        "seasonName": null,
+        "groups": null,
+        "groupId": null,
+        "viewingTypes": [],
+        "entries": [],
+        "more": false
+      }
+    },
+    {
+      "name": "32 KiB and a byte",
+      "input": {
+        "text": "{\"seriesId\":\"90-1\",\"viewingTypes\":[],\"items\":[],\"more\":false}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    "
+      },
+      "expected": null
+    }
+  ]
+}

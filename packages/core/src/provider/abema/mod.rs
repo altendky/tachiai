@@ -11,9 +11,11 @@
 
 mod account;
 mod manifest;
+mod projection;
 
 pub use account::*;
 pub use manifest::*;
+pub use projection::*;
 
 use crate::export;
 use crate::provider::strict::{self, Strict, StrictRefusal};

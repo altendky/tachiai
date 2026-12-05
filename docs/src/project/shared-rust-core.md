@@ -904,6 +904,8 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
+| ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
+| ABEMA source bindings | `abema_source_binding_uri`, `abema_slot_binding_mode`, `abema_slot_binding_uri`, `abema_playback_window` | `AbemaEpisodeSourceBinding.kt`, `AbemaChannelSourceBinding.kt`, `AbemaSlotSourceBinding.kt`, `AbemaPlaybackAvailability.kt` | not used |
 
 - **Helix pages.** Status 200 with a body of at most 128 KiB holding a JSON
   object whose `data` is an array of at most 100 objects. Only the listed
@@ -995,6 +997,28 @@ with their tests turned into vectors under `conformance/provider`:
   format characters, else inconclusive. The email is never returned. Hosts
   pass bearers and bodies in; only the expiry, device ID, user ID and
   registration come out, as plain values the hosts already keep.
+- **ABEMA runtime projections.** The app-owned JSON Android's isolated
+  metadata runtime returns over IPC, read in its exact shape: only space,
+  tab, CR and LF between tokens, escapes that pair their surrogates, each key
+  once. Search is strict JSON (`abema_json_check`) of at most 64 KiB: six
+  at most six modules, each `id`, `title`, an integer `total` and at most 8 rows (20 on
+  one module's page) of `kind`, `id` and `title`. A series page (32 KiB) and
+  a schedule (256 KiB, 501 slots) take keys in any order; their titles are
+  1 to 160 UTF-16 units, not surrounded by white space, without control or
+  format characters in any plane; episode IDs are `[A-Za-z0-9][A-Za-z0-9_-]`
+  up to 128 and slot and channel IDs up to 64; lengths are 1 second to a
+  week. A channel's schedule adds its `channelId` and each slot's `startAt`
+  and `endAt`, both `null` or both epoch seconds up to 99,999,999,999 that
+  differ by the slot's length. Replay lengths (8 KiB) are in key and request
+  order, with `unread` at most the request's size.
+- **ABEMA source bindings.** At most 4096 UTF-16 units without white space:
+  `{"episodeId"|"channelId":…,"uri":…}` naming the expected source, the
+  canonical `{"channelId":…,"slotId":…,"uri":…}` (optionally `,"chase":true`,
+  or `,"linear":true` where allowed) written without escapes, and a
+  playback window `{"uri":…,"expiresAtMs":…}` for the exact URI, its expiry
+  `null` (unless one is required) or after now and at most 2^53 − 1. URIs
+  come out as plain strings, never inside a record. Hosts keep the requests,
+  the ID checks, the URI policies and their catalog types' own checks.
 
 Adapters keep their requests, the status flow (refresh and retries) and the
 checks of a page against its request: an exact lookup's single row, a page's

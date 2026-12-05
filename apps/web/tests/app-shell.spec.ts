@@ -349,6 +349,26 @@ test('corrupt existing storage refuses adoption without replacing the record wit
   }))).toBe(true);
 });
 
+test('a numbered desktop build links the commit it was built from as its corresponding source', async ({ page }) => {
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  let index: object = { files: [], release: 1316, commit };
+  await page.route('**/licenses/desktop/index.json', route => route.fulfill({ json: index }));
+  const open = async () => {
+    await page.getByRole('button', { name: 'More options', exact: true }).click();
+    await page.locator('#app-menu [role="menuitem"]').last().click();
+    await expect(page.getByText('Source code: https://github.com/altendky/tachiai', { exact: true })).toBeVisible();
+  };
+  await open();
+  await expect(page.getByText(`Corresponding source for this build, including its native components: https://github.com/altendky/tachiai/tree/${commit}`, { exact: true })).toBeVisible();
+  // Without its commit, or without a release number, a build names none.
+  for (const other of [{ files: [], release: 1316 }, { files: [], commit }]) {
+    index = other;
+    await page.reload();
+    await open();
+    await expect(page.getByText(/^Corresponding source for this build/)).toHaveCount(0);
+  }
+});
+
 test('Open-source licenses lists the shipped notices and opens their full text', async ({ page }) => {
   await page.getByRole('button', { name: 'More options', exact: true }).click();
   const items = page.locator('#app-menu [role="menuitem"]');

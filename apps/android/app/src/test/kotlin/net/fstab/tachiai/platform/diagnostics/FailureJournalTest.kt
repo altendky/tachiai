@@ -22,6 +22,7 @@ import net.fstab.tachiai.provider.abema.AbemaChannelFailure
 import net.fstab.tachiai.provider.abema.account.AbemaAccountException
 import net.fstab.tachiai.provider.abema.account.AbemaAccountFailure
 import net.fstab.tachiai.provider.twitch.DeviceNetworkFailure
+import net.fstab.tachiai.provider.twitch.TwitchPlaybackForbiddenException
 import net.fstab.tachiai.provider.twitch.catalog.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -413,6 +414,7 @@ class FailureJournalTest {
             TwitchCatalogAuthException(TwitchCatalogAuthFailure.NETWORK) to FailureCategory.TWITCH_CATALOG_AUTH_NETWORK,
             TwitchHelixException(TwitchHelixFailure.INVALID_INPUT) to FailureCategory.TWITCH_HELIX_INVALID_INPUT,
             TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) to FailureCategory.TWITCH_HELIX_INVALID_RESPONSE,
+            TwitchPlaybackForbiddenException() to FailureCategory.TWITCH_PLAYBACK_FORBIDDEN,
             TwitchCatalogNetworkException(DeviceNetworkFailure.DNS) to FailureCategory.TWITCH_CATALOG_NETWORK_DNS,
             TwitchCatalogNetworkException(DeviceNetworkFailure.TIMEOUT) to FailureCategory.TWITCH_CATALOG_NETWORK_TIMEOUT,
             TwitchCatalogNetworkException(DeviceNetworkFailure.TLS) to FailureCategory.TWITCH_CATALOG_NETWORK_TLS,

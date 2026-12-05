@@ -24,9 +24,6 @@ const text = (value: unknown, maximum = 160): value is string => typeof value ==
 // (surrogate pairs are checked as units, so a supplementary Cf passes).
 const cursorText = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 2048 &&
   !/[\p{Cc}\p{Cf}]/u.test(value.replace(/[\uD800-\uDFFF]/g, ''));
-const record = (value: unknown): Record<string, unknown> => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw refused(); return value as Record<string, unknown>;
-};
 
 // Helix answers are read by the shared core (#991), as on Android
 // (TwitchCatalogMetadata.kt): which fields are read and how, the page and
@@ -34,7 +31,8 @@ const record = (value: unknown): Record<string, unknown> => {
 // and keeps Android's checks of a page against what was asked.
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type TwitchHelixCore = Pick<Core, 'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
-  'twitchHelixStreams' | 'twitchHelixUsers' | 'twitchHelixVideos'>;
+  'twitchHelixStreams' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchPlaybackAccessAnswer' | 'twitchPlaybackAccessRequest' |
+  'revealTwitchPlaybackUri'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
   const loading = loadingCore ??= (async () => {
@@ -63,10 +61,9 @@ async function twitchAppText(response: Response, status: (code: number) => boole
     return new TextDecoder('utf-8', { fatal: true }).decode(data);
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
-// A successful JSON object of at most 128 KiB (GQL playback access).
-export async function twitchAppJson(response: Response): Promise<Record<string, unknown>> {
-  const body = await twitchAppText(response, () => response.ok, 131072);
-  try { return record(JSON.parse(body)); } catch { throw refused(); }
+// A 200 answer's text of at most 128 KiB (GQL playback access), as Android reads it.
+export async function twitchAppAnswer(response: Response): Promise<string> {
+  return twitchAppText(response, code => code === 200, 131072);
 }
 
 const videoEntry = (video: TwitchHelixVideo): Entry => ({ resource: { kind: 'video', identity: video.id, intent: 'VIDEO' }, title: video.title,

@@ -1,16 +1,23 @@
 import type { AppResource } from './app-config';
-import { TwitchAppCatalog, TwitchLiveUnavailable, twitchAppJson, type TwitchAccountRequests } from './twitch-app-catalog';
+import { loadTwitchHelixCore, TwitchAppCatalog, TwitchLiveUnavailable, twitchAppAnswer, type TwitchAccountRequests } from './twitch-app-catalog';
 import { twitchAppAccountFailureReason } from './twitch-app-account';
 import type { FeedFailureReason } from './feed-failure';
 import { twitchAccountFeedReason, twitchCatalogFeedReason } from './twitch-feed-failure';
 import { httpStatus, PlaybackFailureError, type PlaybackFailure, type PlaybackFailureStage } from './playback-failure';
-import { livePermission } from './twitch-proof';
+import type { TwitchLivePermission, TwitchLiveReason } from './twitch-proof';
+import type { TwitchLivePermission as CorePermission } from '../../../build/core/web/tachiai_core_web.js';
 
 // Source requests in order: identity, live stream, playback access (GQL),
 // then the identity confirmation. Reported before each request is queued.
 export type TwitchSourcePhase = 'identity' | 'stream' | 'gql' | 'confirm';
 const STAGES: Record<TwitchSourcePhase, PlaybackFailureStage> = { identity: 'identity', stream: 'stream', gql: 'gql', confirm: 'identity' };
 const unavailable = (failure: PlaybackFailure) => new PlaybackFailureError('Twitch resource unavailable.', failure);
+const LIVE_STATUS = { notForbidden: 'not-forbidden', forbidden: 'forbidden', unavailable: 'unavailable' } as const;
+const LIVE_REASON: Record<CorePermission['reason'], TwitchLiveReason> = { noRestriction: 'NONE', unauthorized: 'UNAUTHORIZED',
+  unauthorizedEntitlements: 'UNAUTHORIZED_ENTITLEMENTS', geoblocked: 'GEOBLOCKED',
+  channelRestrictedBannedUser: 'CHANNEL_RESTRICTED_BANNED_USER', absent: 'absent', other: 'other' };
+const livePermission = (permission: CorePermission): TwitchLivePermission =>
+  ({ status: LIVE_STATUS[permission.status], reason: LIVE_REASON[permission.reason] });
 
 // Trusted browser adapter: signed sources never enter public setup or UI state.
 export async function prepareTwitchAppSource(account: TwitchAccountRequests, resource: AppResource, signal: AbortSignal,
@@ -39,28 +46,26 @@ export async function prepareTwitchAppSource(account: TwitchAccountRequests, res
   try {
     const catalog = new TwitchAppCatalog(observed), live = resource.intent === 'CHANNEL';
     const user = live ? await catalog.liveIdentity(resource, signal) : undefined;
-    if (!live && (resource.intent !== 'VIDEO' || resource.kind !== 'video' || !/^[1-9][0-9]{0,31}$/.test(resource.identity))) throw Error('Twitch resource unavailable.');
-    const identity = user?.login ?? resource.identity;
-    const operationName = live ? 'StreamPlaybackAccessToken' : 'VideoPlaybackAccessToken';
-    const field = live ? 'streamPlaybackAccessToken' : 'videoPlaybackAccessToken', variable = live ? 'login' : 'id';
-    const query = `query ${operationName}($${variable}: ${live ? 'String' : 'ID'}!, $platform: String!, $playerType: String!) { ${field}(${live ? 'channelName' : 'id'}: $${variable}, params: { platform: $platform, playerBackend: "mediaplayer", playerType: $playerType }) { signature value${live ? ' authorization { isForbidden forbiddenReasonCode }' : ''} } }`;
-    const body = await twitchAppJson(await observed.request('https://gql.twitch.tv/gql', { method: 'POST', signal,
-      body: JSON.stringify({ operationName, variables: { [variable]: identity, platform: 'web', playerType: 'site' }, query }) }));
-    const access = (body.data as Record<string, any> | undefined)?.[field];
+    if (!live && (resource.intent !== 'VIDEO' || resource.kind !== 'video')) throw Error('Twitch resource unavailable.');
+    // The core's request, answer and usher URI (#991).
+    const core = await loadTwitchHelixCore(), kind = live ? 'live' : 'replay', identity = user?.login ?? resource.identity;
+    const request = core.twitchPlaybackAccessRequest(kind, identity);
+    if (!request) throw Error('Twitch resource unavailable.');
+    const body = await twitchAppAnswer(await observed.request(request.url, { method: 'POST', signal, body: request.body }));
     if (signal.aborted) throw Error('Twitch resource unavailable.');
-    const gqlErrors = body.error != null || body.message != null || body.errors != null && (!Array.isArray(body.errors) || body.errors.length > 0);
-    if (gqlErrors || !access || typeof access !== 'object' || Array.isArray(access) || typeof access.signature !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(access.signature) ||
-        typeof access.value !== 'string' || access.value.length < 1 || access.value.length > 12000 || /[\x00-\x1f]/.test(access.value)) throw unavailable({ ...step(), gqlErrors });
-    if (live && (access.authorization?.isForbidden !== false || ![undefined, null, 'NONE'].includes(access.authorization?.forbiddenReasonCode)))
-      throw unavailable({ ...step(), stage: 'permission', gqlErrors: false, livePermission: livePermission(access.authorization) });
+    const answer = core.twitchPlaybackAccessAnswer(kind, body);
+    if (answer.outcome === 'malformed') throw unavailable(step());
+    if (answer.outcome === 'unusable') throw unavailable({ ...step(), gqlErrors: answer.gqlErrors });
+    if (answer.outcome === 'forbidden')
+      throw unavailable({ ...step(), stage: 'permission', gqlErrors: false, ...(answer.permission ? { livePermission: livePermission(answer.permission) } : {}) });
     if (user) {
       const confirmed = await catalog.user('login', user.login, signal);
       if (confirmed.id !== user.id || confirmed.login !== user.login) throw Error('Twitch resource unavailable.');
     }
     if (signal.aborted) throw Error('Twitch resource unavailable.');
-    const uri = new URL(`https://usher.ttvnw.net${live ? `/api/v2/channel/hls/${identity}.m3u8` : `/vod/v2/${identity}.m3u8`}`);
-    for (const [key, value] of Object.entries({ sig: access.signature, token: access.value, platform: 'web', allow_source: 'true', allow_audio_only: 'true', player_backend: 'mediaplayer' })) uri.searchParams.set(key, value);
-    return uri.href;
+    const uri = core.revealTwitchPlaybackUri(kind, identity, body);
+    if (!uri) throw Error('Twitch resource unavailable.');
+    return uri;
   } catch (error) {
     if (error instanceof PlaybackFailureError) throw error;
     if (signal.aborted) throw unavailable({ stage: 'cancelled', phase: phase ?? 'source', reason: 'stopped' });

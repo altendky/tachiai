@@ -172,7 +172,7 @@ class PrototypeTwitchSessionDeviceTest {
                             """{"client_id":"$SMART_TV_TWITCH_CLIENT_ID","user_id":"fixture-user","expires_in":3600,"scopes":[]}""")
                             .also { validation.add(it) }
                         url.toExternalForm() == "https://gql.twitch.tv/gql" -> Connection(url,
-                            """{"data":{"${if (replay) "videoPlaybackAccessToken" else "streamPlaybackAccessToken"}":{"signature":"fixture_sig","value":"fixture-value"}}}""")
+                            """{"data":{"${if (replay) "videoPlaybackAccessToken" else "streamPlaybackAccessToken"}":{"signature":"fixture_sig","value":"fixture-value","authorization":{"isForbidden":false,"forbiddenReasonCode":"NONE"}}}}""")
                             .also { access.add(it) }
                         url.host == "usher.ttvnw.net" -> Connection(url, "", hold = true).also { media.add(it) }
                         else -> throw IOException("Unexpected fixture route")

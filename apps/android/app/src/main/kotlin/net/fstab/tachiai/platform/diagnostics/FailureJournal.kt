@@ -25,6 +25,7 @@ import net.fstab.tachiai.platform.network.ProviderTransportFailure
 import net.fstab.tachiai.provider.abema.AbemaChannelException
 import net.fstab.tachiai.provider.abema.AbemaChannelFailure
 import net.fstab.tachiai.provider.twitch.DeviceNetworkFailure
+import net.fstab.tachiai.provider.twitch.TwitchPlaybackForbiddenException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthException
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogAuthFailure
 import net.fstab.tachiai.provider.twitch.catalog.TwitchCatalogNetworkException
@@ -100,6 +101,8 @@ internal enum class FailureCategory {
     STARTUP_ENTITLEMENT, STARTUP_DRM, STARTUP_TLS, STARTUP_REGION, STARTUP_HTTP, STARTUP_RATE_LIMITED,
     STARTUP_MALFORMED, STARTUP_UNKNOWN, STARTUP_CANCELLED, STARTUP_DEADLINE, STARTUP_REVOKED,
     STARTUP_CLEANUP_UNCONFIRMED,
+    // Twitch refused live playback for this account (the web's "permission" stage).
+    TWITCH_PLAYBACK_FORBIDDEN,
 }
 
 // An allowlist translates stack metadata into our own fixed vocabulary. There
@@ -280,6 +283,7 @@ internal data class SafeFailure(
                 value is TwitchCatalogNetworkException -> providerCategory(value.category)
                 value is TwitchHelixNetworkException -> providerCategory(value.category)
                 value is TwitchCatalogStoreException -> providerCategory(value.failure)
+                value is TwitchPlaybackForbiddenException -> FailureCategory.TWITCH_PLAYBACK_FORBIDDEN
                 value is NativeMediaRequestException -> value.transportEvidence
                     ?.takeIf { it.exceptionKind == ProviderTransportExceptionKind.ROUTE_REFUSED }
                     ?.let(::transportCategory) ?: mediaCategory(value.failure)

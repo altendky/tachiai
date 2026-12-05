@@ -446,7 +446,7 @@ class ConfiguredTwitchPlaybackAcceptanceDeviceTest {
                 }
             }
             val binding = newBinding()
-            val accessBody = if (mode == Mode.REPLAY) twitchAccessProbeBody(TwitchAccessCase.REPLAY, feed.resource.identity) else null
+            val accessBody = if (mode == Mode.REPLAY) twitchPlaybackAccess(TwitchAccessCase.REPLAY, feed.resource.identity).body.toByteArray() else null
             fun open(url: URL): HttpsURLConnection {
                 admit(current() && CookieHandler.getDefault() == null, Failure.ADMISSION)
                 val access = url.toExternalForm() == "https://gql.twitch.tv/gql"

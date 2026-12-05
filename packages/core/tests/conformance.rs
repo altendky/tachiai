@@ -333,6 +333,10 @@ functions! {
     twitch_helix_streams(status, body) -> Result;
     twitch_helix_users(status, body) -> Result;
     twitch_helix_videos(status, body) -> Result;
+    twitch_playback_access_answer(kind, body);
+    twitch_playback_access_request(kind, resource);
+    twitch_playback_resource_valid(kind, resource);
+    reveal_twitch_playback_uri(kind, resource, body);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);

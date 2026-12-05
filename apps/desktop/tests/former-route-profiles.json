@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "id": "fdf50cdf-dcd8-42e3-8d61-bbe442b7554d",
+      "name": "Japan proxy",
+      "kind": "socks5",
+      "configuration": "socks5://OWNED_USER:OWNED_PASSWORD@proxy.example.test:1080"
+    },
+    {
+      "id": "6453b020-5824-4d4b-8227-be1484151c15",
+      "name": "Office HTTP",
+      "kind": "http-connect",
+      "configuration": "http://127.0.0.1:9"
+    },
+    {
+      "id": "369e97cc-91d5-4555-80b7-8a03f8ba26a3",
+      "name": "Tunnel",
+      "kind": "wireguard",
+      "configuration": "[Interface]\nPrivateKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\nAddress = 10.0.0.2/32\nDNS = 10.0.0.1\n\n[Peer]\nPublicKey = BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.1:51820"
+    }
+  ]
+}

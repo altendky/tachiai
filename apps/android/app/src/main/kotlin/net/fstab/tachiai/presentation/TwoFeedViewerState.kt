@@ -1,7 +1,14 @@
 package net.fstab.tachiai.presentation
 
-import kotlin.math.min
-import kotlin.math.roundToInt
+import net.fstab.tachiai.core.FloatingFeedSize as CoreFloatingFeedSize
+import net.fstab.tachiai.core.TwoFeedBoundsInput
+import net.fstab.tachiai.core.ViewerMix
+import net.fstab.tachiai.core.ViewerMixGains
+import net.fstab.tachiai.core.ViewerRect as CoreViewerRect
+import net.fstab.tachiai.core.twoFeedBounds as coreTwoFeedBounds
+import net.fstab.tachiai.core.viewerMixGains
+import net.fstab.tachiai.core.viewerMixNudge
+import net.fstab.tachiai.core.viewerMixValid
 
 internal enum class ViewerTimingStep(val milliseconds: Long, val label: String) {
     TENTH_SECOND(100, "0.1 s"),
@@ -12,25 +19,30 @@ internal enum class ViewerTimingStep(val milliseconds: Long, val label: String) 
 }
 
 // Presentation gains only; no provider/player knowledge or Android media volume.
-// Provisional centre-unity profile: retain one feed, attenuate the other.
+// The shared core's mix (#991): a pair's provisional centre-unity profile
+// retains one feed and attenuates the other; a single feed plays at the
+// overall volume.
 internal data class TwoFeedMix(
     val overall: Int = 50,
     val balance: Int = 50,
     val muteA: Boolean = false,
     val muteB: Boolean = false,
 ) {
-    init { require(overall in 0..100 && balance in 0..100) }
-    val gainA: Float get() = if (muteA) 0f else overall / 100f * min(1f, (100 - balance) / 50f)
-    val gainB: Float get() = if (muteB) 0f else overall / 100f * min(1f, balance / 50f)
-    fun nudge(delta: Int) = copy(balance = (balance.toLong() + delta).coerceIn(0, 100).toInt())
+    init { require(viewerMixValid(core())) }
+    val gainA: Float get() = gains(true).a.toFloat()
+    val gainB: Float get() = gains(true).b.toFloat()
+    fun gains(paired: Boolean): ViewerMixGains = viewerMixGains(core(), paired)
+    fun nudge(delta: Int) = viewerMixNudge(core(), delta.toLong()).let { copy(balance = it.balance) }
+    private fun core() = ViewerMix(overall, balance, muteA, muteB)
 }
 
 internal data class ViewerRect(val left: Int, val top: Int, val width: Int, val height: Int)
 internal data class TwoFeedBounds(val a: ViewerRect, val b: ViewerRect)
-internal enum class FloatingFeedSize(val title: String, val widthFraction: Float) {
-    SMALL("Small", 0.24f),
-    MEDIUM("Medium", 0.32f),
-    LARGE("Large", 0.44f),
+// The floating feed's size presets; the shared core holds their widths.
+internal enum class FloatingFeedSize(val title: String, val core: CoreFloatingFeedSize) {
+    SMALL("Small", CoreFloatingFeedSize.SMALL),
+    MEDIUM("Medium", CoreFloatingFeedSize.MEDIUM),
+    LARGE("Large", CoreFloatingFeedSize.LARGE),
 }
 internal data class FloatingPosition(val x: Float = 1f, val y: Float = 0f) {
     init { require(x.isFinite() && y.isFinite()) }
@@ -57,26 +69,12 @@ internal fun twoFeedBounds(
     floatingTop: Int = 0,
 ): TwoFeedBounds {
     require(width >= 0 && height >= 0)
-    fun ratio(value: Float) = value.takeIf { it.isFinite() && it > 0 } ?: (16f / 9f)
-    val ra = ratio(aspectA); val rb = ratio(aspectB)
-    if (!landscape) {
-        val scale = min(1f, if (width > 0) height / (width / ra + width / rb) else 1f)
-        val ha = (width / ra * scale).roundToInt().coerceIn(0, height)
-        val hb = (width / rb * scale).roundToInt().coerceIn(0, height - ha)
-        // Portrait feed order remains stable; primary is landscape-only state.
-        return TwoFeedBounds(ViewerRect(0, 0, width, ha), ViewerRect(0, ha, width, hb))
-    }
-    val bottom = floatingBottom.coerceIn(0, height)
-    val right = floatingRight.coerceIn(0, width)
-    // Visible overlay bars and panels bound the floating feed's range (#656).
-    val top = floatingTop.coerceIn(0, bottom)
-    val range = bottom - top
-    val secondaryRatio = if (primaryA) rb else ra
-    val sw = min(right * floatingSize.widthFraction, range * secondaryRatio * 0.65f).roundToInt().coerceIn(0, right)
-    val sh = (sw / secondaryRatio).roundToInt().coerceIn(0, range)
-    val position = floating.clamped()
-    val secondary = ViewerRect(((right - sw) * position.x).roundToInt(),
-        top + ((range - sh) * position.y).roundToInt(), sw, sh)
-    val primary = ViewerRect(0, 0, width, height)
-    return if (primaryA) TwoFeedBounds(primary, secondary) else TwoFeedBounds(secondary, primary)
+    // The shared core's placement (#991), in single precision as before.
+    val bounds = coreTwoFeedBounds(TwoFeedBoundsInput(width, height, landscape, primaryA, aspectA.toDouble(),
+        aspectB.toDouble(), floating.x.toDouble(), floating.y.toDouble(), floatingTop, floatingRight, floatingBottom,
+        floatingSize.core))
+    return TwoFeedBounds(bounds.a.toViewer(), bounds.b.toViewer())
 }
+
+internal fun CoreViewerRect.toViewer() = ViewerRect(left, top, width, height)
+internal fun ViewerRect.toCore() = CoreViewerRect(left, top, width, height)

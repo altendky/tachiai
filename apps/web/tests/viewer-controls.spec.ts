@@ -239,7 +239,7 @@ test('status text and notices follow Android\'s words and rules', () => {
   expect(timingStatus('ad-blocked', 100)).toBe('Relative shift: AD_BLOCKED; no full step selected.');
   expect(statusDetails('Paused.', 'Requested A relative to B: 0.0 s (not measured).', [['A', 'Tokyo 2'], ['B', undefined]], []))
     .toBe('Paused.\nRequested A relative to B: 0.0 s (not measured).\nA route: Tokyo 2');
-  const notices = new ViewerStatusNotices();
+  const notices = new ViewerStatusNotices(core);
   // The opening state is not a change.
   expect(notices.observe('Play requested; no synchronization lock.', [['A', false], ['B', true]], 0)).toBeUndefined();
   expect(notices.observe('Paused.', [['A', true], ['B', true]], 10)).toBe('A ready\nPaused.');

@@ -399,7 +399,7 @@ class ControlledMirroringDeviceTest {
                     { controller?.catchUp(it) }, { controller?.pause() }, { returnToPicker("STOP") },
                     { landscape -> activity.requestedOrientation = if (landscape)
                         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT },
-                    setupLabel = "Pause controlled media", statusOverride = { controller?.status },
+                    setupLabel = "Pause controlled media", statusOverride = { controller?.statusMessage },
                     members = { NativeMixedSide.entries.map { controller?.member(it) } },
                     volumeRequest = { side, value -> controller?.setVolume(side, value) == true },
                     feedMessage = { side -> if (side in localFailures) "Controlled local slot stopped for retry." else null },

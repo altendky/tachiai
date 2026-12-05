@@ -1,5 +1,7 @@
 package net.fstab.tachiai.platform.media
 
+import net.fstab.tachiai.core.AlignmentTarget
+import net.fstab.tachiai.core.MarkedAlignmentPlan
 import net.fstab.tachiai.core.markedAlignmentPlan
 
 // An observed completed timing transaction, separate from requested history.
@@ -23,3 +25,7 @@ internal fun nativeMarkedAlignmentPlan(a: NativeTimingSnapshot?, b: NativeTiming
         NativeAlignmentTarget(it.side.native(), it.movementMs, it.targetMs, it.targetClockMs, it.liveClock)
     }, plan.availableMagnitudeMs, plan.delayLimited)
 }
+
+internal fun NativeAlignmentPlan.core() = MarkedAlignmentPlan(outcome.core(), targets.map {
+    AlignmentTarget(it.side.core(), it.movementMs, it.targetMs, it.targetClockMs, it.liveClock)
+}, availableMagnitudeMs, delayLimited)

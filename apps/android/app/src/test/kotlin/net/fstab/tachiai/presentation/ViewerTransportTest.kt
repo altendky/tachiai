@@ -1,6 +1,8 @@
 package net.fstab.tachiai.presentation
 
 import android.view.KeyEvent
+import net.fstab.tachiai.core.FeedSide
+import net.fstab.tachiai.core.SkipHoldRefusal
 import net.fstab.tachiai.platform.media.NativeMixedSide
 import net.fstab.tachiai.platform.media.NativePairSkipPlan
 import net.fstab.tachiai.platform.media.NativeSeekOutcome
@@ -149,7 +151,7 @@ class ViewerTransportTest {
         // A pair's refusal after holding both feeds carries its own reason.
         assertEquals("B changed while holding both feeds; neither feed moved.", viewerSkipRefusal(
             NativePairSkipPlan(NativeSeekOutcome.UNAVAILABLE, blockedBy = NativeMixedSide.B,
-                reason = "B changed while holding both feeds"), true, true, live = true))
+                reason = SkipHoldRefusal.Changed(FeedSide.B)), true, true, live = true))
     }
 
     @Test fun liveSaysWhetherAPairKeptItsOffsetAfterBringingAFeedBack() {

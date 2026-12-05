@@ -10,11 +10,11 @@ import type { PairBootstrap } from './pair-bootstrap';
 import { pairOffsetView } from './pair-offset';
 import { feedPane, type FeedPaneRoute } from './feed-pane';
 import { MARK_HOLDING, PLAY_REQUESTED, STATUS_NOTE, TIMING_HOLDING, ViewerStatusNotices,
-  adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, timingStatus } from './viewer-status';
+  adjustmentText, markStatus, pauseStatus, playStatus, qualityDetails, statusDetails, statusText, timingStatus } from './viewer-status';
 import { mediaKey, moved, remoteKey } from './viewer-transport';
 import { renderText } from './core-text';
 import type { PairMove, TransportTarget } from './pair';
-import type { QualityMessage, ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
+import type { QualityMessage, SkipHoldRefusal, ViewerStatus, ViewerTapState } from '../../../build/core/web/tachiai_core_web.js';
 import './pair-style.css';
 
 
@@ -106,7 +106,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   // Bar heights while the overlay is hidden, where it would appear.
   let barHeights = { top: 0, bottom: 0 };
   // The pair's status in Android's words, for Status and its notices.
-  let playbackStatus = PLAY_REQUESTED;
+  let playbackStatus: ViewerStatus = PLAY_REQUESTED;
   const notices = new ViewerStatusNotices(core);
   let noticeTimer: number | undefined, fadeTimer: number | undefined;
   // Keyboard focus (#617, #656): the last focused bar control to restore on a
@@ -174,7 +174,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
       fadeTimer = window.setTimeout(() => { notice.textContent = ''; delete notice.dataset.state; }, notices.timing.fadeMs);
     }, notices.timing.shownMs);
   };
-  const setStatus = (value: string | undefined) => { if (value === undefined || disposed) return; playbackStatus = value; render(); };
+  const setStatus = (value: ViewerStatus | undefined) => { if (value === undefined || disposed) return; playbackStatus = value; render(); };
 
   const layout = () => {
     if (!pair) return;
@@ -385,7 +385,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
         element<HTMLButtonElement>(`${field}-reset`).disabled = !enabled;
       }
     }
-    const adjustment = adjustmentText(pair.paired && SIDES.every(side => state.feeds[side] !== undefined),
+    const adjustment = adjustmentText(core, pair.paired && SIDES.every(side => state.feeds[side] !== undefined),
       state.adjustmentValid, state.requestedAdjustmentMs);
     element('adjustment').textContent = adjustment;
     element('adjustment').setAttribute('aria-label', `${labels.A} relative to ${labels.B}: ${adjustment}`);
@@ -393,14 +393,15 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     // Status (#732): the play status, the requested adjustment, each selected
     // feed's route and its quality, as plain text.
     const selectedSides = SIDES.filter(side => state.selected[side] !== undefined);
-    element('observations').textContent = statusDetails(playbackStatus, adjustment,
+    const status = statusText(core, playbackStatus);
+    element('observations').textContent = statusDetails(status, adjustment,
       selectedSides.map(side => [side, bootstrap.routeName?.(state.selected[side]!)] as const),
       selectedSides.map(side => [side, state.feeds[side] && qualityDetails(core, state.feeds[side]!)] as const));
     // A status change or a feed becoming unavailable or ready shows briefly.
     if (viewing) {
       // Resumed positions and moves refused after they were sought.
       for (const message of pair.takeAnnouncements()) showNotice(notices.hold(message, performance.now()));
-      const notice = notices.observe(playbackStatus, feedsAvailable, performance.now());
+      const notice = notices.observe(status, feedsAvailable, performance.now());
       if (notice !== undefined) showNotice(notice);
     }
     element('pair-result').textContent = state.qualityStore === 'loading' ? 'Reading saved quality defaults…' :
@@ -483,18 +484,18 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   };
   const back = () => { stopRepeat(); navigation?.back(); };
   // The viewer's own transport and timing commands report in Android's words.
-  const play = async () => { const result = await pair.play(); setStatus(playStatus(result)); return result; };
-  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(result)); return result; };
+  const play = async () => { const result = await pair.play(); setStatus(playStatus(result, pair.paired)); return result; };
+  const pause = () => { const result = pair.pause(); setStatus(pauseStatus(result, pair.paired)); return result; };
   const timing = (result: Promise<CommandResult>, stepMs: number) => {
     // A step that dispatched holds both until its target settles.
     if (pair.observe().busy) setStatus(TIMING_HOLDING);
-    void result.then(value => setStatus(timingStatus(value, stepMs, pair.lastTiming)));
+    void result.then(value => setStatus(timingStatus(core, value, stepMs, pair.lastTiming)));
   };
   // Mark: a second mark that requested an alignment reports it as Android's.
   const markEvent = (side: Side) => {
     const result = pair.mark(side);
     if (pair.observe().busy) setStatus(MARK_HOLDING);
-    void result.then(value => { const attempt = pair.lastTiming; if (attempt?.kind === 'align') setStatus(markStatus(value, attempt)); });
+    void result.then(value => { const attempt = pair.lastTiming; if (attempt?.kind === 'align') setStatus(markStatus(core, value, attempt)); });
   };
 
   for (const side of SIDES) for (const kind of ['video', 'audio'] as const) {
@@ -588,8 +589,10 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
   const flashPosition = (deltaMs: number, positionMs: number, target: TransportTarget) =>
     showNotice(`${renderText(core.skipAmountText(core.skipAmount(deltaMs)))} · ${positionText(positionMs, target)}`);
   // Why a move moved nothing; a pair that refused after holding names its reason.
+  const unmoved = (reason: SkipHoldRefusal) =>
+    statusText(core, { kind: 'skipUnmoved', reason, canceledBuild: false, resumed: true });
   const refusal = (result: PairMove, forward: boolean, live = false): string | undefined => {
-    if (!moved(result.plan) && result.reason) return `${result.reason}; neither feed moved.`;
+    if (!moved(result.plan) && result.reason) return unmoved(result.reason);
     const value = core.skipRefusal(result.plan, forward, pair.paired, live);
     return value ? renderText(core.skipRefusalText(value)) : undefined;
   };
@@ -649,7 +652,7 @@ export async function mountSharedViewer(bootstrap: SharedViewerOptions): Promise
     const shownSide = state.transport?.side === 'B' ? 'b' : 'a';
     const result = pair.startOver(), targetSide = target.side === 'A' ? 'a' : 'b';
     if (moved(result.plan)) skipDispatched(result.plan.targets.find(value => value.side === shownSide)?.targetMs);
-    const text = !moved(result.plan) && result.reason ? `${result.reason}; neither feed moved.` : (() => {
+    const text = !moved(result.plan) && result.reason ? unmoved(result.reason) : (() => {
       const notice = core.startOverNotice(result.plan, result.plan.targets.find(value => value.side === targetSide)?.targetMs ?? null,
         target.durationMs, pair.paired);
       return notice ? renderText(core.startOverNoticeText(notice)) : undefined;

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.abema
 
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.storage.EnvelopeSecretStore
@@ -30,7 +31,7 @@ class AbemaCatalogOwnerReadsTest {
         fun decrypts() = instanceSecrets.decrypts.get() + profileSecrets.decrypts.get()
     }
     private companion object {
-        fun defaults() = legacyProviderSetups(defaultSourceSetups())
+        fun defaults() = LegacySetups.ABSENT
         fun profile(secret: String) = parseConnectionProfile("http://user:$secret@proxy.example.test:3128".toByteArray())
         fun choice(id: String) = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, id, "Japan")
         // One channel-list fetch with the settings screen open: about 29 fixed

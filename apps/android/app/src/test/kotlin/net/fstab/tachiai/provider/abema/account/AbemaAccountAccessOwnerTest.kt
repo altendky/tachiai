@@ -6,6 +6,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.ProviderInstanceStore
 import net.fstab.tachiai.platform.network.ConnectionProfileStore
 import net.fstab.tachiai.platform.network.ProviderRouteAdmission
@@ -683,6 +684,6 @@ class AbemaAccountAccessOwnerTest {
     }
 }
 
-private fun routeDefaults() = legacyProviderSetups(defaultSourceSetups())
+private fun routeDefaults() = LegacySetups.ABSENT
 private fun routeProfile(secret: String) = parseConnectionProfile("http://user:$secret@proxy.example.test:3128".toByteArray())
 private fun routeChoice(id: String, name: String) = SourceRouteChoice(SourceRouteMode.SAVED_CONNECTION, id, name)

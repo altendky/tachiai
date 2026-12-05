@@ -1360,7 +1360,7 @@ jobs:
           RESULTS: ${{ runner.temp }}/apple-device-tests-${{ matrix.device }}.xcresult
         run: |
           xcodebuild test -project Tachiai.xcodeproj -scheme "$SCHEME" \
-            -destination "id=$SIMULATOR_UDID" -resultBundlePath "$RESULTS" \
+            -destination "id=$SIMULATOR_UDID,arch=arm64" -resultBundlePath "$RESULTS" \
             CODE_SIGNING_ALLOWED=NO
 
       # Compiles and links for hardware; unsigned, so not installable.

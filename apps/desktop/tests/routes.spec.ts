@@ -301,7 +301,7 @@ test.describe('desktop routes', () => {
     }
   });
 
-  test('Twitch grants are kept encrypted in main, and former IndexedDB records move there once', async () => {
+  test('Twitch grants are kept encrypted in main as the model\'s documents, and former IndexedDB records move there once', async () => {
     const LEGACY = 'tachiai-twitch-accounts', moved = '11111111-2222-4333-8444-555555555555', broken = '66666666-7777-4888-8999-aaaaaaaaaaaa';
     const saved = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff', revision = '01234567-89ab-4cde-8f01-23456789abcd';
     const grant = (access: string) => ({ clientId: 'ue6666qo983tsx6so1t0vnawi233wa', userId: '12345', login: 'owned_account', scopes: ['user:read:follows'],
@@ -323,7 +323,8 @@ test.describe('desktop routes', () => {
       };
     }), { name: LEGACY, records });
     const legacyRecord = { schema: 1, instanceId: moved, revision, grant: { ...grant('PRIVATE_LEGACY_ACCESS'), retentionUntilMs: 1800600000000 } };
-    const onDisk = async (id: string) => (await readFile(join(userData, 'twitch-accounts', `${id}.bin`))).toString('latin1');
+    const onDisk = async (id: string) => (await readFile(join(userData, 'model-twitch-grants', `${id}.bin`))).toString('latin1');
+    const stored = { ok: true, value: { revision: expect.stringMatching(/^[0-9a-f-]{36}$/), document: expect.any(String) } };
     for (const step of ['save', 'migrate'] as const) {
       const app = await launch(userData);
       try {
@@ -333,28 +334,32 @@ test.describe('desktop routes', () => {
             .toEqual(['clear', 'migrate', 'read', 'replace', 'subscribe']);
           // The app's accounts use main's store: the browser database is never opened.
           expect(await databases(page)).not.toContain(LEGACY);
-          const created = await twitch(page, 'replace', saved, null, grant('PRIVATE_SAVED_ACCESS')) as any;
-          expect(created).toEqual({ ok: true, value: { schema: 1, instanceId: saved, revision: expect.stringMatching(/^[0-9a-f-]{36}$/), grant: grant('PRIVATE_SAVED_ACCESS') } });
-          expect(await twitch(page, 'replace', saved, null, grant('PRIVATE_OTHER_ACCESS'))).toEqual({ ok: true, value: null });
-          expect(await twitch(page, 'replace', '../route-profiles', null, grant('PRIVATE_OTHER_ACCESS'))).toBe('refused');
-          expect(await twitch(page, 'replace', saved, created.value.revision, { ...grant('PRIVATE_OTHER_ACCESS'), clientId: 'other' })).toBe('refused');
+          // Main migrates a former record with the shared model (#991).
+          expect(await twitch(page, 'migrate', saved, { ...legacyRecord, instanceId: saved, grant: grant('PRIVATE_SAVED_ACCESS') })).toEqual({ ok: true, value: 'saved' });
+          const read = await twitch(page, 'read', saved) as any;
+          expect(read).toEqual(stored); expect(read.value.document).toContain('PRIVATE_SAVED_ACCESS');
+          expect(await twitch(page, 'replace', saved, null, read.value.document)).toEqual({ ok: true, value: null });
+          expect(await twitch(page, 'replace', '../route-profiles', null, read.value.document)).toBe('refused');
+          expect(await twitch(page, 'replace', saved, read.value.revision, grant('PRIVATE_OTHER_ACCESS'))).toBe('refused');
+          // Main refuses a document the model does not accept for this instance.
+          expect(await twitch(page, 'replace', saved, read.value.revision, 'not a document')).toEqual({ ok: false, category: 'STORAGE' });
+          const created = await twitch(page, 'replace', saved, read.value.revision, read.value.document) as any;
+          expect(created).toEqual(stored); expect(created.value.revision).not.toBe(read.value.revision);
           expect(await twitch(page, 'read', saved)).toEqual(created);
-          const stored = await onDisk(saved);
-          expect(stored).not.toContain('PRIVATE_SAVED_ACCESS'); expect(stored).not.toContain('owned_account');
+          const bytes = await onDisk(saved);
+          expect(bytes).not.toContain('PRIVATE_SAVED_ACCESS'); expect(bytes).not.toContain('owned_account');
           expect(await databases(page)).not.toContain(LEGACY);
           await seed(page, [[moved, legacyRecord], [broken, { schema: 1, instanceId: broken, revision, grant: { malformed: true } }]]);
         } else {
-          // Moved at startup, then the database is deleted.
-          await expect.poll(() => databases(page)).not.toContain(LEGACY);
-          const { retentionUntilMs: _, ...current } = legacyRecord.grant;
-          expect(await twitch(page, 'read', moved)).toEqual({ ok: true, value: { ...legacyRecord, grant: current } });
+          // Moved at startup; a record the model refuses stays in the database (#991 Q9).
+          await expect.poll(async () => ((await twitch(page, 'read', moved)) as any).value?.document ?? '').toContain('PRIVATE_LEGACY_ACCESS');
           expect(await onDisk(moved)).not.toContain('PRIVATE_LEGACY_ACCESS');
-          // An unreadable record is not moved.
           expect(await twitch(page, 'read', broken)).toEqual({ ok: true, value: null });
-          expect((await twitch(page, 'read', saved) as any).value.grant).toEqual(grant('PRIVATE_SAVED_ACCESS'));
+          expect(await databases(page)).toContain(LEGACY);
           const cleared = await twitch(page, 'clear', saved) as any;
-          expect(cleared).toEqual({ ok: true, value: { previous: expect.objectContaining({ instanceId: saved }), unknown: false } });
-          expect((await twitch(page, 'read', saved) as any).value.grant).toBeNull();
+          expect(cleared).toEqual({ ok: true, value: { previous: stored.value, unknown: false } });
+          expect(cleared.value.previous.document).toContain('PRIVATE_SAVED_ACCESS');
+          expect((await twitch(page, 'read', saved) as any).value.document).not.toContain('PRIVATE_SAVED_ACCESS');
           expect(await onDisk(saved)).not.toContain('PRIVATE_SAVED_ACCESS');
         }
       } finally { await app.close(); }
@@ -369,7 +374,7 @@ test.describe('desktop routes', () => {
       await page.reload(); await expect(page.locator('#picker')).toBeVisible();
       expect(await twitch(page, 'read', waiting)).toEqual({ ok: false, category: 'STORAGE' });
       expect(await databases(page)).toContain(LEGACY);
-      expect(existsSync(join(userData, 'twitch-accounts', `${waiting}.bin`))).toBe(false);
+      expect(existsSync(join(userData, 'model-twitch-grants', `${waiting}.bin`))).toBe(false);
     } finally { await app.close(); }
   });
 

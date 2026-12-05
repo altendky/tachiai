@@ -760,6 +760,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 | The stage: the mix's gains, where the feeds, bars and panel sit, and brief notices | `viewer_mix_valid`, `viewer_mix_gains`, `viewer_mix_nudge`, `two_feed_bounds`, `viewer_panel_space`, `viewer_side_sheet`, `viewer_sheet_width`, `viewer_sheet_cap`, `viewer_overlay_plan`, `viewer_pane_insets`, `viewer_notice_timing`, `viewer_notices_next`, `viewer_notice_text` | `TwoFeedMix`, `twoFeedBounds` (`TwoFeedViewerState.kt`); `viewerOverlayPlan`, `viewerPaneInsets`, the sheet functions and `ViewerStatusNotices` (`ViewerOverlayLayout.kt`); `NativePairViewer`'s panel space | `gains`, `pairBounds` (`pair.ts`); `viewer-layout.ts`; `ViewerStatusNotices` (`viewer-status.ts`) |
 | The Status panel's playback line and adjustment line | `skip_hold_refusal`, `marked_alignment_refusal`, `relative_nudge_refusal`, `pair_adjustment`, `viewer_status_text`, `skip_hold_refusal_text`, `pair_adjustment_text` | `NativeMixedPair`, `PrototypePlaybackController` and `NativeReplayPair` keep a `ViewerStatus` (`statusMessage`) and render it as `status`; `NativePairViewer`'s Status and adjustment lines | `playStatus`, `pauseStatus`, `timingStatus`, `markStatus`, `adjustmentText` (`viewer-status.ts`); a pair's held skip refusals (`pair.ts`) |
+| Skips, Live and Start over while a move settles | `viewer_transport_next`, `viewer_transport_shown_ms`, `viewer_transport_notice_text` | `NativePairViewer` `requestSkip`, `goLive`, `startOver` and `refreshTransport` | `requestSkip`, `goLive`, `startOver` and `renderTransport` (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -812,6 +813,15 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   Kotlin writes a `Double` ("2.0", "-0.25"). The statuses carry no decision
   of their own, so `status-text.json` pins each one's English through
   `viewer_status_text` itself.
+- **Transport controller.** `viewer_transport_next` decides what a skip,
+  Live or Start over press does while this viewer's own move settles or an
+  adjustment holds the pair. Skips pressed while a move settles add up and
+  flash where they would land; Live pressed then runs next and keeps later
+  skips queued behind it; Play or Pause drops queued presses; Start over
+  waits only while the pair is held; and an otherwise idle press while
+  busy says “Wait for the current adjustment to finish.” Hosts read their
+  players for the inputs and carry out the action (UX-025 for the web's
+  Live without a position row).
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

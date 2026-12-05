@@ -1,0 +1,1036 @@
+{
+  "function": "viewer_transport_next",
+  "text": "viewer_transport_notice_text",
+  "textOf": "notice",
+  "description": "The viewer's transport controller: skips, Live and Start over while a move settles or an adjustment runs, and the queued press that runs once it settles (Android's NativePairViewer requestSkip, goLive, startOver and refresh).",
+  "cases": [
+    {
+      "name": "a skip with nothing to skip does nothing",
+      "input": {
+        "state": null,
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": null,
+          "settling": false,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a skip runs at once",
+      "input": {
+        "state": null,
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": false,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a skip without a flash",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": -10000,
+          "flash": false,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": false,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "skip",
+          "deltaMs": -10000,
+          "flash": false
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a skip waits for an adjustment",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": false,
+          "busy": true
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": "waitForAdjustment"
+      },
+      "text": "Wait for the current adjustment to finish."
+    },
+    {
+      "name": "a skip while the last one settles is queued and flashes where it lands",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": 10000,
+            "positionMs": 80000
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "queued skips add up",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 20000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": 10000,
+            "positionMs": 90000
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a queued skip without a flash shows nothing",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": false,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a queued replay skip stops short of the end",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 595000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 30000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 595000,
+          "queuedSkipMs": 30000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": 30000,
+            "positionMs": 599000
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a queued live skip may reach the live point",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 350000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 30000,
+          "flash": true,
+          "target": {
+            "positionMs": 300000,
+            "durationMs": 360000,
+            "live": true,
+            "anyLive": true
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 350000,
+          "queuedSkipMs": 30000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": 30000,
+            "positionMs": 360000
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a queued skip stops at the start",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 5000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": -10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 5000,
+          "queuedSkipMs": -10000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": -10000,
+            "positionMs": 0
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "without a known landing point the target's position counts",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": 10000,
+            "positionMs": 70000
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a settled skip no longer queues",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "settling": false,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Live already at live",
+      "input": {
+        "state": null,
+        "event": {
+          "kind": "live",
+          "target": {
+            "positionMs": 300000,
+            "durationMs": 360000,
+            "live": true,
+            "anyLive": true
+          },
+          "atLive": true,
+          "settling": false,
+          "busy": false,
+          "backToLive": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": "alreadyLive"
+      },
+      "text": "Already live."
+    },
+    {
+      "name": "Live runs at once",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "live",
+          "target": {
+            "positionMs": 300000,
+            "durationMs": 360000,
+            "live": true,
+            "anyLive": true
+          },
+          "atLive": false,
+          "settling": false,
+          "busy": false,
+          "backToLive": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "live"
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Live waits for an adjustment",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "live",
+          "target": {
+            "positionMs": 300000,
+            "durationMs": 360000,
+            "live": true,
+            "anyLive": true
+          },
+          "atLive": false,
+          "settling": false,
+          "busy": true,
+          "backToLive": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": "waitForAdjustment"
+      },
+      "text": "Wait for the current adjustment to finish."
+    },
+    {
+      "name": "Live while a skip settles runs next, replacing queued skips",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 20000,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "live",
+          "target": {
+            "positionMs": 300000,
+            "durationMs": 360000,
+            "live": true,
+            "anyLive": true
+          },
+          "atLive": false,
+          "settling": true,
+          "busy": false,
+          "backToLive": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": true
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a skip after a queued Live stays queued behind it",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": true
+        },
+        "event": {
+          "kind": "skip",
+          "deltaMs": 10000,
+          "flash": true,
+          "target": {
+            "positionMs": 300000,
+            "durationMs": 360000,
+            "live": true,
+            "anyLive": true
+          },
+          "settling": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": true
+        },
+        "action": {
+          "kind": "flash",
+          "flash": {
+            "deltaMs": 10000,
+            "positionMs": 80000
+          }
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Live without a live feed refreshes",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "live",
+          "target": {
+            "positionMs": 60000,
+            "durationMs": 600000,
+            "live": false,
+            "anyLive": false
+          },
+          "atLive": false,
+          "settling": false,
+          "busy": false,
+          "backToLive": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "refresh"
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Live without a target refreshes",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "live",
+          "target": null,
+          "atLive": false,
+          "settling": false,
+          "busy": false,
+          "backToLive": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "refresh"
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Live on a single live feed without a stable live point goes back to live",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "live",
+          "target": null,
+          "atLive": false,
+          "settling": false,
+          "busy": false,
+          "backToLive": "b"
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "backToLive",
+          "side": "b"
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Start over with nothing to start over does nothing",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 1,
+          "queuedSkipMs": 10000,
+          "liveQueued": true
+        },
+        "event": {
+          "kind": "startOver",
+          "available": false,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 1,
+          "queuedSkipMs": 10000,
+          "liveQueued": true
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Start over waits for the pair",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "startOver",
+          "available": true,
+          "busy": true
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": "waitForAdjustment"
+      },
+      "text": "Wait for the current adjustment to finish."
+    },
+    {
+      "name": "Start over runs and drops queued presses",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 1,
+          "queuedSkipMs": 10000,
+          "liveQueued": true
+        },
+        "event": {
+          "kind": "startOver",
+          "available": true,
+          "busy": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 1,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "startOver"
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a move that moved is in flight",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "moved",
+          "positionMs": 70000
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a move without a known landing point",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "moved",
+          "positionMs": null
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a move still held stays in flight",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "observed",
+          "holding": true
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a settled move runs the queued skips as one",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 20000,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "observed",
+          "holding": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "runQueuedSkip",
+          "deltaMs": 20000
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a settled move with nothing queued",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "observed",
+          "holding": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "a settled move runs the queued Live first, keeping later skips",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": true
+        },
+        "event": {
+          "kind": "observed",
+          "holding": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "action": {
+          "kind": "runQueuedLive"
+        },
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "an observation without a move in flight",
+      "input": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "event": {
+          "kind": "observed",
+          "holding": false
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": false,
+          "expectedPositionMs": null,
+          "queuedSkipMs": 10000,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    },
+    {
+      "name": "Play or Pause drops queued presses",
+      "input": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 10000,
+          "liveQueued": true
+        },
+        "event": {
+          "kind": "reset"
+        }
+      },
+      "expected": {
+        "state": {
+          "skipInFlight": true,
+          "expectedPositionMs": 70000,
+          "queuedSkipMs": 0,
+          "liveQueued": false
+        },
+        "action": null,
+        "notice": null
+      },
+      "text": null
+    }
+  ]
+}

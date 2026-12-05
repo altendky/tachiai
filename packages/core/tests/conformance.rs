@@ -154,6 +154,9 @@ functions! {
     picker_playback(resource);
     picker_selection(assignments, streams, instances, capabilities);
     picker_status(failure, setup_loaded, setup_ready, playback_available);
+    cleanup_recovery(route_cleanup_unconfirmed, playback_cleanup_unconfirmed);
+    cleanup_recovery_code(recovery);
+    cleanup_recovery_policy();
     // Timing (#991 phase 3).
     behind_live_ms(live_offset_ms, duration_ms, position_ms);
     behind_live_point_ms(sample);
@@ -292,6 +295,18 @@ functions! {
     abema_slot_binding_uri(text, channel_id, slot_id, allow_linear);
     abema_source_binding_uri(text, owner, expected_id);
     abema_account_content_type(value);
+    abema_approval_navigation_allowed(url);
+    abema_approval_policy();
+    abema_approval_region_reply(status, allow_origins);
+    abema_approval_region_request_allowed(url, header_names, origins);
+    abema_approval_request_allowed(url, method, main_frame);
+    abema_approval_resource_allowed(url, method);
+    abema_approval_trusted_email_page(url);
+    abema_automatic_commit_delay_ms(automatic, now_elapsed_ms, deadline_elapsed_ms);
+    abema_automatic_return_fatal_resource(main_frame, url, method, trusted, captured_user_id);
+    abema_email_registration_id(url);
+    abema_email_request_origins_allowed(origins);
+    reveal_abema_email_candidate_bearer(url, method, authorizations);
     abema_bearer_device_id(bearer, user_id, expires_at_ms, now_ms) -> Result;
     abema_bearer_expiry_ms(bearer, user_id, now_ms) -> Result;
     abema_email_registration(status, body) -> Result;
@@ -322,6 +337,17 @@ functions! {
     twitch_playback_access_request(kind, resource);
     twitch_playback_resource_valid(kind, resource);
     reveal_twitch_playback_uri(kind, resource, body);
+    twitch_access_token_valid(token);
+    twitch_activation_link(verification_uri, user_code);
+    twitch_device_code_valid(device_code);
+    twitch_device_form();
+    reveal_twitch_device_token_form(device_code);
+    twitch_oauth_url(endpoint);
+    twitch_refresh_token_valid(token);
+    reveal_twitch_refresh_form(refresh_token);
+    reveal_twitch_revoke_form(access_token);
+    twitch_user_code_valid(user_code);
+    reveal_twitch_validate_authorization(access_token);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -375,6 +401,7 @@ texts! {
     route_status_line_text(RouteStatusLine);
     picker_selection_failure_text(PickerSelectionFailure);
     picker_status_lines(PickerStatus);
+    cleanup_recovery_text(CleanupRecovery);
     countdown_clock_text(CountdownClock);
     event_mark_notice_text(EventMarkNotice);
     live_notice_text(LiveNotice);

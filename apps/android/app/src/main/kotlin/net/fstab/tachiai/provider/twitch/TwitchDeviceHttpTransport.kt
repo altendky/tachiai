@@ -15,7 +15,8 @@ import org.json.JSONObject
 import org.json.JSONException
 import net.fstab.tachiai.platform.network.*
 
-internal const val DEVICE_RESPONSE_LIMIT = 16 * 1024
+// The shared core's bound on an authorization endpoint's answer (#991).
+internal val DEVICE_RESPONSE_LIMIT = TWITCH_ACCOUNT_POLICY.responseLimitBytes.toInt()
 internal enum class DeviceAuthEndpoint { DEVICE, TOKEN, VALIDATE }
 internal enum class DeviceRequestStage { OPEN, CONFIGURE, WRITE, STATUS, READ, DECODE }
 internal enum class DeviceNetworkFailure { DNS, TIMEOUT, TLS, CONNECTION, INTERRUPTED, BUDGET, BACKGROUND, IO }

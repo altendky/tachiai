@@ -61,7 +61,7 @@ test('a grant is the token whose sub is the URL user, with an unexpired exp; the
 
 test('only ABEMA\'s own email GET with exactly one Bearer header is a candidate', () => {
   const url = emailUrl(USER), value = token();
-  assert.equal(abemaEmailRegistrationId(url), USER);
+  assert.equal(abemaEmailRegistrationId(core, url), USER);
   assert.deepEqual(parseAbemaEmailCandidate(core, url, 'GET', { Authorization: `Bearer ${value}` }, NOW), { userId: USER, bearer: value, expiresAtMs: NOW + 3_600_000 });
   assert.ok(parseAbemaEmailCandidate(core, url, 'GET', { authorization: `bEaReR ${value}`, Accept: '*/*' }, NOW));
   for (const [candidate, method, headers] of [
@@ -80,47 +80,48 @@ test('only ABEMA\'s own email GET with exactly one Bearer header is a candidate'
 });
 
 test('the email request must come from ABEMA\'s own page', () => {
-  assert.ok(abemaEmailRequestFromPage({}, undefined));
-  assert.ok(abemaEmailRequestFromPage({ Origin: 'https://abema.tv' }, 'https://abema.tv'));
-  assert.ok(abemaEmailRequestFromPage({ origin: 'https://abema.tv' }, undefined));
+  assert.ok(abemaEmailRequestFromPage(core, {}, undefined));
+  assert.ok(abemaEmailRequestFromPage(core, { Origin: 'https://abema.tv' }, 'https://abema.tv'));
+  assert.ok(abemaEmailRequestFromPage(core, { origin: 'https://abema.tv' }, undefined));
   for (const [headers, initiator] of [[{ Origin: 'https://auth.abema.tv' }, undefined], [{ Origin: 'null' }, undefined],
     [{ Origin: 'https://abema.tv', origin: 'https://abema.tv' }, undefined], [{ Origin: 'https://abema.tv.example' }, undefined],
     [{}, 'https://evil.example'], [{ Origin: 'https://abema.tv' }, 'null'], [{ Origin: 'https://abema.tv/' }, undefined]])
-    assert.ok(!abemaEmailRequestFromPage(headers, initiator), JSON.stringify([headers, initiator]));
-  assert.ok(abemaTrustedEmailPage('https://abema.tv/account'));
+    assert.ok(!abemaEmailRequestFromPage(core, headers, initiator), JSON.stringify([headers, initiator]));
+  assert.ok(abemaTrustedEmailPage(core, 'https://abema.tv/account'));
   for (const url of ['https://auth.abema.tv/login', 'https://abema.tv.example/account', 'http://abema.tv/account', 'https://abema.tv:8443/account', 'about:blank'])
-    assert.ok(!abemaTrustedEmailPage(url), url);
+    assert.ok(!abemaTrustedEmailPage(core, url), url);
 });
 
 test('the sign-in window navigates only to ABEMA\'s account origins and loads only ABEMA resources', () => {
   for (const url of ['https://abema.tv/account', 'https://abema.tv/', 'https://auth.abema.tv/login?next=%2Faccount', 'https://abema.tv/account#x',
-    'https://abema.tv:443/'.replace(':443', '')])
-    assert.ok(abemaApprovalNavigationAllowed(url), url);
-  for (const url of ['https://abema.tv', 'https://abema.tv:443/', 'https://abema.tv:8443/', 'http://abema.tv/', 'https://ABEMA.tv/',
+    // Android's rule (the core's): an explicit default port and no path are canonical too.
+    'https://abema.tv:443/', 'https://abema.tv', 'https://auth.abema.tv:443/login'])
+    assert.ok(abemaApprovalNavigationAllowed(core, url), url);
+  for (const url of ['https://abema.tv:/', 'https://abema.tv:0443/', 'https://abema.tv:8443/', 'https://abema.tv//account', 'https://abema.tv/a%2f..%2fb', 'http://abema.tv/', 'https://ABEMA.tv/',
     'https://user@abema.tv/', 'https://user:pass@abema.tv/', 'https://abema.tv/a/../account', 'https://abema.tv/a/./b', 'https://abema.tv/%2e%2e/x',
     'https://abema.tv/%2E/x', 'https://abema.tv/a\\b', 'https://abema.tv/%5c', 'https://abema.tv/%00', 'https://abema.tv/%e2%80%ae', 'https://abema.tv/%ff',
     'https://abema.tv/%zz', 'https://abema.tv/ x', 'https://abema.tv./', 'https://abema.tv.example/', 'https://evilabema.tv/', 'https://www.abema.tv/',
     'https://api.p-c3-e.abema-tv.com/', 'https://xn--abema-tv-.com/', 'https://abema.tv/é', 'javascript:alert(1)', 'about:blank', '',
     `https://abema.tv/${'a'.repeat(8192)}`])
-    assert.ok(!abemaApprovalNavigationAllowed(url), url.slice(0, 60));
+    assert.ok(!abemaApprovalNavigationAllowed(core, url), url.slice(0, 60));
   for (const url of ['https://api.p-c3-e.abema-tv.com/v1/users/x/email', 'https://gateway.p-c2-x.abema-tv.com/x', 'https://a.b.abema-tv.com/',
     'https://abema.tv/static/app.js', 'https://auth.abema.tv/x'])
-    assert.ok(abemaApprovalResourceAllowed(url), url);
-  assert.ok(abemaApprovalResourceAllowed('https://api.p-c3-e.abema-tv.com/v1/x', 'POST'));
+    assert.ok(abemaApprovalResourceAllowed(core, url), url);
+  assert.ok(abemaApprovalResourceAllowed(core, 'https://api.p-c3-e.abema-tv.com/v1/x', 'POST'));
   for (const url of ['https://abema-tv.com/', 'https://evil-abema-tv.com/', 'https://a_b.abema-tv.com/', 'https://-a.abema-tv.com/', 'https://a..abema-tv.com/',
     'https://api.p-c3-e.abema-tv.com.example/', 'https://api.p-c3-e.abema-tv.com:444/', 'https://vod-abematv.akamaized.net/x', 'https://api.abema.io/v1/channels',
     `https://${'a'.repeat(64)}.abema-tv.com/`, 'wss://abema.tv/'])
-    assert.ok(!abemaApprovalResourceAllowed(url), url);
+    assert.ok(!abemaApprovalResourceAllowed(core, url), url);
   // Region hosts: GET to exactly /region only.
   for (const host of ['ds-glb-linear-abematv.akamaized.net', 'ds-linear-abematv.akamaized.net']) {
-    assert.ok(abemaApprovalResourceAllowed(`https://${host}/region`));
+    assert.ok(abemaApprovalResourceAllowed(core, `https://${host}/region`));
     for (const [url, method] of [[`https://${host}/region`, 'POST'], [`https://${host}/region?x=1`, 'GET'], [`https://${host}/region/`, 'GET'],
       [`https://${host}/`, 'GET'], [`https://${host}/regions`, 'GET'], [`https://${host}/region#x`, 'GET']])
-      assert.ok(!abemaApprovalResourceAllowed(url, method), `${method} ${url}`);
+      assert.ok(!abemaApprovalResourceAllowed(core, url, method), `${method} ${url}`);
   }
-  assert.ok(abemaApprovalRequestAllowed('https://abema.tv/account', 'GET', true));
-  assert.ok(!abemaApprovalRequestAllowed('https://api.p-c3-e.abema-tv.com/', 'GET', true));
-  assert.ok(abemaApprovalRequestAllowed('https://api.p-c3-e.abema-tv.com/', 'GET', false));
+  assert.ok(abemaApprovalRequestAllowed(core, 'https://abema.tv/account', 'GET', true));
+  assert.ok(!abemaApprovalRequestAllowed(core, 'https://api.p-c3-e.abema-tv.com/', 'GET', true));
+  assert.ok(abemaApprovalRequestAllowed(core, 'https://api.p-c3-e.abema-tv.com/', 'GET', false));
   assert.equal(abemaApprovalPartition(INSTANCE), `persist:abema-approval-${INSTANCE}`);
   for (const id of ['', '../x', INSTANCE.toUpperCase(), 7, `${INSTANCE}x`]) {
     assert.ok(!validAbemaInstanceId(id));
@@ -678,7 +679,7 @@ test('My List refuses relaxed JSON, unsafe titles, oversized pages and bad conti
   const next = abemaMyListUrl(parseAbemaMyList(myListBody({ ...myListFixture(), paging: { next: 'next+/=&limit=100' } })).next);
   assert.equal(next, `${first}&next=next%2B%2F%3D%26limit%3D100`);
   assert.equal(abemaMyListUrl('a b*~é'), `${first}&next=a+b*%7E%C3%A9`);
-  for (const url of [first, next]) assert.ok(abemaApprovalResourceAllowed(url), url);
+  for (const url of [first, next]) assert.ok(abemaApprovalResourceAllowed(core, url), url);
   assert.throws(() => abemaMyListUrl(''), refusedWith('REFUSED'));
 });
 

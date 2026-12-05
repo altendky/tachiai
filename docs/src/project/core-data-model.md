@@ -714,6 +714,10 @@ Android (`A/provider/twitch/catalog/TwitchCatalogAuthorization.kt:64-115`):
   0 means none.
 - A provider expiry only tightens: `tighten(existing, started_at + ttl)` keeps
   the earlier bound and never changes the generation.
+- Android classifies its responses through the core's metadata-only check and
+  keeps the response text native, so it hands the accepted pair to
+  `twitch_token_grant`, which applies the same token and lifetime rules, before
+  completing a connection or refresh.
 
 The device-flow challenge rules and polling arithmetic are Phase 3; their
 drift is listed in the register (items 36–37).
@@ -943,9 +947,12 @@ key next to L):
 | --- | --- |
 | N absent, L absent | Use the document's empty or default value |
 | N absent, L present | Decode L to C; write N(C); read N back, decrypt and parse to C'; require C' = C; delete L. Any failure before the delete removes N and keeps L |
-| N present, L present | Parse N. If valid, delete L (an interrupted migration). If invalid, delete N and migrate from L again |
+| N present, L present | Parse N. If valid, delete L (an interrupted migration). If the model refuses it, delete N and migrate from L again. A failure to read or decrypt N is reported and changes nothing |
 | N present, L absent | Normal operation |
 
+- A write that supersedes every earlier record without reading first (Forget,
+  removing a provider instance) also deletes L, since no later read may come
+  to finish the migration.
 - An undecodable L is reported with the store's existing failure category and
   left untouched; nothing is reset. The single exception is replay positions,
   which read as empty today and continue to.
@@ -1004,7 +1011,7 @@ objects to the helpers.
 
 | Legacy store | Schema | Helper | Notes |
 | --- | --- | --- | --- |
-| `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | `W/app-config.ts:17-187`. Merges `tachiai-app-quality` / `defaults` / `record` (`W/app-quality-store.ts:41-48`) into streams. Intents, availability and codecs lowercased; a stream's scheduled start and length kept (#970). Built-in Twitch live entries dropped and stale A/B choices emptied (Android rules, as the web's own read does since #1045). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. Both legacy records are deleted together |
+| `tachiai-app-public` / `setup` / `config` | 1 | `migrate_from_web_app_config(config, quality)` → `SetupBundle` | Implemented: the bundle's canonical JSON text is stored under `bundle` in the same store. Formerly `W/app-config.ts:17-187` (5d32f8d). Merges `tachiai-app-quality` / `defaults` / `record` (formerly `W/app-quality-store.ts:41-48`) into streams; a preference for a stream no longer in the setup is dropped. Intents, availability and codecs lowercased; a stream's scheduled start and length kept (#970). Built-in Twitch live entries dropped and stale A/B choices emptied (Android rules, as the web's former read did since #1045). Routes `'system'`/UUID become route references without a name snapshot. No text settings exist yet. The bundle is written and `config` deleted in one transaction; the quality record, in its own database, is deleted after that commits |
 | `tachiai-route-profiles` / `profiles` / `inventory` | 1 | `migrate_from_web_route_inventory` | Decrypted with the origin key (AAD `tachiai-route-profiles-v1:<origin>:<revision>`, `W/app-route-store.ts:17`); re-encrypted under the same key for the new entry |
 | `tachiai-pair-offsets` / `records` / `pairs` | 1 | `migrate_from_web_pair_offsets` | Same shape as canonical (`W/pair-offset-record.ts:81-98`). Keys for ABEMA slot feeds were derived with `LIVE` (drift 18): the store reads under the Android key first and, when absent, under the legacy web key, then rewrites under the Android key. The fallback is removed after one release |
 | `tachiai-twitch-accounts` / `accounts` / `<instance>` | 1 | `migrate_from_web_twitch_grant` | `W/twitch-app-account-store.ts:19-66`. `grant: null` becomes `cleared` (new generation); `refreshing: true` becomes `refreshing`, keeping only the old access token as `retiringAccessToken`; `validatedAtMs` and `retentionUntilMs` dropped; the web `revision` becomes the generation |
@@ -1102,6 +1109,8 @@ impl ReplayPositions { pub fn record(&self, key: ReplayKey, position_ms: u64) ->
 // grants
 pub fn parse_twitch_token_response(status: u16, body: &[u8]) -> Result<TwitchTokenGrant, TwitchResponseError>;
 pub fn parse_twitch_validate_response(status: u16, body: &[u8], expected_user: Option<&str>) -> Result<TwitchValidation, TwitchResponseError>;
+// A pair from a token response the platform checked itself (Android keeps the response text native).
+pub fn twitch_token_grant(access_token: String, refresh_token: String, expires_in_ms: Option<i64>) -> Result<TwitchTokenGrant, TwitchResponseError>;
 pub fn decode_abema_bearer(bearer: &Secret, user: &Secret, now_ms: u64) -> Result<u64 /* expiresAtMs */, AbemaBearerError>;
 
 // documents (public types)

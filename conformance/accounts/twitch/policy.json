@@ -5,7 +5,7 @@
     {
       "name": "hourly validation, 5-minute lead, 1-minute retry, 30-second budgets",
       "input": {},
-      "expected": {"validationIntervalMs":3600000,"maintenanceLeadMs":300000,"maintenanceRetryMs":60000,"acceptanceMs":30000,"catalogScope":"user:read:follows","connectTimeoutMs":10000,"readTimeoutMs":15000,"responseBudgetMs":30000,"deviceDefaultIntervalMs":5000,"deviceMaximumIntervalMs":300000,"deviceMaximumExpiresMs":3600000,"deviceSlowDownMs":5000}
+      "expected": {"validationIntervalMs":3600000,"maintenanceLeadMs":300000,"maintenanceRetryMs":60000,"acceptanceMs":30000,"clientId":"ue6666qo983tsx6so1t0vnawi233wa","catalogScope":"user:read:follows","connectTimeoutMs":10000,"readTimeoutMs":15000,"responseBudgetMs":30000,"responseLimitBytes":16384,"deviceDefaultIntervalMs":5000,"deviceMaximumIntervalMs":300000,"deviceMaximumExpiresMs":3600000,"deviceSlowDownMs":5000}
     }
   ]
 }

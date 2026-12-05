@@ -1,15 +1,25 @@
 package net.fstab.tachiai.feature.presentation
 
 import java.util.concurrent.atomic.AtomicLong
+import net.fstab.tachiai.core.CleanupRecovery
+import net.fstab.tachiai.core.cleanupRecoveryCode
+import net.fstab.tachiai.core.cleanupRecoveryText
+import net.fstab.tachiai.core.render
 
 // Closed user-facing categories: no provider exception, source, grant or
-// diagnostic-journal identity is required to offer recovery.
-internal enum class PrototypeRecoveryKind(val message: String) {
-    PLAYBACK_CLEANUP_UNCONFIRMED("Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept."),
-    ROUTE_CLEANUP_UNCONFIRMED("Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept."),
-    PICKER_RESTORE_FAILED("The saved picker choices could not be restored. Choose the feeds again, then restart Tachiai. Saved routes and authorization will be kept."),
+// diagnostic-journal identity is required to offer recovery. The cleanup
+// categories' codes and English are the shared core's (#991).
+internal enum class PrototypeRecoveryKind(private val cleanup: CleanupRecovery?, private val literal: String = "") {
+    PLAYBACK_CLEANUP_UNCONFIRMED(CleanupRecovery.PLAYBACK_CLEANUP_UNCONFIRMED),
+    ROUTE_CLEANUP_UNCONFIRMED(CleanupRecovery.ROUTE_CLEANUP_UNCONFIRMED),
+    PICKER_RESTORE_FAILED(null, "The saved picker choices could not be restored. Choose the feeds again, then restart Tachiai. Saved routes and authorization will be kept."),
     ;
-    val code: String get() = name
+    val message: String get() = cleanup?.let { cleanupRecoveryText(it).render() } ?: literal
+    val code: String get() = cleanup?.let(::cleanupRecoveryCode) ?: name
+
+    companion object {
+        fun of(cleanup: CleanupRecovery): PrototypeRecoveryKind = entries.single { it.cleanup == cleanup }
+    }
 }
 
 internal data class PrototypeRecoveryIncident(

@@ -18,6 +18,7 @@ import net.fstab.tachiai.core.revealAbemaTokenBearer
 import net.fstab.tachiai.core.abemaTokenBodyValid
 import net.fstab.tachiai.core.revealAbemaTokenUserId
 import net.fstab.tachiai.core.abemaVerificationUriValid
+import net.fstab.tachiai.core.revealAbemaEmailCandidateBearer
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportFailureCarrier
 
@@ -116,18 +117,16 @@ internal inline fun <T> coreAccount(read: () -> T): T = try { read() }
 
 // Only the browser's existing first-party GET header is eligible. No login
 // bodies, passwords, passcodes, cookies or browser storage are inspected.
+// The shared core matches the URL and the header's shape (#991).
 internal fun abemaEmailRegistrationId(url: String): String? =
-    Regex("https://api\\.p-c3-e\\.abema-tv\\.com/v1/users/([A-Za-z0-9_-]{1,256})/email")
-        .matchEntire(url)?.groupValues?.get(1)
+    try { net.fstab.tachiai.core.abemaEmailRegistrationId(url) } catch (_: CharacterCodingException) { null }
 
 internal fun parseAbemaEmailCandidate(url: String, method: String, headers: Map<String, String>, nowMs: Long): AbemaAccountGrant? {
-    if (method != "GET") return null
     val id = abemaEmailRegistrationId(url) ?: return null
-    val authorization = headers.entries.filter { it.key.equals("Authorization", ignoreCase = true) }
-    if (authorization.size != 1) return null
-    val value = authorization.single().value
-    if (value.length !in 8..6151 || !value.substring(0, 7).equals("Bearer ", ignoreCase = true)) return null
-    return runCatching { decodedAbemaGrant(value.substring(7), id, nowMs) }.getOrNull()
+    val authorizations = headers.filterKeys { it.equals("Authorization", ignoreCase = true) }.values.toList()
+    val bearer = try { revealAbemaEmailCandidateBearer(url, method, authorizations) }
+        catch (_: CharacterCodingException) { null } ?: return null
+    return runCatching { decodedAbemaGrant(bearer, id, nowMs) }.getOrNull()
 }
 
 // Project registration status only; the provider's email remains request-local

@@ -208,7 +208,10 @@ stored, the model also builds its read-only view from the legacy
 The list, registry and selection rules and changes are the model's; Android
 converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
-and desktop still keep their own storage formats.
+and desktop keep their setup the same way; see
+[Normal browser application storage and ownership](#normal-browser-application-storage-and-ownership).
+Their routes, pair offsets, replay positions and grants still use their own
+storage formats.
 
 Android's pair offsets and remembered replay positions are model documents too
 (`model-pair-offsets`, `model-replay-positions`), migrated the same way from
@@ -217,6 +220,18 @@ store holds its 64 records with their largest evidence
 ([Q3](core-data-model.md#decisions-2026-12-03)). A replay-position record the
 model cannot migrate still reads as empty: it stays until the next save writes
 the document, and the read after that deletes it.
+
+Android's saved account grants are the shared model's grant records as well:
+each Twitch catalog instance's in `model-twitch-grant-<instance>` and each
+ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
+`twitch-catalog-instance-<instance>-authorization` and `abema-account-<instance>`
+with their generations kept exactly. Every change to a Twitch grant is one of
+the model's transitions; the pair Android has already checked enters the model
+through `twitch_token_grant`, and no login is stored. A record bound to another
+Twitch client still migrates as such and still needs reconnecting. Android
+revokes nothing yet, so its records never hold a token awaiting revocation
+([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
+and the pending-Forget markers stay native.
 
 ## Other implementations
 
@@ -495,8 +510,26 @@ as asynchronous and keeps cleanup admission across the
 
 ### Normal browser application storage and ownership
 
-The separate `/harness/app.html` entry uses versioned origin-local IndexedDB
-records for public configuration and numeric per-item quality preferences.
+The separate `/harness/app.html` entry keeps its public setup (provider
+instances, their stream lists with each stream's numeric quality preferences,
+and the A/B choices) as the shared model's setup bundle
+([#991](https://github.com/altendky/tachiai/issues/991)): the bundle's
+canonical JSON text in one origin-local IndexedDB record
+(`tachiai-app-public` / `setup` / `bundle`), which the desktop page holds in
+its own partition. Each change is the model's function Android uses (create,
+rename, reorder and remove instances; set routes; add, refresh, remove and
+reorder streams; set quality and A/B choices), and every write empties a stale
+A/B choice. The page shows what it can and leaves an entry it cannot show in
+the bundle, as Android does. The former `config` record and the separate
+`tachiai-app-quality` record migrate once, on the first read, following the
+[migration procedure](core-data-model.md#procedure): the bundle is checked to
+read back as itself and is written in the same transaction that deletes the
+former setup, and the former quality record (a separate database) is deleted
+after that commits. A former record the model cannot migrate stays untouched
+and the setup reads as unreadable
+([Q9](core-data-model.md#decisions-2026-12-03)); there is no path back
+([Q5](core-data-model.md#decisions-2026-12-03)), so an older build opened
+afterwards starts without its setup. Saved routes carry no name snapshot yet.
 Instance-bound Twitch grants live in a separate private database, with exact
 client/user/scope checks, durable revision comparison and any provider-stated
 expiry. Like native Android, the browser adds no local lifetime cap of its own
@@ -673,8 +706,20 @@ mechanisms are each platform's own.
   previous route is still stopping. Please wait." A route that only a walk
   or a provider read used does not hold Watch back. Android gates on its
   playback route sessions and cached viewer cleanup; the user-facing gate
-  is the same. The browser has no transports,
-  so only its viewer's own cleanup holds Watch back.
+  is the same. The browser has no transports, so only its viewer's own
+  cleanup holds Watch back. A playback route's stop still running after the
+  shared core's cleanup timeout (20 s), or one that fails, leaves route
+  cleanup unconfirmed in main until the app restarts, and the picker raises
+  Android's `ROUTE_CLEANUP_UNCONFIRMED` "Playback recovery required" with
+  the core's category, code and message; a later exit does not clear it.
+  Android times its cached viewer's whole cleanup from when the viewer
+  ends, and fails a route session's close at once; main times each sidecar
+  stop from when it begins, after the table push and the sidecar's own
+  start it waits for, and reports such a stop to the route
+  engine as unconfirmed, as Android reports a failed close. Quitting, as
+  Restart does, waits for the routes to stop for at most that timeout; the
+  process's exit then kills what is left, where Android's Restart ends its
+  process.
 - **Bindings.** Account and catalog operations are admitted over a binding
   to the instance's candidate for the provider's route (R4), refused for
   good once that instance's routes change; main's ABEMA sign-in and renewal
@@ -783,8 +828,8 @@ same model through its Kotlin bindings.
 Public links (ABEMA and Twitch) and route import and restore on the web and
 desktop use the shared data model (`packages/model`) rather than TypeScript
 ports. The page loads the model's own WebAssembly module, `tachiai_model_web`,
-on first use (adding or looking up a link, importing a route, or reading saved
-routes), never with the viewer, which loads only the playback core. Desktop
+on first use (reading the setup, adding or looking up a link, importing a
+route, or reading saved routes); playback itself uses the playback core. Desktop
 main loads the module's Node build from its app archive when it first reads
 saved routes. Before a string reaches the model, the page refuses one that is
 not well-formed UTF-16, which the binding would otherwise alter, and it frees

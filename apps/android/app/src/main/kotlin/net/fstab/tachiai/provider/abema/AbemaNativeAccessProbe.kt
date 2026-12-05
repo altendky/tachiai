@@ -1,19 +1,19 @@
 package net.fstab.tachiai.provider.abema
 
 import java.net.URI
+import net.fstab.tachiai.core.AbemaManifestClass
+import net.fstab.tachiai.core.AbemaPlaybackFormat
+import net.fstab.tachiai.core.abemaDashClassification as coreDashClassification
+import net.fstab.tachiai.core.abemaNewsPlaybackUrls
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
 import net.fstab.tachiai.platform.net.AccessProbeHttp
 import net.fstab.tachiai.platform.net.AccessProbeOutcome
 import net.fstab.tachiai.platform.net.AccessProbeResult
 import net.fstab.tachiai.platform.net.allowedAccessProbeUri
-import org.json.JSONObject
 
-internal fun abemaDashClassification(status: Int, body: String): AccessProbeOutcome = when {
-    status != 200 -> AccessProbeOutcome.HTTP_REJECTED
-    !Regex("<(?:[A-Za-z0-9_]+:)?MPD(?:\\s|>)").containsMatchIn(body) -> AccessProbeOutcome.INVALID_RESPONSE
-    Regex("<(?:[A-Za-z0-9_]+:)?ContentProtection(?:\\s|>)").containsMatchIn(body) -> AccessProbeOutcome.DASH_PROTECTION_MARKERS_PRESENT
-    else -> AccessProbeOutcome.DASH_MARKERS_PRESENT
-}
+// The shared core reads the manifest (#991).
+internal fun abemaDashClassification(status: Int, body: String): AccessProbeOutcome =
+    coreDashClassification(status, body).outcome()
 
 // Anonymous metadata and exactly one advertised MPD only. No user/application
 // secret, guest-token minting, synthesized manifest, segments, keys or licenses.
@@ -27,17 +27,10 @@ internal fun probeAbemaNativeAccess(
             failure = AccessProbeResult(AccessProbeEndpoint.ABEMA_CHANNELS, AccessProbeOutcome.HTTP_REJECTED, status)
             null
         } else try {
-            val channels = JSONObject(body).getJSONArray("channels")
-            var uri: URI? = null
-            var found = false
-            for (index in 0 until channels.length()) {
-                val channel = channels.optJSONObject(index) ?: continue
-                if (channel.optString("id") == "abema-news") {
-                    found = true
-                    uri = URI(channel.getJSONObject("playback").getString("dash"))
-                    break
-                }
-            }
+            // The first News channel's advertised URL, read by the shared core.
+            val listed = abemaNewsPlaybackUrls(body, AbemaPlaybackFormat.DASH)
+            val found = listed.isNotEmpty()
+            var uri: URI? = listed.firstOrNull()?.let { URI(checkNotNull(it)) }
             if (!found) failure = AccessProbeResult(AccessProbeEndpoint.ABEMA_CHANNELS, AccessProbeOutcome.CHANNEL_MISSING, status)
             else if (uri == null || !allowedAccessProbeUri(AccessProbeEndpoint.ABEMA_DASH, uri)) {
                 failure = AccessProbeResult(AccessProbeEndpoint.ABEMA_CHANNELS, AccessProbeOutcome.SOURCE_NOT_ALLOWLISTED, status)
@@ -53,4 +46,22 @@ internal fun probeAbemaNativeAccess(
     return http.exchange(AccessProbeEndpoint.ABEMA_DASH, advertised) { status, body ->
         AccessProbeResult(AccessProbeEndpoint.ABEMA_DASH, classify(status, body), status)
     }
+}
+
+// The core's manifest classes are the probe's outcomes.
+internal fun AbemaManifestClass.outcome(): AccessProbeOutcome = when (this) {
+    AbemaManifestClass.HTTP_REJECTED -> AccessProbeOutcome.HTTP_REJECTED
+    AbemaManifestClass.INVALID_RESPONSE -> AccessProbeOutcome.INVALID_RESPONSE
+    AbemaManifestClass.DASH_MARKERS -> AccessProbeOutcome.DASH_MARKERS_PRESENT
+    AbemaManifestClass.DASH_PROTECTION_MARKERS -> AccessProbeOutcome.DASH_PROTECTION_MARKERS_PRESENT
+    AbemaManifestClass.DASH_WIDEVINE_MARKERS -> AccessProbeOutcome.DASH_WIDEVINE_MARKERS_PRESENT
+    AbemaManifestClass.DASH_PLAYREADY_MARKERS -> AccessProbeOutcome.DASH_PLAYREADY_MARKERS_PRESENT
+    AbemaManifestClass.DASH_CLEARKEY_MARKERS -> AccessProbeOutcome.DASH_CLEARKEY_MARKERS_PRESENT
+    AbemaManifestClass.DASH_MARLIN_MARKERS -> AccessProbeOutcome.DASH_MARLIN_MARKERS_PRESENT
+    AbemaManifestClass.DASH_MULTIPLE_DRM_MARKERS -> AccessProbeOutcome.DASH_MULTIPLE_DRM_MARKERS_PRESENT
+    AbemaManifestClass.DASH_COMMON_ENCRYPTION_MARKERS -> AccessProbeOutcome.DASH_COMMON_ENCRYPTION_MARKERS_PRESENT
+    AbemaManifestClass.HLS_ABEMA_KEY_MARKERS -> AccessProbeOutcome.HLS_ABEMA_KEY_MARKERS_PRESENT
+    AbemaManifestClass.HLS_PROTECTION_MARKERS -> AccessProbeOutcome.HLS_PROTECTION_MARKERS_PRESENT
+    AbemaManifestClass.HLS_MASTER_MARKERS -> AccessProbeOutcome.HLS_MASTER_MARKERS_PRESENT
+    AbemaManifestClass.HLS_MEDIA_MARKERS -> AccessProbeOutcome.HLS_MEDIA_MARKERS_PRESENT
 }

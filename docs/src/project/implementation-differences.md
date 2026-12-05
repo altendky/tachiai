@@ -210,6 +210,14 @@ converts to and from its own types, and an entry this version cannot show (an
 unsupported service, intent, codec or language) stays in the document. The web
 and desktop still keep their own storage formats.
 
+Android's pair offsets and remembered replay positions are model documents too
+(`model-pair-offsets`, `model-replay-positions`), migrated the same way from
+the binary `pair-offsets` and `replay-positions` records. A full pair-offset
+store holds its 64 records with their largest evidence
+([Q3](core-data-model.md#decisions-2026-12-03)). A replay-position record the
+model cannot migrate still reads as empty: it stays until the next save writes
+the document, and the read after that deletes it.
+
 Android's saved account grants are the shared model's grant records as well:
 each Twitch catalog instance's in `model-twitch-grant-<instance>` and each
 ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
@@ -668,7 +676,17 @@ mechanisms are each platform's own.
   an attempt uses it, and is keyed by its configuration, so one saved route
   that both providers use runs once; its sidecar admits both providers'
   hosts, and the dispatcher sends it only those of the providers it
-  carries. The browser has no transports.
+  carries. A released route's sidecar stops beside main's serial queue,
+  once the dispatcher's table no longer names it, so other routes' sidecars
+  start without waiting for it; a new sidecar for the same configuration
+  (the same tunnel identity) starts only after the old one has exited.
+  Until a playback route's sidecar has exited, main reports the route still
+  stopping and the picker keeps Watch unavailable with Android's "The
+  previous route is still stopping. Please wait." A route that only a walk
+  or a provider read used does not hold Watch back. Android gates on its
+  playback route sessions and cached viewer cleanup; the user-facing gate
+  is the same. The browser has no transports,
+  so only its viewer's own cleanup holds Watch back.
 - **Bindings.** Account and catalog operations are admitted over a binding
   to the instance's candidate for the provider's route (R4), refused for
   good once that instance's routes change; main's ABEMA sign-in and renewal

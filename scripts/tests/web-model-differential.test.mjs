@@ -409,7 +409,7 @@ const adapters = {
   },
   decode_abema_bearer: {
     legacy: async ({ bearer, userId, nowMs }) => {
-      try { return abemaPolicy.decodedAbemaGrant(bearer, userId, nowMs).expiresAtMs; }
+      try { return abemaPolicy.decodedAbemaGrant(core, bearer, userId, nowMs).expiresAtMs; }
       catch (error) { return error instanceof abemaPolicy.AbemaAccountError && error.category === 'EXPIRED' ? 'expired' : REFUSED; }
     },
     expected: expected => 'error' in expected ? (expected.error.kind === 'expired' ? 'expired' : REFUSED) : expected.ok,

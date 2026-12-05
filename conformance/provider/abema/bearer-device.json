@@ -1,0 +1,168 @@
+{
+  "function": "abema_bearer_device_id",
+  "description": "The playback device ID in an ABEMA bearer's dev claim (Android abemaPlaybackDeviceId, desktop abemaGrantDeviceId).",
+  "cases": [
+    {
+      "name": "the device ID",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": "device-1"
+      }
+    },
+    {
+      "name": "another expiry",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000001,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "expired",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 2000000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "another subject",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_2",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "no device",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMH0.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an empty device",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiIn0.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a numeric device",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoxfQ.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a 256-character device",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZCJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    {
+      "name": "a 257-character device",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a device with a space",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiYSBiIn0.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a non-ASCII device",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZFx1MDBlOSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "printable punctuation",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiIX57fSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "expiresAtMs": 2000000000000,
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": "!~{}"
+      }
+    }
+  ]
+}

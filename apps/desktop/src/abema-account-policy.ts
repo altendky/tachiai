@@ -1,7 +1,11 @@
 // Pure ABEMA account rules for the desktop sign-in window (#882), ported from
 // Android (provider/abema/account/AbemaAccountAuthorization.kt and
 // AbemaApprovalBrowserPolicy.kt). Nothing here imports Electron, so the same
-// rules are unit-tested directly. No value handled here is ever logged.
+// rules are unit-tested directly. No value handled here is ever logged. The
+// shared core (#991) reads ABEMA's bearer claims and account answers, as on
+// Android; the functions taking `core` pass bearers and bodies to it and keep
+// the rest of the flow here.
+import type { TachiaiCore } from './core.js';
 
 export type AbemaAccountFailure = 'REFUSED' | 'NOT_VERIFIED' | 'TEMPORARY' | 'TIME_LIMIT_REACHED' | 'EXPIRED' | 'CANCELLED' | 'STORAGE_FAILED';
 export class AbemaAccountError extends Error {
@@ -16,104 +20,16 @@ export const accountToken = (value: unknown): value is string => typeof value ==
 // The account a bearer belongs to and when it stops working. Main-process only.
 export interface AbemaAccountGrant { userId: string; bearer: string; expiresAtMs: number }
 
-// Provider JSON is fully checked before projection, including ignored fields.
-// Duplicate keys, relaxed syntax, invalid Unicode and trailing input are
-// refused. Objects are Maps; integers that fit a signed 64-bit value are
-// bigints and other numbers finite doubles, as Kotlin's Long and Double.
-export type AccountJson = null | boolean | string | number | bigint | AccountJson[] | Map<string, AccountJson>;
-const LONG_MIN = -(2n ** 63n), LONG_MAX = 2n ** 63n - 1n;
+// The core functions the account rules use.
+export type AbemaAccountCore = Pick<TachiaiCore, 'abemaAccountContentType' | 'abemaBearerDeviceId' | 'abemaBearerExpiryMs' |
+  'abemaEmailRegistration' | 'abemaProfileAnswer' | 'abemaProfileUserId'>;
 
-// The account responses' bounds; My list uses Android's collection preflight's.
-export interface AccountJsonBounds { depth: number; nodes: number; array: number }
-const ACCOUNT_JSON_BOUNDS: AccountJsonBounds = { depth: 16, nodes: 4096, array: 1000 };
-export function accountJsonObject(text: string, limit: number, bounds: AccountJsonBounds = ACCOUNT_JSON_BOUNDS): Map<string, AccountJson> {
-  if (text.length > limit || Buffer.byteLength(text, 'utf8') > limit) refused();
-  let at = 0, nodes = 0;
-  const peek = () => text[at];
-  const take = (c: string) => { if (text[at] === c) { at++; return true; } return false; };
-  const space = () => { while (text[at] === ' ' || text[at] === '\t' || text[at] === '\r' || text[at] === '\n') at++; };
-  const digit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
-  const digits = () => { if (!digit(peek())) refused(); while (digit(peek())) at++; };
-  const literal = (word: string, value: AccountJson) => { if (!text.startsWith(word, at)) refused(); at += word.length; return value; };
-  const string = (): string => {
-    if (!take('"')) refused();
-    let out = '';
-    while (at < text.length) {
-      const c = text[at++];
-      if (c === '"') {
-        for (let i = 0; i < out.length;) {
-          const current = out.charCodeAt(i++);
-          if (current >= 0xd800 && current <= 0xdbff) {
-            const next = i < out.length ? out.charCodeAt(i++) : -1;
-            if (next < 0xdc00 || next > 0xdfff) refused();
-          } else if (current >= 0xdc00 && current <= 0xdfff) refused();
-        }
-        return out;
-      }
-      if (c.charCodeAt(0) < 32) refused();
-      if (c !== '\\') { out += c; continue; }
-      const escape = text[at++];
-      switch (escape) {
-        case '"': case '\\': case '/': out += escape; break;
-        case 'b': out += '\b'; break;
-        case 'f': out += '\f'; break;
-        case 'n': out += '\n'; break;
-        case 'r': out += '\r'; break;
-        case 't': out += '\t'; break;
-        case 'u': {
-          const hex = text.slice(at, at + 4);
-          if (!/^[0-9A-Fa-f]{4}$/.test(hex)) refused();
-          out += String.fromCharCode(parseInt(hex, 16)); at += 4; break;
-        }
-        default: refused();
-      }
-    }
-    return refused();
-  };
-  const value = (depth: number): AccountJson => {
-    if (depth > bounds.depth || ++nodes > bounds.nodes) refused();
-    space();
-    const c = peek();
-    if (c === '{') {
-      at++; space();
-      const result = new Map<string, AccountJson>();
-      if (!take('}')) for (;;) {
-        space(); const key = string(); if (result.has(key)) refused();
-        space(); if (!take(':')) refused(); result.set(key, value(depth + 1)); space();
-        if (take('}')) break; if (!take(',')) refused();
-      }
-      return result;
-    }
-    if (c === '[') {
-      at++; space();
-      const result: AccountJson[] = [];
-      if (!take(']')) for (;;) {
-        if (result.length >= bounds.array) refused(); result.push(value(depth + 1)); space();
-        if (take(']')) break; if (!take(',')) refused();
-      }
-      return result;
-    }
-    if (c === '"') return string();
-    if (c === 't') return literal('true', true);
-    if (c === 'f') return literal('false', false);
-    if (c === 'n') return literal('null', null);
-    if (c === '-' || digit(c)) {
-      const start = at; take('-');
-      if (!take('0')) { if (!digit(peek()) || peek() === '0') refused(); while (digit(peek())) at++; }
-      let integral = true;
-      if (take('.')) { integral = false; digits(); }
-      if (take('e') || take('E')) { integral = false; if (!take('+')) take('-'); digits(); }
-      const token = text.slice(start, at);
-      if (integral) { const whole = BigInt(token); if (whole >= LONG_MIN && whole <= LONG_MAX) return whole; }
-      const number = Number(token);
-      return Number.isFinite(number) ? number : refused();
-    }
-    return refused();
-  };
-  const result = value(0);
-  space();
-  if (at !== text.length || !(result instanceof Map)) refused();
-  return result as Map<string, AccountJson>;
+// The core's refusal as this flow's; nothing from the value is carried.
+function accountCore<T>(read: () => T): T {
+  try { return read(); } catch (error) {
+    const kind = (error as { detail?: { kind?: unknown } } | undefined)?.detail?.kind;
+    throw new AbemaAccountError(kind === 'expired' ? 'EXPIRED' : 'REFUSED');
+  }
 }
 
 // Malformed or overlong UTF-8 is refused rather than replaced.
@@ -121,40 +37,20 @@ export function strictAccountUtf8(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
-const JWT_PART = /^[A-Za-z0-9_-]+$/;
-// A Java URL decoder refuses one leftover character; Node would drop it.
-function base64Url(part: string): Uint8Array {
-  if (!JWT_PART.test(part) || part.length % 4 === 1) refused();
-  return Buffer.from(part, 'base64url');
-}
-function claims(token: string): Map<string, AccountJson> {
-  const parts = token.split('.');
-  if (parts.length !== 3 || parts.some(part => !JWT_PART.test(part))) refused();
-  try { return accountJsonObject(strictAccountUtf8(base64Url(parts[1])), 8192); }
-  catch { return refused(); }
-}
-
 // TLS issuance and an authenticated profile agreement establish acceptance;
 // decoding the JWT supplies only bounded consistency and expiry data, never a
 // claim that this client verified a provider signature.
-const MAXIMUM_EXPIRY_SECONDS = BigInt(Math.floor(Number.MAX_SAFE_INTEGER / 1000));
-export function decodedAbemaGrant(token: string, expectedId: string, nowMs: number): AbemaAccountGrant {
-  if (!accountToken(token) || !accountId(expectedId) || !Number.isFinite(nowMs) || nowMs < 0) refused();
-  const values = claims(token);
-  if (values.get('sub') !== expectedId) refused();
-  const expiry = values.get('exp');
-  if (typeof expiry !== 'bigint') return refused();
-  if (expiry <= 0n || expiry > MAXIMUM_EXPIRY_SECONDS || Number(expiry) * 1000 <= nowMs) throw new AbemaAccountError('EXPIRED');
-  return { userId: expectedId, bearer: token, expiresAtMs: Number(expiry) * 1000 };
+export function decodedAbemaGrant(core: AbemaAccountCore, token: string, expectedId: string, nowMs: number): AbemaAccountGrant {
+  if (!Number.isSafeInteger(nowMs)) refused();
+  const expiresAtMs = accountCore(() => core.abemaBearerExpiryMs(token, expectedId, nowMs));
+  return { userId: expectedId, bearer: token, expiresAtMs };
 }
 
 // The playback device id ABEMA's web runtime takes from the JWT's dev claim.
 // Account playback is not wired yet; this only checks the grant's shape.
-export function abemaGrantDeviceId(grant: AbemaAccountGrant, nowMs: number): string {
-  if (decodedAbemaGrant(grant.bearer, grant.userId, nowMs).expiresAtMs !== grant.expiresAtMs) refused();
-  const device = claims(grant.bearer).get('dev');
-  if (typeof device !== 'string' || device.length < 1 || device.length > 256 || !/^[\x21-\x7e]+$/.test(device)) return refused();
-  return device;
+export function abemaGrantDeviceId(core: AbemaAccountCore, grant: AbemaAccountGrant, nowMs: number): string {
+  if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(grant.expiresAtMs)) refused();
+  return accountCore(() => core.abemaBearerDeviceId(grant.bearer, grant.userId, grant.expiresAtMs, nowMs));
 }
 
 export const ABEMA_SERVICE_ORIGIN = 'https://api.p-c3-e.abema-tv.com';
@@ -172,7 +68,8 @@ export const ABEMA_EMAIL_FILTER = `${ABEMA_SERVICE_ORIGIN}/v1/users/*`;
 const headerValues = (headers: Record<string, string>, name: string) =>
   Object.entries(headers).filter(([key]) => key.toLowerCase() === name).map(([, value]) => value);
 
-export function parseAbemaEmailCandidate(url: string, method: string, headers: Record<string, string>, nowMs: number): AbemaAccountGrant | undefined {
+export function parseAbemaEmailCandidate(core: AbemaAccountCore, url: string, method: string, headers: Record<string, string>,
+  nowMs: number): AbemaAccountGrant | undefined {
   if (method !== 'GET') return undefined;
   const id = abemaEmailRegistrationId(url);
   if (id === undefined) return undefined;
@@ -180,7 +77,7 @@ export function parseAbemaEmailCandidate(url: string, method: string, headers: R
   if (authorization.length !== 1) return undefined;
   const value = authorization[0];
   if (typeof value !== 'string' || value.length < 8 || value.length > 6151 || value.slice(0, 7).toLowerCase() !== 'bearer ') return undefined;
-  try { return decodedAbemaGrant(value.slice(7), id, nowMs); } catch { return undefined; }
+  try { return decodedAbemaGrant(core, value.slice(7), id, nowMs); } catch { return undefined; }
 }
 
 // Android admits the request when at most one Origin is present and it is
@@ -196,39 +93,27 @@ export function abemaEmailRequestFromPage(headers: Record<string, string>, initi
 export type AbemaProfileResult = { kind: 'identity'; id: string } | { kind: 'rejected' } | { kind: 'inconclusive' };
 export type AbemaEmailResult = 'REGISTERED' | 'UNREGISTERED' | 'REJECTED' | 'INCONCLUSIVE';
 
-export function parseAbemaAccountProfile(body: string): string {
-  const profile = accountJsonObject(body, 65536).get('profile');
-  if (!(profile instanceof Map)) return refused();
-  const id = profile.get('userId');
-  return accountId(id) ? id : refused();
+// The profile's user ID (Android's parseAbemaAccountProfile).
+export function parseAbemaAccountProfile(core: AbemaAccountCore, body: string): string {
+  return accountCore(() => core.abemaProfileUserId(body));
 }
 
-// Registration status only: the email itself is neither returned nor kept.
-export function parseAbemaAccountEmailRegistration(body: string): AbemaEmailResult {
-  try {
-    const value = accountJsonObject(body, 65536);
-    if (!value.has('email') || [...value.keys()].some(key => key !== 'email' && key !== 'hasPassword') ||
-      value.has('hasPassword') && typeof value.get('hasPassword') !== 'boolean') return 'INCONCLUSIVE';
-    const email = value.get('email');
-    if (email === null || email === '') return 'UNREGISTERED';
-    if (typeof email === 'string') return email.length <= 320 && !/[\s\p{Cc}\p{Cf}]/u.test(email) ? 'REGISTERED' : 'INCONCLUSIVE';
-    return 'INCONCLUSIVE';
-  } catch { return 'INCONCLUSIVE'; }
+// Android's response mapping (AbemaAccountTransport.kt), through the core. A
+// body is read only for 200. Registration status only: the email itself is
+// neither returned nor kept.
+export function abemaProfileResult(core: AbemaAccountCore, status: number, body: string | undefined): AbemaProfileResult {
+  switch (core.abemaProfileAnswer(status)) {
+    case 'read': return { kind: 'identity', id: parseAbemaAccountProfile(core, body ?? refused()) };
+    case 'rejected': return { kind: 'rejected' };
+    default: return { kind: 'inconclusive' };
+  }
 }
-
-// Android's response mapping (AbemaAccountTransport.kt). A body is read only
-// for 200; its JSON is parsed by the functions above.
-export function abemaProfileResult(status: number, body: string | undefined): AbemaProfileResult {
-  if (status === 200) return { kind: 'identity', id: parseAbemaAccountProfile(body ?? refused()) };
-  return status === 401 || status === 403 ? { kind: 'rejected' } : { kind: 'inconclusive' };
-}
-export function abemaEmailResult(status: number, body: string | undefined): AbemaEmailResult {
-  if (status === 200) return parseAbemaAccountEmailRegistration(body ?? refused());
-  return status === 401 || status === 403 ? 'REJECTED' : status === 404 ? 'UNREGISTERED' : 'INCONCLUSIVE';
+const EMAIL_RESULTS = { registered: 'REGISTERED', unregistered: 'UNREGISTERED', rejected: 'REJECTED', inconclusive: 'INCONCLUSIVE' } as const;
+export function abemaEmailResult(core: AbemaAccountCore, status: number, body?: string): AbemaEmailResult {
+  return EMAIL_RESULTS[accountCore(() => core.abemaEmailRegistration(status, status === 200 ? body : undefined))];
 }
 export const ACCOUNT_RESPONSE_LIMIT = 65536;
-export const accountJsonContentType = (value: string | undefined) => value !== undefined &&
-  /^application\/json(?:\s*;\s*charset\s*=\s*(?:UTF-8|utf-8|"UTF-8"|"utf-8"))?$/i.test(value);
+export const accountJsonContentType = (core: AbemaAccountCore, value: string | undefined) => core.abemaAccountContentType(value);
 
 // The sign-in window's own host allowlist, separate from playback and guest
 // rules. Top-level pages stay on ABEMA's account origins; provider-owned

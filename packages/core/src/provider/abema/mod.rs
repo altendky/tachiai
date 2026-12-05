@@ -9,6 +9,12 @@
 //! body here. Only public identities and titles leave; a provider
 //! continuation is returned for the host to keep privately.
 
+mod account;
+mod manifest;
+
+pub use account::*;
+pub use manifest::*;
+
 use crate::export;
 use crate::provider::strict::{self, Strict, StrictRefusal};
 use crate::provider::{text, time};

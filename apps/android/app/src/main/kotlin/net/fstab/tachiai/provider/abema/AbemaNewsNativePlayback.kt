@@ -3,9 +3,10 @@ package net.fstab.tachiai.provider.abema
 import java.io.IOException
 import java.net.URI
 import java.util.UUID
+import net.fstab.tachiai.core.AbemaPlaybackFormat
+import net.fstab.tachiai.core.abemaNewsPlaybackUrls
 import net.fstab.tachiai.platform.net.AccessProbeEndpoint
 import net.fstab.tachiai.platform.net.AccessProbeHttp
-import org.json.JSONObject
 
 // Transient source/standard initialization, never a loggable data class.
 internal interface AbemaNativeDashSource { val uri: URI; val kids: List<UUID> }
@@ -39,20 +40,11 @@ internal fun abemaNewsMediaUriPolicy(uri: URI, approvedPrototype: Boolean = fals
 internal fun allowedAbemaNewsMediaUri(uri: URI): Boolean =
     abemaNewsMediaUriPolicy(uri) == AbemaNewsMediaUriPolicy.ALLOWED
 
+// Exactly one News channel, whose advertised MPD passes the media policy.
+// The shared core reads the channel list (#991).
 internal fun parseAbemaNewsNativeUri(body: String): URI? = try {
-    val channels = JSONObject(body).getJSONArray("channels")
-    var result: URI? = null
-    var matched = false
-    for (index in 0 until channels.length()) {
-        val channel = channels.optJSONObject(index) ?: continue
-        if (channel.optString("id") != "abema-news") continue
-        if (matched) throw IOException("Ambiguous News source")
-        matched = true
-        val candidate = URI(channel.getJSONObject("playback").getString("dash"))
-        if (!allowedAbemaNewsMediaUri(candidate) || !candidate.path.endsWith(".mpd")) throw IOException("News source refused")
-        result = candidate
-    }
-    result
+    val candidate = URI(checkNotNull(abemaNewsPlaybackUrls(body, AbemaPlaybackFormat.DASH).single()))
+    candidate.takeIf { allowedAbemaNewsMediaUri(it) && it.path.endsWith(".mpd") }
 } catch (_: Exception) { null }
 
 // Separate from the older metadata/request-only probes; no URL synthesis or

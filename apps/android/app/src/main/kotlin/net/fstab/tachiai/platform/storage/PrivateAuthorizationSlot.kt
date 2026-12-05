@@ -19,6 +19,8 @@ internal enum class PrivateAuthorizationSlot(val bindingName: String, val limit:
     PROVIDER_TEXT_TRANSLATION("provider-text-translation"),
     // Shared-model documents (#991, core-data-model.md "Canonical
     // serialization") replacing the binary records above once migrated.
+    MODEL_PAIR_OFFSETS("model-pair-offsets", MODEL_DOCUMENT_LIMIT),
+    MODEL_REPLAY_POSITIONS("model-replay-positions", MODEL_DOCUMENT_LIMIT),
     MODEL_PROVIDER_REGISTRY("model-provider-registry", MODEL_DOCUMENT_LIMIT),
     MODEL_VIEWER_SELECTION("model-viewer-selection", MODEL_DOCUMENT_LIMIT),
     MODEL_TEXT_SETTINGS("model-text-settings", MODEL_DOCUMENT_LIMIT),

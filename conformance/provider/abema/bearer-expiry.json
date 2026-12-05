@@ -1,0 +1,606 @@
+{
+  "function": "abema_bearer_expiry_ms",
+  "description": "An ABEMA bearer's unverified expiry (Android decodedAbemaGrant, desktop decodedAbemaGrant).",
+  "cases": [
+    {
+      "name": "a bearer",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "a millisecond before expiry",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 1999999999999
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "at expiry",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 2000000000000
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "exp zero",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "exp negative",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6LTEsImRldiI6ImRldmljZS0xIn0.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "the largest exp",
+      "input": {
+        "bearer": "CANARY-header.eyJwIjoieCIsInN1YiI6InVzZXJfMS1BIiwiZXhwIjo5MDA3MTk5MjU0NzQwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 9007199254740000
+      }
+    },
+    {
+      "name": "exp beyond JavaScript's exact milliseconds",
+      "input": {
+        "bearer": "CANARY-header.eyJwIjoieCIsInN1YiI6InVzZXJfMS1BIiwiZXhwIjo5MDA3MTk5MjU0NzQxLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "expired"
+        }
+      }
+    },
+    {
+      "name": "exp beyond 64 bits",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6OTIyMzM3MjAzNjg1NDc3NTgwOCwiZGV2IjoiZGV2aWNlLTEiLCJwIjoieCJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a fractional exp",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMC4wfQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an exponent exp",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MmU5fQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a string exp",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6IjIwMDAwMDAwMDAiLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "no exp",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "another subject",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzIiLCJleHAiOjIwMDAwMDAwMDAsImRldiI6ImRldmljZS0xIn0.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a subject differing in case",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJVU0VSXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "no subject",
+      "input": {
+        "bearer": "CANARY-header.eyJleHAiOjIwMDAwMDAwMDB9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a numeric subject",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOjEsImV4cCI6MjAwMDAwMDAwMH0.CANARY-signature",
+        "userId": "1",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a negative clock",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": -1
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an empty user ID",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a user ID with a space",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJhIGIiLCJleHAiOjIwMDAwMDAwMDAsImRldiI6ImRldmljZS0xIn0.CANARY-signature",
+        "userId": "a b",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a 256-character user ID",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1IiwiZXhwIjoyMDAwMDAwMDAwLCJkZXYiOiJkZXZpY2UtMSJ9.CANARY-signature",
+        "userId": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "a 257-character user ID",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature",
+        "userId": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "two parts",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "four parts",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.CANARY-signature.x",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an empty signature",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "padding",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiAidXNlcl8xLUEiLCAiZXhwIjogMjAwMDAwMDAwMCwgImRldiI6ICJkZXZpY2UtMSIsICJwYWQiOiAiIn0=.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a standard base64 character",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.a+b/",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a lone final payload character",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEiLCJwYWQiOiJ4eCJ9A.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "unused bits after two characters are ignored",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEiLCJwYWQiOiIiff.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "unused bits after three characters are ignored",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEiLCJwYWQiOiJ4In3.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "a 6144-character bearer",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "a 6145-character bearer",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwiZGV2IjoiZGV2aWNlLTEifQ.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a payload that is not UTF-8",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6Iv8ifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an encoded surrogate",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6Iu2ggCJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a byte-order mark",
+      "input": {
+        "bearer": "CANARY-header.77u_eyJzdWIiOiAidXNlcl8xLUEiLCAiZXhwIjogMjAwMDAwMDAwMCwgImRldiI6ICJkZXZpY2UtMSJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an array payload",
+      "input": {
+        "bearer": "CANARY-header.W3sic3ViIjoidXNlcl8xLUEiLCJleHAiOjIwMDAwMDAwMDAsImRldiI6ImRldmljZS0xIn1d.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a repeated claim",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwic3ViIjoidXNlcl8xLUEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "trailing input",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiAidXNlcl8xLUEiLCAiZXhwIjogMjAwMDAwMDAwMCwgImRldiI6ICJkZXZpY2UtMSJ9IHg.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "surrounding white space",
+      "input": {
+        "bearer": "CANARY-header.IAkNCnsic3ViIjogInVzZXJfMS1BIiwgImV4cCI6IDIwMDAwMDAwMDAsICJkZXYiOiAiZGV2aWNlLTEifQo.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "16 nested arrays",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6W1tbW1tbW1tbW1tbW1tbW11dXV1dXV1dXV1dXV1dXV19.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "17 nested arrays",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6W1tbW1tbW1tbW1tbW1tbW1tdXV1dXV1dXV1dXV1dXV1dXX0.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "1000 elements",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6WzAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDBdfQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "1001 elements",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6WzAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMF19.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a number beyond a double",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6MWU5OTl9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a number beyond a double in an array",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6WzFlOTk5XX0.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "an integer beyond 64 bits elsewhere",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6OTk5OTk5OTk5OTk5OTk5OTk5OTl9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "an unpaired surrogate escape",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6Ilx1ZDgwMCJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    },
+    {
+      "name": "a paired surrogate escape",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6Ilx1ZDgzZFx1ZGUwMCJ9.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "ok": 2000000000000
+      }
+    },
+    {
+      "name": "a raw control character",
+      "input": {
+        "bearer": "CANARY-header.eyJzdWIiOiJ1c2VyXzEtQSIsImV4cCI6MjAwMDAwMDAwMCwieCI6IgEifQ.CANARY-signature",
+        "userId": "user_1-A",
+        "nowMs": 0
+      },
+      "expected": {
+        "error": {
+          "kind": "refused"
+        }
+      }
+    }
+  ]
+}

@@ -26,11 +26,10 @@ import net.fstab.tachiai.feature.connections.*
 import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.presentation.*
-import net.fstab.tachiai.provider.abema.account.AbemaAccountGrantStore
 import net.fstab.tachiai.provider.abema.account.AbemaAccountSession
 import net.fstab.tachiai.provider.abema.account.AbemaAccountStatus
 import net.fstab.tachiai.provider.abema.account.AbemaAccountWorkers
-import net.fstab.tachiai.provider.abema.account.AndroidAbemaAccountStorage
+import net.fstab.tachiai.provider.abema.account.androidAbemaAccountGrantStore
 import net.fstab.tachiai.provider.catalog.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -220,7 +219,7 @@ class AbemaHistoryDeviceTest {
                 listOf("source-setup.lock", "provider-setup.lock", "provider-instances.lock", "connection-profiles.lock")
                     .all { regular(File(directory, it), writable = true) }, Failure.STORAGE)
             val pending = File(directory, "abema-account-$instanceId.forget-pending")
-            val grant = File(directory, "abema-account-$instanceId.enc")
+            val grant = File(directory, "model-abema-grant-$instanceId.enc")
             admit(!pending.exists() && !Files.isSymbolicLink(pending.toPath()) &&
                 regular(grant) && grant.length() in 1..65536, Failure.STORAGE)
         }
@@ -278,7 +277,7 @@ class AbemaHistoryDeviceTest {
                 fun currentLocalOwner(): Boolean = SystemClock.elapsedRealtime() - started in 0 until 50_000 &&
                     capturedOwner.sameOwnership(readOwner()) && !AbemaAccountWorkers.poisoned(instanceId).get()
                 val session = AbemaAccountSession(
-                    AbemaAccountGrantStore(instanceId, AndroidAbemaAccountStorage(context, instanceId)),
+                    androidAbemaAccountGrantStore(context, instanceId),
                     System::currentTimeMillis, ::currentLocalOwner).also { localSession = it }
                 stable()
                 admit(currentLocalOwner(), Failure.OWNER)

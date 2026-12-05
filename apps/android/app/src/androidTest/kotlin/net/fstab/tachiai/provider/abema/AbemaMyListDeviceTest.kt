@@ -65,7 +65,7 @@ class AbemaMyListDeviceTest {
             { connectionProfileStore(context).selected(it) })
         val before = encryptedRecords(context.noBackupFilesDir)
         val owner = readOwner()
-        val grant = File(context.noBackupFilesDir, "abema-account-$instanceId.enc")
+        val grant = File(context.noBackupFilesDir, "model-abema-grant-$instanceId.enc")
         check(grant.isFile && !Files.isSymbolicLink(grant.toPath()) && grant.length() in 1..65536)
         var foreground: ActivityScenario<net.fstab.tachiai.MainActivity>? = null
         val active = AtomicBoolean()

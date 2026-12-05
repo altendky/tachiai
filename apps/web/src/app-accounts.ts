@@ -23,6 +23,8 @@ function status(value: TwitchAppAccountObservation) {
   if (value.reason === 'storage-failed') return 'Saved Twitch account could not be read or changed. Nothing was replaced.';
   if (value.reason === 'expired') return 'Saved authorization expired. Reconnect Twitch to continue.';
   if (value.reason === 'denied') return 'Twitch authorization declined.';
+  // Android's INVALID_CODE (TwitchCatalogConnectionController).
+  if (value.reason === 'invalid-code') return 'Twitch activation code was rejected. Connect again for a new code.';
   if (value.reason === 'network') return 'Twitch could not be reached. Check the connection and retry.';
   return value.connected && value.displayName ? `Connected · ${value.displayName}` : messages[value.state];
 }
@@ -72,7 +74,7 @@ function twitchStartupRead(value: TwitchAppAccountObservation, started: boolean)
   if (!value.hasSavedGrant) return { phase: 'heldForMutation' };
   switch (value.reason) {
     case 'network': return { phase: 'failed', failure: 'transport' };
-    case 'invalid-response': return { phase: 'failed', failure: 'malformed' };
+    case 'invalid-response': case 'invalid-code': return { phase: 'failed', failure: 'malformed' };
     case 'validation-failed': return { phase: 'failed', failure: 'authentication' };
     case 'cancelled': case 'stale': case 'busy': return { phase: 'cancelled', failure: 'cancelled' };
     default: return { phase: 'heldForMutation' };

@@ -1,0 +1,43 @@
+{
+  "function": "cleanup_recovery",
+  "text": "cleanup_recovery_text",
+  "description": "The category an unconfirmed cleanup raises, a route's before playback's (PrototypeActivity.updateRecoveryState), with \"Playback recovery required\"'s English for it (PrototypeRecoveryKind). The first category raised stays until the app restarts.",
+  "cases": [
+    {
+      "name": "nothing unconfirmed raises nothing",
+      "input": {
+        "routeCleanupUnconfirmed": false,
+        "playbackCleanupUnconfirmed": false
+      },
+      "expected": null,
+      "text": null
+    },
+    {
+      "name": "an unconfirmed playback cleanup",
+      "input": {
+        "routeCleanupUnconfirmed": false,
+        "playbackCleanupUnconfirmed": true
+      },
+      "expected": "playbackCleanupUnconfirmed",
+      "text": "Playback could not be safely stopped. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+    },
+    {
+      "name": "an unconfirmed route cleanup",
+      "input": {
+        "routeCleanupUnconfirmed": true,
+        "playbackCleanupUnconfirmed": false
+      },
+      "expected": "routeCleanupUnconfirmed",
+      "text": "Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+    },
+    {
+      "name": "a route's comes before playback's",
+      "input": {
+        "routeCleanupUnconfirmed": true,
+        "playbackCleanupUnconfirmed": true
+      },
+      "expected": "routeCleanupUnconfirmed",
+      "text": "Route cleanup could not be confirmed. Restart Tachiai before opening the viewer again. Saved app data will be kept."
+    }
+  ]
+}

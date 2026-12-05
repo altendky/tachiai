@@ -26,14 +26,6 @@
    "reason": "Canonical serialization (strict JSON): JSON.parse keeps the last duplicate key, so desktop reads an inventory the model refuses. Not a numbered drift item."
   },
   {
-   "case": "migrate-web-setup/migrate-from-web-app-config.json :: supplementary Cf name accepted (Q1)",
-   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
-  },
-  {
-   "case": "migrate-web-setup/migrate-from-web-app-config.json :: stream ID repeated across providers (Q7)",
-   "reason": "Q7 (drift 11): the web checks stream-ID uniqueness per provider; the shared rule requires it across the setup."
-  },
-  {
    "case": "pair-offset-key/pair-offset-feeds-identity.json :: ABEMA broadcast slot plays as replay (JVM)",
    "reason": "Drift 18: the web keys an ABEMA broadcast slot as LIVE (W/app-playback.ts:166); the shared key uses REPLAY (Android). Migration reads the legacy web key as a fallback."
   },
@@ -70,68 +62,8 @@
    "reason": "M6: the web has no unsupported intent values and keys any token; the model refuses to key an unsupported intent."
   },
   {
-   "case": "provider-registry/provider-registry-problem.json :: unsupported service kept",
-   "reason": "M6: the web's service type is closed (abema, twitch); the model keeps an unsupported service."
-  },
-  {
-   "case": "provider-registry/provider-registry-problem.json :: thirty-three previous routes",
-   "reason": "Drift 6/7: the web has no previous-routes list; the projection drops it, so its limit is model-only."
-  },
-  {
-   "case": "provider-registry/provider-registry-problem.json :: route snapshot too long",
-   "reason": "Drift 6: web route references have no name snapshot; the projection drops it, so its rule is model-only."
-  },
-  {
-   "case": "provider-registry/provider-registry-problem.json :: extra at an unknown path",
-   "reason": "M6: unknown-field preservation (ExtraField paths) is model-only; the web refuses unknown fields outright."
-  },
-  {
-   "case": "provider-registry/route-pool-problem.json :: snapshot with control",
-   "reason": "Drift 6: web route references have no name snapshot; the projection drops it, so its rule is model-only."
-  },
-  {
    "case": "quality/quality-preference-problem.json :: unsupported codec kept",
    "reason": "M6: the web's codec set is closed; the model keeps a well-formed unknown codec as unsupported."
-  },
-  {
-   "case": "resource/resource-problem.json :: unsupported intent token kept",
-   "reason": "M6: the web's intent set is closed; the model keeps a well-formed unknown intent as unsupported."
-  },
-  {
-   "case": "stream-list/stream-list-problem.json :: replay length on a video",
-   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
-  },
-  {
-   "case": "stream-list/stream-list-problem.json :: replay length above a week",
-   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
-  },
-  {
-   "case": "stream-list/stream-list-problem.json :: zero duration",
-   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
-  },
-  {
-   "case": "stream-list/stream-list-problem.json :: scheduled start beyond the bound",
-   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
-  },
-  {
-   "case": "stream-list/stream-list-problem.json :: negative scheduled start",
-   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
-  },
-  {
-   "case": "stream-list/stream-list-problem.json :: bad quality",
-   "reason": "Drift 7: web streams have no replay length or quality fields, and the projection keeps only their pre-#970 fields (no availability, start or length), so these rules are model-only."
-  },
-  {
-   "case": "text/text-problem.json :: flag emoji with supplementary tag characters passes (Q1)",
-   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
-  },
-  {
-   "case": "text/text-problem.json :: supplementary language tag passes (Q1)",
-   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
-  },
-  {
-   "case": "text/text-problem.json :: supplementary Kaithi number sign passes (Q1)",
-   "reason": "Q1 (drift 2): the web refuses \\p{Cf} per code point; the shared rule refuses Cf only in the BMP."
   },
   {
    "case": "twitch-token-response/parse-twitch-token-response.json :: fractional 3600.0 refused (web accepted it)",
@@ -146,16 +78,8 @@
    "reason": "Strict JSON: JSON.parse keeps the last duplicate key; the model refuses duplicates in provider responses. Not a numbered drift item (see the report: confirm against Android's parser)."
   },
   {
-   "case": "twitch-token-response/parse-twitch-token-response.json :: body above 16 KiB",
-   "reason": "Drift 36 area: the web reads Twitch OAuth responses up to 64 KiB; Android and the shared rule refuse bodies above 16 KiB."
-  },
-  {
    "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",
    "reason": "Drift 34: JSON.parse turns a fractional-looking integer lifetime into a safe integer, which the web accepts; the shared rule refuses it."
-  },
-  {
-   "case": "viewer-selection/viewer-selection-problem.json :: bad provider",
-   "reason": "Model-only field: web episode choices have no provider; the projection drops it."
   }
  ],
  "skipped": [
@@ -177,7 +101,7 @@
   },
   {
    "suites": "ids/",
-   "reason": "UUID checks are covered through validateAppConfig in the registry and selection suites; no exported web function."
+   "reason": "UUID checks are the model's own; the web's setup calls the model for these (#991)."
   },
   {
    "suites": "limits/",
@@ -200,12 +124,20 @@
    "reason": "Canonical output of the migration; no TypeScript equivalent."
   },
   {
+   "suites": "migrate-web-setup/",
+   "reason": "The web calls migrate_from_web_app_config itself (#991); its former records are run in apps/web/tests/app-setup-migration.spec.ts."
+  },
+  {
    "suites": "pair-offsets/",
    "reason": "The canonical pair-offset document; the web's own schema-1 records are run through migrate-web-pair-offsets."
   },
   {
    "suites": "provider-registry/provider-registry-",
-   "reason": "Registry edits (add, create with a caller ID, rename, remove, reorder, set routes) are inline UI code on the web; naming is run through next-default-name and validation through registry-problem."
+   "reason": "Registry edits (add, create with a caller ID, rename, remove, reorder, set routes), naming and validation: the web's setup calls the model for these (#991)."
+  },
+  {
+   "suites": "provider-registry/route-pool-problem.json",
+   "reason": "Route reference checks: the web's setup calls the model for these (#991)."
   },
   {
    "suites": "replay-position",
@@ -214,6 +146,10 @@
   {
    "suites": "resource/playback-kind.json",
    "reason": "The web's playback kind is inline in app-playback.ts; its effect is run through the pair-offset key suites (drift 18)."
+  },
+  {
+   "suites": "resource/resource-problem.json",
+   "reason": "Resource checks: the web's setup calls the model for these (#991)."
   },
   {
    "suites": "resource/service-from-token.json",
@@ -233,7 +169,11 @@
   },
   {
    "suites": "stream-list/stream-",
-   "reason": "Stream-list edits are inline UI code on the web; validation is run through stream-list-problem."
+   "reason": "Stream-list edits and validation: the web's setup calls the model for these (#991)."
+  },
+  {
+   "suites": "text/text-problem.json",
+   "reason": "The web's name and title rule is the model's text_problem (#991)."
   },
   {
    "suites": "text/utf16-length.json",
@@ -248,12 +188,20 @@
    "reason": "Reveal function of the opaque token grant; no TypeScript equivalent."
   },
   {
+   "suites": "twitch-token-response/twitch-token-grant.json",
+   "reason": "A pair Android checked itself enters the opaque token grant; the web parses whole responses (parse-twitch-token-response)."
+  },
+  {
    "suites": "twitch-token-response/twitch-token-info.json",
    "reason": "View of the opaque token grant; the lifetime is compared in parse-twitch-token-response."
   },
   {
    "suites": "viewer-selection/decode-android-episode-choice.json",
    "reason": "Android saved-state strings; no TypeScript equivalent."
+  },
+  {
+   "suites": "viewer-selection/viewer-selection-problem.json",
+   "reason": "Selection checks: the web's setup calls the model for these (#991)."
   }
  ]
 }

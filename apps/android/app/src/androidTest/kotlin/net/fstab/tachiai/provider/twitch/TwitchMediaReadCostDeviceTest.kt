@@ -32,7 +32,7 @@ import net.fstab.tachiai.platform.network.*
 import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.AndroidPrivateSecretStore
-import net.fstab.tachiai.platform.storage.twitchCatalogInstanceBindingName
+import net.fstab.tachiai.platform.storage.modelTwitchGrantBindingName
 import net.fstab.tachiai.presentation.*
 import net.fstab.tachiai.provider.twitch.catalog.*
 import org.junit.Assume.assumeTrue
@@ -191,10 +191,11 @@ class TwitchMediaReadCostDeviceTest {
             initialRegistryCommitted = registrySnapshot.committed
             val instances = registrySnapshot.instances
             val owner = instances.single { it.service == PrototypeService.TWITCH }.also { instance = it }
-            grantStore = TwitchCatalogGrantStore(AndroidPrivateSecretStore.twitchCatalogInstance(context, owner.id),
-                owner.id, File(context.noBackupFilesDir, "twitch-catalog-${owner.id}.lock"))
+            grantStore = TwitchCatalogGrantStore(AndroidPrivateSecretStore.modelTwitchGrant(context, owner.id),
+                owner.id, File(context.noBackupFilesDir, "twitch-catalog-${owner.id}.lock"),
+                legacy = AndroidPrivateSecretStore.twitchCatalogInstance(context, owner.id))
             originalGrant = runCatching { checkNotNull(grantStore).read() }.getOrNull()
-            grantRecord = "${twitchCatalogInstanceBindingName(owner.id)}.enc"
+            grantRecord = "${modelTwitchGrantBindingName(owner.id)}.enc"
             val pool = captureProviderRoutePool(owner.id, PrototypeService.TWITCH,
                 { providerInstanceStore(context).read { legacyProviderSettings(context) } }, connectionProfileStore(context)::snapshot)
             check(pool.candidates.isNotEmpty() && pool.candidates.all {

@@ -1,0 +1,34 @@
+{
+  "function": "reveal_twitch_device_token_form",
+  "description": "The token request polling a device code (TwitchCatalogAuthTransport.poll).",
+  "cases": [
+    {
+      "name": "a device code",
+      "input": {
+        "deviceCode": "CANARY-device"
+      },
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&scopes=user%3Aread%3Afollows&device_code=CANARY-device&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"
+    },
+    {
+      "name": "characters that are encoded",
+      "input": {
+        "deviceCode": "CANARY+/=&%~*"
+      },
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&scopes=user%3Aread%3Afollows&device_code=CANARY%2B%2F%3D%26%25%7E*&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"
+    },
+    {
+      "name": "an invalid device code",
+      "input": {
+        "deviceCode": "CANARY device"
+      },
+      "expected": null
+    },
+    {
+      "name": "an empty device code",
+      "input": {
+        "deviceCode": ""
+      },
+      "expected": null
+    }
+  ]
+}

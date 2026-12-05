@@ -753,6 +753,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | --- | --- | --- | --- |
 | A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
+| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -767,6 +768,17 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   retry's disabled "Retrying…". Actions are disabled while a retry runs, and
   a failure's action while the host refuses retries (`held`: the web's
   Timing and quality saves).
+- **Quality.** A request is Auto or one track with a closed codec and
+  bounded numbers. Among the current content group's supported tracks
+  within the player's limits, only a track no other track repeats is
+  offered or matched, and the first 24 are offered with the rest counted. A
+  request is Auto, waiting for tracks, requested (its track is unique and
+  selectable, which the web's audio-first rule decides), or unavailable. A
+  feed's session override wins over its stream's saved default. The field
+  reads "Actual Video: …" for the format played, and the panel's message
+  (saving, saved, reset, failed, refused) follows each field's capability
+  line. Status lists the first 24 tracks the player reports. Codec
+  detection, track limits, the store and its parsing stay native.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing

@@ -1,0 +1,704 @@
+{
+  "function": "twitch_helix_following",
+  "description": "Helix followed channels (Android parseTwitchFollowing behind twitchHelixResponseFields): live state unknown.",
+  "cases": [
+    {
+      "name": "a row with private fields keeps only public metadata",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{\"cursor\":\"eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ\"},\"message\":\"private\"}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": "eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ"
+        }
+      }
+    },
+    {
+      "name": "an empty page",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "pagination may be absent",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "pagination may carry other fields (web refused them)",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{\"cursor\":\"eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ\",\"private\":\"private\"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": "eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ"
+        }
+      }
+    },
+    {
+      "name": "an empty page can still continue",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"fixture-cursor/&+=?\"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": "fixture-cursor/&+=?"
+        }
+      }
+    },
+    {
+      "name": "a cursor need not be trimmed (web refused it)",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\" fixture-cursor \"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": " fixture-cursor "
+        }
+      }
+    },
+    {
+      "name": "duplicate rows are kept",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"},{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            },
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "a leading byte-order mark is skipped",
+      "input": {
+        "status": 200,
+        "body": "﻿{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "another status",
+      "input": {
+        "status": 401,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "status": 200,
+        "body": "not-json"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "trailing text",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}} private"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a top-level array",
+      "input": {
+        "status": 200,
+        "body": "[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}]"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "no data",
+      "input": {
+        "status": 200,
+        "body": "{\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null data",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":null}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "object data",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a null row",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[null]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a string row",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[\"private\"]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null pagination",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":null}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "string pagination",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":\"private\"}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":null}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "numeric cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":1}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "empty cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cursor with a control character",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"private\\n\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cursor with a format character",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"private​\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cursor of 2048 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "cursor of 2049 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a read field holding an object",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\",\"title\":{\"private\":\"private\"}}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a read field holding an array",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\",\"is_live\":[\"private\"]}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a read field longer than 2048 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\",\"user_name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an unread field holding anything",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\",\"unexpected\":{\"token\":\"private\"}}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "Fixture Channel",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":123456789,\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: a leading zero",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"0123\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: 33 digits",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"111111111111111111111111111111111\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: letters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"12a\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: null",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":null,\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_id: missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_login: upper case",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"Fixture\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_login: a hyphen",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture-channel\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_login: 65 characters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_login: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"\",\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_login: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":1,\"broadcaster_name\":\"Fixture Channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: surrounding spaces",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\" private \",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: a line break",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"private\\n\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: a zero-width space",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"private​\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: 161 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":123,\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: null",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":null,\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: 160 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "broadcaster_name: Japanese text",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"broadcaster_id\":\"123456789\",\"broadcaster_login\":\"fixture_channel\",\"broadcaster_name\":\"大相撲 幕内\",\"followed_at\":\"2022-05-24T22:22:08Z\"}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "123456789",
+              "login": "fixture_channel",
+              "name": "大相撲 幕内",
+              "live": null
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "function": "twitch_helix_retry_at_ms",
+  "description": "When a rate-limited Helix request retries (Android TwitchHelixHttpTransport.retryDeadline).",
+  "cases": [
+    {
+      "name": "a reset ahead",
+      "input": {
+        "resetHeader": "1791590430",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590430000
+    },
+    {
+      "name": "no header: a minute",
+      "input": {
+        "resetHeader": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a past reset: now (web: a minute)",
+      "input": {
+        "resetHeader": "0",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590400000
+    },
+    {
+      "name": "a reset beyond a day: a day",
+      "input": {
+        "resetHeader": "1791790400",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "empty: a minute",
+      "input": {
+        "resetHeader": "",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "surrounding space: a minute (web: the reset)",
+      "input": {
+        "resetHeader": " 1791590430",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a fraction: a minute (web: the reset)",
+      "input": {
+        "resetHeader": "1791590430.5",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a sign: a minute",
+      "input": {
+        "resetHeader": "+1791590430",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "20 digits overflowing: a minute",
+      "input": {
+        "resetHeader": "99999999999999999999",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "seconds whose milliseconds overflow: a day (web: a minute)",
+      "input": {
+        "resetHeader": "9223372036854776",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791676800000
+    },
+    {
+      "name": "19 digits past the integer range: a minute",
+      "input": {
+        "resetHeader": "9999999999999999999",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "21 digits: a minute",
+      "input": {
+        "resetHeader": "111111111111111111111",
+        "nowWallMs": 1791590400000
+      },
+      "expected": 1791590460000
+    },
+    {
+      "name": "a negative clock counts from zero",
+      "input": {
+        "resetHeader": "30",
+        "nowWallMs": -5
+      },
+      "expected": 30000
+    }
+  ]
+}

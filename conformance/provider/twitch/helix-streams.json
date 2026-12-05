@@ -1,0 +1,793 @@
+{
+  "function": "twitch_helix_streams",
+  "description": "Helix live streams (Android parseTwitchStreams): the broadcast ID is not the channel's.",
+  "cases": [
+    {
+      "name": "a row with private fields keeps only public metadata",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{\"cursor\":\"eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ\"},\"message\":\"private\"}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": "eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ"
+        }
+      }
+    },
+    {
+      "name": "an empty page",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "pagination may be absent",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}]}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "pagination may carry other fields (web refused them)",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{\"cursor\":\"eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ\",\"private\":\"private\"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": "eyJiIjpudWxsLCJhIjp7Ik9mZnNldCI6MjB9fQ"
+        }
+      }
+    },
+    {
+      "name": "an empty page can still continue",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"fixture-cursor/&+=?\"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": "fixture-cursor/&+=?"
+        }
+      }
+    },
+    {
+      "name": "a cursor need not be trimmed (web refused it)",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\" fixture-cursor \"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": " fixture-cursor "
+        }
+      }
+    },
+    {
+      "name": "duplicate rows are kept",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false},{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            },
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "a leading byte-order mark is skipped",
+      "input": {
+        "status": 200,
+        "body": "﻿{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "another status",
+      "input": {
+        "status": 401,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "status": 200,
+        "body": "not-json"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "trailing text",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}} private"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a top-level array",
+      "input": {
+        "status": 200,
+        "body": "[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}]"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "no data",
+      "input": {
+        "status": 200,
+        "body": "{\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null data",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":null}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "object data",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a null row",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[null]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a string row",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[\"private\"]}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null pagination",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":null}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "string pagination",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":\"private\"}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "null cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":null}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "numeric cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":1}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "empty cursor",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cursor with a control character",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"private\\n\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cursor with a format character",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"private​\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "cursor of 2048 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [],
+          "nextCursor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "cursor of 2049 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[],\"pagination\":{\"cursor\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a read field holding an object",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":{\"private\":\"private\"},\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a read field holding an array",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false,\"is_live\":[\"private\"]}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a read field longer than 2048 units",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an unread field holding anything",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false,\"unexpected\":{\"token\":\"private\"}}],\"pagination\":{}}"
+      },
+      "expected": {
+        "ok": {
+          "items": [
+            {
+              "id": "40952121085",
+              "broadcaster": {
+                "id": "123456789",
+                "login": "fixture_channel",
+                "name": "Fixture Channel",
+                "live": true
+              }
+            }
+          ],
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "name": "type empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "type missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "type rerun",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"rerun\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":123456789,\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: a leading zero",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"0123\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: 33 digits",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"111111111111111111111111111111111\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: letters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"12a\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: null",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":null,\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "id: missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":123456789,\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: a leading zero",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"0123\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: 33 digits",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"111111111111111111111111111111111\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: letters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"12a\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: null",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":null,\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_id: missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_login\":\"fixture_channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_login: upper case",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"Fixture\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_login: a hyphen",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture-channel\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_login: 65 characters",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_login: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"\",\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_login: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":1,\"user_name\":\"Fixture Channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: surrounding spaces",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\" private \",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: a line break",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"private\\n\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: a zero-width space",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"private​\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: empty",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":\"\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: a number",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":123,\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: null",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"user_name\":null,\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "user_name: missing",
+      "input": {
+        "status": 200,
+        "body": "{\"data\":[{\"id\":\"40952121085\",\"user_id\":\"123456789\",\"user_login\":\"fixture_channel\",\"game_id\":\"509658\",\"game_name\":\"Sports\",\"type\":\"live\",\"title\":\"Day one\",\"viewer_count\":78365,\"started_at\":\"2026-10-10T00:00:00Z\",\"language\":\"ja\",\"thumbnail_url\":\"https://example.invalid/private-{width}x{height}.jpg\",\"tag_ids\":[],\"tags\":[\"Japanese\"],\"is_mature\":false}],\"pagination\":{}}"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    }
+  ]
+}

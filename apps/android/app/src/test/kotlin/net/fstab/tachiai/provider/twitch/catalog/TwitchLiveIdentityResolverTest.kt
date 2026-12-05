@@ -21,7 +21,7 @@ class TwitchLiveIdentityResolverTest {
         override fun write(plaintext: ByteArray) { check(!denied); bytes = plaintext.copyOf() }
     }
     private fun resource(id: String = "123") = CatalogResource(ProviderId("twitch"), "broadcaster", id, CatalogIntent.CHANNEL)
-    private fun page(rows: List<Map<String, Any?>> = emptyList(), cursor: String? = null) = TwitchHelixResponse(200,
+    private fun page(rows: List<Map<String, Any?>> = emptyList(), cursor: String? = null) = helixResponse(200,
         mapOf("data" to rows, "pagination" to if (cursor == null) emptyMap<String, Any?>() else mapOf("cursor" to cursor)))
     private fun user(id: String = "123", login: String = "newlogin") = mapOf<String, Any?>(
         "id" to id, "login" to login, "display_name" to "Public channel")

@@ -218,6 +218,18 @@ store holds its 64 records with their largest evidence
 model cannot migrate still reads as empty: it stays until the next save writes
 the document, and the read after that deletes it.
 
+Android's saved account grants are the shared model's grant records as well:
+each Twitch catalog instance's in `model-twitch-grant-<instance>` and each
+ABEMA account's in `model-abema-grant-<instance>`, migrated the same way from
+`twitch-catalog-instance-<instance>-authorization` and `abema-account-<instance>`
+with their generations kept exactly. Every change to a Twitch grant is one of
+the model's transitions; the pair Android has already checked enters the model
+through `twitch_token_grant`, and no login is stored. A record bound to another
+Twitch client still migrates as such and still needs reconnecting. Android
+revokes nothing yet, so its records never hold a token awaiting revocation
+([Q4](core-data-model.md#decisions-2026-12-03) is Phase 3). Encryption, keys
+and the pending-Forget markers stay native.
+
 ## Other implementations
 
 No iOS or tvOS application implementation differences are established here.

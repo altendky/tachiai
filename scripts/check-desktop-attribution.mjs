@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { licenseAllowed, pendingReview } from './license-policy.mjs';
+import { licenseAllowed, pendingReview, reviewedException } from './license-policy.mjs';
 
 const desktop = resolve(process.argv[2] ?? 'apps/desktop');
 const { asarPackages, SOURCE_SENTENCE, NOTICES } = await import(pathToFileURL(join(desktop, 'packaging', 'desktop-notices.mjs')).href);
@@ -82,7 +82,8 @@ for (const item of asarPackages(join(resources, 'app.asar'))) {
 const componentFiles = new Map();
 for (const row of componentRows) {
   checkLicense(`packaging component ${row.Component}`, row.License, 'separately-replaceable');
-  if (!checkTexts(`packaging component ${row.Component}`, packageNotices, row['License texts']) && !pendingReview(row.License).length) {
+  if (!checkTexts(`packaging component ${row.Component}`, packageNotices, row['License texts'])
+    && !pendingReview(row.License).length && !reviewedException(row.License).length) {
     problem(`packaging component ${row.Component} has no license text`);
   }
   for (const file of quoted(row.Files)) componentFiles.set(file, row.Component);

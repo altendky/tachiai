@@ -6,7 +6,8 @@
     "that the build ships as its own file. The lists hold the licenses the",
     "builds bundled when the checks were added; adding one is a decision for",
     "the maintainer, not for a dependency update.",
-    "pending-review: licenses of components the builds already ship whose terms are unclear; the checks allow them, print them, and leave the decision to the maintainer."
+    "reviewed: licenses outside the lists that the maintainer reviewed and accepted for the named component, with the decision. Python-2.0 and BlueOak-1.0.0 (anywhere), the LGPL nsis7z and StdUtils plug-ins, Microsoft's d3dcompiler_47.dll under the Windows SDK's redistribution terms, and Electron's FFmpeg with its H.264 and AAC codecs were also accepted on 2026-12-05.",
+    "pending-review: licenses awaiting that decision; the checks allow them and print them."
   ],
   "anywhere": [
     "0BSD",
@@ -29,11 +30,11 @@
     "LGPL-2.1-or-later",
     "LGPL-3.0-or-later"
   ],
-  "pending-review": {
-    "LicenseRef-none-stated": "SpiderBanner NSIS plug-in: its author states no license.",
-    "LicenseRef-freeware": "WinShell NSIS plug-in: only \"Freeware\", with no license text or source.",
-    "LicenseRef-conflicting-MIT-or-LGPL-2.1-or-later": "elevate.exe: its repository's LICENSE.md is an unfilled MIT template; its main.c says LGPL-2.1-or-later.",
-    "LicenseRef-public-domain": "liblzma 5.2.3 in the AppImage runtime: public domain, which has no SPDX identifier.",
-    "LicenseRef-mingw-w64-runtime": "mingw-w64's C runtime (ZPL-2.1 and the other notices in COPYING.MinGW-w64-runtime.txt) and winpthreads (MIT, with a BSD-3-Clause notice), linked statically into the Windows route sidecar and its DLLs."
-  }
+  "reviewed": {
+    "LicenseRef-none-stated": "SpiderBanner NSIS plug-in, whose author states no license: accepted as license not stated, with its origin (maintainer, 2026-12-05).",
+    "LicenseRef-freeware": "WinShell NSIS plug-in, licensed only as \"Freeware\": accepted (maintainer, 2026-12-05).",
+    "LicenseRef-public-domain": "liblzma 5.2.3 in the AppImage runtime, public domain: accepted (maintainer, 2026-12-05).",
+    "LicenseRef-mingw-w64-runtime": "mingw-w64's C runtime (ZPL-2.1 and the other notices in COPYING.MinGW-w64-runtime.txt) and winpthreads (MIT, with a BSD-3-Clause notice), linked statically into the Windows route sidecar and its DLLs: accepted (maintainer, 2026-12-05)."
+  },
+  "pending-review": {}
 }

@@ -31,25 +31,29 @@ const REPOSITORY = 'https://github.com/altendky/tachiai';
 export const NOTICES = 'desktop-licenses';
 
 // scripts/desktop-native-notices.py writes this sentence; each packaged
-// build names its own release instead.
-export const SOURCE_SENTENCE = 'The corresponding source is `tachiai-<target>-native-source.tar.xz`, published with each release for each desktop target.';
+// build names its own commit instead.
+export const SOURCE_SENTENCE = "Tachiai's patches, adapters and build recipe are in its public repository at the commit this package was built from.";
 
 // CI builds are versioned 0.1.0-pre.N for the GitHub release prerelease-N.
 export const releaseNumber = version => {
   const match = /^\d+\.\d+\.\d+-pre\.([1-9][0-9]{0,9})$/.exec(version ?? ''); return match ? Number(match[1]) : undefined;
 };
 
-// The native build target scripts/build-desktop-natives.sh names.
-export const nativeTarget = (platform, arch) => ({ linux: 'linux', darwin: 'darwin', win32: 'windows' })[platform] + '-' +
-  ({ x64: 'x86_64', arm64: 'arm64' })[arch];
-
-export function sourceLocation(version, target) {
-  const release = releaseNumber(version), archive = `tachiai-${target}-native-source.tar.xz`;
-  if (release === undefined) {
-    return `This build (${version}) is not a release. Its corresponding source is the \`${archive}\` that \`scripts/build-desktop-natives.sh ${target}\` writes beside the libraries it builds.`;
+// Where Tachiai's own changes and recipe are: the commit the package was
+// built from, which its pre-release tag names. Pruning a pre-release deletes
+// its tag, so the notices link the commit.
+export function sourceLocation(commit, version) {
+  if (!/^[0-9a-f]{40}$/.test(commit ?? '')) {
+    return `Tachiai's patches, adapters and build recipe are in its public repository, ${REPOSITORY}, at the commit this local build (${version}) was built from, which git could not name.`;
   }
-  return `The corresponding source for this build is \`${archive}\`, published with its release, prerelease-${release}: ` +
-    `${REPOSITORY}/releases/download/prerelease-${release}/${archive} (all of the release's files: ${REPOSITORY}/releases/tag/prerelease-${release}).`;
+  const release = releaseNumber(version);
+  return `Tachiai's patches, adapters and build recipe are in its public repository at commit \`${commit}\`, which this package was built from: ` +
+    `${REPOSITORY}/tree/${commit}` + (release === undefined ? '.' : ` (tagged prerelease-${release} while that pre-release is published).`);
+}
+
+// The commit of the checkout being packaged.
+export function packagedCommit() {
+  try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: desktop, encoding: 'utf8' }).trim(); } catch { return undefined; }
 }
 
 // Electron's version, and the Chromium version it is built from, as the
@@ -85,8 +89,8 @@ export function asarPackages(archive) {
 const cell = value => String(value ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 const row = values => `| ${values.map(cell).join(' | ')} |`;
 
-export async function writeDesktopNotices({ resources, platform, arch, version, frameworks = [] }) {
-  const output = join(resources, NOTICES), target = nativeTarget(platform, arch);
+export async function writeDesktopNotices({ resources, platform, version, commit = packagedCommit(), frameworks = [] }) {
+  const output = join(resources, NOTICES);
   const manifest = JSON.parse(await readFile(join(thirdParty, 'components.json'), 'utf8'));
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
@@ -100,8 +104,8 @@ export async function writeDesktopNotices({ resources, platform, arch, version, 
     '',
     '## Corresponding source',
     '',
-    sourceLocation(version, target),
-    'It covers the native route libraries (`native-licenses/`). The sources of the other copyleft components are listed with them below.',
+    "Tachiai does not re-host source. `native-licenses/THIRD-PARTY-NOTICES.md` lists the native route libraries' upstream archives, where their projects publish them, and their SHA-256. The sources of the other copyleft components are listed with them below.",
+    sourceLocation(commit, version),
     '',
     '## Electron',
     '',
@@ -113,6 +117,10 @@ export async function writeDesktopNotices({ resources, platform, arch, version, 
     `- Chromium ${chrome}, whose \`DEPS\` pins the FFmpeg revision: https://chromium.googlesource.com/chromium/src/+/refs/tags/${chrome}/DEPS`,
     '- FFmpeg as Chromium builds it: https://chromium.googlesource.com/chromium/third_party/ffmpeg',
     '',
+    ...platform === 'win32' ? [
+      "`d3dcompiler_47.dll` is Microsoft's Direct3D shader compiler, which Electron redistributes under the Windows SDK's redistribution terms; `LICENSES.chromium.html` does not list it.",
+      '',
+    ] : [],
   ];
 
   // The npm packages in app.asar.
@@ -160,13 +168,13 @@ export async function writeDesktopNotices({ resources, platform, arch, version, 
   if (unknown.length) throw new Error(`Frameworks without a notice in packaging/third-party/components.json: ${unknown.join(', ')}`);
   await writeFile(join(output, 'THIRD-PARTY-NOTICES.md'), lines.join('\n'));
 
-  // This build's release in the native notices.
+  // This build's commit in the native notices.
   for (const name of ['THIRD-PARTY-NOTICES.md', 'NATIVE-RELINKING.md']) {
     const path = join(resources, 'native-licenses', name);
     let text;
     try { text = await readFile(path, 'utf8'); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
     if (!text.includes(SOURCE_SENTENCE)) throw new Error(`${path} does not name the corresponding source`);
-    await writeFile(path, text.replace(SOURCE_SENTENCE, sourceLocation(version, target)));
+    await writeFile(path, text.replace(SOURCE_SENTENCE, sourceLocation(commit, version)));
   }
 }
 
@@ -174,8 +182,7 @@ export async function writeDesktopNotices({ resources, platform, arch, version, 
 export async function afterPack(context) {
   const { appOutDir, packager, electronPlatformName: platform } = context;
   const resources = packager.getResourcesDir(appOutDir);
-  const arch = { 1: 'x64', 3: 'arm64' }[context.arch] ?? String(context.arch);
   let frameworks = [];
   if (platform === 'darwin') frameworks = (await readdir(join(resources, '..', 'Frameworks'))).filter(name => name.endsWith('.framework'));
-  await writeDesktopNotices({ resources, platform, arch, version: packager.appInfo.version, frameworks });
+  await writeDesktopNotices({ resources, platform, version: packager.appInfo.version, frameworks });
 }

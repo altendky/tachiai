@@ -138,14 +138,13 @@ test('the Linux metadata names the package version and both license texts (#880)
   else assert.equal(validator.status, 0, validator.stdout + validator.stderr);
 });
 
-test('the native notices name this build\'s release as its corresponding source (#879)', async () => {
-  const { nativeTarget, sourceLocation, SOURCE_SENTENCE } = await import('../packaging/desktop-notices.mjs');
-  assert.equal(nativeTarget('linux', 'x64'), 'linux-x86_64');
-  assert.equal(nativeTarget('darwin', 'arm64'), 'darwin-arm64');
-  assert.equal(nativeTarget('win32', 'x64'), 'windows-x86_64');
-  assert.match(sourceLocation('0.1.0-pre.1400', 'linux-x86_64'),
-    /https:\/\/github\.com\/altendky\/tachiai\/releases\/download\/prerelease-1400\/tachiai-linux-x86_64-native-source\.tar\.xz/);
-  assert.doesNotMatch(sourceLocation('0.1.0', 'linux-x86_64'), /releases\//);
+test('the native notices name the commit each package is built from (#879)', async () => {
+  const { sourceLocation, SOURCE_SENTENCE } = await import('../packaging/desktop-notices.mjs');
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  assert.match(sourceLocation(commit, '0.1.0-pre.1400'),
+    /https:\/\/github\.com\/altendky\/tachiai\/tree\/0123456789abcdef0123456789abcdef01234567 \(tagged prerelease-1400 /);
+  assert.doesNotMatch(sourceLocation(commit, '0.1.0'), /prerelease/);
+  assert.match(sourceLocation(undefined, '0.1.0'), /local build/);
   // The generator and the relinking notes carry the sentence each build replaces.
   const generator = await readFile(join(desktop, '..', '..', 'scripts', 'desktop-native-notices.py'), 'utf8');
   assert.ok(generator.replace(/"\s*\n\s*"/g, '').includes(SOURCE_SENTENCE));

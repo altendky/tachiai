@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { isLicenseFile, licenseAllowed, pendingReview } from '../license-policy.mjs';
+import { isLicenseFile, licenseAllowed, pendingReview, reviewedException } from '../license-policy.mjs';
 import { bundledPackage } from '../../apps/web/scripts/bundle-notices.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -28,10 +28,11 @@ test('LGPL is allowed only for separately replaceable files', () => {
   assert.equal(licenseAllowed('GPL-2.0-or-later', 'separately-replaceable'), false);
 });
 
-test('licenses awaiting review are allowed and reported', () => {
+test('reviewed exceptions are allowed without a report, and unknown references are not', () => {
   assert.equal(licenseAllowed('LicenseRef-none-stated'), true);
-  assert.equal(pendingReview('LicenseRef-none-stated').length, 1);
-  assert.deepEqual(pendingReview('MIT'), []);
+  assert.deepEqual(pendingReview('LicenseRef-none-stated'), []);
+  assert.deepEqual(reviewedException('LicenseRef-freeware'), ['LicenseRef-freeware']);
+  assert.deepEqual(reviewedException('MIT'), []);
   assert.equal(licenseAllowed('LicenseRef-unknown'), false);
 });
 

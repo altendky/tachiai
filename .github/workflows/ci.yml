@@ -584,8 +584,8 @@ jobs:
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           # Every platform's build, or no release at all.
           for file in tachiai.apk routebridge-native-source.tar.xz \
-            tachiai-win-x64.exe tachiai-windows-x86_64-native-source.tar.xz latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip tachiai-darwin-arm64-native-source.tar.xz latest-mac.yml \
-            tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm tachiai-linux-x86_64-native-source.tar.xz latest-linux.yml; do
+            tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip latest-mac.yml \
+            tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm latest-linux.yml; do
             test -f "$file"
           done
           # The desktop metadata names this build's version.
@@ -608,7 +608,7 @@ jobs:
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
             printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
-            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon), and on Linux \140tachiai-linux-amd64.deb\140 or \140tachiai-linux-x86_64.rpm\140, which add Tachiai'"'"'s signed package repository for updates, or \140tachiai-linux-x86_64.AppImage\140 for other distributions. The \140tachiai-*-native-source.tar.xz\140 files hold the source and recipes for each desktop build'"'"'s OpenConnect libraries. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
+            printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon), and on Linux \140tachiai-linux-amd64.deb\140 or \140tachiai-linux-x86_64.rpm\140, which add Tachiai'"'"'s signed package repository for updates, or \140tachiai-linux-x86_64.AppImage\140 for other distributions. Each desktop build'"'"'s open-source notices name where its native libraries'"'"' sources are published and this commit, which holds Tachiai'"'"'s changes and recipes. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)
           if [[ -n "$newest" ]] && (( newest < VERSION_CODE )); then
@@ -1063,7 +1063,6 @@ jobs:
           path: |
             apps/desktop/build/native/windows-x86_64
             apps/desktop/build/native-tests/windows-x86_64
-            apps/desktop/build/native/tachiai-windows-x86_64-native-source.tar.xz
           if-no-files-found: error
           retention-days: 1
 
@@ -1264,16 +1263,13 @@ jobs:
         if: runner.os == 'Linux' && matrix.package
         run: bash scripts/tests/linux-packages.sh apps/desktop
 
-      # A flat artifact: the installer, its update metadata and, where this OS
-      # ships native route libraries, their corresponding source.
+      # A flat artifact: the installer and its update metadata. Its notices
+      # name where each native source is published (#879).
       - name: Stage the desktop installer
         if: matrix.package
         run: |
           mkdir -p "$RUNNER_TEMP/desktop-installer"
           cp apps/desktop/build/installers/tachiai-* apps/desktop/build/installers/latest*.yml "$RUNNER_TEMP/desktop-installer/"
-          if compgen -G 'apps/desktop/build/native/tachiai-*-native-source.tar.xz' > /dev/null; then
-            cp apps/desktop/build/native/tachiai-*-native-source.tar.xz "$RUNNER_TEMP/desktop-installer/"
-          fi
 
       - name: Upload the desktop installer
         if: matrix.package

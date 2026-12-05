@@ -7,8 +7,8 @@
     "directory's SOURCE.txt names them). scripts/check-desktop-attribution.mjs",
     "fails a package that ships one of `files` without a component here, so a",
     "toolset update shows up as a failed check, not a missing notice.",
-    "Licenses starting LicenseRef- are unresolved; scripts/license-policy.json",
-    "lists them for the maintainer's decision."
+    "scripts/license-policy.json records the maintainer's decision on each",
+    "license starting LicenseRef-."
   ],
   "components": [
     {
@@ -106,10 +106,10 @@
     {
       "id": "elevate",
       "platforms": ["win32"],
-      "name": "Elevate (elevate.exe), by Johannes Passing, which the updater uses to install for all users",
+      "name": "Elevate (elevate.exe), by Johannes Passing, which the updater uses to install for all users; licensed as its main.c states (its repository's LICENSE.md is an unfilled template)",
       "version": "1.0.0.2894 (d5cfc93d1ce06844a39d1a334a7a8081d26b6204)",
-      "license": "LicenseRef-conflicting-MIT-or-LGPL-2.1-or-later",
-      "texts": ["elevate/LICENSE.md", "elevate/main.c-header.txt", "stdutils/LGPL.txt"],
+      "license": "LGPL-2.1-or-later",
+      "texts": ["elevate/main.c-header.txt", "stdutils/LGPL.txt"],
       "source": "https://github.com/jpassing/elevate/tree/d5cfc93d1ce06844a39d1a334a7a8081d26b6204",
       "files": ["elevate.exe"]
     },

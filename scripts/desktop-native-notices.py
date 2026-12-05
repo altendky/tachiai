@@ -36,11 +36,11 @@ BRIDGE = ROOT / "apps/android/routebridge"
 FIXTURE = ROOT / "apps/android/openconnect-fixture"
 REPOSITORY = "https://github.com/altendky/tachiai"
 
-# The sentence the desktop packaging replaces with this build's release
-# (apps/desktop/packaging/desktop-notices.mjs). Keep both in step.
+# The sentence the desktop packaging replaces with the commit each package is
+# built from (apps/desktop/packaging/desktop-notices.mjs). Keep both in step.
 SOURCE_SENTENCE = (
-    "The corresponding source is `tachiai-<target>-native-source.tar.xz`, "
-    "published with each release for each desktop target."
+    "Tachiai's patches, adapters and build recipe are in its public repository "
+    "at the commit this package was built from."
 )
 
 # Go module path prefixes and their licenses, reviewed against the license
@@ -119,6 +119,19 @@ def pinned_versions() -> dict[str, str]:
     return versions
 
 
+def upstream_archives() -> list[tuple[str, str, str]]:
+    """Each pinned upstream archive: its name, where its project publishes it, and its SHA-256."""
+    archives = []
+    for line in (FIXTURE / "sources.tsv").read_text().splitlines():
+        archive, url, digest = line.split("\t")
+        archives.append((archive, url, digest))
+    for line in (BRIDGE / "native/sources.tsv").read_text().splitlines():
+        name, repository, commit, digest = line.split("\t")
+        # scripts/build-desktop-natives.sh downloads the same URL.
+        archives.append((f"{name} at {commit}", f"https://codeload.github.com/{repository}/tar.gz/{commit}", digest))
+    return archives
+
+
 def go_build_info(binary: Path) -> tuple[str, list[tuple[str, str]]]:
     output = subprocess.check_output(["go", "version", "-m", str(binary)], text=True)
     toolchain = output.splitlines()[0].split(": ", 1)[1].strip()
@@ -168,10 +181,27 @@ def main() -> None:
         "",
         "## Corresponding source",
         "",
+        "Tachiai does not re-host these sources. Each project publishes its own",
+        "archive; this build used the pinned versions below, and its recipe checks",
+        "each archive's SHA-256 before use.",
+        "",
+        "| Archive | Published at | SHA-256 |",
+        "|---|---|---|",
+    ]
+    lines += [f"| {archive} | {url} | `{digest}` |" for archive, url, digest in upstream_archives()]
+    lines += [
+        "",
         SOURCE_SENTENCE,
-        "It holds the pinned upstream archives, this repository's patches, adapters",
-        "and build recipe. `NATIVE-RELINKING.md` explains how to replace or rebuild",
-        "the shared libraries.",
+        "There, `scripts/build-desktop-natives.sh` is the build recipe;",
+        "`apps/android/openconnect-fixture/` holds the OpenConnect patches",
+        "(`patches/`) and adapter (`adapter.c`, `adapter.h`, `memory_file.c`,",
+        "`memory_file.h`); and `apps/android/routebridge/native/` holds",
+        "`openvpn3-desktop.patch` and the OpenVPN adapter (`adapter.cpp`,",
+        "`adapter.h`, `packet_pipe.c`, `packet_pipe.h`, `CMakeLists.txt`).",
+        "`BUILD-INPUTS.txt` here records the recipe's exact inputs, and",
+        "`ARTIFACTS.sha256` the SHA-256 of each shipped native file.",
+        "`NATIVE-RELINKING.md` explains how to replace or rebuild the shared",
+        "libraries.",
         "",
     ]
 

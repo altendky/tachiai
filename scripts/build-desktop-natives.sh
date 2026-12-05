@@ -19,9 +19,8 @@
 #   lib*                       OpenConnect and its GnuTLS chain, LGPL and
 #                              replaceable; OpenVPN3, OpenSSL, fmt and LZ4
 #                              are linked statically into the sidecar
-#   licenses/                  license texts and relinking notes
-# and apps/desktop/build/native/tachiai-<target>-native-source.tar.xz, the
-# corresponding source and recipes for the LGPL libraries.
+#   licenses/                  license texts, relinking notes, and where
+#                              each source is published (#879)
 set -Eeuo pipefail
 # On failure, name the command and show the end of the newest build log, so a
 # CI failure explains itself.
@@ -399,29 +398,15 @@ if [[ "${TACHIAI_NATIVE_TESTS:-}" == 1 && "$task_target" != windows-x86_64 ]]; t
   )
 fi
 
-# --- Licenses and corresponding source -------------------------------------
+# --- Licenses and source pointers -------------------------------------------
 # This build's notices (#879): its Go modules, pinned libraries and shipped
 # library files, with their license texts, and the desktop relinking notes.
 # Windows also names its toolchain, whose runtime it links statically.
 python3 "$task_root/scripts/desktop-native-notices.py" "$task_target" "$task_out" "$task_out/licenses" \
   ${task_mingw:+"$task_work/$task_mingw"}
-task_companion="$task_work/companion/tachiai-$task_target-native-source"
-rm -rf "$task_work/companion"
-mkdir -p "$task_companion/downloads" "$task_companion/recipes"
-cp "$task_downloads/"*.tar.* "$task_companion/downloads/"
-(
-  cd "$task_root"
-  tar -cf - scripts/build-desktop-natives.sh apps/android/openconnect-fixture/sources.tsv \
-    apps/android/openconnect-fixture/patches/*.patch apps/android/openconnect-fixture/adapter.[ch] \
-    apps/android/openconnect-fixture/memory_file.[ch] apps/android/openconnect-fixture/fetch-sources.sh \
-    apps/android/routebridge/native/sources.tsv apps/android/routebridge/native/CMakeLists.txt \
-    apps/android/routebridge/native/adapter.cpp apps/android/routebridge/native/adapter.h \
-    apps/android/routebridge/native/packet_pipe.c apps/android/routebridge/native/packet_pipe.h \
-    apps/android/routebridge/native/openvpn3-desktop.patch \
-    scripts/desktop-native-notices.py apps/desktop/NATIVE-RELINKING.md | tar -xf - -C "$task_companion/recipes"
-)
-printf '%s\n' "$task_inputs" > "$task_companion/build-inputs.txt"
-(cd "$task_out" && sha256sum route-sidecar-native* $(ls | grep -E '\.(so|dylib|dll)' || true)) > "$task_companion/artifacts.sha256"
-tar -C "$task_work/companion" -cJf "$task_root/apps/desktop/build/native/tachiai-$task_target-native-source.tar.xz" \
-  "tachiai-$task_target-native-source"
+# The notices name each upstream archive and this repository's commit rather
+# than re-hosting them; these record the recipe's inputs and its outputs.
+printf '%s\n' "$task_inputs" > "$task_out/licenses/BUILD-INPUTS.txt"
+(cd "$task_out" && sha256sum route-sidecar-native* $(ls | grep -E '\.(so|dylib|dll)' || true)) > "$task_out/licenses/ARTIFACTS.sha256"
+rm -rf "$task_work/companion" "$task_root/apps/desktop/build/native/tachiai-$task_target-native-source.tar.xz"
 printf 'Desktop natives for %s: %s\n' "$task_target" "$task_out"

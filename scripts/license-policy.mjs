@@ -9,14 +9,20 @@ const policy = JSON.parse(readFileSync(new URL('./license-policy.json', import.m
 // The identifiers an expression may use, for a component that is bundled
 // into another file (anywhere) or ships as its own replaceable shared
 // library or plug-in (separately-replaceable).
-// Licenses pending the maintainer's review are allowed, and reported.
-export const allowedLicenses = scope => new Set([...policy.anywhere, ...Object.keys(policy['pending-review']),
+// Licenses the maintainer reviewed for a named component are allowed, and
+// so are those pending review, which the checks report.
+export const allowedLicenses = scope => new Set([...policy.anywhere, ...Object.keys(policy.reviewed), ...Object.keys(policy['pending-review']),
   ...scope === 'separately-replaceable' ? policy['separately-replaceable'] : []]);
 
 // The identifiers in an expression that await the maintainer's review, each
 // with the reason.
 export const pendingReview = expression => (typeof expression === 'string' ? expression.match(/LicenseRef-[A-Za-z0-9.-]+/g) ?? [] : [])
   .filter(id => id in policy['pending-review']).map(id => `${id}: ${policy['pending-review'][id]}`);
+
+// The identifiers in an expression that the maintainer reviewed for a named
+// component, such as one that publishes no license text.
+export const reviewedException = expression => (typeof expression === 'string' ? expression.match(/LicenseRef-[A-Za-z0-9.-]+/g) ?? [] : [])
+  .filter(id => id in policy.reviewed);
 
 // Whether some choice the expression offers uses only allowed licenses.
 // npm's legacy "A/B" means A OR B; "A WITH B" is one license.

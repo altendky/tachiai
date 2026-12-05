@@ -485,3 +485,11 @@ test('web and desktop TypeScript disagree with the model only where the register
   const uncovered = suites().map(suite => suite.file).filter(file => !covered.has(file) && !listed.skipped.some(entry => file.startsWith(entry.suites)));
   assert.deepEqual(uncovered, []);
 });
+
+// The saved grant record checks its client and scope without importing the
+// core (the desktop main process compiles it alone); they are the core's.
+test('the saved Twitch grant names the core client and scope', async () => {
+  const grant = await web('twitch-app-grant'), policy = core.twitchAccountPolicy();
+  assert.equal(grant.TWITCH_PROOF_CLIENT, policy.clientId);
+  assert.equal(grant.TWITCH_PROOF_SCOPE, policy.catalogScope);
+});

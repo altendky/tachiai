@@ -146,10 +146,6 @@
    "reason": "Strict JSON: JSON.parse keeps the last duplicate key; the model refuses duplicates in provider responses. Not a numbered drift item (see the report: confirm against Android's parser)."
   },
   {
-   "case": "twitch-token-response/parse-twitch-token-response.json :: body above 16 KiB",
-   "reason": "Drift 36 area: the web reads Twitch OAuth responses up to 64 KiB; Android and the shared rule refuse bodies above 16 KiB."
-  },
-  {
    "case": "twitch-validate-response/parse-twitch-validate-response.json :: fractional lifetime refused",
    "reason": "Drift 34: JSON.parse turns a fractional-looking integer lifetime into a safe integer, which the web accepts; the shared rule refuses it."
   },

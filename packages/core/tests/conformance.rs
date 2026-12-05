@@ -333,6 +333,17 @@ functions! {
     twitch_helix_streams(status, body) -> Result;
     twitch_helix_users(status, body) -> Result;
     twitch_helix_videos(status, body) -> Result;
+    twitch_access_token_valid(token);
+    twitch_activation_link(verification_uri, user_code);
+    twitch_device_code_valid(device_code);
+    twitch_device_form();
+    reveal_twitch_device_token_form(device_code);
+    twitch_oauth_url(endpoint);
+    twitch_refresh_token_valid(token);
+    reveal_twitch_refresh_form(refresh_token);
+    reveal_twitch_revoke_form(access_token);
+    twitch_user_code_valid(user_code);
+    reveal_twitch_validate_authorization(access_token);
 }
 
 fn camel_case(snake: &str) -> String {

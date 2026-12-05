@@ -2,6 +2,10 @@
 // IndexedDB store (twitch-app-account-store.ts) and the desktop main process's
 // encrypted store (apps/desktop/src/twitch-account-store.ts). No imports, so
 // the desktop main process can compile it without the browser code.
+
+// The shared core's client and scope (twitch_account_policy, #991), copied
+// here for the record check; scripts/tests/web-model-differential.test.mjs
+// keeps them equal.
 export const TWITCH_PROOF_CLIENT = 'ue6666qo983tsx6so1t0vnawi233wa'; // gitleaks:allow public client identifier
 export const TWITCH_PROOF_SCOPE = 'user:read:follows';
 

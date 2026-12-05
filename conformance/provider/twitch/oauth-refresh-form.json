@@ -1,0 +1,27 @@
+{
+  "function": "reveal_twitch_refresh_form",
+  "description": "The token request refreshing a grant (TwitchCatalogAuthTransport.refresh).",
+  "cases": [
+    {
+      "name": "a refresh token",
+      "input": {
+        "refreshToken": "CANARY-refresh"
+      },
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&grant_type=refresh_token&refresh_token=CANARY-refresh"
+    },
+    {
+      "name": "characters that are encoded",
+      "input": {
+        "refreshToken": "CANARY\"{}:?#"
+      },
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&grant_type=refresh_token&refresh_token=CANARY%22%7B%7D%3A%3F%23"
+    },
+    {
+      "name": "an invalid refresh token",
+      "input": {
+        "refreshToken": "CANARY\n"
+      },
+      "expected": null
+    }
+  ]
+}

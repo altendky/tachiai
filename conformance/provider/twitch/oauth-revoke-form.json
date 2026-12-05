@@ -1,0 +1,27 @@
+{
+  "function": "reveal_twitch_revoke_form",
+  "description": "The revocation request for an access token (twitch-app-account revoke).",
+  "cases": [
+    {
+      "name": "an access token",
+      "input": {
+        "accessToken": "CANARY-access"
+      },
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&token=CANARY-access"
+    },
+    {
+      "name": "characters that are encoded",
+      "input": {
+        "accessToken": "CANARY+/=~"
+      },
+      "expected": "client_id=ue6666qo983tsx6so1t0vnawi233wa&token=CANARY%2B%2F%3D%7E"
+    },
+    {
+      "name": "an invalid access token",
+      "input": {
+        "accessToken": "CANARY:a"
+      },
+      "expected": null
+    }
+  ]
+}

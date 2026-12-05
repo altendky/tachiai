@@ -1,0 +1,230 @@
+{
+  "function": "twitch_playback_resource_valid",
+  "description": "A live login or a video ID that playback access accepts (Android validTwitchPlaybackResource, web prepareTwitchAppSource).",
+  "cases": [
+    {
+      "name": "a login",
+      "input": {
+        "kind": "live",
+        "resource": "bobross"
+      },
+      "expected": true
+    },
+    {
+      "name": "mixed case, digits and underscore",
+      "input": {
+        "kind": "live",
+        "resource": "Bob_Ross1"
+      },
+      "expected": true
+    },
+    {
+      "name": "three characters",
+      "input": {
+        "kind": "live",
+        "resource": "abc"
+      },
+      "expected": true
+    },
+    {
+      "name": "twenty-five characters",
+      "input": {
+        "kind": "live",
+        "resource": "aaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "two characters",
+      "input": {
+        "kind": "live",
+        "resource": "ab"
+      },
+      "expected": false
+    },
+    {
+      "name": "twenty-six characters",
+      "input": {
+        "kind": "live",
+        "resource": "aaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "a hyphen",
+      "input": {
+        "kind": "live",
+        "resource": "bob-ross"
+      },
+      "expected": false
+    },
+    {
+      "name": "a path",
+      "input": {
+        "kind": "live",
+        "resource": "../other"
+      },
+      "expected": false
+    },
+    {
+      "name": "a query",
+      "input": {
+        "kind": "live",
+        "resource": "bobross?token=x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a fragment",
+      "input": {
+        "kind": "live",
+        "resource": "bobross#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a space",
+      "input": {
+        "kind": "live",
+        "resource": "bob ross"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-ASCII letter",
+      "input": {
+        "kind": "live",
+        "resource": "bóbross"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty login",
+      "input": {
+        "kind": "live",
+        "resource": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "a video ID",
+      "input": {
+        "kind": "replay",
+        "resource": "2080217716"
+      },
+      "expected": true
+    },
+    {
+      "name": "one digit",
+      "input": {
+        "kind": "replay",
+        "resource": "1"
+      },
+      "expected": true
+    },
+    {
+      "name": "twenty digits",
+      "input": {
+        "kind": "replay",
+        "resource": "11111111111111111111"
+      },
+      "expected": true
+    },
+    {
+      "name": "twenty-one digits",
+      "input": {
+        "kind": "replay",
+        "resource": "111111111111111111111"
+      },
+      "expected": true
+    },
+    {
+      "name": "thirty-two digits",
+      "input": {
+        "kind": "replay",
+        "resource": "99999999999999999999999999999999"
+      },
+      "expected": true
+    },
+    {
+      "name": "thirty-three digits",
+      "input": {
+        "kind": "replay",
+        "resource": "111111111111111111111111111111111"
+      },
+      "expected": false
+    },
+    {
+      "name": "zero",
+      "input": {
+        "kind": "replay",
+        "resource": "0"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading zero",
+      "input": {
+        "kind": "replay",
+        "resource": "0123"
+      },
+      "expected": false
+    },
+    {
+      "name": "a letter",
+      "input": {
+        "kind": "replay",
+        "resource": "1a"
+      },
+      "expected": false
+    },
+    {
+      "name": "a sign",
+      "input": {
+        "kind": "replay",
+        "resource": "-1"
+      },
+      "expected": false
+    },
+    {
+      "name": "a replay path",
+      "input": {
+        "kind": "replay",
+        "resource": "1/2"
+      },
+      "expected": false
+    },
+    {
+      "name": "full-width digits",
+      "input": {
+        "kind": "replay",
+        "resource": "１２３"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty ID",
+      "input": {
+        "kind": "replay",
+        "resource": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "a login as a replay",
+      "input": {
+        "kind": "replay",
+        "resource": "bobross"
+      },
+      "expected": false
+    },
+    {
+      "name": "a video ID as a login",
+      "input": {
+        "kind": "live",
+        "resource": "2080217716"
+      },
+      "expected": true
+    }
+  ]
+}

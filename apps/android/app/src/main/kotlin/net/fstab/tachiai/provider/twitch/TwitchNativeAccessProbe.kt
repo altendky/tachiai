@@ -7,8 +7,7 @@ internal enum class TwitchAccessCase { LIVE, REPLAY }
 // Public-source protocol observation, not a supported Helix playback API.
 // Historical access-only decoders remain available to synthetic tests.
 internal fun twitchAccessProbeBody(kind: TwitchAccessCase, resource: String): ByteArray {
-    require(if (kind == TwitchAccessCase.LIVE) Regex("[A-Za-z0-9_]{3,25}").matches(resource)
-        else Regex("[0-9]{1,20}").matches(resource))
+    require(validTwitchPlaybackResource(kind, resource))
     val operation = if (kind == TwitchAccessCase.LIVE) "StreamPlaybackAccessToken" else "VideoPlaybackAccessToken"
     val field = if (kind == TwitchAccessCase.LIVE) "streamPlaybackAccessToken" else "videoPlaybackAccessToken"
     val variable = if (kind == TwitchAccessCase.LIVE) "login" else "id"

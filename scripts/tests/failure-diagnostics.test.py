@@ -72,6 +72,7 @@ class CollectorTests(unittest.TestCase):
             "TWITCH_CATALOG_STORE_STORAGE",
             "TWITCH_CATALOG_STORE_INVALID_RECORD",
             "TWITCH_CATALOG_STORE_CLIENT_MISMATCH",
+            "TWITCH_PLAYBACK_FORBIDDEN",
         }
         words = module.vocabulary()["FailureCategory"]
         self.assertEqual({value for value in words if value.startswith(("ABEMA_CHANNEL_", "TWITCH_"))}, expected)

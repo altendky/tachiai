@@ -1,0 +1,191 @@
+{
+  "function": "abema_news_playback_urls",
+  "description": "The abema-news channels' advertised playback URLs (Android probeAbemaNativeAccess and parseAbemaNewsNativeUri, before the host checks them).",
+  "cases": [
+    {
+      "name": "the News DASH URL",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"abema-news\", \"playback\": {\"dash\": \"https://linear.example/channel/abema-news/manifest.mpd\", \"hls\": \"https://linear.example/channel/abema-news/playlist.m3u8\"}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": [
+          "https://linear.example/channel/abema-news/manifest.mpd"
+        ]
+      }
+    },
+    {
+      "name": "the News HLS URL",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"sumo\"}, {\"id\": \"abema-news\", \"playback\": {\"dash\": \"https://linear.example/channel/abema-news/manifest.mpd\", \"hls\": \"https://linear.example/channel/abema-news/playlist.m3u8\"}}]}",
+        "format": "hls"
+      },
+      "expected": {
+        "ok": [
+          "https://linear.example/channel/abema-news/playlist.m3u8"
+        ]
+      }
+    },
+    {
+      "name": "no News channel",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"sumo\", \"playback\": {\"dash\": \"https://linear.example/channel/abema-news/manifest.mpd\", \"hls\": \"https://linear.example/channel/abema-news/playlist.m3u8\"}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "an empty list",
+      "input": {
+        "bodyText": "{\"channels\":[]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "two News channels",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"abema-news\", \"playback\": {\"dash\": \"https://linear.example/channel/abema-news/manifest.mpd\", \"hls\": \"https://linear.example/channel/abema-news/playlist.m3u8\"}}, {\"id\": \"abema-news\", \"playback\": {\"dash\": \"x\"}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": [
+          "https://linear.example/channel/abema-news/manifest.mpd",
+          "x"
+        ]
+      }
+    },
+    {
+      "name": "News without playback",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"abema-news\"}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "News without that format",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"abema-news\", \"playback\": {\"hls\": \"https://linear.example/channel/abema-news/playlist.m3u8\"}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "a numeric URL",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": \"abema-news\", \"playback\": {\"dash\": 1}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "rows that are not objects are skipped",
+      "input": {
+        "bodyText": "{\"channels\":[null,1,\"abema-news\",{\"id\":\"abema-news\",\"playback\":{\"dash\":\"u\"}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": [
+          "u"
+        ]
+      }
+    },
+    {
+      "name": "a numeric id",
+      "input": {
+        "bodyText": "{\"channels\": [{\"id\": 1, \"playback\": {\"dash\": \"https://linear.example/channel/abema-news/manifest.mpd\", \"hls\": \"https://linear.example/channel/abema-news/playlist.m3u8\"}}]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": []
+      }
+    },
+    {
+      "name": "no channels",
+      "input": {
+        "bodyText": "{}",
+        "format": "dash"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "channels not an array",
+      "input": {
+        "bodyText": "{\"channels\":{}}",
+        "format": "dash"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "not JSON",
+      "input": {
+        "bodyText": "<html/>",
+        "format": "dash"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "an array",
+      "input": {
+        "bodyText": "[]",
+        "format": "dash"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "trailing text",
+      "input": {
+        "bodyText": "{\"channels\":[]} x",
+        "format": "dash"
+      },
+      "expected": {
+        "error": {
+          "kind": "invalidResponse"
+        }
+      }
+    },
+    {
+      "name": "a byte-order mark",
+      "input": {
+        "bodyText": "﻿{\"channels\":[]}",
+        "format": "dash"
+      },
+      "expected": {
+        "ok": []
+      }
+    }
+  ]
+}

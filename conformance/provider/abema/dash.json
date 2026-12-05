@@ -1,0 +1,134 @@
+{
+  "function": "abema_dash_classification",
+  "description": "A DASH manifest's lexical hints (Android abemaDashClassification).",
+  "cases": [
+    {
+      "name": "a protected MPD",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'/></MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "a 403",
+      "input": {
+        "status": 403,
+        "body": "<MPD><ContentProtection schemeIdUri='urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed'/></MPD>"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "a redirect",
+      "input": {
+        "status": 302,
+        "body": "<MPD>"
+      },
+      "expected": "httpRejected"
+    },
+    {
+      "name": "an MPD with a namespace",
+      "input": {
+        "status": 200,
+        "body": "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\"></MPD>"
+      },
+      "expected": "dashMarkers"
+    },
+    {
+      "name": "an empty MPD",
+      "input": {
+        "status": 200,
+        "body": "<MPD></MPD>"
+      },
+      "expected": "dashMarkers"
+    },
+    {
+      "name": "prefixed elements",
+      "input": {
+        "status": 200,
+        "body": "<dash:MPD><dash:ContentProtection schemeIdUri='urn:uuid:test'/></dash:MPD>"
+      },
+      "expected": "dashProtectionMarkers"
+    },
+    {
+      "name": "HTML",
+      "input": {
+        "status": 200,
+        "body": "<html>not a manifest</html>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "MPD in another case",
+      "input": {
+        "status": 200,
+        "body": "<mpd></mpd>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "MPD followed by a letter",
+      "input": {
+        "status": 200,
+        "body": "<MPDX></MPDX>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "MPD followed by a tab",
+      "input": {
+        "status": 200,
+        "body": "<MPD\tx='1'></MPD>"
+      },
+      "expected": "dashMarkers"
+    },
+    {
+      "name": "MPD followed by a slash",
+      "input": {
+        "status": 200,
+        "body": "<MPD/>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "ContentProtection in another case",
+      "input": {
+        "status": 200,
+        "body": "<MPD><contentprotection/></MPD>"
+      },
+      "expected": "dashMarkers"
+    },
+    {
+      "name": "a self-closing ContentProtection",
+      "input": {
+        "status": 200,
+        "body": "<MPD><ContentProtection/></MPD>"
+      },
+      "expected": "dashMarkers"
+    },
+    {
+      "name": "an empty prefix",
+      "input": {
+        "status": 200,
+        "body": "<:MPD></MPD>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "a hyphenated prefix",
+      "input": {
+        "status": 200,
+        "body": "<a-b:MPD></MPD>"
+      },
+      "expected": "invalidResponse"
+    },
+    {
+      "name": "empty",
+      "input": {
+        "status": 200,
+        "body": ""
+      },
+      "expected": "invalidResponse"
+    }
+  ]
+}

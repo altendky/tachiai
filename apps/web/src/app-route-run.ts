@@ -41,6 +41,9 @@ export interface AppRoutes {
     progress: (status: RouteStartupStatus, final: boolean) => void, signal?: AbortSignal): Promise<AppRouteStartup | undefined>;
   // Waits until this provider's route carries its traffic (desktop).
   ready(service: AppService): Promise<boolean>;
+  // Whether a route a previous playback run released is still stopping, so
+  // Watch waits, as Android's picker does (desktop main's route sidecars).
+  stopping?(): boolean;
   subscribe(changed: () => void): () => void;
 }
 export interface AppRouteAdmission { admit(signal?: AbortSignal): Promise<boolean>; close(): void }

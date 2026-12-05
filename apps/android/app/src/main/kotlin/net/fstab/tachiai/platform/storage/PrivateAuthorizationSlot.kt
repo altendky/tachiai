@@ -2,7 +2,7 @@ package net.fstab.tachiai.platform.storage
 
 // Fixed slots preserve original file/key/AAD identities. Additional Twitch
 // instance bindings accept only canonical, non-reserved UUIDs below.
-internal enum class PrivateAuthorizationSlot(val bindingName: String) {
+internal enum class PrivateAuthorizationSlot(val bindingName: String, val limit: Int = PRIVATE_SECRET_LIMIT) {
     TWITCH_PROVIDER_PLAYBACK("twitch-provider-playback-authorization"),
     TWITCH_PROVIDER_SMART_TV("twitch-provider-smart-tv-authorization"),
     TWITCH_PROVIDER_SMART_TV_LOCAL("twitch-provider-smart-tv-local-authorization"),
@@ -17,6 +17,14 @@ internal enum class PrivateAuthorizationSlot(val bindingName: String) {
     REPLAY_POSITIONS("replay-positions"),
     // Display-only translation preferences (#643); no provider text or translations.
     PROVIDER_TEXT_TRANSLATION("provider-text-translation"),
+    // Shared-model documents (#991, core-data-model.md "Canonical
+    // serialization") replacing the binary records above once migrated.
+    MODEL_PROVIDER_REGISTRY("model-provider-registry", MODEL_DOCUMENT_LIMIT),
+    MODEL_VIEWER_SELECTION("model-viewer-selection", MODEL_DOCUMENT_LIMIT),
+    MODEL_TEXT_SETTINGS("model-text-settings", MODEL_DOCUMENT_LIMIT),
+    // The saved route profiles, replacing connection-profiles: import-only network
+    // profiles, never a provider authorization grant.
+    MODEL_ROUTE_INVENTORY("model-route-inventory", MODEL_DOCUMENT_LIMIT),
 }
 
 internal fun twitchProviderInstanceBindingName(id: String): String {
@@ -30,6 +38,12 @@ internal fun twitchProviderInstanceBindingName(id: String): String {
 internal fun configuredProviderInstanceBindingName(id: String): String {
     require(net.fstab.tachiai.presentation.validProviderInstanceId(id))
     return "configured-provider-instance-$id"
+}
+
+// One instance's shared-model stream list, replacing configured-provider-instance-<id>.
+internal fun modelStreamListBindingName(id: String): String {
+    require(net.fstab.tachiai.presentation.validProviderInstanceId(id))
+    return "model-stream-list-$id"
 }
 
 // Catalog grants have their own scoped credential binding, including the default

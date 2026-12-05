@@ -1,13 +1,20 @@
 package net.fstab.tachiai.feature.connections
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.io.File
 import java.util.Collections
 import java.util.UUID
-import net.fstab.tachiai.platform.storage.PRIVATE_SECRET_LIMIT
+import net.fstab.tachiai.model.MigrationException
+import net.fstab.tachiai.model.ProviderRegistry
+import net.fstab.tachiai.model.migrateFromAndroidLegacySetups
+import net.fstab.tachiai.model.migrateFromAndroidProviderInstances
+import net.fstab.tachiai.model.providerRegistryCreate
+import net.fstab.tachiai.model.providerRegistryFromJson
+import net.fstab.tachiai.model.providerRegistryRemove
+import net.fstab.tachiai.model.providerRegistryRename
+import net.fstab.tachiai.model.providerRegistrySetRoutes
+import net.fstab.tachiai.model.providerRegistryReorder
+import net.fstab.tachiai.model.providerRegistryToJson
+import net.fstab.tachiai.platform.storage.ModelDocumentSlot
 import net.fstab.tachiai.platform.storage.PrivateSecretRevision
 import net.fstab.tachiai.platform.storage.PrivateSecretStore
 import net.fstab.tachiai.platform.storage.StoreLockKind
@@ -16,11 +23,6 @@ import net.fstab.tachiai.platform.storage.StoreLockUse
 import net.fstab.tachiai.platform.storage.StoreReadStep
 import net.fstab.tachiai.platform.storage.processFileLocked
 import net.fstab.tachiai.presentation.*
-
-// Services Tachiai no longer offers. A saved instance of one is read and
-// dropped rather than failing the whole registry; the next mutation rewrites
-// the record without it. Its other per-instance files are left unread.
-private val RETIRED_PROVIDER_SERVICES = setOf("YOUTUBE")
 
 // Provenance describes this one locked read, never a cached existence check.
 // Legacy-derived views may span other files and are not single-file snapshots.
@@ -33,148 +35,112 @@ internal class ProviderInstanceRegistrySnapshot internal constructor(instances: 
     override fun toString() = "ProviderInstanceRegistrySnapshot(redacted)"
 }
 
+// Android's legacy `provider-setup` and `source-setup` records as stored, null
+// for an absent record. Nothing writes them any more; while no registry is
+// stored they are its read-only legacy view.
+internal class LegacySetups(val providerSetup: ByteArray?, val sourceSetup: ByteArray?) {
+    companion object { val ABSENT = LegacySetups(null, null) }
+    override fun toString() = "LegacySetups(redacted)"
+}
+
 // Missing registry is a read-only legacy view. The first explicit mutation commits
 // the whole view atomically; no source/provider/route/grant slot is rewritten.
+// The record is the shared model's provider registry document (#991); Android's
+// binary `provider-instances` record is migrated to it once and deleted. The
+// registry's rules (limits, reserved IDs, unique names per service, default
+// names) and its changes are the model's. Android drops instances of retired
+// services (YouTube) in that migration; an instance of a service this version
+// does not offer stays in the document and out of the returned list.
 internal class ProviderInstanceStore(private val store: PrivateSecretStore, private val lockFile: File? = null,
-    private val mutated: () -> Unit = {}) {
+    private val mutated: () -> Unit = {}, legacyRecord: PrivateSecretStore? = null) {
     companion object { private val lock = Any() }
+    private val slot = ModelDocumentSlot(store, legacyRecord, ::providerRegistryFromJson, ::providerRegistryToJson,
+        ::migrateFromAndroidProviderInstances)
     private fun <T> locked(use: StoreLockUse = StoreLockUse.READ, action: () -> T): T =
         StoreLockStats.measure(StoreLockKind.PROVIDER_INSTANCES, use, { inner -> synchronized(lock) {
             val file = lockFile
             if (file == null) inner() else processFileLocked(file, inner)
         } }, action)
-    fun read(legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> = readSnapshot(legacy).instances
-    fun readSnapshot(legacy: () -> Map<PrototypeService, ProviderSetup>): ProviderInstanceRegistrySnapshot =
+    fun read(legacy: () -> LegacySetups): List<ProviderInstance> = readSnapshot(legacy).instances
+    fun readSnapshot(legacy: () -> LegacySetups): ProviderInstanceRegistrySnapshot =
         readSnapshotRevisioned(legacy).first
 
     // The committed registry's revision without decrypting it (#745), or null
-    // for the legacy view, whose contents span other files.
+    // for the legacy view, whose contents span other files. A registry still
+    // in its legacy record has no revision until a read migrates it.
     fun revision(): PrivateSecretRevision? = locked(StoreLockUse.REVISION) {
         store.revision()?.takeIf { it != PrivateSecretRevision.ABSENT }
     }
 
     // One locked read and the revision of exactly the committed record it
     // decoded; null revision for the legacy view or a store without revisions.
-    fun readRevisioned(legacy: () -> Map<PrototypeService, ProviderSetup>): Pair<List<ProviderInstance>, PrivateSecretRevision?> =
+    fun readRevisioned(legacy: () -> LegacySetups): Pair<List<ProviderInstance>, PrivateSecretRevision?> =
         readSnapshotRevisioned(legacy).let { it.first.instances to it.second }
 
     // readRevisioned with this read's committed/legacy provenance (#752).
     // Only the record read holds the store's locks. Decryption and decoding
     // follow outside them, so revision reads and other readers never wait
     // behind keystore work (#771). A missing registry's legacy view spans
-    // other files and is still built under the locks.
-    fun readSnapshotRevisioned(legacy: () -> Map<PrototypeService, ProviderSetup>):
+    // other files and is still built under the locks, as is a migration.
+    fun readSnapshotRevisioned(legacy: () -> LegacySetups):
         Pair<ProviderInstanceRegistrySnapshot, PrivateSecretRevision?> {
         var legacyView: ProviderInstanceRegistrySnapshot? = null
-        val sealed = locked { store.readSealed().also { if (it.absent) legacyView = legacySnapshot(legacy) } }
+        val sealed = locked { slot.readSealed().also { if (it.absent) legacyView = legacySnapshot(legacy) } }
         legacyView?.let { return it to null }
-        val plaintext = checkNotNull(StoreLockStats.measure(StoreLockKind.PROVIDER_INSTANCES, StoreReadStep.DECRYPT, sealed::open))
-        return StoreLockStats.measure(StoreLockKind.PROVIDER_INSTANCES, StoreReadStep.DECODE) { decode(plaintext) } to
-            sealed.revision?.takeIf { it != PrivateSecretRevision.ABSENT }
+        val registry = checkNotNull(StoreLockStats.measure(StoreLockKind.PROVIDER_INSTANCES, StoreReadStep.DECRYPT, sealed::open))
+        return StoreLockStats.measure(StoreLockKind.PROVIDER_INSTANCES, StoreReadStep.DECODE) {
+            ProviderInstanceRegistrySnapshot(registry.shown(), committed = true)
+        } to sealed.revision?.takeIf { it != PrivateSecretRevision.ABSENT }
     }
 
-    private fun readUnlocked(legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> =
-        (store.read()?.let(::decode) ?: legacySnapshot(legacy)).instances
+    private fun ProviderRegistry.shown(): List<ProviderInstance> = instances.mapNotNull { it.android() }
 
-    private fun legacySnapshot(legacy: () -> Map<PrototypeService, ProviderSetup>) =
-        ProviderInstanceRegistrySnapshot(validate(defaultProviderInstances(legacy())), committed = false)
-
-    private fun decode(bytes: ByteArray): ProviderInstanceRegistrySnapshot {
-        check(bytes.size <= PRIVATE_SECRET_LIMIT)
-        val entries = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            val version = input.readInt(); check(version in 1..3)
-            val count = input.readInt()
-            check(count in (if (version < 3) 2 else 0)..MAX_PROVIDER_INSTANCES)
-            fun choice(): SourceRouteChoice {
-                val mode = SourceRouteMode.valueOf(input.readUTF())
-                return if (mode == SourceRouteMode.SAVED_CONNECTION) SourceRouteChoice(mode, input.readUTF(), input.readUTF())
-                    else SourceRouteChoice(mode)
-            }
-            val entries = List(count) {
-                val id = input.readUTF(); val serviceName = input.readUTF()
-                val service = if (serviceName in RETIRED_PROVIDER_SERVICES) null else PrototypeService.valueOf(serviceName)
-                val defaultName = input.readUTF(); val customName = if (input.readBoolean()) input.readUTF() else null
-                val routes = if (version == 1) {
-                    if (input.readBoolean()) listOf(choice()) else emptyList()
-                } else {
-                    val routeCount = input.readInt(); check(routeCount in 0..MAX_PROVIDER_ROUTES)
-                    List(routeCount) { choice() }
-                }
-                val previousCount = input.readInt(); check(previousCount in 0..32)
-                val previousRoutes = List(previousCount) { choice() }
-                service?.let { ProviderInstance(id, it, defaultName, customName,
-                    ProviderSetup(routes.firstOrNull(), previousRoutes, routes.drop(1))) }
-            }.filterNotNull()
-            check(input.read() == -1)
-            if (version < 3) listOf(PrototypeService.ABEMA, PrototypeService.TWITCH).forEach { service ->
-                check(entries.singleOrNull { it.id == defaultProviderInstanceId(service) }?.service == service)
-            }
-            validate(entries)
+    // The shared model builds the view from the raw legacy records (#991).
+    private fun legacyRegistry(legacy: () -> LegacySetups): ProviderRegistry = legacy().let { records ->
+        try {
+            migrateFromAndroidLegacySetups(records.providerSetup ?: ByteArray(0), records.sourceSetup ?: ByteArray(0))
+        } catch (_: MigrationException.ObsoleteLegacy) {
+            throw ObsoleteSourceSetupException()
         }
-        return ProviderInstanceRegistrySnapshot(entries, committed = true)
     }
 
-    private fun validate(entries: List<ProviderInstance>): List<ProviderInstance> {
-        check(entries.size <= MAX_PROVIDER_INSTANCES)
-        check(entries.map { it.id }.distinct().size == entries.size)
-        PrototypeService.entries.forEach { service ->
-            check(entries.filter { it.service == service }.map { it.name.lowercase(java.util.Locale.ROOT) }.distinct().size ==
-                entries.count { it.service == service })
-        }
-        return entries
+    private fun legacySnapshot(legacy: () -> LegacySetups) =
+        ProviderInstanceRegistrySnapshot(legacyRegistry(legacy).shown(), committed = false)
+
+    private fun readUnlocked(legacy: () -> LegacySetups): ProviderRegistry =
+        slot.read() ?: legacyRegistry(legacy)
+
+    fun create(service: PrototypeService, legacy: () -> LegacySetups): List<ProviderInstance> = mutate(legacy) { registry ->
+        providerRegistryCreate(registry, service.model(), UUID.randomUUID().toString())
     }
 
-    fun create(service: PrototypeService, legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> = mutate(legacy) { entries ->
-        check(entries.size < MAX_PROVIDER_INSTANCES)
-        var ordinal = 1
-        fun name() = if (ordinal == 1) service.title else "${service.title} $ordinal"
-        while (entries.any { it.service == service && (it.defaultName == name() ||
-                sameProviderInstanceName(it.name, name())) }) ordinal++
-        entries + ProviderInstance(UUID.randomUUID().toString(), service, name())
+    fun remove(id: String, legacy: () -> LegacySetups): List<ProviderInstance> = mutate(legacy) { registry ->
+        providerRegistryRemove(registry, id).registry
     }
 
-    fun remove(id: String, legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> = mutate(legacy) { entries ->
-        check(entries.any { it.id == id })
-        entries.filterNot { it.id == id }
-    }
-
-    fun reorder(ids: List<String>, legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> = mutate(legacy) { entries ->
-        check(ids.size == entries.size && ids.toSet() == entries.map { it.id }.toSet())
-        ids.map { id -> entries.single { it.id == id } }
+    // Names every instance this version shows; any it cannot show keep their places at the end.
+    fun reorder(ids: List<String>, legacy: () -> LegacySetups): List<ProviderInstance> = mutate(legacy) { registry ->
+        val shown = registry.shown().map { it.id }
+        check(ids.size == shown.size && ids.toSet() == shown.toSet())
+        providerRegistryReorder(registry, ids + registry.instances.map { it.id }.filterNot { it in shown })
     }
 
     fun save(id: String, name: String?, route: SourceRouteChoice,
-        legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> =
+        legacy: () -> LegacySetups): List<ProviderInstance> =
         saveRoutes(id, name, listOf(route), legacy)
 
     // Replace the complete ordered pool in one write; an empty pool requires an
     // explicit future choice and never implies System network.
     fun saveRoutes(id: String, name: String?, routes: List<SourceRouteChoice>,
-        legacy: () -> Map<PrototypeService, ProviderSetup>): List<ProviderInstance> = mutate(legacy) { entries ->
-        check(entries.any { it.id == id }) // Stale IDs are never recreated or redirected.
-        entries.map { if (it.id == id) it.copy(customName = name,
-            setup = it.setup.copy(route = routes.firstOrNull(), fallbackRoutes = routes.drop(1))) else it }
+        legacy: () -> LegacySetups): List<ProviderInstance> = mutate(legacy) { registry ->
+        // Stale IDs are never recreated or redirected.
+        check(registry.shown().any { it.id == id })
+        providerRegistrySetRoutes(providerRegistryRename(registry, id, name), id, routes.map { it.model() })
     }
 
-    private fun mutate(legacy: () -> Map<PrototypeService, ProviderSetup>, update: (List<ProviderInstance>) -> List<ProviderInstance>): List<ProviderInstance> = locked(StoreLockUse.WRITE) {
-        val entries = validate(update(readUnlocked(legacy)))
-        val bytes = ByteArrayOutputStream().also { output -> DataOutputStream(output).use { data ->
-            data.writeInt(3); data.writeInt(entries.size)
-            fun choice(value: SourceRouteChoice) {
-                data.writeUTF(value.mode.name)
-                if (value.mode == SourceRouteMode.SAVED_CONNECTION) {
-                    data.writeUTF(checkNotNull(value.connectionId)); data.writeUTF(checkNotNull(value.connectionName))
-                }
-            }
-            entries.forEach {
-                data.writeUTF(it.id); data.writeUTF(it.service.name); data.writeUTF(it.defaultName)
-                data.writeBoolean(it.customName != null); it.customName?.let(data::writeUTF)
-                data.writeInt(it.setup.routes.size); it.setup.routes.forEach(::choice)
-                data.writeInt(it.setup.previousRoutes.size); it.setup.previousRoutes.forEach(::choice)
-            }
-        } }.toByteArray()
-        check(bytes.size <= PRIVATE_SECRET_LIMIT)
-        store.write(bytes)
-        entries
+    private fun mutate(legacy: () -> LegacySetups, update: (ProviderRegistry) -> ProviderRegistry): List<ProviderInstance> = locked(StoreLockUse.WRITE) {
+        val updated = update(readUnlocked(legacy))
+        slot.write(updated)
+        updated.shown()
     }.also { runCatching(mutated) }
 }

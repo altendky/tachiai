@@ -23,8 +23,9 @@ const REVIEWED: &[(&str, usize)] = &[
     // Restoring a stored configuration; serializing to storage bytes.
     ("route/inventory.rs", 2),
     // Configuration and conflict keys, the WireGuard public key, WireGuard
-    // admit rules, and reveal_route_configuration for the route process.
-    ("route/mod.rs", 5),
+    // admit rules, reveal_route_configuration for the route process, and the
+    // OpenConnect parts and key (reveal_openconnect_key) for the route process.
+    ("route/mod.rs", 6),
 ];
 
 fn count(directory: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {

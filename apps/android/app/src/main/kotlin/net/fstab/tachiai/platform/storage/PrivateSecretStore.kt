@@ -7,6 +7,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal const val PRIVATE_SECRET_LIMIT = 8192
+// Shared-model document slots (#991): the model enforces each document's own
+// byte limit (at most 1 MiB, its setup bundle's); the container only bounds it.
+internal const val MODEL_DOCUMENT_LIMIT = 1024 * 1024
 private const val ENVELOPE_HEADER = 13 // Version plus 12-byte random GCM IV.
 
 internal interface PrivateSecretStore {
@@ -24,6 +27,10 @@ internal interface PrivateSecretStore {
     fun readSealed(): SealedPrivateSecret = readRevisioned().let { read ->
         SealedPrivateSecret(read.plaintext == null, read.revision) { read.plaintext }
     }
+    // Removes the record (and its key, where the store owns one), so a later
+    // read finds it absent. Used only to retire a migrated legacy record or an
+    // unverified new one (core-data-model.md "Migration").
+    fun delete(): Unit = throw UnsupportedOperationException("This store cannot delete its record")
 }
 
 // A digest of one exact encrypted record, holding no plaintext (#745). Every
@@ -53,8 +60,9 @@ internal class SealedPrivateSecret(val absent: Boolean, val revision: PrivateSec
     override fun toString() = "SealedPrivateSecret(redacted)"
 }
 
-internal fun encryptPrivateSecret(key: SecretKey, binding: ByteArray, plaintext: ByteArray): ByteArray {
-    require(plaintext.size <= PRIVATE_SECRET_LIMIT)
+internal fun encryptPrivateSecret(key: SecretKey, binding: ByteArray, plaintext: ByteArray,
+    limit: Int = PRIVATE_SECRET_LIMIT): ByteArray {
+    require(plaintext.size <= limit)
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, key) // Provider-generated, fresh IV each write.
     cipher.updateAAD(binding)
@@ -64,8 +72,9 @@ internal fun encryptPrivateSecret(key: SecretKey, binding: ByteArray, plaintext:
         .put(1.toByte()).put(cipher.iv).put(encrypted).array()
 }
 
-internal fun decryptPrivateSecret(key: SecretKey, binding: ByteArray, envelope: ByteArray): ByteArray {
-    require(envelope.size in (ENVELOPE_HEADER + 16)..(PRIVATE_SECRET_LIMIT + ENVELOPE_HEADER + 16))
+internal fun decryptPrivateSecret(key: SecretKey, binding: ByteArray, envelope: ByteArray,
+    limit: Int = PRIVATE_SECRET_LIMIT): ByteArray {
+    require(envelope.size in (ENVELOPE_HEADER + 16)..(limit + ENVELOPE_HEADER + 16))
     val input = ByteBuffer.wrap(envelope)
     require(input.get() == 1.toByte())
     val iv = ByteArray(12).also(input::get)

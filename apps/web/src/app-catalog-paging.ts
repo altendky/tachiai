@@ -9,7 +9,7 @@ import type { AppCatalogFailure, AppCatalogQuery } from './app-services';
 // failures clear discovery, the child-list depth and the kept tab listings.
 // Discovery keeps the entries and frames.
 export type CatalogCore = Pick<typeof import('../../../build/core/web/tachiai_core_web.js'),
-  'catalogLimits' | 'catalogPageApply' | 'catalogNavigationApply'>;
+  'catalogLimits' | 'catalogPageApply' | 'catalogNavigationApply' | 'catalogDuration' | 'catalogDurationText'>;
 export type { CatalogPageState };
 
 let loading: Promise<CatalogCore> | undefined;

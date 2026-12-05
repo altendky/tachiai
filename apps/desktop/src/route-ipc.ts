@@ -83,7 +83,8 @@ export function installRouteIpc(ipc: IpcMain, appWindows: ReadonlySet<WebContent
     async (_sender, [instances]) => { await routes.settings(instances); return { ok: true }; });
   handle(ROUTE_CHANNELS.ready, args => args.length === 1 && validRouteProvider(args[0]),
     async (_sender, [provider]) => ({ ok: await routes.ready(provider) }));
-  handle(ROUTE_CHANNELS.current, args => args.length === 0, async () => ({ ...routes.current(), walks: routes.walkStatuses() }));
+  handle(ROUTE_CHANNELS.current, args => args.length === 0,
+    async () => ({ ...routes.current(), walks: routes.walkStatuses(), stopping: routes.routesStopping() }));
   // A failed provider read's transport evidence: the provider's network
   // error since the read began (a wall-clock time), never its URL.
   handle(ROUTE_CHANNELS.evidence, args => args.length === 2 && validRouteProvider(args[0]) && validRouteNumber(args[1]),

@@ -1,5 +1,6 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
+import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.TwitchHelixBroadcaster
 import net.fstab.tachiai.core.TwitchHelixBroadcasterPage
 import net.fstab.tachiai.core.TwitchHelixResponseException
@@ -41,8 +42,10 @@ private fun validTwitchCatalogText(value: String) = value == value.trim() && val
 
 // Helix bodies are read by the shared core (#991), as on web/desktop: only
 // the needed public fields leave it, and a refusal carries nothing from the body.
+// A body with an unpaired surrogate cannot reach the core; it is malformed.
 private fun <T> parsed(parse: () -> T): T = try { parse() }
     catch (_: TwitchHelixResponseException) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
+    catch (_: CharacterCodingException) { throw TwitchHelixException(TwitchHelixFailure.INVALID_RESPONSE) }
 
 private fun TwitchHelixBroadcaster.catalog() = TwitchCatalogBroadcaster(id, login, name, live)
 private fun TwitchHelixBroadcasterPage.catalog() = TwitchHelixPage(items.map { it.catalog() }, nextCursor)
@@ -57,12 +60,10 @@ internal fun parseTwitchStreams(response: TwitchHelixResponse) =
     parsed { twitchHelixStreams(response.status, response.body) }.let { page ->
         TwitchHelixPage(page.items.map { TwitchCatalogLiveStream(it.id, it.broadcaster.catalog()) }, page.nextCursor)
     }
-// Android has never shown Helix video lengths: its former body projection
-// dropped `duration`, although #608 parsed it and web/desktop show it. The
-// core reads it; using it here is a visible change left for a user decision.
+// A video's length is display metadata (#608), shown as on web/desktop.
 internal fun parseTwitchVideos(response: TwitchHelixResponse) =
     parsed { twitchHelixVideos(response.status, response.body) }.let { page ->
-        TwitchHelixPage(page.items.map { TwitchCatalogVideo(it.id, it.broadcasterId, it.title) }, page.nextCursor)
+        TwitchHelixPage(page.items.map { TwitchCatalogVideo(it.id, it.broadcasterId, it.title, it.durationSeconds) }, page.nextCursor)
     }
 
 // Context from one page only. Cancellation and vacation filtering never

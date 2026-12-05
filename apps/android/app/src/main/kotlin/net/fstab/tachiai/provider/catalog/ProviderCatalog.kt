@@ -1,5 +1,8 @@
 package net.fstab.tachiai.provider.catalog
 
+import net.fstab.tachiai.core.catalogDuration
+import net.fstab.tachiai.core.catalogDurationText
+import net.fstab.tachiai.core.render
 import net.fstab.tachiai.presentation.MAX_SCHEDULED_START_EPOCH_MS
 import net.fstab.tachiai.presentation.ProviderId
 import net.fstab.tachiai.presentation.validProviderInstanceId
@@ -47,18 +50,9 @@ internal const val MAX_CATALOG_DURATION_SECONDS = 7L * 24 * 60 * 60
 internal const val REPLAY_LENGTH_LIMIT = 20
 
 // `1h 58m`, `45m`, or `40s` under a minute; minutes round to the nearest.
-internal fun formatCatalogDuration(seconds: Long): String {
-    require(seconds in 1..MAX_CATALOG_DURATION_SECONDS)
-    if (seconds < 60) return "${seconds}s"
-    val minutes = (seconds + 30) / 60
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0L -> "${rest}m"
-        rest == 0L -> "${hours}h"
-        else -> "${hours}h ${rest}m"
-    }
-}
+// The shared core's rule and English (conformance/catalog/duration.json).
+internal fun formatCatalogDuration(seconds: Long): String =
+    catalogDurationText(requireNotNull(catalogDuration(seconds))).render()
 
 internal data class CatalogCollection(val id: String, val title: String, val access: CatalogAccess) {
     init {

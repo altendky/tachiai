@@ -76,11 +76,11 @@ jobs:
         with:
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0 ndk;30.0.16248370
 
-      - name: Locate Go caches
+      - name: Locate Go build cache
         id: go-cache
         run: |
           printf 'build=%s\n' "$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-          printf 'modules=%s\n' "$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\n' "$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
       # Only main writes these caches. The native build scripts fingerprint
       # their inputs, NDK and outputs, and rebuild anything that does not match.
@@ -100,15 +100,32 @@ jobs:
           key: routebridge-native-${{ runner.os }}-ndk30.0.16248370-${{ hashFiles('scripts/build-android-openvpn.sh', 'scripts/build-android-openconnect.sh', 'apps/android/openconnect-fixture/**', 'apps/android/routebridge/native/**') }}
           restore-keys: routebridge-native-${{ runner.os }}-ndk30.0.16248370-
 
-      - name: Restore Go build caches
+      # Only the compiled build cache is kept. Modules download from the Go
+      # proxy in seconds; cached module trees collected every past gVisor
+      # version, and the minimum-Go test above has already filled the module
+      # cache, so restoring it over those read-only trees failed. Build cache
+      # entries are compiler-specific, so the key and fallback carry the Go
+      # version.
+      - name: Restore Go build cache
         id: go-cache-restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: |
-            ${{ steps.go-cache.outputs.build }}
-            ${{ steps.go-cache.outputs.modules }}
-          key: routebridge-go-${{ runner.os }}-${{ hashFiles('mise.toml', 'mise.lock', 'apps/android/routebridge/go.sum', 'scripts/build-android-routebridge.sh') }}
-          restore-keys: routebridge-go-${{ runner.os }}-
+          path: ${{ steps.go-cache.outputs.build }}
+          key: routebridge-go-${{ runner.os }}-${{ steps.go-cache.outputs.version }}-${{ hashFiles('apps/android/routebridge/go.sum', 'scripts/build-android-routebridge.sh') }}
+          restore-keys: routebridge-go-${{ runner.os }}-${{ steps.go-cache.outputs.version }}-
+
+      # Go refreshes an entry's mtime when it uses one whose mtime is over an
+      # hour old, and itself trims entries unused for five days. Ageing the
+      # restored entries by two hours lets the save below keep only the entries
+      # this build used or wrote, so a saved cache does not accumulate every
+      # earlier dependency version.
+      - name: Mark restored Go build cache entries
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
+        env:
+          GO_BUILD_CACHE: ${{ steps.go-cache.outputs.build }}
+        run: |
+          find "$GO_BUILD_CACHE" -mindepth 2 -maxdepth 2 -exec touch -m -d '-2 hours' {} +
+          touch "$RUNNER_TEMP/go-build-cache-marker"
 
       - name: Build and test route transports
         run: |
@@ -142,13 +159,18 @@ jobs:
             !apps/android/routebridge/build/openconnect-native/downloads/android-*
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
 
-      - name: Save Go build caches
+      - name: Drop Go build cache entries this run did not use
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
+        env:
+          GO_BUILD_CACHE: ${{ steps.go-cache.outputs.build }}
+        run: |
+          find "$GO_BUILD_CACHE" -mindepth 2 -maxdepth 2 ! -newer "$RUNNER_TEMP/go-build-cache-marker" -exec rm -rf {} +
+
+      - name: Save Go build cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: |
-            ${{ steps.go-cache.outputs.build }}
-            ${{ steps.go-cache.outputs.modules }}
+          path: ${{ steps.go-cache.outputs.build }}
           key: ${{ steps.go-cache-restore.outputs.cache-primary-key }}
 
   # The shared Rust core's Android libraries, host library and Kotlin bindings,

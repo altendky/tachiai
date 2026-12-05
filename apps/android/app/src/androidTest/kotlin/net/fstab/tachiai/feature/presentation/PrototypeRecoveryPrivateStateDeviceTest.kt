@@ -2,6 +2,7 @@ package net.fstab.tachiai.feature.presentation
 
 import java.io.File
 import androidx.test.platform.app.InstrumentationRegistry
+import net.fstab.tachiai.feature.connections.LegacySetups
 import net.fstab.tachiai.feature.connections.providerInstanceStore
 import net.fstab.tachiai.platform.network.connectionProfileStore
 import net.fstab.tachiai.platform.network.parseConnectionProfile
@@ -22,7 +23,7 @@ class PrototypeRecoveryPrivateStateDeviceTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profiles = connectionProfileStore(context)
         val providers = providerInstanceStore(context)
-        val legacy = { legacyProviderSetups(defaultSourceSetups()) }
+        val legacy = { LegacySetups.ABSENT }
         val authorization = AndroidPrivateSecretStore(context, PrivateAuthorizationSlot.TWITCH_PROVIDER_SMART_TV_LOCAL)
         val sentinel = File(context.noBackupFilesDir, "prototype-recovery-owned-state.bin")
         if (phase == "prepare") {

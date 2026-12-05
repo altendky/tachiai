@@ -18,6 +18,10 @@ internal interface AbemaAccountConnectionBinding {
     val routeRefusal: net.fstab.tachiai.platform.network.ProviderRouteRefusal? get() = null
     fun owner(): AbemaCatalogRouteOwner
     fun sameOwner(owner: AbemaCatalogRouteOwner): Boolean
+    // R12: a playing feed's account lease follows its route rather than the
+    // captured pool. True while the settings still configure the owner's route
+    // (same choice and configuration); sameOwner where nothing follows.
+    fun keepsRoute(owner: AbemaCatalogRouteOwner): Boolean = sameOwner(owner)
     fun bootstrap(owner: AbemaCatalogRouteOwner, gate: () -> Boolean, foreground: () -> Boolean): AbemaAccountBootstrap
     fun transport(owner: AbemaCatalogRouteOwner, gate: () -> Boolean): AbemaAccountTransport
     fun accepted() {}

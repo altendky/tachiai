@@ -143,9 +143,11 @@ serve "$work/other" "$other_port"
 echo '== The AppImage starts without bundled system libraries'
 # electron-builder's AppImage would add six old system libraries; the build
 # leaves them out (#879, apps/desktop/packaging/appimage-tools.mjs). The
-# runner has no FUSE 2, so the runtime extracts the image and runs it, with
-# --no-sandbox as its desktop entry runs it.
-setsid env APPIMAGE_EXTRACT_AND_RUN=1 TMPDIR="$work" xvfb-run -a "$installers/tachiai-linux-x86_64.AppImage" --no-sandbox > "$work/appimage.log" 2>&1 &
+# runner has no FUSE 2, so the runtime extracts the image and runs it. User
+# namespaces are not yet restricted here, so it runs with the sandbox (a
+# packaged build refuses --no-sandbox).
+unshare --user --map-root-user true 2>/dev/null || fail 'user namespaces are already restricted, so the AppImage cannot run sandboxed'
+setsid env APPIMAGE_EXTRACT_AND_RUN=1 TMPDIR="$work" xvfb-run -a "$installers/tachiai-linux-x86_64.AppImage" > "$work/appimage.log" 2>&1 &
 app_pid=$!
 renderer=
 for _ in $(seq 120); do
@@ -154,7 +156,8 @@ for _ in $(seq 120); do
   sleep 0.5
 done
 if [[ -z "$renderer" ]]; then
-  cat "$work/appimage.log" >&2
+  # The runtime lists every file it extracts first.
+  grep -v "^$work/appimage_extracted_" "$work/appimage.log" >&2 || true
   fail 'the AppImage did not start a renderer'
 fi
 [[ -z "$(find "$work"/appimage_extracted_*/usr/lib -type f 2>/dev/null)" ]] || fail 'the AppImage bundles system libraries'

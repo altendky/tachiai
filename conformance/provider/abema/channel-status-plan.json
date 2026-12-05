@@ -1,0 +1,95 @@
+{
+  "function": "abema_channel_status_plan",
+  "description": "What the channel list's status means (Android AbemaChannelCatalog.channels).",
+  "cases": [
+    {
+      "name": "200 is read",
+      "input": {
+        "status": 200,
+        "retryAtMs": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "read"
+      }
+    },
+    {
+      "name": "429 waits for Retry-After",
+      "input": {
+        "status": 429,
+        "retryAtMs": 1791590520000,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retryAtMs": 1791590520000
+      }
+    },
+    {
+      "name": "429 without Retry-After waits a minute",
+      "input": {
+        "status": 429,
+        "retryAtMs": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retryAtMs": 1791590460000
+      }
+    },
+    {
+      "name": "429 waits at most a day",
+      "input": {
+        "status": 429,
+        "retryAtMs": 1791849600000,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "rateLimited",
+        "retryAtMs": 1791676800000
+      }
+    },
+    {
+      "name": "404 is temporary",
+      "input": {
+        "status": 404,
+        "retryAtMs": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "401 is temporary (a public list)",
+      "input": {
+        "status": 401,
+        "retryAtMs": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    },
+    {
+      "name": "503 is temporary",
+      "input": {
+        "status": 503,
+        "retryAtMs": null,
+        "nowWallMs": 1791590400000
+      },
+      "expected": {
+        "kind": "failed",
+        "failure": "temporary",
+        "retryAtMs": null
+      }
+    }
+  ]
+}

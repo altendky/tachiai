@@ -38,8 +38,14 @@ interface Options { storage?: boolean; fixture?: boolean }
 // keychain. Windows encrypts with the user's DPAPI key, which stores nothing.
 // The routing fixture uses
 // provider hosts under .localhost and sends loopback through the dispatcher.
+// Linux runs on a virtual display (with-xvfb.sh), where the GPU process can
+// fail to start and sometimes is not started again. The window then never
+// paints, so it is never shown and gets no animation frames, and a click
+// waits forever for the element to be stable. Software compositing needs no
+// GPU process start.
+const gpu = process.platform === 'linux' ? ['--disable-gpu'] : [];
 async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
-  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
+  return electron.launch({ args: ['--password-store=basic', '--use-mock-keychain', '--disable-component-update', ...gpu, '.'], cwd: desktop, env: { ...process.env, TACHIAI_DESKTOP_WEB_ROOT: webRoot,
     TACHIAI_DESKTOP_USER_DATA: userData, TACHIAI_DESKTOP_ROUTE_SIDECAR: sidecar, TACHIAI_DESKTOP_ROUTE_DISPATCHER: dispatcher,
     TACHIAI_DESKTOP_ROUTE_SIDECAR_NATIVE: nativeSidecar,
     ...(options.storage === false ? {} : { TACHIAI_DESKTOP_TEST_ROUTE_STORAGE: 'basic_text' }),
@@ -743,7 +749,11 @@ test.describe('desktop routes', () => {
       const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(one.server.address() as any).port}`) as any).value[0].id;
       const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(two.server.address() as any).port}`) as any).value.at(-1).id;
       await setup(page, [first, second]);
-      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      // As above: wait for main to have this setup, with Twitch on Tokyo 1.
+      // Twitch is ready at once under the default setup the page may still
+      // be reporting, and a startup then finds its instance gone (revoked).
+      await expect.poll(async () => (await bridge(page, 'current') as any).twitch).toEqual({ route: first, name: { kind: 'imported', title: 'Tokyo 1' } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       await record(page);
       const run = await play(page);
       await expect.poll(async () => (await views(page)).at(-1)).toEqual({ feed: 0, status: { kind: 'route', route: { kind: 'imported', title: 'Tokyo 1' } }, pane: null,
@@ -816,7 +826,11 @@ test.describe('desktop routes', () => {
       const first = (await bridge(page, 'add', 'Tokyo 1', `http://127.0.0.1:${(one.server.address() as any).port}`) as any).value[0].id;
       const second = (await bridge(page, 'add', 'Tokyo 2', `http://127.0.0.1:${(two.server.address() as any).port}`) as any).value.at(-1).id;
       await setup(page, [first, second]);
-      await expect.poll(() => bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
+      // As above: wait for main to have this setup, with Twitch on Tokyo 1.
+      // Twitch is ready at once under the default setup the page may still
+      // be reporting, and a startup then finds its instance gone (revoked).
+      await expect.poll(async () => (await bridge(page, 'current') as any).twitch).toEqual({ route: first, name: { kind: 'imported', title: 'Tokyo 1' } });
+      expect(await bridge(page, 'ready', 'twitch')).toEqual({ ok: true });
       await record(page);
       let run = await play(page);
       // Another route's change leaves the playing route alone.

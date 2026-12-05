@@ -1,0 +1,93 @@
+{
+  "function": "twitch_helix_operation",
+  "description": "The endpoint each request reads.",
+  "cases": [
+    {
+      "name": "followed channels",
+      "input": {
+        "query": {
+          "kind": "following",
+          "userId": "123",
+          "after": null
+        }
+      },
+      "expected": "followed"
+    },
+    {
+      "name": "search",
+      "input": {
+        "query": {
+          "kind": "search",
+          "query": "sumo",
+          "after": null
+        }
+      },
+      "expected": "search"
+    },
+    {
+      "name": "users by ID",
+      "input": {
+        "query": {
+          "kind": "usersById",
+          "ids": [
+            "123"
+          ]
+        }
+      },
+      "expected": "users"
+    },
+    {
+      "name": "a user by login",
+      "input": {
+        "query": {
+          "kind": "userByLogin",
+          "login": "sumo"
+        }
+      },
+      "expected": "users"
+    },
+    {
+      "name": "streams",
+      "input": {
+        "query": {
+          "kind": "streams",
+          "userIds": [],
+          "after": null
+        }
+      },
+      "expected": "streams"
+    },
+    {
+      "name": "a video",
+      "input": {
+        "query": {
+          "kind": "video",
+          "id": "1"
+        }
+      },
+      "expected": "videos"
+    },
+    {
+      "name": "videos",
+      "input": {
+        "query": {
+          "kind": "videos",
+          "broadcasterId": "1",
+          "after": null
+        }
+      },
+      "expected": "videos"
+    },
+    {
+      "name": "a schedule",
+      "input": {
+        "query": {
+          "kind": "schedule",
+          "broadcasterId": "1",
+          "startEpochMs": 0
+        }
+      },
+      "expected": "schedule"
+    }
+  ]
+}

@@ -753,6 +753,7 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
 | --- | --- | --- | --- |
 | A feed's pane and recovery button | `feed_pane`, `feed_pane_text`, `feed_pane_action_text` | `viewerFeedPane` (`ViewerFeedPane.kt`), from `PrototypeActivity`'s feed state | `feedPane` (`feed-pane.ts`) |
 | The Timing panel's pair offset controls | `pair_offset_readback_view`, `pair_offset_readback_text`, `pair_offset_toggle_text`, `pair_offset_toggle_state_text` | `ViewerPairOffsetReadback.view()` | `pairOffsetView` (`pair-offset.ts`) |
+| A feed's quality: requests, the chooser, the Quality panel's fields and message, Status's lines | `quality_request_valid`, `quality_resolve`, `quality_readback`, `quality_choices`, `quality_field`, `quality_details`, `quality_track_text`, `quality_request_text`, `quality_scope_text`, `quality_choices_text`, `quality_field_choose_text`, `quality_field_readback_text`, `quality_field_capability_text`, `quality_message_text`, `quality_details_text` | `NativeQualityCore.kt` conversions; `resolveNativeQuality`, `NativeQualityRequest`, `NativeQualitySnapshot.details`, `ViewerQualityReadback.core`, `NativePairViewer`'s Quality panel | `PlayerQuality` and the conversions (`quality.ts`), `qualityDetails` (`viewer-status.ts`), the Quality fields (`shared-viewer.ts`) |
 
 - **Which pane text wins.** The route engine's notice during a switch or
   configuration change, an account check, waiting for the show (while the
@@ -767,6 +768,17 @@ ported from Android's viewer, with vectors under `conformance/viewer`:
   retry's disabled "Retrying…". Actions are disabled while a retry runs, and
   a failure's action while the host refuses retries (`held`: the web's
   Timing and quality saves).
+- **Quality.** A request is Auto or one track with a closed codec and
+  bounded numbers. Among the current content group's supported tracks
+  within the player's limits, only a track no other track repeats is
+  offered or matched, and the first 24 are offered with the rest counted. A
+  request is Auto, waiting for tracks, requested (its track is unique and
+  selectable, which the web's audio-first rule decides), or unavailable. A
+  feed's session override wins over its stream's saved default. The field
+  reads "Actual Video: …" for the format played, and the panel's message
+  (saving, saved, reset, failed, refused) follows each field's capability
+  line. Status lists the first 24 tracks the player reports. Codec
+  detection, track limits, the store and its parsing stay native.
 - **Pair offset controls.** The toggle reads "Offset: On", "Offset: Off" or
   "Apply offset", with its state for accessibility and what it asks for; the
   readback lists the offset value and the applied offset in seconds (trailing
@@ -951,7 +963,10 @@ with their tests turned into vectors under `conformance/provider`:
 | Twitch Helix pages | `twitch_helix_following`, `twitch_helix_search`, `twitch_helix_users`, `twitch_helix_streams`, `twitch_helix_videos`, `twitch_helix_limits` | `TwitchCatalogMetadata.kt` | `twitch-app-catalog.ts` |
 | Twitch schedule | `twitch_helix_schedule_start` | `TwitchCatalogMetadata.kt` | not read yet |
 | Twitch rate limits | `twitch_helix_retry_at_ms` | `TwitchHelixHttpTransport` | `twitch-app-catalog.ts` |
+| Twitch catalog requests | `twitch_helix_url`, `twitch_helix_operation`, `twitch_helix_url_valid`, `twitch_helix_status_plan`, `twitch_helix_cursor_step`, `twitch_live_ids_step`, `twitch_helix_exact_user`, `twitch_helix_exact_video`, `twitch_helix_videos_owned`, `twitch_helix_live_check` | `TwitchHelixTransport.kt`, `TwitchProviderCatalog.kt` | `twitch-app-catalog.ts` |
+| Catalog search and rate limits | `catalog_search_query`, `catalog_retry_at_ms` | `TwitchProviderCatalog.kt`, `AbemaChannelCatalog.kt` | `twitch-app-catalog.ts`, `abema-app-catalog.ts` |
 | ABEMA channels | `abema_channels` | `AbemaChannelMetadata.kt` | `abema-app-catalog.ts` |
+| ABEMA channel catalog | `abema_channel_status_plan`, `abema_channel_search`, `abema_channel_page`, `abema_channel_lookup_id` | `AbemaChannelCatalog.kt` | `abema-app-catalog.ts` |
 | ABEMA My List | `abema_my_list` | `AbemaMyListProjection.kt` | `abema-my-list.ts` (desktop) |
 | ABEMA History | `abema_history` | `AbemaMyListProjection.kt` | not read yet |
 | ABEMA HTTP rules | `abema_json_content_type`, `abema_retry_at_ms`, `abema_response_limits`, `abema_collection_continuation_valid`, `abema_collection_title_valid` | `AbemaChannelHttpTransport`, `AbemaMyListHttpTransport`, `AbemaCollectionTransport.kt` | `abema-app-catalog.ts`, `abema-my-list.ts` |
@@ -987,6 +1002,38 @@ with their tests turned into vectors under `conformance/provider`:
 - **Rate limits.** `Ratelimit-Reset` of 1 to 20 ASCII digits is the reset in
   epoch seconds; otherwise a minute from now. The result stays within the
   next day and not before now.
+- **Twitch catalog requests.** Each request is a fixed `GET
+  https://api.twitch.tv/helix/…` URL with its fields form-encoded (as Java's
+  `URLEncoder` and `URLSearchParams` write them) in a fixed order: listed
+  pages ask for 20 rows after Twitch's cursor; users and streams name 1 to
+  100 IDs, each once; a search is 1 to 160 units without surrounding white
+  space, a cursor 1 to 2,048, both without control or BMP format units; a
+  schedule starts at a millisecond instant of years 1970 to 9999, written as
+  Java's `Instant.toString`. The route guard admits exactly those URLs. 200
+  is read, and a schedule's 404; the first 401 refreshes the grant and
+  repeats the whole operation, a second needs access, as 403 does; the first
+  503 is retried after 250 ms; 429 waits for the reset; anything else is
+  temporary. The web's account refreshes the grant and repeats the request
+  itself, so a 401 reaching its catalog needs access.
+- **Twitch paging and page checks.** A listing refuses a cursor it has
+  followed before (kept as SHA-256 keys) or a 257th page. Live status reads
+  the listed broadcasters' streams together, at most 16 pages, refusing
+  another broadcaster's stream or a repeated cursor. An exact user or video
+  lookup is one matching row or none on a single page; a channel's own
+  streams page is live with one exact row and offline only when empty
+  without a next page. Both hosts keep each continuation once, for the
+  listing that received it, at most 32 per account, forgotten when access
+  is lost.
+- **Catalog search and rate limits.** A search is 1 to 160 units without a
+  control or BMP format unit, trimmed of white space as Kotlin trims it. A
+  rate limit's retry time is kept within the next day and not before now,
+  or a minute from now when the provider states none.
+- **ABEMA channel catalog.** 200 is read, 429 waits for `Retry-After` and
+  anything else is temporary. A search lists the channels whose name or ID
+  contains it, ignoring case as Kotlin's `contains(ignoreCase = true)` does
+  (each UTF-16 unit's simple case mapping). Listings are shown 20 channels a
+  page. A lookup takes a public link's channel or the input without
+  surrounding spaces, and must be a channel ID.
 - **JSON.** A leading byte-order mark is skipped, as both platforms' decoders
   do. A repeated key keeps its last value, as Android's `org.json` and
   `JSON.parse` do. Other malformed JSON, including trailing text, is refused.
@@ -1154,10 +1201,10 @@ with their tests turned into vectors under `conformance/provider`:
   come out as plain strings, never inside a record. Hosts keep the requests,
   the ID checks, the URI policies and their catalog types' own checks.
 
-Adapters keep their requests, the status flow (refresh and retries) and the
-checks of a page against its request: an exact lookup's single row, a page's
-broadcaster and the live check's membership. Android's Helix transport now
-returns the 200 body instead of a projected field map.
+Adapters send the requests, carry out the status plans (the refresh, the
+retry's wait), and keep their continuations, listings and snapshots.
+Android's Helix transport returns the 200 body instead of a projected field
+map.
 
 ABEMA answers read inside the embedded provider page (the metadata runtime's
 JavaScript) stay there; Android checks that runtime's app-owned projections
@@ -1308,8 +1355,9 @@ apps. No physical Apple device has run the library.
 Wasm/JavaScript checks do not establish provider playback in a browser. The
 library adds no new ABEMA/Twitch account, DRM, origin or route capability.
 
-Required native dependency notices accompany the library; the application's
-native source companion also includes the Rust workspace and rebuild inputs.
+Required native dependency notices accompany the library; the repository
+commit the application's `SOURCES.md` names also holds the Rust workspace and
+rebuild inputs.
 Rust and JNA native libraries must meet the application's ABI and 16 KiB page
 requirements, as well as its existing APK certificate checks.
 

@@ -139,7 +139,6 @@ jobs:
           name: routebridge-${{ github.sha }}
           path: |
             apps/android/routebridge/build/routebridge.aar
-            apps/android/routebridge/build/routebridge-native-source.tar.xz
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -436,7 +435,6 @@ jobs:
             apps/android/core/build/intermediates/source_jar/release/release-sources.jar
             apps/android/core/build/publications/release/pom-default.xml
             apps/android/core/README.md
-            apps/android/routebridge/build/routebridge-native-source.tar.xz
             docs/src/project/shared-rust-core.md
           if-no-files-found: error
           compression-level: 0
@@ -446,14 +444,13 @@ jobs:
         working-directory: apps/android
         run: sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: Upload unsigned release APK and native source companion
+      - name: Upload unsigned release APK
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tachiai-release-unsigned-${{ github.sha }}
           path: |
             apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
-            apps/android/routebridge/build/routebridge-native-source.tar.xz
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -522,15 +519,14 @@ jobs:
         if: always()
         run: rm -f "$HOME/.android/debug.keystore"
 
-      # A flat artifact: the APK under its user-facing name beside the native
-      # source companion it must accompany.
-      - name: Stage pre-release APK and native source companion
+      # A flat artifact: the APK under its user-facing name. Its notices name
+      # where its native sources are published (#879).
+      - name: Stage pre-release APK
         run: |
           mkdir -p "$RUNNER_TEMP/prerelease"
           cp "$RUNNER_TEMP/tachiai.apk" "$RUNNER_TEMP/prerelease/tachiai.apk"
-          cp apps/android/routebridge/build/routebridge-native-source.tar.xz "$RUNNER_TEMP/prerelease/"
 
-      - name: Upload pre-release APK and native source companion
+      - name: Upload pre-release APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tachiai-prerelease-${{ github.sha }}
@@ -583,7 +579,7 @@ jobs:
           set -euo pipefail
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           # Every platform's build, or no release at all.
-          for file in tachiai.apk routebridge-native-source.tar.xz \
+          for file in tachiai.apk \
             tachiai-win-x64.exe latest.yml tachiai-mac-arm64.dmg tachiai-mac-arm64.zip latest-mac.yml \
             tachiai-linux-x86_64.AppImage tachiai-linux-amd64.deb tachiai-linux-x86_64.rpm latest-linux.yml; do
             test -f "$file"
@@ -592,7 +588,7 @@ jobs:
           for metadata in latest.yml latest-mac.yml latest-linux.yml; do
             grep -qx "version: 0.1.0-pre.$VERSION_CODE" "$metadata"
           done
-          files=(tachiai.apk routebridge-native-source.tar.xz tachiai-* latest.yml latest-mac.yml latest-linux.yml)
+          files=(tachiai.apk tachiai-* latest.yml latest-mac.yml latest-linux.yml)
           sha256sum "${files[@]}" > SHA256SUMS
           published() {
             gh release list --limit 200 --json tagName \
@@ -607,7 +603,7 @@ jobs:
             printf 'Pre-release build %s of \140main\140 (%s).\n\n' "$VERSION_NAME" "$COMMIT"
             printf 'Not a finished release. Install steps are in the [README](https://github.com/altendky/tachiai#install).\n\n'
             printf 'The APK is signed with the shared development certificate, SHA-256:\n\140%s\140\n\n' "$ANDROID_DEBUG_CERT_SHA256"
-            printf '\140routebridge-native-source.tar.xz\140 holds the native sources that accompany this APK.\n\n'
+            printf 'The APK'"'"'s open-source notices (\140SOURCES.md\140) name where its native libraries'"'"' sources are published and this commit, which holds Tachiai'"'"'s changes and recipes.\n\n'
             printf 'Desktop builds are not signed yet: \140tachiai-win-x64.exe\140 (Windows), \140tachiai-mac-arm64.dmg\140 (macOS on Apple silicon), and on Linux \140tachiai-linux-amd64.deb\140 or \140tachiai-linux-x86_64.rpm\140, which add Tachiai'"'"'s signed package repository for updates, or \140tachiai-linux-x86_64.AppImage\140 for other distributions. Each desktop build'"'"'s open-source notices name where its native libraries'"'"' sources are published and this commit, which holds Tachiai'"'"'s changes and recipes. The \140latest*.yml\140 and \140.blockmap\140 files serve Check for updates. \140SHA256SUMS\140 lists every file.\n'
           } > notes.md
           notes=(--notes-file notes.md)

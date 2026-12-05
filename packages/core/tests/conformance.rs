@@ -352,6 +352,22 @@ functions! {
     twitch_helix_streams(status, body) -> Result;
     twitch_helix_users(status, body) -> Result;
     twitch_helix_videos(status, body) -> Result;
+    catalog_retry_at_ms(retry_at_ms, now_wall_ms);
+    catalog_search_query(search);
+    twitch_helix_cursor_step(visited, next);
+    twitch_helix_exact_user(page, key);
+    twitch_helix_exact_video(page, id);
+    twitch_helix_live_check(page, user_id, login);
+    twitch_helix_operation(query);
+    twitch_helix_status_plan(operation, status, retry_at_ms, retries, now_wall_ms);
+    twitch_helix_url(query);
+    twitch_helix_url_valid(url);
+    twitch_helix_videos_owned(page, broadcaster_id);
+    twitch_live_ids_step(ids, state, page);
+    abema_channel_lookup_id(input, imported_channel_id);
+    abema_channel_page(offset, total);
+    abema_channel_search(channels, search);
+    abema_channel_status_plan(status, retry_at_ms, now_wall_ms);
     twitch_access_token_valid(token);
     twitch_activation_link(verification_uri, user_code);
     twitch_device_code_valid(device_code);
@@ -366,6 +382,12 @@ functions! {
     // The viewer's panes and controls (#991).
     feed_pane(input);
     pair_offset_readback_view(readback);
+    quality_request_valid(kind, request);
+    quality_resolve(input);
+    quality_readback(kind, stream_default, feed_override);
+    quality_choices(readback, control);
+    quality_field(input);
+    quality_details(input);
 }
 
 fn camel_case(snake: &str) -> String {
@@ -442,6 +464,15 @@ texts! {
     pair_offset_readback_text(Vec<PairOffsetReadbackLine>, host);
     pair_offset_toggle_state_text(PairOffsetToggleState);
     pair_offset_toggle_text(PairOffsetToggle);
+    quality_track_text(QualityTrack);
+    quality_request_text(QualityRequest);
+    quality_scope_text(QualityScope);
+    quality_choices_text(Vec<QualityChoice>);
+    quality_field_choose_text(QualityField);
+    quality_field_readback_text(QualityField);
+    quality_field_capability_text(QualityField);
+    quality_message_text(QualityMessage);
+    quality_details_text(QualityDetails);
 }
 
 const DAY_MS: i64 = 86_400_000;

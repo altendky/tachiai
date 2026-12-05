@@ -179,7 +179,10 @@ class AbemaChannelCatalogStartupTest {
                 else -> catalog.closeThrows = true
             }
             val worker = Executors.newSingleThreadExecutor(); val lines = CopyOnWriteArrayList<String>()
-            val registry = ProviderStartupCleanupRegistry(worker, lines::add, ::elapsedMs)
+            // The registry logs a poisoning after releasing its waiters, so
+            // awaitReady can return before the line is written (#1160).
+            val logged = CountDownLatch(1)
+            val registry = ProviderStartupCleanupRegistry(worker, { lines.add(it); logged.countDown() }, ::elapsedMs)
             try {
                 val controllerClose = if (kind == 0) thread { ready.value.close() } else null
                 if (kind == 0) assertTrue(entered.await(5, TimeUnit.SECONDS))
@@ -190,6 +193,7 @@ class AbemaChannelCatalogStartupTest {
                 assertEquals(ProviderStartupCleanupAdmission.CLEANUP_UNCONFIRMED,
                     registry.awaitReady(instanceId, elapsedMs() + 5000) { true })
                 assertFalse(f.startup.cleanupConfirmed)
+                assertTrue(logged.await(5, TimeUnit.SECONDS))
                 assertEquals(listOf("startupCleanup=POISONED cause=SCOPE_UNCONFIRMED scope=LEASE_CLEANUP retired=1 poisoned=1"),
                     lines.toList())
             } finally { release.countDown(); worker.shutdownNow() }

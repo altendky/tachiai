@@ -41,6 +41,10 @@ run = "bash scripts/check-core.sh"
 description = "Build the shared native library and generate Kotlin/Swift bindings"
 run = "bash scripts/build-core-bindings.sh"
 
+[tasks.core-apple]
+description = "Build the shared native library as an Apple XCFramework (macOS)"
+run = "bash scripts/build-core-apple.sh"
+
 [tasks.web]
 description = "Build and test the controlled browser playback harness"
 depends = ["core"]

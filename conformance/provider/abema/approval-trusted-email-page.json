@@ -1,0 +1,1042 @@
+{
+  "function": "abema_approval_trusted_email_page",
+  "description": "Pages during which the email request may be captured: allowed abema.tv pages, not auth.abema.tv (Android AbemaApprovalBrowserRuntime.trustedEmailPage).",
+  "cases": [
+    {
+      "name": "the account page",
+      "input": {
+        "url": "https://abema.tv/account"
+      },
+      "expected": true
+    },
+    {
+      "name": "the root path",
+      "input": {
+        "url": "https://abema.tv/"
+      },
+      "expected": true
+    },
+    {
+      "name": "no path",
+      "input": {
+        "url": "https://abema.tv"
+      },
+      "expected": true
+    },
+    {
+      "name": "an explicit default port",
+      "input": {
+        "url": "https://abema.tv:443/account"
+      },
+      "expected": true
+    },
+    {
+      "name": "the sign-in origin",
+      "input": {
+        "url": "https://auth.abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "the sign-in origin with an explicit default port",
+      "input": {
+        "url": "https://auth.abema.tv:443/api/auth/login/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "a query and a fragment",
+      "input": {
+        "url": "https://abema.tv/account?email=fixture%40example.test&next=%2Faccount#step"
+      },
+      "expected": true
+    },
+    {
+      "name": "a plus and an escaped fragment",
+      "input": {
+        "url": "https://abema.tv/account?email=fixture+tag%40example.test#%E6%89%BF%E8%AA%8D"
+      },
+      "expected": true
+    },
+    {
+      "name": "query brackets",
+      "input": {
+        "url": "https://abema.tv/a?x=[y]&z=/?:@"
+      },
+      "expected": true
+    },
+    {
+      "name": "path characters",
+      "input": {
+        "url": "https://abema.tv/a-_.!~*'():@&=+$,;b"
+      },
+      "expected": true
+    },
+    {
+      "name": "an escaped slash with no dot segment",
+      "input": {
+        "url": "https://abema.tv/a%2F%2Fb"
+      },
+      "expected": true
+    },
+    {
+      "name": "three dots",
+      "input": {
+        "url": "https://abema.tv/..."
+      },
+      "expected": true
+    },
+    {
+      "name": "a provider API host",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/fixture?include=profile"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider API host with an explicit default port",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com:443/v1/users/fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "the gateway",
+      "input": {
+        "url": "https://gateway.p-c2-x.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a nested provider host",
+      "input": {
+        "url": "https://nested.new-api.abema-tv.com/x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a 63-character provider label",
+      "input": {
+        "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.abema-tv.com/x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a digit provider label",
+      "input": {
+        "url": "https://1.abema-tv.com/x"
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region resource",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "the linear region resource",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc_DEF-1/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the longest URL",
+      "input": {
+        "url": "https://abema.tv/a?x=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": true
+    },
+    {
+      "name": "an empty URL",
+      "input": {
+        "url": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading space",
+      "input": {
+        "url": " https://abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http",
+      "input": {
+        "url": "http://abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase scheme",
+      "input": {
+        "url": "HTTPS://abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a script URL",
+      "input": {
+        "url": "javascript:alert(1)"
+      },
+      "expected": false
+    },
+    {
+      "name": "a data URL",
+      "input": {
+        "url": "data:text/html,fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "a file URL",
+      "input": {
+        "url": "file:///account"
+      },
+      "expected": false
+    },
+    {
+      "name": "a content URL",
+      "input": {
+        "url": "content://abema.tv/account"
+      },
+      "expected": false
+    },
+    {
+      "name": "no authority slashes",
+      "input": {
+        "url": "https:abema.tv/account"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty host",
+      "input": {
+        "url": "https:///account"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase host",
+      "input": {
+        "url": "https://ABEMA.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase provider host",
+      "input": {
+        "url": "https://API.p-c3-e.abema-tv.com/x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot",
+      "input": {
+        "url": "https://abema.tv./"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider host trailing dot",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com./x"
+      },
+      "expected": false
+    },
+    {
+      "name": "a padded default port",
+      "input": {
+        "url": "https://abema.tv:0443/"
+      },
+      "expected": false
+    },
+    {
+      "name": "another port",
+      "input": {
+        "url": "https://abema.tv:444/"
+      },
+      "expected": false
+    },
+    {
+      "name": "port 80",
+      "input": {
+        "url": "https://abema.tv:80/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty port",
+      "input": {
+        "url": "https://abema.tv:/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a signed port",
+      "input": {
+        "url": "https://abema.tv:+443/"
+      },
+      "expected": false
+    },
+    {
+      "name": "two ports",
+      "input": {
+        "url": "https://abema.tv:443:443/"
+      },
+      "expected": false
+    },
+    {
+      "name": "user info",
+      "input": {
+        "url": "https://user@abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty user info",
+      "input": {
+        "url": "https://@abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "user info and password",
+      "input": {
+        "url": "https://user:pass@abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "the host as user info",
+      "input": {
+        "url": "https://abema.tv@evil.invalid/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a lookalike suffix",
+      "input": {
+        "url": "https://abema.tv.evil.invalid/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a sign-in lookalike suffix",
+      "input": {
+        "url": "https://auth.abema.tv.evil.invalid/"
+      },
+      "expected": false
+    },
+    {
+      "name": "another abema.tv subdomain",
+      "input": {
+        "url": "https://other.abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "www",
+      "input": {
+        "url": "https://www.abema.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an IP address",
+      "input": {
+        "url": "https://127.0.0.1/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an IPv6 address",
+      "input": {
+        "url": "https://[::1]/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped host",
+      "input": {
+        "url": "https://ab%65ma.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "an IDN host",
+      "input": {
+        "url": "https://abema。tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a punycode lookalike",
+      "input": {
+        "url": "https://xn--bma-0la.tv/"
+      },
+      "expected": false
+    },
+    {
+      "name": "the bare provider domain",
+      "input": {
+        "url": "https://abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider lookalike",
+      "input": {
+        "url": "https://evilabema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider suffix lookalike",
+      "input": {
+        "url": "https://abema-tv.com.evil.invalid/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider host under another domain",
+      "input": {
+        "url": "https://gateway.p-c2-x.abema-tv.com.other.invalid/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading hyphen label",
+      "input": {
+        "url": "https://-api.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing hyphen label",
+      "input": {
+        "url": "https://api-.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a 64-character label",
+      "input": {
+        "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "an empty label",
+      "input": {
+        "url": "https://api..abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "an underscore label",
+      "input": {
+        "url": "https://x_y.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider host over 253 characters",
+      "input": {
+        "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "provider user info",
+      "input": {
+        "url": "https://user@gateway.p-c2-x.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "a provider host on another port",
+      "input": {
+        "url": "https://gateway.p-c2-x.abema-tv.com:444/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http provider",
+      "input": {
+        "url": "http://gateway.p-c2-x.abema-tv.com/web"
+      },
+      "expected": false
+    },
+    {
+      "name": "another CDN",
+      "input": {
+        "url": "https://linear-abematv.akamaized.net/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "an unrelated API",
+      "input": {
+        "url": "https://api.abema.io/fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "Twitch",
+      "input": {
+        "url": "https://id.twitch.tv/fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot-dot segment",
+      "input": {
+        "url": "https://abema.tv/a/../account"
+      },
+      "expected": false
+    },
+    {
+      "name": "a dot segment",
+      "input": {
+        "url": "https://abema.tv/a/./account"
+      },
+      "expected": false
+    },
+    {
+      "name": "a trailing dot segment",
+      "input": {
+        "url": "https://abema.tv/a/."
+      },
+      "expected": false
+    },
+    {
+      "name": "a root dot-dot",
+      "input": {
+        "url": "https://abema.tv/.."
+      },
+      "expected": false
+    },
+    {
+      "name": "escaped dot-dot",
+      "input": {
+        "url": "https://abema.tv/a/%2e%2e/account"
+      },
+      "expected": false
+    },
+    {
+      "name": "uppercase escaped dot-dot",
+      "input": {
+        "url": "https://abema.tv/a/%2E%2E/account"
+      },
+      "expected": false
+    },
+    {
+      "name": "escaped dot",
+      "input": {
+        "url": "https://abema.tv/%2e/b"
+      },
+      "expected": false
+    },
+    {
+      "name": "dot-dot behind escaped slashes",
+      "input": {
+        "url": "https://abema.tv/a%2f..%2faccount"
+      },
+      "expected": false
+    },
+    {
+      "name": "a leading double slash",
+      "input": {
+        "url": "https://abema.tv//account"
+      },
+      "expected": false
+    },
+    {
+      "name": "a repeated slash",
+      "input": {
+        "url": "https://abema.tv/a//b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a backslash",
+      "input": {
+        "url": "https://abema.tv/\\account"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped backslash",
+      "input": {
+        "url": "https://abema.tv/a?x=%5c"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped newline",
+      "input": {
+        "url": "https://abema.tv/a?x=%0a"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped NUL fragment",
+      "input": {
+        "url": "https://abema.tv/a#%00"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped DEL",
+      "input": {
+        "url": "https://abema.tv/a?x=%7f"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped C1 control",
+      "input": {
+        "url": "https://abema.tv/a?x=%c2%85"
+      },
+      "expected": false
+    },
+    {
+      "name": "invalid UTF-8",
+      "input": {
+        "url": "https://abema.tv/a?x=%ff"
+      },
+      "expected": false
+    },
+    {
+      "name": "a split UTF-8 sequence",
+      "input": {
+        "url": "https://abema.tv/a?x=%c3x%a9"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped replacement character",
+      "input": {
+        "url": "https://abema.tv/a?x=%ef%bf%bd"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped bidi override",
+      "input": {
+        "url": "https://abema.tv/a?x=%E2%80%AE"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped zero-width space",
+      "input": {
+        "url": "https://abema.tv/a?x=%E2%80%8B"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped byte-order mark",
+      "input": {
+        "url": "https://abema.tv/a?x=%EF%BB%BF"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped supplementary format character",
+      "input": {
+        "url": "https://abema.tv/a?x=%F3%A0%80%81"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped no-break space",
+      "input": {
+        "url": "https://abema.tv/a?x=%C2%A0"
+      },
+      "expected": true
+    },
+    {
+      "name": "an escaped emoji",
+      "input": {
+        "url": "https://abema.tv/a?x=%F0%9F%98%80"
+      },
+      "expected": true
+    },
+    {
+      "name": "a bare percent",
+      "input": {
+        "url": "https://abema.tv/a?x=%"
+      },
+      "expected": false
+    },
+    {
+      "name": "a non-hex escape",
+      "input": {
+        "url": "https://abema.tv/%zz"
+      },
+      "expected": false
+    },
+    {
+      "name": "raw non-ASCII",
+      "input": {
+        "url": "https://abema.tv/承認"
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw space",
+      "input": {
+        "url": "https://abema.tv/a b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw tab",
+      "input": {
+        "url": "https://abema.tv/a\tb"
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw pipe",
+      "input": {
+        "url": "https://abema.tv/a|b"
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw caret",
+      "input": {
+        "url": "https://abema.tv/a^b"
+      },
+      "expected": false
+    },
+    {
+      "name": "raw braces in the query",
+      "input": {
+        "url": "https://abema.tv/a?x={y}"
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw quote",
+      "input": {
+        "url": "https://abema.tv/a\"b"
+      },
+      "expected": false
+    },
+    {
+      "name": "raw angle brackets",
+      "input": {
+        "url": "https://abema.tv/a<b>"
+      },
+      "expected": false
+    },
+    {
+      "name": "a raw backquote",
+      "input": {
+        "url": "https://abema.tv/a`b"
+      },
+      "expected": false
+    },
+    {
+      "name": "path brackets",
+      "input": {
+        "url": "https://abema.tv/[x]"
+      },
+      "expected": false
+    },
+    {
+      "name": "two fragments",
+      "input": {
+        "url": "https://abema.tv/a#b#c"
+      },
+      "expected": false
+    },
+    {
+      "name": "a URL over 8192 characters",
+      "input": {
+        "url": "https://abema.tv/a?x=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region resource with an explicit default port",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net:443/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region host root",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/"
+      },
+      "expected": false
+    },
+    {
+      "name": "the global region host without a path",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a global region trailing slash",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a global region double slash",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net//region"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped global region path",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/%72egion"
+      },
+      "expected": false
+    },
+    {
+      "name": "a global region query",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region?fixture=value"
+      },
+      "expected": false
+    },
+    {
+      "name": "a global region fragment",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/region#fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "a global region playlist",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net/channel/fixture/playlist.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "a global region lookalike suffix",
+      "input": {
+        "url": "https://ds-glb-linear-abematv.akamaized.net.other.invalid/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http global region",
+      "input": {
+        "url": "http://ds-glb-linear-abematv.akamaized.net/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase global region host",
+      "input": {
+        "url": "https://DS-GLB-LINEAR-ABEMATV.AKAMAIZED.NET/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "the linear region resource with an explicit default port",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net:443/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "the linear region host root",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/"
+      },
+      "expected": false
+    },
+    {
+      "name": "the linear region host without a path",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net"
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region trailing slash",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region/"
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region double slash",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net//region"
+      },
+      "expected": false
+    },
+    {
+      "name": "an escaped linear region path",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/%72egion"
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region query",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region?fixture=value"
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region fragment",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/region#fixture"
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region playlist",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net/channel/fixture/playlist.m3u8"
+      },
+      "expected": false
+    },
+    {
+      "name": "a linear region lookalike suffix",
+      "input": {
+        "url": "https://ds-linear-abematv.akamaized.net.other.invalid/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "plain http linear region",
+      "input": {
+        "url": "http://ds-linear-abematv.akamaized.net/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "an uppercase linear region host",
+      "input": {
+        "url": "https://DS-LINEAR-ABEMATV.AKAMAIZED.NET/region"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with a query",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email?x=1"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with a fragment",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email#x"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with a trailing slash",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/email/"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with an empty ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users//email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with a dotted ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/a.b/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with an escaped ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/%61/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with a 256-character ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with a 257-character ID",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with an explicit default port",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com:443/v1/users/abc/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request on another provider host",
+      "input": {
+        "url": "https://api.p-c2-x.abema-tv.com/v1/users/abc/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with an uppercase path",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc/Email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request over plain http",
+      "input": {
+        "url": "http://api.p-c3-e.abema-tv.com/v1/users/abc/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the email request with user info",
+      "input": {
+        "url": "https://u@api.p-c3-e.abema-tv.com/v1/users/abc/email"
+      },
+      "expected": false
+    },
+    {
+      "name": "the profile request",
+      "input": {
+        "url": "https://api.p-c3-e.abema-tv.com/v1/users/abc"
+      },
+      "expected": false
+    }
+  ]
+}

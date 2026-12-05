@@ -1,10 +1,13 @@
 package net.fstab.tachiai.provider.twitch.catalog
 
+import java.nio.charset.CharacterCodingException
 import net.fstab.tachiai.core.TwitchAuthFailure
 import net.fstab.tachiai.core.TwitchFieldMatch
 import net.fstab.tachiai.core.TwitchResponseOutcome
 import net.fstab.tachiai.core.TwitchTokenResponse
 import net.fstab.tachiai.core.TwitchValidationResponse
+import net.fstab.tachiai.core.twitchAccessTokenValid
+import net.fstab.tachiai.core.twitchRefreshTokenValid
 import net.fstab.tachiai.core.twitchTokenResponse
 import net.fstab.tachiai.core.twitchValidationResponse
 import net.fstab.tachiai.provider.twitch.DeviceAuthResponse
@@ -24,11 +27,12 @@ internal enum class TwitchCatalogAuthFailure {
 // No response text, cause, tokens or account values enter errors or diagnostics.
 internal open class TwitchCatalogAuthException(val failure: TwitchCatalogAuthFailure) : Exception(failure.name)
 
+// The shared core's token rules (#991); text it cannot read is refused.
 internal fun validCatalogAccessToken(value: String) =
-    value.length in 1..TWITCH_CATALOG_TOKEN_LIMIT && Regex("[A-Za-z0-9._~+/=-]+").matches(value)
+    try { twitchAccessTokenValid(value) } catch (_: CharacterCodingException) { false }
 
 internal fun validCatalogRefreshToken(value: String) =
-    value.length in 1..TWITCH_CATALOG_TOKEN_LIMIT && value.all { it.code in 33..126 }
+    try { twitchRefreshTokenValid(value) } catch (_: CharacterCodingException) { false }
 
 internal fun validCatalogUserId(value: String) = Regex("[A-Za-z0-9_-]{1,128}").matches(value)
 internal fun validCatalogLogin(value: String) = Regex("[a-z0-9_]{1,64}").matches(value)

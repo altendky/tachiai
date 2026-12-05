@@ -96,6 +96,8 @@ export class DesktopAppRoutes implements AppRoutes {
   // Main's route sidecars still stopping, and this page's run stops main has
   // not answered yet, after which main's state is read again.
   private stoppingRoutes = false;
+  // Main's report that a route's stop was unconfirmed, until the app restarts.
+  private unconfirmedRoutes = false;
   private unansweredStops = 0;
   readonly runsSavedRoutes = true;
   private readonly listeners = new Set<() => void>();
@@ -128,7 +130,8 @@ export class DesktopAppRoutes implements AppRoutes {
     try {
       const value = await this.bridge.current();
       if (!record(value, ['abema', 'twitch']) && !record(value, ['abema', 'twitch', 'walks']) &&
-        !record(value, ['abema', 'twitch', 'walks', 'stopping'])) return;
+        !record(value, ['abema', 'twitch', 'walks', 'stopping']) &&
+        !record(value, ['abema', 'twitch', 'walks', 'stopping', 'cleanupUnconfirmed'])) return;
       const abema = currentRoute(value.abema), twitch = currentRoute(value.twitch);
       this.routes = { ...(abema ? { abema } : {}), ...(twitch ? { twitch } : {}) };
       // Main's latest walk for each provider, the status line its Connection
@@ -137,9 +140,12 @@ export class DesktopAppRoutes implements AppRoutes {
       const walked = { abema: walkStatus(walks?.abema), twitch: walkStatus(walks?.twitch) };
       this.walks = { ...(walked.abema ? { abema: walked.abema } : {}), ...(walked.twitch ? { twitch: walked.twitch } : {}) };
       this.stoppingRoutes = value.stopping === true;
+      // Sticky, as main's is: a later read cannot confirm a stop.
+      this.unconfirmedRoutes ||= value.cleanupUnconfirmed === true;
     } catch {}
   }
   stopping(): boolean { return this.stoppingRoutes || this.unansweredStops > 0; }
+  cleanupUnconfirmed(): boolean { return this.unconfirmedRoutes; }
   // Whether this desktop build runs a kind of route. Import refuses the others.
   offers(kind: AppRouteKind): boolean { return this.offered.includes(kind); }
   private notify() { for (const listener of this.listeners) { try { listener(); } catch {} } }

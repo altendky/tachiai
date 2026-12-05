@@ -330,6 +330,41 @@ pub fn reveal_twitch_token_access_token(token: &TwitchTokenGrant) -> String {
     token.access_token.reveal().to_owned()
 }
 
+/// A credential pair from a token response the platform checked itself
+/// (Android classifies the response in the core and keeps its text native).
+/// The tokens follow the token-response rules; `expires_in_ms` is the
+/// provider-stated lifetime, `None` when Twitch stated none.
+pub fn token_grant(
+    access_token: &str,
+    refresh_token: &str,
+    expires_in_ms: Option<i64>,
+) -> Result<TwitchTokenGrant, TwitchResponseError> {
+    if !valid_access_token(access_token)
+        || !valid_refresh_token(refresh_token)
+        || expires_in_ms.is_some_and(|lifetime| !(1..=MAX_TWITCH_LIFETIME_MS).contains(&lifetime))
+    {
+        return Err(TwitchResponseError::Invalid);
+    }
+    Ok(TwitchTokenGrant {
+        access_token: Secret::new(access_token),
+        refresh_token: Secret::new(refresh_token),
+        expires_in_ms,
+    })
+}
+
+/// A credential pair the platform accepted from a token response it checked
+/// itself; see [`token_grant`].
+#[export]
+pub fn twitch_token_grant(
+    access_token: String,
+    refresh_token: String,
+    expires_in_ms: Option<i64>,
+) -> Result<Arc<TwitchTokenGrant>, TwitchResponseError> {
+    let access_token = zeroize::Zeroizing::new(access_token);
+    let refresh_token = zeroize::Zeroizing::new(refresh_token);
+    token_grant(&access_token, &refresh_token, expires_in_ms).map(Arc::new)
+}
+
 // ---------------------------------------------------------------------------
 // The grant record
 // ---------------------------------------------------------------------------

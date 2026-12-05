@@ -108,7 +108,10 @@ provider response bodies. The
 core still has no I/O, networking, platform or binding dependency in its
 default build. New core dependencies are pinned exactly (`=x.y.z`), at least
 two weeks old, with licenses compatible with MIT OR Apache-2.0; the binding
-build retains their notices (`packages/core-ffi/collect-licenses.py`).
+build retains their notices (`packages/core-ffi/collect-licenses.py`). The
+Apple build collects them again for the Apple targets and the FFI library
+alone, and both apps bundle the tree as `tachiai-core-licenses/`, Android's
+asset path; nothing presents it in the Apple apps yet.
 
 The core's release build is optimized for size in one codegen unit
 (`[profile.release.package.tachiai-core]`): its exported types'
@@ -801,12 +804,19 @@ ported from Android's selection with its tests turned into vectors under
 
 | Area | Exports | Android adapter | Web and desktop adapter (`app-picker.ts`) |
 | --- | --- | --- | --- |
-| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply`; `AppConfigStore` writes |
-| Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | `pickerLegacyTwitchLive` in `AppConfigStore` |
+| Feeds and transitions | `PickerAssignments`, `PickerSlot`, `PickerChoice`, `PickerEpisode`, `picker_assignments_apply` | `ConfiguredFeedAssignments` (`assign`, `assignEpisode`, `resolvedIn`) | `pickerAssign`, `pickerAssignEpisode`, `pickerSetupRead`, `pickerApply` |
+| Former built-in entries | `configured_legacy_id`, `picker_legacy_twitch_live` | Not yet (`configuredLegacyId`, `legacyTwitchLiveSource`) | The model's web setup migration |
 | Playable identities | `picker_playback`, `picker_collection_episodes` | `supportedConfigured*` predicates, `collectionEpisodesSupported` | `pickerPlayable` (Watch's check in `BrowserAppPlayback`), `pickerCollectionEpisodes` |
 | Selection and episode resolution | `PickerStream`, `PickerInstance`, `PickerCapabilities`, `picker_selection` | `resolveConfiguredPrototypeSelection` | `pickerSelection` |
 | Status and Watch | `PickerSelectionFailure`, `picker_status`, `picker_selection_failure_text`, `picker_status_lines` | `PrototypeSourcePicker` (`configuredSelectionMessage`, `pickerStatusLines`) | `pickerStatusLines` |
+| Cleanup recovery | `CleanupRecovery`, `cleanup_recovery`, `cleanup_recovery_code`, `cleanup_recovery_text`, `cleanup_recovery_policy` | `PrototypeRecoveryKind` (its cleanup categories' code and message), `updateRecoveryState`, `CachedViewerCleanupCoordinator.end` (timeout) | `app-main.ts` (`recovery`); desktop main's route stop timeout (`RouteManager`) |
 
+- **Cleanup recovery.** An unconfirmed cleanup blocks Watch until the app
+  restarts. `cleanup_recovery` raises a route's category before playback's;
+  the host keeps the first category raised. A cleanup still running
+  `cleanup_recovery_policy().timeout_ms` (20 s) after it began is
+  unconfirmed. Android's other recovery category, a picker restore failure,
+  stays Kotlin, as does "Playback recovery required"'s surrounding text.
 - **Transitions.** The A and B feeds are independent and may name the same
   stream. Checking another stream replaces a feed's stream and clears its
   episode; checking the same stream keeps it. Unchecking the feed's stream,
@@ -856,8 +866,8 @@ login, and saves that once; the picker's `SetupRead` then empties a feed that
 chose one. Each platform's store does the dropping. The rule is
 `picker_legacy_twitch_live`, with `configured_legacy_id` (Java's
 `UUID.nameUUIDFromBytes` through the RustCrypto `md-5` crate) giving each
-entry's id under its own instance. The web's `AppConfigStore` and the
-model's Android setup migration use them;
+entry's id under its own instance. The model's Android and web setup
+migrations use them;
 Android's `ConfiguredSourceStore` keeps its Kotlin `legacyTwitchLiveSource`
 and `configuredLegacyId`, which the vectors pin (JVM-computed ids).
 
@@ -964,6 +974,7 @@ with their tests turned into vectors under `conformance/provider`:
 | ABEMA News sources | `abema_news_playback_urls` | `AbemaNativeAccessProbe.kt`, `AbemaNativeManifestInspection.kt`, `AbemaNewsNativePlayback.kt` | not used |
 | ABEMA bearer claims | `abema_bearer_expiry_ms`, `abema_bearer_device_id` | `AbemaAccountAuthorization.kt` | `abema-account-policy.ts` (desktop) |
 | ABEMA account answers | `abema_account_content_type`, `abema_profile_answer`, `abema_profile_user_id`, `abema_email_registration` | `AbemaAccountAuthorization.kt`, `AbemaAccountTransport.kt` | `abema-account-policy.ts` (desktop) |
+| ABEMA account approval browser | `abema_approval_policy`, `abema_approval_navigation_allowed`, `abema_approval_resource_allowed`, `abema_approval_request_allowed`, `abema_approval_trusted_email_page`, `abema_email_registration_id`, `reveal_abema_email_candidate_bearer`, `abema_email_request_origins_allowed`, `abema_approval_region_request_allowed`, `abema_approval_region_reply`, `abema_automatic_return_fatal_resource`, `abema_automatic_commit_delay_ms` | `AbemaApprovalBrowserPolicy.kt`, `AbemaApprovalRegionCheck.kt`, `AbemaApprovalAutomaticReturn.kt`, `AbemaAccountAuthorization.kt`, `AbemaApprovalBrowserRuntime.kt` | `abema-account-policy.ts`, `abema-approval.ts` (desktop) |
 | ABEMA device authorization | `abema_verification_uri_valid`, `abema_token_body_valid`, `abema_account_challenge_deadline`, `reveal_abema_account_challenge_value`, `reveal_abema_validation_context_value`, `abema_token_answer`, `reveal_abema_token_bearer`, `reveal_abema_token_user_id` | `AbemaAccountAuthorization.kt`, `AbemaAccountValidationContext.kt` | not used |
 | ABEMA subscription profile | `abema_subscription_profile`, `reveal_abema_subscription_chase_ids` | `AbemaSubscriptionEntitlement.kt` | not used |
 | ABEMA runtime projections | `abema_search_projection`, `abema_series_projection`, `abema_schedule_projection`, `abema_replay_length_projection` | `AbemaSearchProjection.kt`, `AbemaSeriesProjection.kt`, `AbemaScheduleProjection.kt`, `AbemaReplayLength.kt` | not used |
@@ -1083,6 +1094,32 @@ with their tests turned into vectors under `conformance/provider`:
   when an authority is malformed or there are more than 1000 IDs or 65,536
   units of them. A malformed subscription, expiry or viewing authority is
   inconclusive.
+- **ABEMA account approval browser.** URLs are read as Android's
+  `java.net.URI` reads them, from the raw text, so every platform gets the
+  same answer: 1 to 8192 printable ASCII characters without `\`, `https://`,
+  a host with no user info and at most an explicit `:443`, then a path,
+  query and fragment in Java's URI character classes with valid escapes; no
+  repeated `/` and no `.` or `..` segment, also once the path is decoded;
+  decoded (a `+` stays a `+`), UTF-8 without control or format characters,
+  `\` or U+FFFD. Hosts compare exactly (no case folding, trailing dot or
+  IDN). Pages stay on `abema.tv` and `auth.abema.tv`; resources may also be
+  provider-owned `*.abema-tv.com` hosts (lowercase DNS labels, at most 253
+  characters) with any method, and the two region resources exactly, with
+  `GET`. The email request is
+  `https://api.p-c3-e.abema-tv.com/v1/users/{id}/email` exactly, captured from
+  an `abema.tv` page with at most one `Origin`, `https://abema.tv`, and
+  exactly one `Authorization` of 8 to 6151 UTF-16 units starting with
+  `Bearer` (in any case) and a space. The region request carries no credential header and at most
+  one account-page `Origin`; its answer is refused on a redirect, a status
+  outside 100 to 599 or an `Access-Control-Allow-Origin` other than one `*`
+  or account page. An automatic renewal fails when its main frame or the
+  captured account's email `GET` fails, or when its page has not committed
+  within 30 seconds (never past its deadline). Desktop previously refused
+  an explicit `:443` and a pathless URL that Android accepts (WHATWG
+  parsing, which Electron's URLs come from, never yields either) and
+  accepted some URLs Android refuses, such as `|`, `^` or `{}` in a path or
+  query, a repeated `/`, or `..` hidden behind an escaped `/`; it now
+  refuses them as Android does.
 - **Secrets.** Functions whose results are secrets (bearers, device codes,
   token bodies, user IDs, Chase authority IDs) are named `reveal_*` and
   return one plain value per call, never a record; each call checks the
@@ -1254,8 +1291,13 @@ for other Android applications. Its native binaries and generated bindings must
 be consumed together, along with the declared JNA dependency and license assets.
 This does not publish an external package or establish an artifact registry.
 
-Swift source/header/module-map generation can run on Linux, but actual Apple
-target compilation, framework packaging and iOS execution need macOS/Xcode.
+Swift source/header/module-map generation runs on Linux; Apple target
+compilation and packaging need macOS/Xcode. There, `scripts/build-core-apple.sh`
+builds iOS and tvOS device and Simulator static libraries into an XCFramework
+with matching bindings. The `apps/apple` seed calls both the core and model
+namespaces; on 2026-12-05 CI checked their results on iPhone 17 and Apple TV 4K
+Simulators (Xcode 26.6, iOS/tvOS 26.5) and compiled and linked unsigned device
+apps. No physical Apple device has run the library.
 Wasm/JavaScript checks do not establish provider playback in a browser. The
 library adds no new ABEMA/Twitch account, DRM, origin or route capability.
 

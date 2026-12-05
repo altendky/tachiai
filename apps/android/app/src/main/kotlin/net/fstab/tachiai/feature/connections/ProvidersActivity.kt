@@ -82,6 +82,9 @@ class ProvidersActivity : ComponentActivity() {
             if (twitch) androidTwitchCatalogInstanceRemoved(this, id)
             // A removed instance's Source language and text-in-video choices are not kept (#643, #664).
             ProviderTextTranslation.update(this) { it.withoutInstance(id) }
+            // Nor is its stream list (#991). The registry change is already
+            // committed, so a failed delete leaves only an unreachable record.
+            existing.firstOrNull { it.id == id }?.let { runCatching { configuredSourceStore(this, it).delete() } }
         }
     }
     private fun mutate(action: () -> List<ProviderInstance>): Job? {

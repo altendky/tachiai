@@ -49,6 +49,8 @@ interface Transport {
   key: string; kind: AppRouteKind; configuration: string;
   state: 'starting' | 'ready' | 'failed'; process?: RouteProcess; credentials?: ProxyCredentials;
   held: boolean; attempts: number; started: Promise<boolean>;
+  // A playback run held it (StartRoute); its stop holds Watch back.
+  playback?: boolean;
 }
 // A walk: a window's Watch startup, or main's own walk for a provider whose
 // traffic has no route yet (accounts, catalogs and the ABEMA runtime).
@@ -128,6 +130,14 @@ export class RouteManager {
   private readonly listeners = new Set<() => void>();
   private restarts = 0;
   private closing = false;
+  // Playback routes whose sidecar stop is still running. Watch waits for
+  // them, as Android's picker does while a previous route is stopping.
+  private stopping = 0;
+  // Every sidecar still stopping, and each configuration's latest stop: a
+  // new sidecar for the same configuration (the same tunnel identity)
+  // starts only once the old one has exited.
+  private readonly stoppingTransports = new Set<Transport>();
+  private readonly stops = new Map<string, Promise<void>>();
   // The app session's current proxy, which attached sessions share.
   private proxy: ProxyConfig = { mode: 'system' };
   // Other sessions that must use the app session's route, such as ABEMA's
@@ -320,10 +330,12 @@ export class RouteManager {
     const entry = [...this.saved.values()].find(value => value.key === key);
     if (!entry || !this.offered.includes(entry.kind) || this.closing) return undefined;
     const transport: Transport = { key, kind: entry.kind, configuration: entry.configuration, state: 'starting',
-      // Attempts still running count against the failed transport they used.
-      held: current?.held ?? false, attempts: 0, started: Promise.resolve(false) };
+      // Attempts still running count against the failed transport they used;
+      // a playback route stays playback's when its failed sidecar is replaced.
+      held: current?.held ?? false, playback: current?.playback, attempts: 0, started: Promise.resolve(false) };
     this.transports.set(key, transport);
-    transport.started = this.serial(() => this.launch(transport));
+    const previous = this.stops.get(key) ?? Promise.resolve();
+    transport.started = previous.then(() => this.serial(() => this.launch(transport)));
     this.queueTable();
     return transport;
   }
@@ -358,7 +370,29 @@ export class RouteManager {
     if (transport.held || transport.attempts > 0 || this.transports.get(transport.key) !== transport) return;
     this.transports.delete(transport.key);
     this.queueTable();
-    void this.serial(async () => { await transport.process?.stop(); });
+    void this.stopTransport(transport);
+  }
+
+  // Stops a released transport's sidecar once the table that no longer
+  // names it is pushed, beside the serial queue, so other routes' starts do
+  // not wait for it. Until a playback route's sidecar has exited,
+  // routesStopping() holds Watch back; a route only walks or reads used
+  // does not, as on Android.
+  private stopTransport(transport: Transport): Promise<void> {
+    const playback = transport.playback === true, tabled = this.tabled;
+    if (playback) { this.stopping++; this.changed(); }
+    this.stoppingTransports.add(transport);
+    const stopped: Promise<void> = (async () => {
+      await tabled.catch(() => {});
+      await transport.started.catch(() => false);
+      await transport.process?.stop();
+    })().finally(() => {
+      this.stoppingTransports.delete(transport);
+      if (this.stops.get(transport.key) === stopped) this.stops.delete(transport.key);
+      if (playback) { this.stopping--; this.changed(); }
+    });
+    this.stops.set(transport.key, stopped);
+    return stopped;
   }
 
   private startRoute(route: string): void {
@@ -366,7 +400,7 @@ export class RouteManager {
     if (route === SYSTEM) { ok(true); return; }
     const transport = this.transport(route);
     if (!transport) { ok(false); return; }
-    transport.held = true;
+    transport.held = true; transport.playback = true;
     void transport.started.then(ok, () => ok(false));
   }
 
@@ -378,7 +412,7 @@ export class RouteManager {
     if (transport.attempts > 0) { stopped(); return; }
     this.transports.delete(route);
     this.queueTable();
-    void this.serial(async () => { await transport.process?.stop(); }).then(stopped);
+    void this.stopTransport(transport).then(stopped);
   }
 
   // ---- The dispatcher's table
@@ -682,6 +716,11 @@ export class RouteManager {
     return { abema: named('abema'), twitch: named('twitch') };
   }
 
+  // Whether a route that playback released is still stopping: the picker
+  // keeps Watch unavailable until it has (Android's "The previous route is
+  // still stopping").
+  routesStopping(): boolean { return this.stopping > 0; }
+
   // Each provider's latest walk (main's own, or a Watch startup's): its
   // status line and the instance it walked. A page's Connection shows it
   // while no route carries the provider.
@@ -815,7 +854,12 @@ export class RouteManager {
   // Runs on every route state change, until the returned function is called.
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
 
-  get active(): boolean { return !!this.dispatcher || [...this.transports.values()].some(transport => transport.process && !transport.process.exited); }
+  // Whether any route process runs, including a released sidecar still
+  // stopping, so quitting stops them all first.
+  get active(): boolean {
+    return !!this.dispatcher || [...this.transports.values(), ...this.stoppingTransports]
+      .some(transport => transport.process && !transport.process.exited);
+  }
 
   async stopAll(): Promise<void> {
     this.closing = true;
@@ -827,12 +871,15 @@ export class RouteManager {
       const processes = [this.dispatcher, ...[...this.transports.values()].map(transport => transport.process)];
       await Promise.all(processes.map(process => process?.stop()));
     });
+    // Released sidecars stop beside the queue; a start they wait for fails
+    // at once now that the manager is closing.
+    await Promise.all(this.stops.values());
   }
 
   // Last resort at process exit: route processes also stop on stdin EOF.
   killAll(): void {
     this.dispatcher?.kill();
-    for (const transport of this.transports.values()) transport.process?.kill();
+    for (const transport of [...this.transports.values(), ...this.stoppingTransports]) transport.process?.kill();
   }
 
   // Cancels a request for a provider unless its route carries it now: the

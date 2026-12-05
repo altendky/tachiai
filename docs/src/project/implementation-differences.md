@@ -656,7 +656,17 @@ mechanisms are each platform's own.
   an attempt uses it, and is keyed by its configuration, so one saved route
   that both providers use runs once; its sidecar admits both providers'
   hosts, and the dispatcher sends it only those of the providers it
-  carries. The browser has no transports.
+  carries. A released route's sidecar stops beside main's serial queue,
+  once the dispatcher's table no longer names it, so other routes' sidecars
+  start without waiting for it; a new sidecar for the same configuration
+  (the same tunnel identity) starts only after the old one has exited.
+  Until a playback route's sidecar has exited, main reports the route still
+  stopping and the picker keeps Watch unavailable with Android's "The
+  previous route is still stopping. Please wait." A route that only a walk
+  or a provider read used does not hold Watch back. Android gates on its
+  playback route sessions and cached viewer cleanup; the user-facing gate
+  is the same. The browser has no transports,
+  so only its viewer's own cleanup holds Watch back.
 - **Bindings.** Account and catalog operations are admitted over a binding
   to the instance's candidate for the provider's route (R4), refused for
   good once that instance's routes change; main's ABEMA sign-in and renewal

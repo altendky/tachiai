@@ -21,7 +21,7 @@ import asar from '@electron/asar';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isLicenseFile } from '../../../scripts/license-policy.mjs';
 
@@ -64,13 +64,16 @@ function electronVersions() {
 
 // The npm packages in app.asar: every package.json under a node_modules
 // directory, with the license files beside it.
+// The archive's paths use the platform's separator; this module uses '/'.
+const extract = (archive, path) => asar.extractFile(archive, path.split('/').join(sep));
+
 export function asarPackages(archive) {
   const files = asar.listPackage(archive, { isPack: false }).map(path => path.replace(/\\/g, '/').replace(/^\//, ''));
   const packages = [];
   for (const path of files) {
     const match = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\/package\.json$/.exec(path);
     if (!match) continue;
-    const directory = match[1], metadata = JSON.parse(asar.extractFile(archive, path).toString('utf8'));
+    const directory = match[1], metadata = JSON.parse(extract(archive, path).toString('utf8'));
     const texts = files.filter(file => file.startsWith(directory + '/') && !file.slice(directory.length + 1).includes('/') &&
       isLicenseFile(file.slice(directory.length + 1)));
     packages.push({ name: metadata.name, version: metadata.version, license: typeof metadata.license === 'string' ? metadata.license : metadata.license?.type,
@@ -120,7 +123,7 @@ export async function writeDesktopNotices({ resources, platform, arch, version, 
     await mkdir(directory, { recursive: true });
     for (const text of item.texts) {
       const name = text.split('/').at(-1);
-      await writeFile(join(directory, name), asar.extractFile(join(resources, 'app.asar'), text));
+      await writeFile(join(directory, name), extract(join(resources, 'app.asar'), text));
       names.push(`npm/${item.name}@${item.version}/${name}`);
     }
     const missing = manifest['npm-without-license-text'][`${item.name}@${item.version}`];

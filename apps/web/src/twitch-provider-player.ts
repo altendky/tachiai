@@ -252,7 +252,7 @@ export class TwitchProviderPlayer implements PlayerSession {
   failureObservations(): readonly FeedObservation<PlaybackFailure>[] { return this.state === 'failed' ? this.observations : []; }
   // A refused media request, observed before the player fails.
   private requestRefused(http: number | undefined): void {
-    const media = this.evidence.snapshot(), status = httpStatus(http), reason = twitchRequestReason(status, media.refusal);
+    const media = this.evidence.snapshot(), status = httpStatus(http), reason = twitchRequestReason(this.core, status, media.refusal);
     if (!reason || !this.current()) return;
     // Android's media size limit is an explicit terminal failure.
     this.observations.push({ kind: reason === 'playback-limit' ? 'terminal' : 'remember',
@@ -276,7 +276,7 @@ export class TwitchProviderPlayer implements PlayerSession {
     try { retirement = this.options.retirement?.(); } catch {}
     if (retirement?.kind !== 'account') return { stage: 'cancelled', phase: this.phase, reason: 'stopped' };
     const accountReason = retirement.reason ?? 'invalidated';
-    return { stage: 'account', phase: this.phase, reason: twitchAccountFeedReason(accountReason), accountReason };
+    return { stage: 'account', phase: this.phase, reason: twitchAccountFeedReason(this.core, accountReason), accountReason };
   }
   private fail(cause: PlaybackFailure = { stage: 'unknown', phase: this.phase }): void {
     if (this.state === 'disposed' || this.state === 'failed') return;

@@ -19,7 +19,9 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import net.fstab.tachiai.platform.media.BoundedNativePlayer
 import net.fstab.tachiai.platform.media.NativeFailureStage
+import net.fstab.tachiai.core.TwitchPreparationStep
 import net.fstab.tachiai.core.twitchCatalogFeedFailureReason
+import net.fstab.tachiai.core.twitchPreparationFailureReason
 import net.fstab.tachiai.feature.connections.page
 import net.fstab.tachiai.platform.network.ProviderTransportEvidence
 import net.fstab.tachiai.platform.network.ProviderTransportException
@@ -156,19 +158,18 @@ internal class PrototypeTwitchSession(
                 val source = preparation.resolve(replay, nativeResource) { phase, code ->
                     Log.d("TachiaiPrototypeTwitch", "phase=$phase http=$code")
                     if (phase == "ACCESS") accessReached = true
-                    val reason = when (phase) {
-                        "STORAGE_MISSING", "NO_TOKEN" -> PrototypeFailureReason.LOGIN_MISSING
-                        "STORAGE_EXPIRED", "EXPIRED", "SUPERSEDED" -> PrototypeFailureReason.LOGIN_EXPIRED
-                        "STORAGE_UNREADABLE", "STORAGE_FAILED" -> PrototypeFailureReason.LOGIN_UNAVAILABLE
-                        "VALIDATION_REJECTED" -> PrototypeFailureReason.LOGIN_REJECTED
-                        "VALIDATE" -> if (code == 401 || code == 403) PrototypeFailureReason.LOGIN_REJECTED
-                            else if (code != 200) PrototypeFailureReason.HTTP_REJECTED else null
-                        "ACCESS" -> if (code == 404) PrototypeFailureReason.MEDIA_NOT_FOUND
-                            else if (code != 200) PrototypeFailureReason.HTTP_REJECTED else null
-                        "NETWORK_FAILED" -> if (accessReached) PrototypeFailureReason.PREPARATION_FAILED
-                            else PrototypeFailureReason.NETWORK_FAILED
+                    // The preparation's phase as the core's step; the reason is the core's (#991).
+                    val step = when (phase) {
+                        "STORAGE_MISSING", "NO_TOKEN" -> TwitchPreparationStep.LOGIN_MISSING
+                        "STORAGE_EXPIRED", "EXPIRED", "SUPERSEDED" -> TwitchPreparationStep.LOGIN_EXPIRED
+                        "STORAGE_UNREADABLE", "STORAGE_FAILED" -> TwitchPreparationStep.LOGIN_UNAVAILABLE
+                        "VALIDATION_REJECTED" -> TwitchPreparationStep.LOGIN_REJECTED
+                        "VALIDATE" -> TwitchPreparationStep.VALIDATE
+                        "ACCESS" -> TwitchPreparationStep.PLAYBACK_ACCESS
+                        "NETWORK_FAILED" -> TwitchPreparationStep.NETWORK_FAILED
                         else -> null
                     }
+                    val reason = step?.let { twitchPreparationFailureReason(it, code, accessReached)?.toPrototype() }
                     reason?.let { remember(PrototypeFeedFailure(it, httpStatus = code.takeIf { value -> value in 300..599 })) }
                 }
                 if (resolver != null) {

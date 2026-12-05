@@ -33,7 +33,8 @@ const record = (value: unknown): Record<string, unknown> => {
 type Core = typeof import('../../../build/core/web/tachiai_core_web.js');
 export type TwitchHelixCore = Pick<Core, 'catalogSearchQuery' | 'twitchHelixCursorStep' | 'twitchHelixExactUser' | 'twitchHelixExactVideo' |
   'twitchHelixFollowing' | 'twitchHelixLimits' | 'twitchHelixLiveCheck' | 'twitchHelixOperation' | 'twitchHelixRetryAtMs' | 'twitchHelixSearch' |
-  'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep'>;
+  'twitchHelixStatusPlan' | 'twitchHelixStreams' | 'twitchHelixUrl' | 'twitchHelixUsers' | 'twitchHelixVideos' | 'twitchHelixVideosOwned' | 'twitchLiveIdsStep' |
+  'providerMediaFailureReason' | 'twitchCatalogFeedFailureReason' | 'twitchPreparationFailureReason'>;
 let loadingCore: Promise<TwitchHelixCore> | undefined;
 export function loadTwitchHelixCore(): Promise<TwitchHelixCore> {
   const loading = loadingCore ??= (async () => {

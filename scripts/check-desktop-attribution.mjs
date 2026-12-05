@@ -113,10 +113,13 @@ const electronResources = new Set(existsSync(join(electronDist, platform === 'da
   ? readdirSync(join(electronDist, platform === 'darwin' ? 'Electron.app/Contents/Resources' : 'resources')) : []);
 // Tachiai's own files, and the deb and rpm packages' generated AppArmor
 // profile and package-type marker, which hold no third-party code.
+const electronNoticeFiles = ['LICENSE.electron.txt', 'LICENSES.chromium.html'];
 const ownResources = new Set(['app.asar', 'app-update.yml', 'icon.png', 'icon.icns', 'package-repository', 'web', 'native-licenses', NOTICES,
   'apparmor-profile', 'package-type']);
 for (const name of readdirSync(resources)) {
   if (ownResources.has(name) || electronResources.has(name)) continue;
+  // electron-builder copies Electron's notices here on macOS.
+  if (platform === 'darwin' && electronNoticeFiles.includes(name)) continue;
   if (goBinary.test(name)) {
     const output = execFileSync('go', ['version', '-m', join(resources, name)], { encoding: 'utf8' });
     const toolchain = output.split('\n')[0].split(': ')[1]?.trim();
@@ -151,8 +154,9 @@ if (platform === 'darwin') {
     if (!electronSet.has(electronName(name))) problem(`${name} is not part of Electron's distribution`);
   }
 }
-const electronNotices = platform === 'darwin' ? dirname(resources) : app;
-for (const name of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) {
+// Where packagedLicenseRoots (apps/desktop/src/desktop-licenses.ts) reads them.
+const electronNotices = platform === 'darwin' ? resources : app;
+for (const name of electronNoticeFiles) {
   if (!existsSync(join(electronNotices, name))) problem(`${name} is not where the Open-source licenses screen reads it`);
 }
 

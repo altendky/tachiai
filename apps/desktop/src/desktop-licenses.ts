@@ -15,9 +15,11 @@ const MAXIMUM_FILES = 4096;
 export interface DesktopLicenseRoots { native?: string; package?: string; electron?: string; version?: string }
 
 // Where a packaged app keeps them: native-licenses and desktop-licenses under
-// resources, and Electron's LICENSE files in the directory holding resources.
-export const packagedLicenseRoots = (resourcesPath: string, version: string): DesktopLicenseRoots =>
-  ({ native: join(resourcesPath, 'native-licenses'), package: join(resourcesPath, 'desktop-licenses'), electron: dirname(resourcesPath), version });
+// resources, and Electron's LICENSE files in the directory holding resources
+// (on macOS, electron-builder puts them in Contents/Resources itself).
+export const packagedLicenseRoots = (resourcesPath: string, version: string, platform: string = process.platform): DesktopLicenseRoots =>
+  ({ native: join(resourcesPath, 'native-licenses'), package: join(resourcesPath, 'desktop-licenses'),
+    electron: platform === 'darwin' ? resourcesPath : dirname(resourcesPath), version });
 // CI builds are versioned 0.1.0-pre.N for the GitHub release prerelease-N.
 export const releaseNumber = (version: string | undefined) => {
   const match = /^\d+\.\d+\.\d+-pre\.([1-9][0-9]{0,9})$/.exec(version ?? ''); return match ? Number(match[1]) : undefined;

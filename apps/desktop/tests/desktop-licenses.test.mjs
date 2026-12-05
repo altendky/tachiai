@@ -21,9 +21,14 @@ test.before(async () => {
   await writeFile(join(directory, 'install', 'LICENSES.chromium.html'), '<p>Chromium</p>');
   await writeFile(join(directory, 'secret.txt'), 'not a notice');
   await symlink(join(directory, 'secret.txt'), join(native, 'linked.txt'));
-  roots = packagedLicenseRoots(resources, '0.1.0-pre.1316');
+  roots = packagedLicenseRoots(resources, '0.1.0-pre.1316', 'linux');
 });
 test.after(() => rm(directory, { recursive: true, force: true }));
+
+test('macOS keeps Electron\'s notices in Contents/Resources, elsewhere beside resources', () => {
+  assert.equal(packagedLicenseRoots('/Tachiai.app/Contents/Resources', '0.1.0', 'darwin').electron, '/Tachiai.app/Contents/Resources');
+  assert.equal(packagedLicenseRoots('/opt/Tachiai/resources', '0.1.0', 'linux').electron, '/opt/Tachiai');
+});
 
 test('the index lists the native and package notices and the Electron files present, and names the release', async () => {
   const files = ['native/THIRD-PARTY-NOTICES.md', 'native/openconnect/COPYING.LGPL', 'desktop-licenses/npm/ms@2.1.3/license.md', 'electron/LICENSES.chromium.html'];

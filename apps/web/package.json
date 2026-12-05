@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "qrcode": "1.5.4",
-    "shaka-player": "5.3.6"
+    "shaka-player": "5.3.7"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
